@@ -29,7 +29,12 @@ const PKG = join(ROOT, 'apps/web/package.json');
 const pkg = JSON.parse(readFileSync(PKG, 'utf8')).scripts ?? {};
 const chain = String(pkg['check:all'] ?? '')
   .split('&&')
-  .map((s) => s.trim().replace(/^npm\s+run\s+(-s\s+)?/, '').replace(/^npm\s+/, ''))
+  .map((s) =>
+    s
+      .trim()
+      .replace(/^npm\s+run\s+(-s\s+)?/, '')
+      .replace(/^npm\s+/, ''),
+  )
   .filter(Boolean);
 
 const text = readFileSync(PREFLIGHT, 'utf8');
@@ -52,24 +57,107 @@ for (const m of text.matchAll(/for gate in ([^;]+);/g)) {
 // and one that gets covered fails as stale until its line is deleted in the commit that covered it. The list
 // may only fall.
 const KNOWN_UNCOVERED = new Map([
-  ['check:below-fold', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:body-attr', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:cash-movements', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:dialog-reach', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:fixtures-queue', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:fixtures-shadowed', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:labels', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:nested-interactive', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:nested-reads', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:overflow', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:pack-verifier', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:painted', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:rescued', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:tabs', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:text-guards', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:token-params-proves', 'not run by this harness yet - the design-gates workflow runs it inside check:register'],
-  ['check:weights', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
-  ['check:x-scroll', 'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register'],
+  [
+    'check:below-fold',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:body-attr',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:cash-movements',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:dialog-reach',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:fixtures-queue',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:fixtures-shadowed',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:labels',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:nested-interactive',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:nested-reads',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:overflow',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:pack-verifier',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:painted',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:rescued',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:tabs',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:text-guards',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:token-params-proves',
+    'not run by this harness yet - the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:weights',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:x-scroll',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  // THE SIX THAT USED TO BE MEASURED TWICE. check:populations re-ran them after the register had run everything
+  // else, because they declared a population sentence and were not steps of check:all - which is where the
+  // twelve minutes went on 25 Dec 2026 and why a 30-minute job ceiling cancelled a register verdict. They are
+  // chain steps now (the register owns them), so they appear here as uncovered by THIS harness, which is the
+  // same true statement as the eighteen above: pre-land does not run them, the workflow does.
+  [
+    'check:icons',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:frame-pairs',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:pack-provenance',
+    'needs a rendered pack directory: the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:rawkeys',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:contrast-rendered',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:target-size',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
 ]);
 // AND EVERY OTHER FORM THE FILE INVOKES A GATE BY. The buckets are not the only place a gate is named here:
 // `run "js: lint" bash -c "cd ... && pnpm run lint"` runs lint with no list, and reading only the lists
@@ -101,10 +189,14 @@ if (missing.length > 0) {
   console.error(
     '      Either add the gate to a bucket, or name it in OUTSIDE_ON_PURPOSE in this file with the reason - a',
   );
-  console.error('      lane harness that silently covers less than the chain is the defect it exists to catch.');
+  console.error(
+    '      lane harness that silently covers less than the chain is the defect it exists to catch.',
+  );
 }
 if (unknown.length > 0) {
-  console.error(`\nFAIL  ${unknown.length} bucket name(s) have no script in apps/web/package.json: ${unknown.join(', ')}`);
+  console.error(
+    `\nFAIL  ${unknown.length} bucket name(s) have no script in apps/web/package.json: ${unknown.join(', ')}`,
+  );
 }
 if (notInChain.length > 0) {
   console.error(
@@ -115,15 +207,24 @@ if (uncovered.length > 0) {
   console.log(
     `\nNOT COVERED BY THIS HARNESS (${uncovered.length}, all pinned in KNOWN_UNCOVERED): ${uncovered.join(', ')}`,
   );
-  console.log('      These are steps of check:all that no bucket and no direct call in this file runs. They run');
-  console.log('      in the design-gates workflow, inside check:register - not here. The list may only fall.');
+  console.log(
+    '      These are steps of check:all that no bucket and no direct call in this file runs. They run',
+  );
+  console.log(
+    '      in the design-gates workflow, inside check:register - not here. The list may only fall.',
+  );
 }
 if (staleUncovered.length > 0) {
   console.error(
     `\nFAIL  ${staleUncovered.length} pinned uncovered step(s) are covered now: ${staleUncovered.join(', ')} - delete their lines from KNOWN_UNCOVERED in the commit that covered them.`,
   );
 }
-if (missing.length === 0 && unknown.length === 0 && notInChain.length === 0 && staleUncovered.length === 0) {
+if (
+  missing.length === 0 &&
+  unknown.length === 0 &&
+  notInChain.length === 0 &&
+  staleUncovered.length === 0
+) {
   console.log(
     `PASS  every one of check:all's ${chain.length} step(s) is in a bucket, invoked directly, or declared outside one with its reason (${uncovered.length} uncovered step(s) pinned by name and none new; all ${buckets.size} bucket name(s) are real scripts the chain runs.`,
   );

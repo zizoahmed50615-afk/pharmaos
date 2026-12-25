@@ -21,7 +21,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -325,7 +325,14 @@ for (let i = start; i < steps.length; i += 1) {
   }
   const ms = Date.now() - t0;
   const said = `${run.stdout ?? ''}${run.stderr ?? ''}`;
-  if (said) process.stdout.write(said.endsWith('\n') ? said : `${said}\n`);
+  // SYNCHRONOUSLY, BECAUSE A GATE'S VERDICT VANISHED FROM THE LOG. `process.stdout.write` on a pipe is
+  // asynchronous: Node queues it and the queue can still be pending when this process ends, and a large
+  // write makes that window wider. Measured 25 Dec 2026 on run 51693931873: the three rendered sweeps each
+  // ran for 220, 179 and 223 seconds, the register READ a FAIL line out of their output (it printed
+  // "FAILED ... carrying on" rather than "WITHOUT A REASON"), and not one byte of what they said reached the
+  // job log - so the reds were named and their reasons were not. A verdict the reader cannot read is the
+  // delivery defect this file was already fixed for once tonight. writeFileSync on fd 1 is synchronous.
+  if (said) writeFileSync(1, said.endsWith('\n') ? said : `${said}\n`);
   const timedOut = hitCeiling || (run.signal === 'SIGTERM' && ms >= gateTimeoutMs - 2000);
   if (timedOut) {
     console.error(
@@ -357,6 +364,34 @@ for (let i = start; i < steps.length; i += 1) {
     // the register keeps going so the reader gets the whole list instead of the first refusal. The
     // run still cannot pass: it exits 78 at the end, because an abstention counted as a pass is the
     // defect this file exists for.
+    // 69 IS NOT APPLICABLE AND THE REGISTER CALLED IT RED. check:pack-verifier exits 69 when no pack is on the
+    // machine and says so in its own sentence ("no manifest.json under /downloads/runs ... so 'every pack is
+    // checkable' would mean nothing"), and the register answered
+    //   FAIL  "check:pack-verifier" exited 69 ... WITHOUT A REASON - it printed no FAIL line
+    // a red verdict over a gate that measured nothing. Measured 25 Dec 2026 on run 51693931873, where it was
+    // one of the six reds. NOT APPLICABLE is its own outcome: named, counted in the register's own line, and
+    // NOT an abstention that refuses the run - 78 is "could not run although it should have", 69 is "this
+    // machine has no such thing", and a register that exits 78 forever because a runner carries no pack is a
+    // register nobody reads.
+    if (code === 69) {
+      const printed = said
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+      const reason =
+        printed.find((line) => /(NOT APPLICABLE|not applicable)/i.test(line)) ??
+        printed.at(-1) ??
+        '(it printed nothing)';
+      progress.not_applicable = [
+        ...(progress.not_applicable ?? []),
+        { step, code, reason: reason.slice(0, 300) },
+      ];
+      writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
+      console.error(
+        `\nNOT APPLICABLE  "${step}" exited 69 after ${ms}ms - ${reason.slice(0, 300)}`,
+      );
+      continue;
+    }
     if (code === 2 || code === 78) {
       const printed = said
         .split('\n')
@@ -448,7 +483,7 @@ const emittedRows = declaredRows.filter(
 );
 const silentRows = declaredRows.filter((g) => !emittedRows.includes(g));
 console.log(
-  `\nREGISTER (the whole chain)  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${excluded} excluded as aggregates` +
+  `\nREGISTER (the whole chain)  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${(progress.not_applicable ?? []).length} not applicable, ${excluded} excluded as aggregates` +
     (declaredRows.length
       ? `; population sentences ${emittedRows.length} of ${declaredRows.length} declared row(s) in this chain emitted`
       : ''),

@@ -1,25 +1,20 @@
 {
- "note": "The register's gates that no machine runs. Measured 24 Dec 2026 by reading EVERY `declared=(...)` array in ci.yml, not the first one: the manifest used to read one array, so the design-gates loop - which runs check:money, check:contrast, check:format and check:tables - was invisible and its gates were reported as running nowhere. The number fell from 66 to 24 because the measurement got better, not because anything was wired. The number may only fall; a gate added to a step and a ceiling that does not move in the same commit are two facts that contradict each other. On 24 Dec the counter stopped truncating at a ')' inside a comment in the array; reading the array whole took the number from 47 to 31 in one commit, which is the counter finding more of itself for the sixth time. Nothing was wired in that move. MEASURED AGAIN 25 DEC 2026, 31 -> 22, AND THE DROP IS THE COUNTER GETTING HONEST: the run-nowhere set was `!CI_ARRAY.includes(name)`, so a gate whose only home was check:all was counted as running nowhere while check:register spawned it as a child process every night. Three of the nine were checked against the register's own log from run 51675181525 and all three had printed their verdict inside it. The set is now what a machine executes, and the nine credited through a step are named in the counter's output every run. 25 DEC 2026, SECOND CORRECTION THE SAME NIGHT, 22 -> 19: `pnpm lint`, `pnpm test` and `pnpm typecheck` name three register gates without the `check:` prefix and every reader in this file wanted the prefix, so three gates the JS job runs on every push were listed as running nowhere. The bare form now counts, but only when the name is a gate the register knows.",
- "ceiling": 19,
- "gates": [
-  "check:frame-pairs",
-  "check:pack-provenance",
-  "check:used-font",
-  "check:font-legibility",
-  "check:contrast-rendered",
-  "check:shell-under-500",
-  "check:current-marker",
-  "check:drawer-theme",
-  "check:surface-contrast",
-  "check:failure-states",
-  "check:pos-round1",
-  "check:bundle-fresh",
-  "check:capture-mode",
-  "check:build-id",
-  "check:target-size",
-  "check:focus-ring",
-  "check:icons",
-  "check:bidi",
-  "check:text"
- ]
+  "note": "The register's gates that no machine runs. Measured 24 Dec 2026 by reading EVERY `declared=(...)` array in ci.yml, not the first one: the manifest used to read one array, so the design-gates loop - which runs check:money, check:contrast, check:format and check:tables - was invisible and its gates were reported as running nowhere. The number fell from 66 to 24 because the measurement got better, not because anything was wired. The number may only fall; a gate added to a step and a ceiling that does not move in the same commit are two facts that contradict each other. On 24 Dec the counter stopped truncating at a ')' inside a comment in the array; reading the array whole took the number from 47 to 31 in one commit, which is the counter finding more of itself for the sixth time. Nothing was wired in that move. MEASURED AGAIN 25 DEC 2026, 31 -> 22, AND THE DROP IS THE COUNTER GETTING HONEST: the run-nowhere set was `!CI_ARRAY.includes(name)`, so a gate whose only home was check:all was counted as running nowhere while check:register spawned it as a child process every night. Three of the nine were checked against the register's own log from run 51675181525 and all three had printed their verdict inside it. The set is now what a machine executes, and the nine credited through a step are named in the counter's output every run. 25 DEC 2026, SECOND CORRECTION THE SAME NIGHT, 22 -> 19: `pnpm lint`, `pnpm test` and `pnpm typecheck` name three register gates without the `check:` prefix and every reader in this file wanted the prefix, so three gates the JS job runs on every push were listed as running nowhere. The bare form now counts, but only when the name is a gate the register knows. 25 DEC 2026, THIRD MOVE THE SAME NIGHT, 19 -> 14: the six gates that declare a population sentence and were not steps of check:all (check:icons, check:frame-pairs, check:pack-provenance, check:rawkeys, check:contrast-rendered, check:target-size) joined the register, because check:populations had been re-running them and the duplication was the whole reason a 30-minute job ceiling cancelled two verdicts. This drop is work done, not measurement: those six now run inside check:register on every push, and the six names are absent from the list below for that reason.",
+  "ceiling": 14,
+  "gates": [
+    "check:used-font",
+    "check:font-legibility",
+    "check:shell-under-500",
+    "check:current-marker",
+    "check:drawer-theme",
+    "check:surface-contrast",
+    "check:failure-states",
+    "check:pos-round1",
+    "check:bundle-fresh",
+    "check:capture-mode",
+    "check:build-id",
+    "check:focus-ring",
+    "check:bidi",
+    "check:text"
+  ]
 }

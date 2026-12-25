@@ -224,16 +224,21 @@ jobs:
             exit 1
           fi
           echo "all ${#ran[@]} design gates passed"
-      # FIFTY STATIC GATES RAN NOWHERE. The register says these exist; the JS job ran twelve
-      # design gates and the i18n/label/icon checks, and these fifty - which need no browser,
-      # no database and no font - were run by nobody unless a lane remembered. A guarantee
-      # nothing checks is a document, so they run here and the job fails when one does.
+      # THE GATES THE REGISTER DOES NOT RUN, AND NOTHING ELSE. This was a hand-written list of 49 gates that
+      # ran beside the full register, so one check could be red in two places at once - measured 25 Dec 2026,
+      # when check:announced-errors went red here and inside check:register at the same moment and a reader
+      # took "CI green except one gate" for the state of the project. The register now owns every gate it
+      # runs (design-gates.yml -> check:register -> check:all), so this step names only the 19 that are NOT
+      # steps of check:all: they have no other machine, and deleting the whole list took their execution with
+      # it. The register's own counter caught that within the hour - 105 of the runner's 113 gates "running
+      # on no machine" against a ceiling of 19 - which is the counter doing what it exists for.
+      # SO THE LIST IS A RECONCILIATION, NOT A CONVENIENCE: a gate added to check:all must leave this list in
+      # the same commit, and check:manifest reads every workflow for names, so the two cannot drift silently.
       # NO WARN-ONLY MODE: a gate that cannot fail is the thing this step exists to fix.
-      # Excluded on purpose, and named rather than silently skipped: the 33 gates that
-      # render frames need a browser and are not in this job; check:api-tests,
-      # check:web-tests, check:body-attr, check:licence-activation and check:upgrade-path
-      # need python or a database; check:all, check:icons:update and check:text:plant are
-      # not gates (an aggregate and two write modes).
+      # Excluded on purpose, and named rather than silently skipped: check:api-tests, check:web-tests,
+      # check:body-attr, check:licence-activation and check:upgrade-path need python or a database and run in
+      # the API job; check:all, check:icons:update and check:text:plant are not gates (an aggregate and two
+      # write modes).
       #
       # THREE GATES WERE IN THIS LIST AND COULD NOT PASS HERE. They are out of the loop, with
       # their real status written down rather than a green tick over an abstention:
@@ -250,6 +255,47 @@ jobs:
       # the register and this job agree. Do not put any of the three back in the loop: an exit
       # code that means "not measured" is not a gate result, and this step's pass line is only
       # allowed to count gates that actually decided something.
+      - name: The gates the register does not run (no browser, no database, no font)
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          declared=(check:announced-errors check:cause-arms check:conflict-markers
+                    check:frames-provenance check:hidden-overlay check:lock-matches-manifest
+                    check:migration-versions check:packaged-trust check:permission-callsites
+                    check:perm-coverage check:permission-strings check:permissions-source
+                    check:printed-equals-compared check:rehearsal-key check:route-coverage
+                    check:statehierarchy check:theme-tokens check:three-states
+                    check:title-facts)
+          ran=(); failed=(); timed_out=()
+          for gate in "${declared[@]}"; do
+            echo "== $gate"
+            ran+=("$gate")
+            rc=0
+            timeout 600 pnpm run "$gate" || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$gate")
+              echo "::error title=$gate::$gate timed out - NOT MEASURED, which is not a pass"
+            elif [ "$rc" != 0 ]; then
+              failed+=("$gate")
+              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
+            fi
+          done
+          {
+            echo "### The gates the register does not run"
+            echo ""
+            echo "| ran | failed | not measured |"
+            echo "| --- | ------ | ------------ |"
+            echo "| ${#ran[@]} | ${#failed[@]} | ${#timed_out[@]} |"
+            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed:** ${failed[*]}"; fi
+            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Not measured (timed out):** ${timed_out[*]}"; fi
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ ${#failed[@]} -gt 0 ] || [ ${#timed_out[@]} -gt 0 ]; then
+            echo ""
+            echo "FAILED GATES: ${failed[*]:-none}${timed_out[*]:+ (not measured: ${timed_out[*]})}"
+            exit 1
+          fi
+          echo "all ${#ran[@]} gates the register does not run passed"
       # THE GATES THAT MEASURE THE RENDERED PAGE RAN BEFORE ANYTHING RENDERED IT. On 22 Dec the
       # register step reported three gates that declare a population sentence and never print it -
       # check:rawkeys (which throws at import), check:painted and check:x-scroll (which measure

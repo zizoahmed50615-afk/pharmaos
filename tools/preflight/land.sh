@@ -77,17 +77,55 @@ fi
 
 CHANGED="$(git status --porcelain)"
 
-echo "== 1/5 ruff ratchet"
+echo "== 1/8 ruff ratchet"
 ( cd apps/api && "$PYTHON" ../../tools/lint-rules/check_ruff.py --ratchet ../../tools/lint-rules/ruff.ratchet.json )
 
-if echo "$CHANGED" | grep -q "^.. apps/web/"; then
-  echo "== 2/5 web: tsc, i18n, copy register"
+if echo "$CHANGED" | grep -qE "^.. (apps/web/|tools/|packages/|eslint\.config\.mjs)"; then
+  # ESLINT IS IN THIS CHAIN BECAUSE IT WAS NOT, AND A BROKEN .mjs REACHED A RUNNER. On 2026-12-25 a batch
+  # landed with an unused import in apps/web/scripts/check-register.mjs. Every step of this chain was green -
+  # ruff for Python, tsc for types, i18n, copy register, the handoff, the suite manifest - and CI's
+  # `Run pnpm lint` failed on the language most of this repository is written in. The instrument that
+  # enforces the rule existed (eslint.config.mjs, and check:all runs `lint`); this chain had a hole the shape
+  # of a language. The population is the repository's own lint script's, so there is one list and not two.
+  echo "== 2/8 web: eslint, tsc, i18n, copy register"
+  npx --no-install eslint apps/web packages/ui/src packages/db packages/shared tools
   ( cd apps/web && npx --no-install tsc --noEmit )
   ( cd apps/web && node scripts/check-i18n.mjs )
   ( cd apps/web && node ../../tools/design-rules/check-copy-register.mjs )
 else
-  echo "== 2/5 web gates skipped: nothing under apps/web changed"
+  echo "== 2/8 web gates skipped: nothing under apps/web, tools or packages changed"
 fi
+
+# EVERY LANGUAGE WITH A LINTER GETS A STEP, AND A LANGUAGE WITH NO LINTER SAYS SO RATHER THAN PASSING.
+# Asked of this chain on 2026-12-25, after eslint turned out to be missing: the languages here are Python
+# (ruff, step 1), TypeScript/JavaScript/TSX (eslint, step 2), SQL (the migration gate, step 4), and shell.
+# Shell has no linter installed in this repository - no shellcheck binary, no .shellcheckrc, nothing in any
+# workflow - so the most this chain can honestly do is the parser: `bash -n` reads a whole file and reports
+# a syntax error without running it. 34 tracked scripts, about a second, and it can fail the land.
+# PowerShell (42 .ps1 files) has no analyzer here either; prettier formats it and nothing parses it, and
+# that gap is written down here rather than left to be discovered by a broken installer.
+echo "== 3/8 shell: every .sh parses, including the ones this batch adds"
+# --others --exclude-standard, because a script this batch ADDS is untracked until the staging two steps
+# down, and `git ls-files` alone would read the tree as it was before the batch. That is the exact defect
+# the suite-manifest step below was moved for on 2026-12-25: a gate positioned before the thing it measures
+# looked, reported success, and was looking at the wrong moment.
+SHELL_FILES="$(git ls-files --cached --others --exclude-standard '*.sh')"
+[ -n "$SHELL_FILES" ] || { echo "land: git ls-files named no .sh file, which cannot be true" >&2; exit 2; }
+SHELL_COUNT=0
+while IFS= read -r f; do
+  bash -n "$f" || { echo "land: $f does not parse - bash -n refused it" >&2; exit 1; }
+  SHELL_COUNT=$((SHELL_COUNT + 1))
+done <<< "$SHELL_FILES"
+echo "   $SHELL_COUNT script(s) parse"
+
+# FORMATTING IS THE SAME QUESTION FOR THE FILE TYPES NO LINTER READS: YAML, Markdown, CSS and JSON have no
+# eslint and no ruff, and prettier is the only thing in this repository that reads them. It is in check:all
+# and it was not in this chain, so a land could push a workflow or a document that the register would reject
+# on the next push. Its population is the owned list (tools/design-rules/prettier-owned.json), which is a
+# ratchet: only owned files must be formatted, and a NEW file is unowned until someone adds it - that is a
+# separate population gap, named here rather than fixed here.
+echo "== 4/8 format: every owned file is formatted"
+node tools/design-rules/check-format.mjs
 
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   # The handoff gate refuses a URL whose port is not PHARMAOS_QA_PORT, and a person setting one and
@@ -97,14 +135,14 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
     PHARMAOS_QA_PORT="$(printf '%s' "$TEST_DATABASE_URL" | sed -n 's#.*:\([0-9][0-9]*\)/.*#\1#p')"
     export PHARMAOS_QA_PORT
   fi
-  echo "== 3/5 lane handoff (database, port $PHARMAOS_QA_PORT)"
+  echo "== 5/8 lane handoff (database, port $PHARMAOS_QA_PORT)"
   bash tools/preflight/lane-handoff.sh
 else
-  echo "== 3/5 lane handoff (no TEST_DATABASE_URL: checks 5 and 6 will report NOT RUN)"
+  echo "== 5/8 lane handoff (no TEST_DATABASE_URL: the touched tests will report NOT RUN)"
   bash tools/preflight/lane-handoff.sh
 fi
 
-echo "== 4/6 the suite files this batch touched"
+echo "== 6/8 the suite files this batch touched"
 # A DELETED TEST FILE HAS NO TESTS TO RUN. The list came from `git status`, so removing a test file put
 # its path in it and pytest answered "file or directory not found ... collected 0 items" - a red with no
 # subject, on the batch that was trying to delete a file. Filtered to what is still on disk.
@@ -131,11 +169,11 @@ fi
 # before the batch. The land went through. A gate positioned before the thing it measures is the same
 # defect as a counter that reads one array: it looked, it reported success, and it was looking at the
 # wrong moment. Staging first is what makes the check's population the batch.
-echo "== 5/6 stage, then check the suite manifest names every test file in the tree"
+echo "== 7/8 stage, then check the suite manifest names every test file in the tree"
 git add -A
 ( cd apps/api && "$PYTHON" scripts/check-suite-population.py )
 
-echo "== 6/6 commit, push, confirm"
+echo "== 8/8 commit, push, confirm"
 git commit -q -F "$MSG"
 SHA="$(git rev-parse HEAD)"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \

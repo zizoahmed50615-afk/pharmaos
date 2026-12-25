@@ -623,9 +623,25 @@ console.log(
 // out of several is the same defect as a scan whose population is one directory out of several: not a lie,
 // a truth about a smaller thing than the reader assumes. Both forms are read now, the multi-line array and
 // the one written on the same line as `declared=(`.
+// EVERY WORKFLOW, NOT ci.yml ALONE. On 2026-12-25 the static register subset was removed from ci.yml so that
+// design-gates.yml owns the register - one owner per check - and this counter immediately reported 105 of 113
+// gates running on no machine and 4 of them proven able to fail, against a floor of 57. No gate had lost its
+// machine: the file this counter read had stopped naming them, and the one workflow that does name the
+// register (design-gates.yml, via `check:register`) was outside its population. A counter whose population is
+// one file out of a directory is the same defect as one whose population is one array out of a file.
+const WORKFLOW_FILES = (() => {
+  try {
+    return readdirSync(join(ROOT, '.github/workflows'))
+      .filter((f) => /\.ya?ml$/.test(f))
+      .sort()
+      .map((f) => join(ROOT, '.github/workflows', f));
+  } catch {
+    return [];
+  }
+})();
 const CI_ARRAY = (() => {
   try {
-    const yml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+    const yml = WORKFLOW_FILES.map((f) => readFileSync(f, 'utf8')).join('\n');
     const names = [];
     // A ')' INSIDE A COMMENT CLOSES A NON-GREEDY MATCH, and that is how eight gates I had just wired
     // were still reported as running nowhere: the comment above the array said "(24 Dec)" and the
@@ -833,8 +849,8 @@ const populationProof = (() => {
   const listedButNeverMentioned = gated.filter((name) => !runs.has(name));
   return {
     sources: [
-      `every declared=(...) array in ci.yml (${(CI_ARRAY ?? []).length} name(s))`,
-      'every direct pnpm/npm check:* call in a non-comment line of ci.yml',
+      `every declared=(...) array in every workflow under .github/workflows (${(CI_ARRAY ?? []).length} name(s))`,
+      'every direct pnpm/npm check:* call in a non-comment line of those files,',
       `every check:* script in apps/web/package.json (${scriptNames.length}), followed through the scripts that call them`,
     ],
     runs,

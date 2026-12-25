@@ -45,11 +45,17 @@ if [ "$MODE" = "--layers" ]; then
   if [ "$before" -eq 0 ]; then
     seed="INSERT INTO medications (trade_name, trade_name_ar, name_key) VALUES ($ARABIC, $ARABIC, pharmaos_search_key($ARABIC));"
   fi
+  # ONE -c PER STATEMENT, BECAUSE psql PRINTS ONLY THE LAST ONE'S RESULT. Measured 25 Dec 2026 on the QA
+  # cluster: `psql -At -F ' ' -q -c "BEGIN; SELECT 1; SELECT 2; ROLLBACK;"` prints NOTHING, because the last
+  # command in the string is ROLLBACK and that is the only result psql returns - so this check's two counts
+  # were always empty, `whole` and `word` were always unset, and the script answered "FAIL: the layer queries
+  # did not run" on every database it was ever pointed at. The same session, three -c options, explicit BEGIN:
+  # the seed and the SELECT are inside the transaction, the SELECT is the statement whose result is printed,
+  # and the ROLLBACK still leaves the database as it found it.
   read -r whole word < <(
-    "$PSQL" "$DSN" -At -F ' ' -q -c "
-      BEGIN;
-      $seed
-      SELECT
+    "$PSQL" "$DSN" -At -F ' ' -q \
+      -c "BEGIN; $seed" \
+      -c "SELECT
         (SELECT count(*) FROM medications
           WHERE NOT is_deleted
             AND name_ar_key % pharmaos_search_key('$TYPO')
@@ -57,8 +63,8 @@ if [ "$MODE" = "--layers" ]; then
         (SELECT count(*) FROM medications
           WHERE NOT is_deleted
             AND pharmaos_search_key('$TYPO') <% name_ar_key
-            AND word_similarity(pharmaos_search_key('$TYPO'), name_ar_key) >= 0.70);
-      ROLLBACK;" 2>&1
+            AND word_similarity(pharmaos_search_key('$TYPO'), name_ar_key) >= 0.70)" \
+      -c "ROLLBACK" 2>&1
   )
   after=$("$PSQL" "$DSN" -Atc "$COUNT_SQL" 2>&1)
   if [ -z "${word:-}" ] || ! [ "${whole:-x}" -ge 0 ] 2>/dev/null || ! [ "$word" -ge 0 ] 2>/dev/null; then
@@ -80,7 +86,6 @@ if [ "$MODE" = "--layers" ]; then
   exit 0
 fi
 
-fi
 
 if [ "$MODE" = "--raw" ]; then
   left="'$CORRECT'"; right="'$TYPO'"

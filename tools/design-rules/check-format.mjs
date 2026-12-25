@@ -54,15 +54,43 @@ const unformatted = different
 const unowned = unformatted.filter((file) => !owned.has(file));
 const brokenOwned = unformatted.filter((file) => owned.has(file));
 
+// A FILE THIS BATCH TOUCHES AND DOES NOT FORMAT IS THE HOLE THE OWNED LIST COULD NOT SEE. The list is a
+// ratchet over named files, and a NEW file is unowned until someone remembers to add it - so "every owned
+// file is formatted" stayed true while the batch's own file was not. Asked of this gate on 2026-12-25,
+// after a land chain turned out not to run prettier at all: the answer is a second population, the files
+// the batch changed. An unformatted file the batch touched must be formatted or added to the owned list in
+// the same commit, and the gate names it rather than counting it.
+const touched = (() => {
+  const git = (args) => {
+    try {
+      return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      return '';
+    }
+  };
+  const names = `${git(['diff', '--name-only', 'HEAD'])}${git(['diff', '--name-only', '--cached'])}${git(['ls-files', '--others', '--exclude-standard'])}`;
+  return new Set(
+    names
+      .split('\n')
+      .map((f) => f.trim())
+      .filter(Boolean),
+  );
+})();
+const touchedUnformatted = unformatted.filter((file) => touched.has(file) && !owned.has(file));
+
 console.log(
   `format: ${unowned.length} file(s) not yet formatted, ${owned.size} owned` +
     (brokenOwned.length ? `, ${brokenOwned.length} owned file(s) NOT formatted` : ''),
 );
-if (brokenOwned.length) {
-  for (const file of brokenOwned) console.log(`  NOT FORMATTED  ${file}`);
+if (brokenOwned.length || touchedUnformatted.length) {
+  for (const file of brokenOwned) console.log(`  NOT FORMATTED  ${file} (owned)`);
+  for (const file of touchedUnformatted)
+    console.log(`  NOT FORMATTED  ${file} (this batch touched it)`);
   console.log(
-    '\nAn owned file must be formatted. If you rewrote one substantially, format it and keep it in the list; if you added a file, add it to tools/design-rules/prettier-owned.json in the same commit.',
+    '\nAn owned file must be formatted, and so must a file this batch touched. Format it, or add it to tools/design-rules/prettier-owned.json in the same commit with the reason it is not being formatted now.',
   );
   process.exit(1);
 }
-console.log('format: every owned file is formatted');
+console.log(
+  `format: every owned file is formatted, and every file this batch touched is formatted or owned (${touched.size} touched)`,
+);

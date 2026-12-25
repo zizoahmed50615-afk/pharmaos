@@ -20,7 +20,7 @@
 // Output: <out>/real-<tag?-><path>-<width>-<theme>[-end].png, plus a JSON line per frame
 // on stdout carrying the path, the sha256 and the document height, so a report can cite
 // the file it actually wrote.
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 
@@ -47,6 +47,46 @@ const WIDTHS = opt('widths', '390x844:phone,1440x1000:desktop')
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+// ---------------- provenance the rig reads for itself ----------------
+
+// The commit the served build came from, with `+dirty` when the worktree it was built in was not
+// clean - a frame whose tree differs from the commit is a frame whose commit does not describe it.
+function treeCommit() {
+  try {
+    const cwd = new URL('../..', import.meta.url).pathname;
+    const sha = execSync('git rev-parse HEAD', { cwd, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+    const dirty = execSync('git status --porcelain', { cwd, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim();
+    return dirty ? `${sha}+dirty` : sha;
+  } catch {
+    return null;
+  }
+}
+
+// What the API behind the served build says about its licence: status, hwid and validity. Read from
+// the API rather than from an environment variable, because the frame's licence is a property of the
+// process that answered it.
+async function licenceFacts() {
+  const base = process.env.PHARMAOS_API_INTERNAL_URL ?? 'http://127.0.0.1:8000';
+  try {
+    const r = await Promise.race([
+      fetch(`${base}/api/v1/license/status`),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('licence status timed out')), 4000),
+      ),
+    ]);
+    if (!r.ok) return { error: `status ${r.status}` };
+    const body = await r.json();
+    const d = body?.data ?? {};
+    return { status: d.status ?? null, hwid: d.hwid ?? null, validUntil: d.valid_until ?? null };
+  } catch (e) {
+    return { error: String(e?.message ?? e) };
+  }
+}
 
 // ---------------- the server ----------------
 
@@ -621,8 +661,24 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     // instrument reported success while showing a state that never happened - a stale server
     // on the port, a tree transplanted out of a commit, a write silently refused for a missing
     // cookie. All three would have been caught by these three fields disagreeing.
-    commit: process.env.REAL_COMMIT ?? null,
-    port: process.env.REAL_PORT ?? null,
+    // THE COMMIT IS READ FROM THE TREE, NOT FROM AN ENVIRONMENT VARIABLE SOMEBODY REMEMBERED TO
+    // SET. Both of these were `process.env.REAL_* ?? null` and every frame produced so far carried
+    // commit: null and port: null - provenance that looks like provenance. The tree the build was
+    // made from is a fact the rig can read, and the port it spawned on is a fact it already holds.
+    commit: treeCommit(),
+    port: PORT,
+    // IS THIS A REAL SERVED ROUTE. This rig only ever shoots one, so the field is a constant here -
+    // and it is here because a frame read months from now should not have to infer it from the
+    // rig's name.
+    servedRoute: true,
+    // THE ONE THING THE RIG CANNOT DERIVE, DECLARED AND CARRIED WITH THE FRAME. The API reports the
+    // licence's status and hwid but not the kid that signed it, so a process serving with the
+    // development keyring merged in looks identical to a shipped one from the outside. The operator
+    // says which keyring served the frame and the file records it beside the picture, instead of
+    // the fact living in a chat message: `shipped` (default) or `dev-plus-shipped`.
+    keyring: opt('keyring', 'shipped'),
+    licenceId: opt('licence-id', null),
+    licence: await licenceFacts(),
     // THE SERVER THIS PROCESS STARTED IS THE SERVER THAT ANSWERED. Leaving this null unless a
     // caller happened to pass REAL_SERVER_PID made every frame from a wrapper that did not pass
     // it a record that could not name its own server - provenance that looks like provenance.

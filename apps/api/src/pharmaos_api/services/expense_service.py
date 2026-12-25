@@ -243,6 +243,24 @@ async def create_expense(
     session.add(expense)
     await session.flush()
     await session.refresh(expense)
+    # BOOKED MONEY IS AN AUDITED ACT, in the caller's transaction: a row in the ledger with no
+    # row in the trail is a payment nobody can account for later.
+    await audit_service.record(
+        session,
+        AuditAction.EXPENSE_CREATED,
+        actor=actor,
+        branch_id=expense.branch_id,
+        entity_type="expense",
+        entity_id=expense.id,
+        metadata={
+            "amount": str(expense.amount),
+            "currency": expense.currency_code,
+            "expense_category_id": str(expense.expense_category_id),
+            "expense_date": expense.expense_date.isoformat(),
+            "payment_method": expense.payment_method,
+            "cash_session_id": str(expense.cash_session_id) if expense.cash_session_id else None,
+        },
+    )
     return expense
 
 
@@ -354,9 +372,27 @@ async def update_expense(
     if not financial:
         if "description" in changes:
             val = changes["description"]
+            before = expense.description
             expense.description = str(val).strip() or None if val else None
             expense.updated_by = actor.id
             await session.flush()
+            # The amounts did not move, and the row says so with both of them equal rather than
+            # leaving a reader to work out whether "corrected" meant money.
+            await audit_service.record(
+                session,
+                AuditAction.EXPENSE_CORRECTED,
+                actor=actor,
+                branch_id=expense.branch_id,
+                entity_type="expense",
+                entity_id=expense.id,
+                metadata={
+                    "changed": ["description"],
+                    "amount_before": str(expense.amount),
+                    "amount_after": str(expense.amount),
+                    "description_before": before,
+                    "description_after": expense.description,
+                },
+            )
             await session.refresh(expense)
         return expense
 
@@ -421,6 +457,30 @@ async def update_expense(
     session.add(corrected)
     await session.flush()
     await session.refresh(corrected)
+    # THE CORRECTION NAMES BOTH SIDES AND BOTH ROWS. The original is reversed rather than edited,
+    # so a reader who only has this entry must be able to see what was booked, what replaced it,
+    # and which two rows carry them.
+    await audit_service.record(
+        session,
+        AuditAction.EXPENSE_CORRECTED,
+        actor=actor,
+        branch_id=expense.branch_id,
+        entity_type="expense",
+        entity_id=expense.id,
+        metadata={
+            "changed": sorted(financial),
+            "amount_before": str(expense.amount),
+            "amount_after": str(corrected.amount),
+            "currency": expense.currency_code,
+            "expense_category_id_before": str(expense.expense_category_id),
+            "expense_category_id_after": str(corrected.expense_category_id),
+            "expense_date_before": expense.expense_date.isoformat(),
+            "expense_date_after": corrected.expense_date.isoformat(),
+            "payment_method_before": expense.payment_method,
+            "payment_method_after": corrected.payment_method,
+            "corrected_expense_id": str(corrected.id),
+        },
+    )
     return corrected
 
 

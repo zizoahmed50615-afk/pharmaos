@@ -135,6 +135,13 @@ class AuditAction:
     EMPLOYEE_STATUS_CHANGED = "employee.status_changed"
     EMPLOYMENT_UPDATED = "employee.employment_updated"
     # Finance
+    # AN EXPENSE IS MONEY OUT, SO BOOKING ONE AND CORRECTING ONE ARE BOTH AUDITED. Until
+    # 2026-12-25 only the deletion was: the row appeared in the ledger and in no audit trail, and
+    # a correction - which reverses the original and books a new row - left the reversal as the
+    # only record that anything had moved. `expense.corrected` carries the amounts on BOTH sides,
+    # because "corrected" without before and after is a sentence a manager cannot check.
+    EXPENSE_CREATED = "expense.created"
+    EXPENSE_CORRECTED = "expense.corrected"
     EXPENSE_DELETED = "expense.deleted"
     CUSTOMER_BRANCHES_CHANGED = "customer.branches_changed"
     SETTINGS_CHANGED = "settings.changed"

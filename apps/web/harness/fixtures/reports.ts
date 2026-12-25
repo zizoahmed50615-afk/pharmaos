@@ -225,70 +225,12 @@ export const reportsFixtures: Record<string, unknown> = {
       trend: [],
     },
   },
-  '/api/v1/reports/sales': {
-    success: true,
-    data: {
-      date_from: '2026-12-01',
-      date_to: '2026-12-16',
-      granularity: 'day',
-      // Which accounting basis the figures were computed on. The screen names it, because a
-      // cash-basis total and an accrual one differ and the number alone cannot say which.
-      basis: 'accrual',
-      // Sales paid with MORE THAN ONE TENDER. The three buckets below add up to summary.invoice_count
-      // exactly (148 + 52 + 14 = 214), so this fixture has no split sale in it and says 0. A split
-      // sale would sit in two buckets, and the buckets would then sum to more than the invoice count
-      // - which is the discrepancy this field exists to explain. The field is here because the API
-      // sends it and the contract test compares both directions: a fixture that omits it photographs
-      // a row shape the server cannot send.
-      mixed_invoice_count: 0,
-      summary: {
-        gross_sales: '18450.00',
-        subtotal: '18450.00',
-        discount_total: '620.00',
-        tax_total: '0.00',
-        tax_rate_status: 'unread',
-        refunds_total: '215.00',
-        net_sales: '17615.00',
-        invoice_count: 214,
-        refund_count: 3,
-        avg_invoice: '82.31',
-      },
-      by_payment_method: [
-        { method: 'cash', count: 148, total: '11240.00' },
-        { method: 'card', count: 52, total: '5985.00' },
-        { method: 'store_credit', count: 14, total: '1225.00' },
-      ],
-      by_refund_method: [{ method: 'cash', count: 3, total: '215.00' }],
-      trend: [
-        { bucket: '2026-12-14', count: 61, total: '5210.00' },
-        { bucket: '2026-12-15', count: 74, total: '6390.00' },
-        { bucket: '2026-12-16', count: 79, total: '6850.00' },
-      ],
-      top_items: [
-        {
-          medication_id: 'm4',
-          name_ar: 'باراسيتامول 500 مجم 20 قرص',
-          name: 'Paracetamol 500',
-          revenue: '3120.00',
-          qty_smallest: '260',
-        },
-        {
-          medication_id: 'm1',
-          name_ar: 'أموكسيسيلين 500 مجم',
-          name: 'Amoxicillin 500',
-          revenue: '2415.00',
-          qty_smallest: '69',
-        },
-        {
-          medication_id: 'm2',
-          name_ar: 'أوجمنتين 1 جم 14 قرص',
-          name: 'Augmentin 1g',
-          revenue: '1850.00',
-          qty_smallest: '20',
-        },
-      ],
-    },
-  },
+  // THE SALES REPORT IS NOT IN THIS FILE, DELIBERATELY. entry.tsx answers every
+  // /api/v1/reports/ path itself (entry.tsx:2316), from harness/reports-data.ts, which computes
+  // every figure from the requested date_from/date_to/granularity. A static entry here was the
+  // original defect - it answered 2026-12-01..16 whatever the query said, and a review spent a
+  // night on a filter/chart disagreement that was the instrument's fault - and it survived as dead
+  // weight that still printed the old window to anyone who grepped for the payload. It is gone.
   // THE SUPPLIER LIST IS NOT DECLARED HERE. It lives in fixtures/purchases.ts, the family that
   // owns suppliers; this file declared it a second time as well, and which copy a screen got was
   // decided by the spread order. Removed 20 December 2026, with check:fixtures-queue red.

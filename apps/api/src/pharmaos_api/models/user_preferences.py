@@ -24,3 +24,4 @@ class UserPreferences(MandatoryAuditMixin, Base):
         String(10), nullable=False, server_default=text("'normal'")
     )
     locale: Mapped[str] = mapped_column(String(5), nullable=False, server_default=text("'ar'"))
+    accent: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'blue'"))

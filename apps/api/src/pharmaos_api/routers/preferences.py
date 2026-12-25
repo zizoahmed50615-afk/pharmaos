@@ -30,16 +30,34 @@ from pharmaos_api.security.csrf import enforce_csrf
 router = APIRouter(prefix="/api/v1", tags=["preferences"])
 
 Theme = Literal["light", "dark", "system"]
+# The ten sets, in the order the screen shows them. The database carries the same list as a CHECK
+# constraint (20261226001200); a test reads both back and fails if they ever disagree.
+Accent = Literal[
+    "blue",
+    "teal",
+    "emerald",
+    "olive",
+    "amber",
+    "orange",
+    "rose",
+    "violet",
+    "indigo",
+    "slate",
+]
 FontSize = Literal["normal", "large", "larger"]
 Locale = Literal["ar", "en"]
 
-DEFAULTS = {"theme": "system", "font_size": "normal", "locale": "ar"}
+DEFAULTS = {"theme": "system", "font_size": "normal", "locale": "ar", "accent": "blue"}
 
 
 class PreferencesIn(BaseModel):
     theme: Theme
     font_size: FontSize
     locale: Locale
+    # OPTIONAL, AND ABSENT MEANS "KEEP THE ONE I HAVE". A required field would make every client
+    # that predates the accent send a request the API refuses, and would reset a chosen accent to
+    # the default on any writer that only meant to change the text size.
+    accent: Accent | None = None
 
 
 def _payload(row: UserPreferences | None) -> dict[str, object]:
@@ -56,9 +74,16 @@ def _payload(row: UserPreferences | None) -> dict[str, object]:
             "theme": DEFAULTS["theme"],
             "font_size": DEFAULTS["font_size"],
             "locale": DEFAULTS["locale"],
+            "accent": DEFAULTS["accent"],
             "stored": False,
         }
-    return {"theme": row.theme, "font_size": row.font_size, "locale": row.locale, "stored": True}
+    return {
+        "theme": row.theme,
+        "font_size": row.font_size,
+        "locale": row.locale,
+        "accent": row.accent or DEFAULTS["accent"],
+        "stored": True,
+    }
 
 
 class PreferencesData(BaseModel):
@@ -72,6 +97,7 @@ class PreferencesData(BaseModel):
     theme: str
     font_size: str
     locale: str
+    accent: str
     stored: bool
 
 
@@ -120,6 +146,7 @@ async def put_preferences(
             theme=body.theme,
             font_size=body.font_size,
             locale=body.locale,
+            accent=body.accent or DEFAULTS["accent"],
             created_by=current_user.id,
             updated_by=current_user.id,
         )
@@ -128,6 +155,8 @@ async def put_preferences(
         row.theme = body.theme
         row.font_size = body.font_size
         row.locale = body.locale
+        if body.accent is not None:
+            row.accent = body.accent
         row.updated_by = current_user.id
     # The request owns the transaction and commits it once when the route returns
     # (db.CommitOutsideBoundaryError). flush() makes the row visible and surfaces a constraint

@@ -29,6 +29,31 @@ tests). Both guards are load-bearing and both are proven by tests that fail with
 | 11  | Poisoned chain head                               | same failure as 5: detected, persisted, no route back                                                                                                                                                                                                                                                                                                                                                                                                                                          | `test_license_state.py` tamper cases, `test_flag_is_persisted_with_its_reason.py`                                                                            | **open** (`todo-01MAMHK9PAKJAPJZQQC6B5ATCF`)                                                           |
 | 12  | Durable mirror out of step with the chain         | the one-hour `boot_seen` throttle writes the row and the mirror with no chain row (`state.py:505-525`). This path is reasoned, never run: the sandbox that measured 5 had no durable mirror                                                                                                                                                                                                                                                                                                    | nothing                                                                                                                                                      | **open** - must be exercised against a real PostgreSQL                                                 |
 
+## What the first attempt at 8/9 found, so the second does not rediscover it
+
+The cure was attempted at 25 Dec 18:15 and reverted, unlanded, because it is one piece of work and it
+was started with less room than it needs. What it established:
+
+1. **The authoritative mark is the right seam.** `chain.verify_chain` returns
+   `db_high_water_utc = max(high_water_utc) over the whole table`, so a boot at a forward clock poisons
+   the trusted mark for ever. The fix is a second field - the highest mark at or after the LAST
+   ACTIVATION - because an activation is the one event a licensee cannot mint: marks written before it
+   belong to the licence it replaced. Reading that field instead of the table maximum is what makes the
+   boot after a healing activation sell.
+2. **`clock_ahead` cannot be appended to the chain as an incident without a schema change.**
+   `LicenseClockEventV1.event_type` is a closed Literal (`licensing/event.py:24-35`) and a `clock_ahead`
+   event raises `literal_error`. Either the type is added to the closed set deliberately, or the state
+   is carried only in memory and on the status surface. That is a decision, not a detail.
+3. **Four existing tests encode the old policy and will fail on purpose**: `test_clock_rollback_is_tamper`
+   and the two `test_tamper_then_*_file_*` activation tests, plus the boundary test added the same
+   evening. They assert tamper for a clock behind the record; the new vocabulary calls that
+   `clock_ahead`. They are policy tests, not checks being weakened - but the SECURITY assertion in them
+   (not sellable, an old file does not heal it) has to survive the rename, and that is the review the
+   change needs.
+4. The measured acceptance sequence is unchanged and still the target: activate, boot 300 days forward
+   (silent), boot at the correct clock, activate a new file at the correct clock, and the NEXT BOOT MUST
+   BE SELLING.
+
 ## What the open lines need
 
 - **5 and 11 are one piece of work**, and its shape is fixed: a distinct `clock_ahead` status carrying

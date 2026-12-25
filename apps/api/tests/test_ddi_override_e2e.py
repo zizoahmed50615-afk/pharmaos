@@ -23,14 +23,12 @@ import uuid
 
 import httpx
 import pytest
-
-import tests.test_ddi_flow as ddi_flow
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import tests.test_ddi_flow as ddi_flow
 from pharmaos_api.config import get_settings
 from pharmaos_api.models import Branch, DdiAuditLog, Invoice
-
 from tests.test_ddi_flow import (  # the seeding helpers, so the two files cannot drift apart
     _login,
     _seed_med_with_ingredient,

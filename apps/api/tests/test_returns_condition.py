@@ -36,6 +36,7 @@ from pharmaos_api.models import (
 from pharmaos_api.routers.returns import ReturnLineIn
 from pharmaos_api.services import inventory_service, return_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture
@@ -100,7 +101,7 @@ async def _receive(db_session, actor, branch, med_id, *, qty):  # type: ignore[n
         branch_id=branch.id,
         medication_id=uuid.UUID(med_id),
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(qty),
         purchase_price=Decimal("1.00"),
     )
@@ -589,7 +590,7 @@ async def test_the_two_causes_of_destruction_group_without_reading_anyones_prose
     batch = await _receive(db_session, actor, branch, med_id, qty="10")
     # An expired lot the sweep marks: cause 'expired', delta 0 (status only).
     expired = await _receive(db_session, actor, branch, med_id, qty="3")
-    expired.expiry_date = dt.date.today() - dt.timedelta(days=1)
+    expired.expiry_date = pharmacy_today() - dt.timedelta(days=1)
     await db_session.commit()
     await inventory_service.expiry_sweep(db_session)
 
@@ -643,7 +644,7 @@ async def test_an_expired_lot_can_be_written_off_by_a_person_and_leaves_the_coun
     """
     med_id, barcode = await _make_med(db_session)
     batch = await _receive(db_session, actor, branch, med_id, qty="5")
-    batch.expiry_date = dt.date.today() - dt.timedelta(days=3)
+    batch.expiry_date = pharmacy_today() - dt.timedelta(days=3)
     await db_session.commit()
 
     result = await inventory_service.write_off_expired(
@@ -698,7 +699,7 @@ async def test_an_expired_write_off_cannot_strand_a_hold_or_touch_a_live_lot(
     """
     med_id, _ = await _make_med(db_session)
     batch = await _receive(db_session, actor, branch, med_id, qty="4")
-    batch.expiry_date = dt.date.today() - dt.timedelta(days=1)
+    batch.expiry_date = pharmacy_today() - dt.timedelta(days=1)
     batch.held_quantity = Decimal("2")
     await db_session.commit()
 

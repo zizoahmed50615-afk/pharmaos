@@ -17,14 +17,14 @@ import datetime as dt
 import uuid
 
 import httpx
-import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, Medication, Role, User
 from pharmaos_api.security.passwords import hash_password
+from pharmaos_api.timeutil import pharmacy_today
 
-FUTURE = (dt.date.today() + dt.timedelta(days=365)).isoformat()
+FUTURE = (pharmacy_today() + dt.timedelta(days=365)).isoformat()
 MONEY = ("price", "cost", "margin", "value")
 
 #: Operations from the schema walk this file does not call, with the reason. Every entry is a
@@ -126,7 +126,8 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
     await db_session.commit()
 
     # The owner session seeds; the probe logs in as a cashier.
-    from tests.test_financial_cost_gate import _login as owner_login, _receive  # noqa: PLC0415
+    from tests.test_financial_cost_gate import _login as owner_login  # noqa: PLC0415
+    from tests.test_financial_cost_gate import _receive
 
     # the imported helper requires the branch: a seed without one measures E-AUTH-006, not redaction
     csrf = await owner_login(client, db_session, "super_admin", branch.id)
@@ -177,8 +178,8 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
             "/api/v1/reports/inventory/expiry-waste",
             {
                 "branch_id": str(branch.id),
-                "date_from": dt.date.today().isoformat(),
-                "date_to": dt.date.today().isoformat(),
+                "date_from": pharmacy_today().isoformat(),
+                "date_to": pharmacy_today().isoformat(),
             },
         ),
         (
@@ -186,8 +187,8 @@ async def test_which_cost_surfaces_leak_to_a_caller_without_the_permission(
             "/api/v1/reports/profit-loss",
             {
                 "branch_id": str(branch.id),
-                "date_from": dt.date.today().isoformat(),
-                "date_to": dt.date.today().isoformat(),
+                "date_from": pharmacy_today().isoformat(),
+                "date_to": pharmacy_today().isoformat(),
             },
         ),
         ("GET /purchases/orders", "/api/v1/purchases/orders", {"branch_id": str(branch.id)}),

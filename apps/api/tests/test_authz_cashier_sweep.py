@@ -14,7 +14,6 @@ own matrix rather than a copy of it.
 import re
 import uuid
 
-import pytest
 from sqlalchemy import select
 
 from pharmaos_api.models import Branch, Role, User, UserBranch
@@ -87,7 +86,6 @@ async def _cashier(db_session) -> tuple[str, uuid.UUID, set[str]]:  # type: igno
     await db_session.flush()
     db_session.add(UserBranch(user_id=user.id, branch_id=branch.id))
     await db_session.commit()
-    from pharmaos_api.deps import user_has_permission
 
     grants: set[str] = set()
     from pharmaos_api.models import Permission, RolePermission

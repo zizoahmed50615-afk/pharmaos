@@ -7,7 +7,8 @@ has its negative, and the token map is asserted injective.
 
 import pytest
 
-from pharmaos_api.services.arabic_search import _ASCII_TOKENS as _TOKENS, ascii_key as fold
+from pharmaos_api.services.arabic_search import _ASCII_TOKENS as _TOKENS
+from pharmaos_api.services.arabic_search import ascii_key as fold
 
 
 def test_hamza_forms_fold_to_alef():

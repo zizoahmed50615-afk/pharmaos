@@ -24,7 +24,7 @@ from decimal import Decimal
 
 import pytest
 
-from pharmaos_api.services.compliance import eta_adapter, ereceipt_service
+from pharmaos_api.services.compliance import ereceipt_service, eta_adapter
 
 SUBTYPE = "V003"
 

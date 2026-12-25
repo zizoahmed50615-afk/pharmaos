@@ -18,7 +18,7 @@ Three properties are worth pinning, and they are the three a reader would want t
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -189,7 +189,7 @@ async def test_an_expired_grant_stops_authorising_without_being_revoked(
             user_id=viewer.id,
             permission_id=permission.id,
             reason="تغطية انتهت",
-            expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+            expires_at=datetime.now(UTC) - timedelta(minutes=1),
             created_by=viewer.id,
         )
     )

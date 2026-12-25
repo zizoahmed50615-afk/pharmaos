@@ -266,9 +266,8 @@ def test_the_planted_trust_set_stops_the_app_from_serving(
     )
     from pharmaos_api.main import create_app
 
-    with pytest.raises(RuntimeError, match="refusing to start"):
-        with TestClient(create_app()):
-            pass
+    with pytest.raises(RuntimeError, match="refusing to start"), TestClient(create_app()):
+        pass
 
 
 def test_importing_the_app_in_a_production_tree_works(production: None) -> None:

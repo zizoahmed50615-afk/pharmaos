@@ -26,6 +26,16 @@ for name in sorted(files):
     print(f"tests/{name.split('tests/', 1)[1]}")
 PY
 )
+  # THE BACKLOG REACHED ZERO ON 26 DEC 2026, and a tool whose default target list IS the backlog then
+  # refuses to run on the day the backlog is done - the day it matters most, because the conversion the
+  # ratchet measured is now the only thing that could silently regress. So when the ratchet is empty the
+  # default becomes the converted set: every test file that asks the pharmacy for its own day. It is the
+  # slow default (138 files, two runs) and the argument form above is the fast path; what it must never
+  # be is a default that cannot run once the work is finished.
+  if [ "${#targets[@]}" -eq 0 ]; then
+    echo "clock gate: the host-clock ratchet lists no files (backlog zero); checking every file that calls pharmacy_today"
+    mapfile -t targets < <(grep -rl --include='*.py' 'pharmacy_today' "$API/tests" | sed "s|^$API/||" | sort)
+  fi
 fi
 [ "${#targets[@]}" -gt 0 ] || { echo "REFUSING: no files to run" >&2; exit 2; }
 

@@ -12,7 +12,7 @@ Three facts pinned here, because each one used to be a trap at the counter:
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import httpx
@@ -28,6 +28,7 @@ from pharmaos_api.models import (
     MedicationPackaging,
     User,
 )
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
 from tests.pos_catalog_support import make_pos_med
 from tests.test_pos_api import _login, _seed_role_user
@@ -199,7 +200,7 @@ async def test_a_received_product_that_ran_low_keeps_the_short_stock_code(
             branch_id=branch.id,
             medication_id=uuid.UUID(ids["med_id"]),
             batch_number="LOW-1",
-            expiry_date=date.today() + timedelta(days=200),
+            expiry_date=pharmacy_today() + timedelta(days=200),
             quantity=Decimal(2),
             purchase_price=Decimal("2.00"),
         )
@@ -238,7 +239,7 @@ async def test_the_catalogue_tells_never_received_from_sold_out(
             branch_id=branch.id,
             medication_id=uuid.UUID(sold_out["med_id"]),
             batch_number="EMPTY-1",
-            expiry_date=date.today() + timedelta(days=200),
+            expiry_date=pharmacy_today() + timedelta(days=200),
             quantity=Decimal(0),
             purchase_price=Decimal("2.00"),
         )

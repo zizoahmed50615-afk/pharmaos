@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.main import app
 from pharmaos_api.models import Branch, MedicationBatch, StocktakeLine, StocktakeSession
 from pharmaos_api.routers.pos import CountedStock, NeverCountedStock, PosStockEntry
+from pharmaos_api.timeutil import pharmacy_today
 from tests.pos_catalog_support import make_pos_med
 from tests.test_pos_api import _login, _seed_role_user
 
@@ -56,7 +57,7 @@ def _batch(
         branch_id=branch_id,
         medication_id=uuid.UUID(med_id),
         batch_number=batch_number or f"B-{uuid.uuid4().hex[:8]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=days),
+        expiry_date=pharmacy_today() + dt.timedelta(days=days),
         quantity=Decimal(quantity),
         held_quantity=Decimal(held),
         purchase_price=Decimal("2.00"),
@@ -110,7 +111,7 @@ async def test_stock_that_cannot_be_sold_is_unsellable_with_its_batch(
     """The third fact: there is stock, none of it sellable, and the batch says why."""
     await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
-    expiry = dt.date.today() - dt.timedelta(days=40)
+    expiry = pharmacy_today() - dt.timedelta(days=40)
     db_session.add(
         MedicationBatch(
             branch_id=branch.id,

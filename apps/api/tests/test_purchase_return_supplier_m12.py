@@ -19,6 +19,7 @@ from sqlalchemy import text
 from pharmaos_api.models import Branch, Supplier, User
 from pharmaos_api.services import purchase_return_service as svc
 from pharmaos_api.services import purchase_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.test_reports_m5 import _make_med, _po, _receive_lines
 
 
@@ -99,7 +100,7 @@ async def test_a_return_against_the_wrong_supplier_is_refused(
             branch_id=branch.id,
             supplier_id=other_supplier.id,
             lines=[svc.PurchaseReturnLine(batch_id=batch_id, quantity=Decimal("5"))],
-            return_date=dt.date.today(),
+            return_date=pharmacy_today(),
             reason="بضاعة راجعة",
         )
     message = str(refused.value)
@@ -119,7 +120,6 @@ async def test_a_return_of_a_lot_with_no_supplier_is_refused(
     supplier cannot go back until somebody says where it came from."""
     from pharmaos_api.models import Medication
     from pharmaos_api.services import inventory_service
-    from pharmaos_api.timeutil import pharmacy_today
 
     actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
     med = Medication(trade_name=f"دوا {uuid.uuid4().hex[:6]}", trade_name_ar=None)
@@ -144,7 +144,7 @@ async def test_a_return_of_a_lot_with_no_supplier_is_refused(
             branch_id=branch.id,
             supplier_id=supplier.id,
             lines=[svc.PurchaseReturnLine(batch_id=batch.id, quantity=Decimal("2"))],
-            return_date=dt.date.today(),
+            return_date=pharmacy_today(),
             reason="بضاعة بدون مصدر",
         )
     message = str(refused.value)

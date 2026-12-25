@@ -24,9 +24,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, Medication, MedicationBatch
 from pharmaos_api.services.inventory_service import list_inventory
+from pharmaos_api.timeutil import pharmacy_today
 
-FUTURE = dt.date.today() + dt.timedelta(days=365)
-SOONER = dt.date.today() + dt.timedelta(days=30)
+FUTURE = pharmacy_today() + dt.timedelta(days=365)
+SOONER = pharmacy_today() + dt.timedelta(days=30)
 
 
 async def _branch(db_session: AsyncSession) -> Branch:

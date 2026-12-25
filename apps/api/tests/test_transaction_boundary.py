@@ -23,10 +23,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api import db as db_module
+from tests.customer_support import new_customer
 from tests.drawer_support import open_drawer_for_username
 from tests.test_alerts_m6 import _login, _seed_role_user
 from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  # noqa: F401
-from tests.customer_support import new_customer
 
 _API_ROOT = pathlib.Path(__file__).resolve().parents[1] / "src" / "pharmaos_api"
 
@@ -234,7 +234,6 @@ async def test_a_request_rolls_back_when_the_route_raises(
     constraint), and then the request fails. Nothing survives — which is the whole
     difference between a flush and a commit.
     """
-    from pharmaos_api.models import Customer
 
     generator = db_module.get_session()
     session = await generator.__anext__()
@@ -327,7 +326,6 @@ async def test_a_request_that_lost_its_session_cannot_write_back_over_a_restore(
     represented by the session close and the engine reset — which is precisely the
     part of the route the boundary interacts with.
     """
-    from pharmaos_api.models import Customer
 
     generator = db_module.get_session()
     session = await generator.__anext__()
@@ -538,7 +536,7 @@ async def test_a_purchase_return_draft_answers_200_from_a_route(
         json={
             "branch_id": str(branch.id),
             "supplier_id": str(supplier_id),
-            "return_date": dt.date.today().isoformat(),
+            "return_date": pharmacy_today().isoformat(),
             "lines": [{"batch_id": str(batch_id), "quantity": "2"}],
         },
     )
@@ -614,7 +612,7 @@ async def test_a_failure_after_a_purchase_return_leaves_no_draft_behind(
             json={
                 "branch_id": str(branch.id),
                 "supplier_id": str(supplier_id),
-                "return_date": dt.date.today().isoformat(),
+                "return_date": pharmacy_today().isoformat(),
                 "lines": [{"batch_id": str(batch_id), "quantity": "2"}],
             },
         )
@@ -640,7 +638,7 @@ async def test_an_expired_write_off_answers_200_with_its_figures(
     )
     await db_session.execute(
         text("UPDATE medication_batches SET expiry_date = :d WHERE id = :b").bindparams(
-            d=dt.date.today() - dt.timedelta(days=1), b=batch_id
+            d=pharmacy_today() - dt.timedelta(days=1), b=batch_id
         )
     )
     await db_session.commit()

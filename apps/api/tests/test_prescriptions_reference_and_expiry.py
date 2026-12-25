@@ -116,7 +116,7 @@ async def _receive(db_session, actor, branch, med_id, *, qty="100"):  # type: ig
         branch_id=branch.id,
         medication_id=uuid.UUID(med_id),
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(qty),
         purchase_price=Decimal("1.00"),
     )
@@ -150,7 +150,7 @@ async def _make_prescription(
         customer_id=customer_id,
         doctor_name="د. أحمد سمير",
         doctor_license_no="LIC-123",
-        prescription_date=written_on or dt.date.today(),
+        prescription_date=written_on or pharmacy_today(),
         notes="حساسية من البنسلين",
         items=items,
     )
@@ -212,7 +212,7 @@ async def test_concurrent_creates_take_distinct_references(
     body = {
         "branch_id": str(branch.id),
         "doctor_name": "د. منى",
-        "prescription_date": dt.date.today().isoformat(),
+        "prescription_date": pharmacy_today().isoformat(),
         "items": [{"medication_id": med_id, "packaging_id": pkg_id, "quantity": "10"}],
     }
 
@@ -506,7 +506,7 @@ async def test_expired_prescription_reads_expired_not_pending(
     lapse - so the value on the screen is derived, and the filter is derived from the same rule.
     """
     med_id, pkg_id = await _make_med(db_session)
-    written = dt.date.today() - dt.timedelta(days=40)
+    written = pharmacy_today() - dt.timedelta(days=40)
     stale = await _make_prescription(db_session, actor, branch, med_id, pkg_id, written_on=written)
     fresh = await _make_prescription(db_session, actor, branch, med_id, pkg_id)
 
@@ -553,7 +553,7 @@ async def test_expired_prescription_cannot_be_dispensed_or_resolved(
         branch,
         med_id,
         pkg_id,
-        written_on=dt.date.today() - dt.timedelta(days=40),
+        written_on=pharmacy_today() - dt.timedelta(days=40),
     )
     item_id = await _item_id(db_session, stale.id)
 

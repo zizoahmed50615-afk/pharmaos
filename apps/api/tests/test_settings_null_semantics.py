@@ -6,7 +6,6 @@ manager cannot clear a field; if the second breaks, a partial save wipes every f
 send, which is the worse of the two.
 """
 
-import uuid
 from types import SimpleNamespace
 
 import pytest

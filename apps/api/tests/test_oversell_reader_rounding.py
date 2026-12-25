@@ -14,7 +14,6 @@ that prints it, on a fixture chosen so the two conventions cannot agree.
 
 from __future__ import annotations
 
-import datetime as dt
 import pathlib
 import sys
 from decimal import Decimal
@@ -26,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, InvoiceItem, User
 from pharmaos_api.services import inventory_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_skeleton_sale import _drawer, _make_medication, branch, cashier  # noqa: E402,F401
@@ -79,7 +79,7 @@ async def test_a_half_piastre_unit_cost_is_valued_half_up_and_the_summary_agrees
     )
     assert any(i.batch_id is None for i in items), "the sale was not an oversell"
 
-    today = dt.date.today()
+    today = pharmacy_today()
     doc = await inventory_service.oversell_variance_lines(
         db_session, branch_id=branch.id, date_from=today, date_to=today
     )

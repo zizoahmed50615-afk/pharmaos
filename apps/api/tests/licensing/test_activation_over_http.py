@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from cryptography.hazmat.primitives import serialization
 
 from pharmaos_api.licensing.keyring import LicenseKeyRing
 from pharmaos_api.main import create_app

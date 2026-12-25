@@ -19,8 +19,8 @@ from pharmaos_api.licensing import revocation
 from pharmaos_api.licensing.activation import activate_license
 from pharmaos_api.licensing.canonical import canonical_json_bytes
 from pharmaos_api.licensing.errors import LicensingError
-from pharmaos_api.licensing.keyring import LicenseKeyRing
 from pharmaos_api.licensing.external_stores import ExternalStoreProvider
+from pharmaos_api.licensing.keyring import LicenseKeyRing
 from pharmaos_api.licensing.payload import LicensePayloadV1
 from pharmaos_api.licensing.revocation import (
     RevocationPayloadV1,

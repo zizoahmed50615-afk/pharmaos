@@ -61,13 +61,13 @@ async def _expired_batch(
         branch_id=branch.id,
         medication_id=medication_id,
         batch_number=f"SWEEP-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=30),
+        expiry_date=pharmacy_today() + dt.timedelta(days=30),
         quantity=Decimal(5),
         purchase_price=Decimal("2.00"),
     )
     await db_session.execute(
         text("UPDATE medication_batches SET expiry_date = :d WHERE id = :i").bindparams(
-            d=dt.date.today() - dt.timedelta(days=1), i=batch.id
+            d=pharmacy_today() - dt.timedelta(days=1), i=batch.id
         )
     )
     await db_session.commit()
@@ -153,7 +153,7 @@ async def test_an_automatic_run_that_quarantines_moves_the_label(
     assert label is not None
     # THE LABEL IS A UTC INSTANT; THE PHARMACY'S DAY IS NOT THE MACHINE'S. The stored value came
     # back as 2026-12-21T22:47:36+00:00 while Cairo was already on the 22nd, so comparing its date
-    # with dt.date.today() went red for the two hours a night when the two disagree - measured in
+    # with pharmacy_today() went red for the two hours a night when the two disagree - measured in
     # the certification run at 00:47 Cairo on 22 Dec. The day is asked for the way the product
     # defines it, in the device timezone, not the way the machine happens to be set.
     assert (

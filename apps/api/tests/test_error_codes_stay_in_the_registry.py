@@ -27,11 +27,10 @@ fails with the attribute named.
 from __future__ import annotations
 
 import ast
-import io
 import re
 import tokenize
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Iterator
 
 REPO = Path(__file__).resolve().parents[3]
 API_SRC = REPO / "apps/api/src"

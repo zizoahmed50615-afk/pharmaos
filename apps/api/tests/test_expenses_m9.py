@@ -20,6 +20,7 @@ from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Role, User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import expense_service
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture
@@ -109,7 +110,7 @@ async def test_create_expense_derives_currency_from_branch(
         branch_id=branch.id,
         expense_category_id=category.id,
         amount=Decimal("250.00"),
-        expense_date=dt.date.today(),
+        expense_date=pharmacy_today(),
         description="فاتورة كهرباء يوليو",
         payment_method="cash",
     )
@@ -132,7 +133,7 @@ async def test_expense_rejects_inactive_category(
             branch_id=branch.id,
             expense_category_id=inactive.id,
             amount=Decimal("10"),
-            expense_date=dt.date.today(),
+            expense_date=pharmacy_today(),
         )
     assert exc.value.code == ErrorCode.VALIDATION_FAILED
 
@@ -148,7 +149,7 @@ async def test_expense_rejects_non_positive_amount(
             branch_id=branch.id,
             expense_category_id=category.id,
             amount=Decimal("0"),
-            expense_date=dt.date.today(),
+            expense_date=pharmacy_today(),
         )
 
 
@@ -161,7 +162,7 @@ async def test_expense_rejects_unknown_branch(db_session: AsyncSession, actor: U
             branch_id=uuid.uuid4(),
             expense_category_id=category.id,
             amount=Decimal("10"),
-            expense_date=dt.date.today(),
+            expense_date=pharmacy_today(),
         )
 
 
@@ -185,7 +186,7 @@ async def test_a_correction_reverses_the_expense_and_the_list_stops_counting_it(
         branch_id=branch.id,
         expense_category_id=category.id,
         amount=Decimal("100.00"),
-        expense_date=dt.date.today(),
+        expense_date=pharmacy_today(),
         payment_method="cash",
     )
 
@@ -223,7 +224,7 @@ async def test_list_expenses_filters_by_category_and_date_range(
 ) -> None:
     rent = await _make_category(db_session, actor)
     utilities = await _make_category(db_session, actor)
-    today = dt.date.today()
+    today = pharmacy_today()
 
     await expense_service.create_expense(
         db_session,
@@ -301,7 +302,7 @@ async def test_expense_api_permissions_and_csrf(
         "branch_id": str(branch.id),
         "expense_category_id": str(category.id),
         "amount": "50.00",
-        "expense_date": dt.date.today().isoformat(),
+        "expense_date": pharmacy_today().isoformat(),
         "payment_method": "cash",
         # F-05: booking an expense needs a retry key.
         "idempotency_key": f"exp-api-{uuid.uuid4().hex[:10]}",

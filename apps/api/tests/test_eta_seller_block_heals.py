@@ -21,7 +21,6 @@ import sys
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,6 +36,7 @@ from pharmaos_api.models import (
 from pharmaos_api.services import inventory_service, receipt_service, sales_service
 from pharmaos_api.services.compliance import ereceipt_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 SELLER_BLOCK = {
     "eta_branch_code": "0",
@@ -94,7 +94,7 @@ async def _sell(db_session: AsyncSession, actor: User, branch: Branch) -> uuid.U
         branch_id=branch.id,
         medication_id=uuid.UUID(med_id),
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal("10"),
         purchase_price=Decimal("1.00"),
     )

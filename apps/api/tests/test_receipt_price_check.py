@@ -11,8 +11,8 @@ Three layers, deliberately:
   read-only witness view, the paired down file) must not quietly disappear.
 """
 
-import pathlib
 import datetime as dt
+import pathlib
 import uuid
 from decimal import Decimal
 

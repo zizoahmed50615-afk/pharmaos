@@ -31,6 +31,7 @@ from pharmaos_api.models import (
     UserBranch,
 )
 from pharmaos_api.security.passwords import hash_password
+from pharmaos_api.timeutil import pharmacy_today
 
 PW = "T3st@user!"
 
@@ -145,7 +146,7 @@ async def stock(db_session: AsyncSession, branch_id: uuid.UUID, med_id: str, tab
             branch_id=branch_id,
             medication_id=uuid.UUID(med_id),
             batch_number=f"SCN-{uuid.uuid4().hex[:8]}",
-            expiry_date=dt.date.today() + dt.timedelta(days=365),
+            expiry_date=pharmacy_today() + dt.timedelta(days=365),
             quantity=Decimal(tablets),
             purchase_price=Decimal("2.00"),
         )

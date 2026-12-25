@@ -34,7 +34,6 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session_factory
-from tests.session_rollback_probe import session_that_must_roll_back
 from pharmaos_api.models import (
     AuditLog,
     Branch,
@@ -44,6 +43,7 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.services import pos_draft_service
+from tests.session_rollback_probe import session_that_must_roll_back
 from tests.test_pos_api import _login, _seed_role_user
 from tests.test_receivables_w2 import (  # noqa: F401  (fixtures + helpers)
     Env,

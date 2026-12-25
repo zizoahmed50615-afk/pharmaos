@@ -14,8 +14,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-import pytest
-
 from pharmaos_api.services.inventory_service import _piasters, _sum_piasters
 
 

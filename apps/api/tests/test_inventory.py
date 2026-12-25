@@ -15,6 +15,7 @@ from pharmaos_api.models import Branch, Medication, MedicationBarcode, Medicatio
 from pharmaos_api.services import inventory_service as inv
 from pharmaos_api.services import sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture
@@ -92,7 +93,7 @@ async def test_receive_updates_truth_ledger_and_cache(
         branch_id=branch.id,
         medication_id=med_id,
         batch_number="RCV-1",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(100),
         purchase_price=Decimal("2.50"),
     )
@@ -121,7 +122,7 @@ async def test_receive_rejects_expired(db_session: AsyncSession, actor: User, br
             branch_id=branch.id,
             medication_id=med_id,
             batch_number="EXP-1",
-            expiry_date=dt.date.today() - dt.timedelta(days=1),
+            expiry_date=pharmacy_today() - dt.timedelta(days=1),
             quantity=Decimal(10),
             purchase_price=Decimal("1.00"),
         )
@@ -140,7 +141,7 @@ async def test_adjustment_requires_reason_and_audits(
         branch_id=bid,
         medication_id=med_id,
         batch_number="ADJ-1",
-        expiry_date=dt.date.today() + dt.timedelta(days=200),
+        expiry_date=pharmacy_today() + dt.timedelta(days=200),
         quantity=Decimal(50),
         purchase_price=Decimal("1.00"),
     )
@@ -188,7 +189,7 @@ async def test_quarantine_removes_from_cache_and_audits(
         branch_id=branch.id,
         medication_id=med_id,
         batch_number="Q-1",
-        expiry_date=dt.date.today() + dt.timedelta(days=100),
+        expiry_date=pharmacy_today() + dt.timedelta(days=100),
         quantity=Decimal(30),
         purchase_price=Decimal("1.00"),
     )
@@ -223,7 +224,7 @@ async def test_sale_maintains_cache_and_drift_rebuild(
         branch_id=branch.id,
         medication_id=med_id,
         batch_number="S-1",
-        expiry_date=dt.date.today() + dt.timedelta(days=300),
+        expiry_date=pharmacy_today() + dt.timedelta(days=300),
         quantity=Decimal(40),
         purchase_price=Decimal("1.00"),
     )
@@ -265,7 +266,7 @@ async def test_adjust_on_non_active_batch_keeps_cache_consistent(
         branch_id=bid,
         medication_id=med_id,
         batch_number="QADJ-1",
-        expiry_date=dt.date.today() + dt.timedelta(days=200),
+        expiry_date=pharmacy_today() + dt.timedelta(days=200),
         quantity=Decimal(50),
         purchase_price=Decimal("1.00"),
     )

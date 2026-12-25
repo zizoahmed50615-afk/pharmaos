@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, MedicationBatch
+from pharmaos_api.timeutil import pharmacy_today
 from tests.pos_catalog_support import make_pos_med
 from tests.test_pos_api import _login, _seed_role_user
 
@@ -52,7 +53,7 @@ def _batch(
         branch_id=branch_id,
         medication_id=uuid.UUID(med_id),
         batch_number=batch_number or f"B-{uuid.uuid4().hex[:8]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=days),
+        expiry_date=pharmacy_today() + dt.timedelta(days=days),
         quantity=Decimal(quantity),
         held_quantity=Decimal(held),
         purchase_price=Decimal("2.00"),
@@ -80,7 +81,7 @@ async def test_a_line_whose_only_batch_is_expired_names_that_batch_and_its_date(
     """
     await _login(client, await _seed_role_user(db_session, "cashier", branch.id))
     ids = await make_pos_med(db_session)
-    expiry = dt.date.today() - dt.timedelta(days=40)
+    expiry = pharmacy_today() - dt.timedelta(days=40)
     db_session.add(
         MedicationBatch(
             branch_id=branch.id,

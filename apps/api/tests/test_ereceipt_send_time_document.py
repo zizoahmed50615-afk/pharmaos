@@ -23,18 +23,16 @@ from __future__ import annotations
 import pathlib
 import sys
 import uuid
-from decimal import Decimal
 
-import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, EReceiptQueue, User
 from pharmaos_api.services import config_service
-from pharmaos_api.services.compliance import ereceipt_service, eta_adapter, eta_canonical
+from pharmaos_api.services.compliance import ereceipt_service, eta_canonical
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_ereceipt_m10 import _make_med, _receive, _sell, actor, branch, eta_device  # noqa: E402
+from test_ereceipt_m10 import _make_med, _receive, _sell  # noqa: E402
 
 
 async def _queue_row(db_session: AsyncSession, invoice_id: uuid.UUID) -> EReceiptQueue:

@@ -26,6 +26,7 @@ from pharmaos_api.printing.escpos import (
 )
 from pharmaos_api.services import inventory_service, receipt_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture
@@ -110,7 +111,7 @@ async def test_expiry_sweep_marks_batches_and_keeps_cache_consistent(
         branch_id=bid,
         medication_id=uuid.UUID(med_id),
         batch_number=f"FRESH-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(100),
         purchase_price=Decimal("2.00"),
     )
@@ -120,14 +121,14 @@ async def test_expiry_sweep_marks_batches_and_keeps_cache_consistent(
         branch_id=bid,
         medication_id=uuid.UUID(med_id),
         batch_number=f"DOOM-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=30),
+        expiry_date=pharmacy_today() + dt.timedelta(days=30),
         quantity=Decimal(30),
         purchase_price=Decimal("2.00"),
     )
     # Time passes: the batch is now past expiry (bypass receive's guard).
     await db_session.execute(
         text("UPDATE medication_batches SET expiry_date = :d WHERE id = :i").bindparams(
-            d=dt.date.today() - dt.timedelta(days=1), i=doomed.id
+            d=pharmacy_today() - dt.timedelta(days=1), i=doomed.id
         )
     )
     await db_session.commit()
@@ -226,7 +227,7 @@ async def test_receipt_carries_invoice_cash_math(
         branch_id=branch.id,
         medication_id=uuid.UUID(med_id),
         batch_number=f"RCV-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(100),
         purchase_price=Decimal("2.00"),
     )
@@ -296,7 +297,7 @@ async def test_receive_unknown_ids_return_clean_errors(
 ) -> None:
     csrf = await _login(client, await _seed_role_user(db_session, "branch_manager", branch.id))
     med_id, _ = await _make_med(db_session)
-    future = (dt.date.today() + dt.timedelta(days=200)).isoformat()
+    future = (pharmacy_today() + dt.timedelta(days=200)).isoformat()
 
     def body(**overrides: str) -> dict[str, str]:
         base = {
@@ -352,7 +353,7 @@ async def test_printer_host_locked_on_configured_production_device(
         branch_id=branch.id,
         medication_id=uuid.UUID(med_id),
         batch_number=f"RCV-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(50),
         purchase_price=Decimal("2.00"),
     )

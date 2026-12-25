@@ -85,7 +85,7 @@ async def _draft(db_session: AsyncSession, branch: Branch) -> uuid.UUID:
         lines=[
             purchase_return_service.PurchaseReturnLine(batch_id=batch.id, quantity=Decimal("2"))
         ],
-        return_date=dt.date.today(),
+        return_date=pharmacy_today(),
         reason="expired box going back",
     )
     return uuid.UUID(draft["id"])

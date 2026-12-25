@@ -41,6 +41,7 @@ from pharmaos_api.models import (
 )
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import inventory_service
+from pharmaos_api.timeutil import pharmacy_today
 
 PASSWORD = "T3st@user!"
 
@@ -161,7 +162,7 @@ async def test_the_whole_counter_day_in_one_pass(
         branch_id=branch.id,
         medication_id=uuid.UUID(med["med_id"]),
         batch_number=f"J-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(10),
         purchase_price=Decimal("18.00"),
     )
@@ -360,7 +361,7 @@ async def test_a_refund_after_the_drawer_closed_is_attributed_to_that_drawer(
         branch_id=branch.id,
         medication_id=uuid.UUID(med["med_id"]),
         batch_number=f"CS-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(10),
         purchase_price=Decimal("18.00"),
     )

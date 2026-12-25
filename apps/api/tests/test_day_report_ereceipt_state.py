@@ -6,12 +6,11 @@ they talk to their accountant - a flag says there is a problem, the count says h
 much work registering will create.
 """
 
-import datetime as dt
-
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.services import cashier_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.test_pos_api import branch  # noqa: F401
 
 
@@ -32,7 +31,7 @@ async def _sell(  # type: ignore[no-untyped-def]
             ).bindparams(
                 b=branch_id,
                 n=f"ZR-{str(branch_id)[:8]}-{n}",
-                d=dt.date.today(),
+                d=pharmacy_today(),
                 u=seller_id,
             )
         )
@@ -46,7 +45,7 @@ async def test_an_unregistered_branch_reports_the_state_and_counts_the_gap(
         await db_session.execute(text("SELECT id FROM users ORDER BY created_at LIMIT 1"))
     ).scalar_one()
     await _sell(db_session, branch.id, seller_id, count=2)
-    report = await cashier_service.day_report(db_session, branch_id=branch.id, day=dt.date.today())
+    report = await cashier_service.day_report(db_session, branch_id=branch.id, day=pharmacy_today())
     assert report["ereceipt_state"] in ("not_enrolled", "not_enrolled_no_tax"), report[
         "ereceipt_state"
     ]
@@ -76,7 +75,7 @@ async def test_a_registered_branch_with_validated_receipts_reports_active_and_ze
     )
     await db_session.commit()
 
-    report = await cashier_service.day_report(db_session, branch_id=branch.id, day=dt.date.today())
+    report = await cashier_service.day_report(db_session, branch_id=branch.id, day=pharmacy_today())
     # The count is the property: every invoice the authority accepted, none missing.
     assert report["ereceipt_unsigned_count"] == 0
     # The state reflects the enrollment (it is no longer a not-enrolled sentence). It

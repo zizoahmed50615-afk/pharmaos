@@ -12,7 +12,6 @@ Also: a standing flag must not write an event on every boot / 900-second evaluat
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy import select, text
 
 from pharmaos_api.licensing import state as state_mod

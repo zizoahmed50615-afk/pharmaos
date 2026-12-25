@@ -12,11 +12,6 @@ This is the durable form of a number in a report: a report is read once, a gate
 is run every time.
 """
 
-import re
-import uuid
-
-import pytest
-
 #: (method, path) -> why it carries no permission dependency.
 UNGATED_BY_DESIGN = {
     ("POST", "/api/v1/auth/login"): "no session exists yet",

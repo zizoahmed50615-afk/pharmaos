@@ -32,7 +32,7 @@ from decimal import Decimal
 
 import pytest
 
-from pharmaos_api.printing import capabilities, raster
+from pharmaos_api.printing import capabilities, escpos, raster
 from pharmaos_api.printing.arabic import FORMS, LIGATURES, shape, visual_text
 from pharmaos_api.printing.capabilities import (
     PROFILES,
@@ -54,7 +54,6 @@ from pharmaos_api.printing.escpos import (
     build_receipt,
     render_receipt,
 )
-from pharmaos_api.printing import escpos
 from pharmaos_api.printing.glyphs import BASELINE_ROW, CELL_HEIGHT, REGULAR, WEIGHTS
 
 # --------------------------------------------------------------------------

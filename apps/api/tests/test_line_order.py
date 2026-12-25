@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, InvoiceItem, Medication, MedicationBatch, User
 from pharmaos_api.services import sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
 from tests.pos_catalog_support import make_pos_med
 from tests.test_pos_api import _login, _seed_role_user
@@ -52,7 +53,7 @@ async def _ring_one(db_session: AsyncSession, branch_id: uuid.UUID) -> tuple[str
             branch_id=branch_id,
             medication_id=uuid.UUID(ids["med_id"]),
             batch_number=f"L-{uuid.uuid4().hex[:6]}",
-            expiry_date=dt.date.today() + dt.timedelta(days=365),
+            expiry_date=pharmacy_today() + dt.timedelta(days=365),
             quantity=Decimal(10),
             purchase_price=Decimal("2.00"),
         )

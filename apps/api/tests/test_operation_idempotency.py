@@ -50,8 +50,9 @@ from pharmaos_api.services import (
     sales_service,
 )
 from pharmaos_api.services.sales_service import SaleLine
-from tests.drawer_support import open_drawer
+from pharmaos_api.timeutil import pharmacy_today
 from tests.customer_support import new_customer
+from tests.drawer_support import open_drawer
 
 
 @pytest.fixture
@@ -126,7 +127,7 @@ async def _receive(
         branch_id=branch.id,
         medication_id=med_id,
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(qty),
         purchase_price=Decimal("1.00"),
     )
@@ -574,7 +575,7 @@ async def test_a_retried_expense_is_booked_once(
 ) -> None:
     category_id = await _category(db_session, actor)
     key = f"exp-{uuid.uuid4().hex[:12]}"
-    today = dt.date.today()
+    today = pharmacy_today()
 
     first = await expense_service.create_expense(
         db_session,
@@ -614,7 +615,7 @@ async def test_a_different_expense_key_books_a_second_expense(
             branch_id=branch.id,
             expense_category_id=category_id,
             amount=Decimal("10.00"),
-            expense_date=dt.date.today(),
+            expense_date=pharmacy_today(),
             payment_method="card",
             idempotency_key=f"exp-{uuid.uuid4().hex[:12]}",
         )

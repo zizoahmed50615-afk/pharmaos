@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, Medication, MedicationBarcode, MedicationPackaging, User
 from pharmaos_api.services import inventory_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 GUARDED = (
     "payments",
@@ -106,7 +107,7 @@ async def _sale(db_session: AsyncSession, branch: Branch, owner: User) -> str:
         branch_id=branch.id,
         medication_id=med.id,
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal("20"),
         purchase_price=Decimal("5.00"),
     )

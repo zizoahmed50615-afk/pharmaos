@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Role, User
 from pharmaos_api.services import opening_balance_service as svc
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture
@@ -146,7 +147,7 @@ async def test_a_real_document_locks_it_and_a_locked_balance_cannot_be_reversed(
             " created_by)"
             " VALUES (:b, CAST(:c AS uuid), 'collection', -20.00, 'cash', 'first payment',"
             " :d, :u)"
-        ).bindparams(b=branch.id, c=str(party), u=actor.id, d=dt.date.today())
+        ).bindparams(b=branch.id, c=str(party), u=actor.id, d=pharmacy_today())
     )
     await db_session.commit()
 

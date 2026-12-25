@@ -7,14 +7,14 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError
-from pharmaos_api.models import Customer, CustomerBranch, User
+from pharmaos_api.models import CustomerBranch, User
 from pharmaos_api.services import sales_service
 from pharmaos_api.services.sales_service import PaymentLine, SaleLine
+from pharmaos_api.timeutil import pharmacy_today
+from tests.customer_support import new_customer
+from tests.drawer_support import open_drawer_for_username
 from tests.test_branch_isolation import World, _login, _user
 from tests.test_pos_api import _make_pos_med, _stock_tablets
-from tests.customer_support import new_customer
-from pharmaos_api.timeutil import pharmacy_today
-from tests.drawer_support import open_drawer_for_username
 
 pytest_plugins = ("tests.test_branch_isolation",)
 

@@ -26,6 +26,7 @@ from sqlalchemy import text
 
 from pharmaos_api.models import Branch, MedicationBatch
 from pharmaos_api.services import receipt_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
 from tests.test_ddi_flow import _login, _seed_user
 from tests.test_pos_api import _make_pos_med
@@ -54,7 +55,7 @@ async def shop(client, db_session):  # type: ignore[no-untyped-def]
                 branch_id=branch.id,
                 medication_id=uuid.UUID(ids["med_id"]),
                 batch_number=f"TWO-{uuid.uuid4().hex[:8]}",
-                expiry_date=dt.date.today() + dt.timedelta(days=days),
+                expiry_date=pharmacy_today() + dt.timedelta(days=days),
                 quantity=Decimal(quantity),
                 purchase_price=Decimal("2.00"),
             )

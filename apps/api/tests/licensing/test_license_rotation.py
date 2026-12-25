@@ -15,13 +15,13 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from pharmaos_api.errors import ErrorCode
+from pharmaos_api.licensing import vendor_key
 from pharmaos_api.licensing.canonical import canonical_json_bytes, loads_strict
 from pharmaos_api.licensing.errors import LicensingError
 from pharmaos_api.licensing.keyring import LicenseKeyRing
 from pharmaos_api.licensing.payload import (
     LicensePayloadV1,
     parse_license_file,
-    sign_payload,
     verify_stored_payload,
 )
 from pharmaos_api.licensing.revocation import (
@@ -29,7 +29,6 @@ from pharmaos_api.licensing.revocation import (
     parse_revocation_notice,
     sign_revocation_notice,
 )
-from pharmaos_api.licensing import vendor_key
 from pharmaos_api.licensing.vendor_key import vendor_accepted_kids, vendor_key_ring
 from tests.licensing.helpers import TEST_HWID, make_license
 

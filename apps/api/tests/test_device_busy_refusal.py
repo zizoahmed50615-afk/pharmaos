@@ -11,9 +11,6 @@ for a dead database and not an E-LIC licence code) plus Retry-After, so a client
 can branch and wait instead of showing a generic failure.
 """
 
-import httpx
-import pytest
-
 from pharmaos_api.db import _get_request_session_factory, get_engine
 
 

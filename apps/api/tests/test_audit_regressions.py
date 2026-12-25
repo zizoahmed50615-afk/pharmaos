@@ -38,6 +38,7 @@ from pharmaos_api.services import (
     users_admin_service,
 )
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 from tests.customer_support import new_customer
 
 
@@ -103,7 +104,7 @@ async def _receive(db_session, actor, branch, med_id, *, qty):  # type: ignore[n
         branch_id=branch.id,
         medication_id=uuid.UUID(med_id),
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=365),
+        expiry_date=pharmacy_today() + dt.timedelta(days=365),
         quantity=Decimal(qty),
         purchase_price=Decimal("1.00"),
     )
@@ -300,7 +301,6 @@ async def test_full_return_of_every_slice_refunds_exactly_what_was_paid(
     redeem_points: int,
     expected_total: str,
 ) -> None:
-    from pharmaos_api.models import Customer
 
     med_id, barcode = await _make_med(db_session, price=price)
     # Three batches of one unit each => the sale splits into three FEFO slices.
@@ -532,7 +532,7 @@ async def test_expense_deletion_writes_an_audit_row(db_session: AsyncSession) ->
         branch_id=branch.id,
         expense_category_id=category.id,
         amount=Decimal("250.00"),
-        expense_date=dt.date.today(),
+        expense_date=pharmacy_today(),
     )
     await expense_service.delete_expense(db_session, actor=actor, expense=expense)
     rows = await _audit_rows(db_session, "expense.deleted", expense.id)

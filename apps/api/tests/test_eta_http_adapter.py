@@ -11,9 +11,9 @@ import json
 
 import pytest
 
+from pharmaos_api.services.compliance import eta_adapter as port
 from pharmaos_api.services.compliance import eta_canonical as canon
 from pharmaos_api.services.compliance import eta_http_adapter as http
-from pharmaos_api.services.compliance import eta_adapter as port
 
 
 @pytest.fixture(autouse=True)

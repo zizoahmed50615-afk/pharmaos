@@ -20,7 +20,7 @@ from pathlib import Path
 import asyncpg
 import pytest
 
-from pharmaos_api.migrations_runner import MigrationError, run_migrations
+from pharmaos_api.migrations_runner import run_migrations
 
 
 @pytest.fixture

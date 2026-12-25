@@ -2,7 +2,6 @@
 not the generic license-evaluation diagnostic."""
 
 import pytest
-
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from pharmaos_api import main

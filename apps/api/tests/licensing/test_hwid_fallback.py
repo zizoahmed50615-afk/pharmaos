@@ -38,7 +38,7 @@ class _Session:
     async def execute(self, *_args, **_kwargs) -> _Result:
         return _Result(self._row)
 
-    async def __aenter__(self) -> "_Session":
+    async def __aenter__(self) -> _Session:
         return self
 
     async def __aexit__(self, *_exc) -> bool:

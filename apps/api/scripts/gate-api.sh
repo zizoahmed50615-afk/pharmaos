@@ -934,9 +934,25 @@ PYEOF
     # reach. The default is unchanged for a local run; the workflow sets API_GATE_FAILURE_DIR to a path
     # it mounts and uploads.
     local fail_dir="${API_GATE_FAILURE_DIR:-/tmp/api-gate-failures}/$(git -C "$REPO" rev-parse --short HEAD)"
-    mkdir -p "$fail_dir"
+    mkdir -p "$fail_dir" 2>/dev/null || true
     fail_log="$fail_dir/chunk-$index.log"
-    printf '%s\n' "$out" > "$fail_log"
+    # A WRITE THAT FAILS SILENTLY IS THE SAME AS NOT WRITING. Inside the image the gate runs as the
+    # unprivileged `gate` user and this directory is mounted from the runner's workspace, so the write
+    # can be refused by permissions - and on run 51729478575 it was: the gate printed "output kept at
+    # /gate-failures/b6430198/chunk-89.log" and the uploaded artifact came back empty ("No files were
+    # found with the provided path: gate-failures/"). The line below is printed whether or not the
+    # write worked, so the log can never again claim to have kept something it did not.
+    if ! printf '%s\n' "$out" > "$fail_log" 2>/dev/null; then
+      echo "api gate: COULD NOT WRITE $fail_log - the failing chunk's output is only in this log"
+      fail_log=""
+    fi
+    # AND THE REASON GOES IN THE LOG TOO, NOT ONLY IN THE FILE. An artifact is the better home and a
+    # file that cannot be written is not a plan: the first failing test and its own lines are printed
+    # here for EVERY red chunk, so a red run explains itself even when the upload is empty.
+    if echo "$out" | grep -q '^FAILED'; then
+      echo "api gate: chunk $index, the failing test and its own lines:"
+      echo "$out" | grep -n -A 12 '^FAILED' | head -20 | sed 's/^/    /'
+    fi
     case "$rc" in
       124) fallback="chunk hit the ${chunk_cap}s cap (exit 124)" ;;
       137|143) fallback="chunk was KILLED by a signal (exit $rc) - not evidence about the code" ;;

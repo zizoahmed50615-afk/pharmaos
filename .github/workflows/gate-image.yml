@@ -87,6 +87,10 @@ jobs:
           # and quote none of them (measured on run 51722248505, 25 Dec 2026). Mounted at the workspace
           # and uploaded below, a red run arrives with its evidence.
           mkdir -p "$GITHUB_WORKSPACE/gate-failures"
+          # THE IMAGE RUNS AS `gate`, NOT AS ROOT (Dockerfile.gate:92). A directory made here belongs
+          # to the runner's user with mode 755, so the container cannot write into it - measured on run
+          # 51729478575, where the gate printed the path it had kept and the upload found nothing.
+          chmod 0777 "$GITHUB_WORKSPACE/gate-failures"
           docker run --rm \
             -e PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring \
             -e HOME=/tmp/gate-home \

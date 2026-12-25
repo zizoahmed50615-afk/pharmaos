@@ -29,6 +29,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
+import { measuredOn } from './measured-on.mjs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -413,6 +414,7 @@ if (argv.includes('--self-test')) {
 /* ----------------------------------------------------------------------- the run */
 let unpainted = 0;
 let painted = 0;
+console.log(measuredOn('painted'));
 let sampled = 0;
 const rows = [];
 

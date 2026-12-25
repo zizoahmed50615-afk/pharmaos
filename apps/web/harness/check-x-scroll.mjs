@@ -40,6 +40,7 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { measuredOn } from './measured-on.mjs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -535,6 +536,7 @@ if (argv.includes('--self-test')) {
 }
 
 /* ------------------------------------------------------------------- the run */
+console.log(measuredOn('x-scroll'));
 let hides = 0;
 let intended = 0;
 let fits = 0;

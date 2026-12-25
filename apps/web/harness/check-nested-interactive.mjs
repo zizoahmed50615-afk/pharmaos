@@ -18,6 +18,7 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { measuredOn } from './measured-on.mjs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -235,6 +236,7 @@ if (argv.includes('--plant')) {
 }
 
 let rows = 0;
+console.log(measuredOn('nested interactive'));
 let interactive = 0;
 let findings = 0;
 for (const page of PAGES) {

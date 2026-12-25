@@ -18,6 +18,7 @@
 // Usage: node harness/check-contrast-rendered.mjs [--pages pos,home] [--widths 1440,390]
 import { spawn } from 'node:child_process';
 import { assertFreshBundle } from './bundle-fresh.mjs';
+import { measuredOn } from './measured-on.mjs';
 
 assertFreshBundle();
 
@@ -279,6 +280,7 @@ const PAPER_ONLY = new Map([
   ],
 ]);
 
+console.log(measuredOn('contrast rendered'));
 let rows = 0;
 let totalUnverified = 0;
 for (const page of PAGES) {

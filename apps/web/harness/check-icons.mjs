@@ -38,6 +38,7 @@ assertFreshBundle();
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { ICON_ORDER_EXPR } from './probes.mjs';
+import { measuredOn } from './measured-on.mjs';
 
 const RATCHET_FILE = 'harness/icon-order.ratchet.json';
 
@@ -249,6 +250,7 @@ let emptyRows = 0;
 // gate is red and refuses to say which screen; the names are the work.
 const emptyRowNames = [];
 const chromeOnlyRowNames = [];
+console.log(measuredOn('icons'));
 let excludedRows = 0;
 let chromeOnlyRows = 0;
 let floorWaivedRows = 0;

@@ -281,6 +281,42 @@ async function measure(page, W, H, state) {
 // rows carried the same node count. A state that measures exactly like its neighbour is a state that
 // was never entered - or a pair that genuinely looks the same, which a person may declare here with a
 // reason. A declared pair prints every run; an undeclared one refuses the gate.
+// THE VERDICT IS A FUNCTION OF THE SETS, AND IT IS PROVEN BOTH WAYS. The three states have to be told
+// apart by something other than a person reading a log: green (no failing row, every run), red (the
+// same failing set every run) and UNSTABLE (the runs disagree). `--self-test` feeds it sets that agree,
+// sets that differ, and the mixed case, and refuses unless each one lands on its own state and its own
+// exit code - because an instrument that cannot be shown to say UNSTABLE is an instrument whose
+// UNSTABLE arm nobody has run.
+function classifyVerdict(signatures) {
+  const distinct = [...new Set(signatures)];
+  if (distinct.length > 1) return 'unstable';
+  return distinct[0] === '' ? 'green' : 'red';
+}
+const EXIT_OF = { green: 0, red: 1, unstable: 75 };
+
+if (process.argv.includes('--self-test')) {
+  const cases = [
+    [['', ''], 'green', 0],
+    [['a', 'a', 'a'], 'red', 1],
+    [['a', 'b'], 'unstable', 75],
+    [['a', '', 'a'], 'unstable', 75],
+    [['', 'a'], 'unstable', 75],
+  ];
+  let bad = 0;
+  for (const [sets, want, code] of cases) {
+    const got = classifyVerdict(sets);
+    const ok = got === want && EXIT_OF[got] === code;
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  [${sets.join(' | ')}] -> ${got} (exit ${EXIT_OF[got]})`);
+    if (!ok) bad += 1;
+  }
+  console.log(
+    bad === 0
+      ? `PASS  the verdict tells green, red and UNSTABLE apart in ${cases.length} case(s)`
+      : `FAIL  ${bad} verdict case(s) wrong`,
+  );
+  process.exit(bad === 0 ? 0 : 1);
+}
+
 const IDENTICAL_PAIRS = new Map([]);
 // PAGES WHOSE SUBJECT IS NOT ON THE SCREEN. The receipt page's sheet is `.receipt-print`, which is
 // `display: none` outside `@media print` (globals.css:582) - so a screen render of that page measures an empty
@@ -441,9 +477,7 @@ for (let i = 0; i < REPEAT; i += 1) {
 
 const signatures = runs.map((r) => r.failedRows.join(' | '));
 const distinct = [...new Set(signatures)];
-const stable = distinct.length === 1;
-const failed = runs[0].failures > 0;
-const verdict = !stable ? 'unstable' : failed ? 'red' : 'green';
+const verdict = classifyVerdict(signatures);
 
 if (verdict === 'green') {
   console.log(`\nPASS  every page-state-width row measured clean over ${REPEAT} run(s)`);
@@ -487,4 +521,4 @@ if (RECORD) {
 
 // 0 green, 1 red, 75 UNSTABLE. 78 stays what it already is (no bundle, abstained) and 69 NOT APPLICABLE;
 // 75 is new and means exactly one thing: repeated runs of one tree disagreed.
-process.exit(verdict === 'green' ? 0 : verdict === 'red' ? 1 : 75);
+process.exit(EXIT_OF[verdict]);

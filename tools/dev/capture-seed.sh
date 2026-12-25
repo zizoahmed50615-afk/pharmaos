@@ -11,6 +11,10 @@
 # establish. It is idempotent: run it twice and the second run says `OK` to everything without
 # changing anything.
 #
+# WHAT THIS MUST NEVER BECOME: a way for a test to pass. If a product test ever depends on this script
+# rather than on the product's own path, the seeder has quietly become a fixture and the test measures
+# the seeder. Its job is to prepare a capture, and nothing in the test suite may call it.
+#
 # THE API IS NOT STARTED HERE, deliberately. A sandbox that serves with the development keyring merged
 # in does so through an entrypoint that lives OUTSIDE this tree, and putting that entrypoint in the
 # repository would be a trust-set decision taken by a capture script. Point this at a running API.
@@ -20,7 +24,7 @@
 #                                  [--user USERNAME] [--password PASSWORD]
 #                                  [--supplier-amount 400.00] [--float 500.00]
 #                                  [--tokens /tmp/capture-tokens.env] [--python PATH]
-#                                  [--database-url postgresql://...]
+#                                  [--database-url postgresql://...] [--branch-name NAME]
 #
 # --database-url is exported as DATABASE_URL, which is the only thing the runtime accepts as an explicit
 # database (it builds the URL from the keystore otherwise, and an empty sandbox has no keystore entry).
@@ -36,6 +40,7 @@ AMOUNT="400.00"
 FLOAT="500.00"
 TOKENS="/tmp/capture-tokens.env"
 PYTHON="${PHARMAOS_PYTHON:-python3}"
+BRANCH_NAME="فرع الكابتشر"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -48,6 +53,7 @@ while [ "$#" -gt 0 ]; do
     --tokens) TOKENS="$2"; shift 2 ;;
     --python) PYTHON="$2"; shift 2 ;;
     --database-url) export DATABASE_URL="$2"; shift 2 ;;
+    --branch-name) BRANCH_NAME="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -63,9 +69,14 @@ ok "$API"
 
 # ---------------------------------------------------------------- 2. licence
 STEP="licence"
-status=$(curl -sf -m 5 "$API/api/v1/license/status" | "$PYTHON" -c 'import json,sys; print(json.load(sys.stdin)["data"]["status"])' 2>/dev/null || echo "unreadable")
+LICENCE_STATE=$(curl -sf -m 5 "$API/api/v1/license/status" || echo '{"data":{}}')
+read -r status LICENCE_HWID LICENCE_VALID < <(
+  printf '%s' "$LICENCE_STATE" | "$PYTHON" -c 'import json,sys
+d = (json.load(sys.stdin).get("data") or {})
+print(d.get("status") or "unreadable", d.get("hwid") or "unknown", d.get("valid_until") or "unknown")'
+)
 if [ "$status" = "active" ]; then
-  ok "already active"
+  ok "already active on HWID $LICENCE_HWID"
 else
   [ -n "$LICENCE" ] || fail "licence is '$status' and no --licence file was given"
   [ -f "$LICENCE" ] || fail "licence file not found: $LICENCE"
@@ -73,7 +84,13 @@ else
     -H 'Content-Type: application/octet-stream' --data-binary @"$LICENCE" \
     | "$PYTHON" -c 'import json,sys; d=json.load(sys.stdin); print((d.get("data") or {}).get("status") or (d.get("error") or {}).get("code") or "unknown")' 2>/dev/null || echo "unreadable")
   [ "$activated" = "active" ] || fail "activation answered '$activated' for $LICENCE"
-  ok "activated with $LICENCE"
+  LICENCE_STATE=$(curl -sf -m 5 "$API/api/v1/license/status" || echo '{"data":{}}')
+  read -r status LICENCE_HWID LICENCE_VALID < <(
+    printf '%s' "$LICENCE_STATE" | "$PYTHON" -c 'import json,sys
+d = (json.load(sys.stdin).get("data") or {})
+print(d.get("status") or "unreadable", d.get("hwid") or "unknown", d.get("valid_until") or "unknown")'
+  )
+  ok "activated $LICENCE on HWID $LICENCE_HWID"
 fi
 
 # ---------------------------------------------------------------- 3. users
@@ -127,23 +144,48 @@ ok "$USER_NAME, tokens in $TOKENS"
 
 # ---------------------------------------------------------------- 5. branch
 STEP="branch"
-BRANCH=$(curl -s -m 10 -H "Cookie: pharmaos_access=$REAL_ACCESS_TOKEN" "$API/api/v1/inventory/branches" \
-  | "$PYTHON" -c 'import json,sys; d=json.load(sys.stdin).get("data") or []; print(d[0]["id"] if d else "")')
+# THE BRANCH IS SELECTED BY NAME, not by position in the list. A first-item read looked idempotent and
+# was not: a pytest run against the same database adds branches, the first item changes, and the seeded
+# counter is then looked for in the wrong branch - which surfaces three steps later as "Unknown till for
+# this branch". A name is a stable identity; the order of a list is not.
+BRANCH_NAME="${BRANCH_NAME:-فرع الكابتشر}"
+pick_branch() {
+  curl -s -m 10 -H "Cookie: pharmaos_access=$REAL_ACCESS_TOKEN" "$API/api/v1/inventory/branches" \
+    | SEED_BRANCH_NAME="$BRANCH_NAME" "$PYTHON" -c 'import json,os,sys
+name = os.environ["SEED_BRANCH_NAME"]
+d = json.load(sys.stdin).get("data") or []
+items = d.get("items") if isinstance(d, dict) else d
+for b in items or []:
+    if (b.get("name") or b.get("name_ar")) == name:
+        print(b["id"])
+        break'
+}
+BRANCH=$(pick_branch)
 if [ -z "$BRANCH" ]; then
   out=$( cd apps/api && PYTHONPATH=src PHARMAOS_ENV="${PHARMAOS_ENV:-test}" PHARMAOS_DATA_DIR="${PHARMAOS_DATA_DIR:-}" \
-    "$PYTHON" -m pharmaos_api.cli bootstrap-branch --name "فرع الكابتشر" 2>&1 ) || fail "bootstrap-branch said: $(printf '%s' "$out" | tail -2 | tr '\n' ' ')"
-  BRANCH=$(curl -s -m 10 -H "Cookie: pharmaos_access=$REAL_ACCESS_TOKEN" "$API/api/v1/inventory/branches" \
-    | "$PYTHON" -c 'import json,sys; d=json.load(sys.stdin).get("data") or []; print(d[0]["id"] if d else "")')
-  [ -n "$BRANCH" ] || fail "bootstrap-branch reported success but the API lists no branch"
-  ok "created the first branch: $BRANCH"
+    "$PYTHON" -m pharmaos_api.cli bootstrap-branch --name "$BRANCH_NAME" 2>&1 ) || fail "bootstrap-branch said: $(printf '%s' "$out" | tail -2 | tr '\n' ' ')"
+  BRANCH=$(pick_branch)
+  [ -n "$BRANCH" ] || fail "bootstrap-branch reported success but the API lists no branch named $BRANCH_NAME"
+  ok "created $BRANCH_NAME: $BRANCH"
 else
-  ok "$BRANCH"
+  ok "$BRANCH_NAME: $BRANCH"
 fi
 
 # ---------------------------------------------------------------- 6. counter
 STEP="counter"
-TILL=$(curl -s -m 10 -H "Cookie: pharmaos_access=$REAL_ACCESS_TOKEN" "$API/api/v1/tills?branch_id=$BRANCH" \
-  | "$PYTHON" -c 'import json,sys; d=json.load(sys.stdin).get("data") or {}; items=d.get("items") or d if isinstance(d, list) else (d.get("items") or []); print(items[0]["id"] if items else "")' 2>/dev/null || echo "")
+# THE BRANCH FILTER IS APPLIED HERE, not trusted from the query string: the list route answers with
+# every counter the device knows, and a till from another branch passes a naive "first item" read and then
+# fails later inside open_session with "Unknown till for this branch" - a failure three steps away from
+# its cause. Select on the field, not on the request.
+TILL=$(curl -s -m 10 -H "Cookie: pharmaos_access=$REAL_ACCESS_TOKEN" "$API/api/v1/tills" \
+  | SEED_BRANCH="$BRANCH" "$PYTHON" -c 'import json,os,sys
+branch = os.environ["SEED_BRANCH"]
+d = json.load(sys.stdin).get("data") or []
+items = d.get("items") if isinstance(d, dict) else d
+for t in items or []:
+    if str(t.get("branch_id")) == branch:
+        print(t["id"])
+        break')
 if [ -z "$TILL" ]; then
   TILL=$(curl -s -m 10 -X POST "$API/api/v1/tills" \
     -H "Cookie: pharmaos_access=$REAL_ACCESS_TOKEN; pharmaos_csrf=$REAL_CSRF" \
@@ -237,6 +279,7 @@ ok "closed shift with a cash supplier payment of $AMOUNT"
 echo
 echo "capture state:"
 echo "  api      $API"
+echo "  licence  $status, HWID $LICENCE_HWID, valid until $LICENCE_VALID"
 echo "  tokens   $TOKENS"
 echo "  branch   $BRANCH"
 echo "  counter  $TILL"

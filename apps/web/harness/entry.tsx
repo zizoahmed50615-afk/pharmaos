@@ -4633,11 +4633,18 @@ if (params.get('open') === 'exchange' || params.get('open') === 'exchange-result
     const tendered = document.querySelector('[data-exchange-tendered]') as HTMLInputElement | null;
     if (tendered) type(tendered, '100');
     if (params.get('open') === 'exchange-result') {
-      await wait(300);
-      const submit = Array.from(document.querySelectorAll('button')).find(
-        (b) => !b.disabled && (b.textContent || '').trim().length > 0 && b.className.includes('h-'),
-      );
-      submit?.click();
+      // THE SUBMIT IS NAMED, AND THE WAIT IS A CONDITION. This used to click "the first enabled button
+      // whose class contains h-", which describes the design system rather than a control: on 26 Dec the
+      // result state rendered the same 82 nodes and the same text as the figures state, because that
+      // heuristic picked some other button and nothing submitted. The product now carries
+      // `data-exchange-submit`, and the driver waits for the result card itself rather than for 300ms,
+      // so a slow submit is waited for instead of photographed mid-flight.
+      const submit = document.querySelector('[data-exchange-submit]') as HTMLButtonElement | null;
+      if (!submit || submit.disabled) return;
+      submit.click();
+      for (let i = 0; i < 60 && !document.querySelector('[data-exchange-result]'); i += 1) {
+        await wait(50);
+      }
     }
   })();
 }

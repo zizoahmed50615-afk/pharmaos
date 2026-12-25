@@ -812,6 +812,12 @@ export function ExchangePanel({ branchId, currency }: { branchId: string; curren
                       size="lg"
                       disabled={!canSubmit || mut.isPending}
                       onClick={() => mut.mutate()}
+                      // THE CONTROL THE SWEEP CLICKS, NAMED. Without this the exchange driver guessed:
+                      // "the first enabled button whose class contains h-", which is a description of the
+                      // design system, not of a submit. The result state never happened and the contrast
+                      // row refused the pair as "identical text to a sibling" - the driver was clicking
+                      // something else and nothing on the page said which button submits.
+                      data-exchange-submit=""
                     >
                       {mut.isPending ? t('exchange.submitting') : t('exchange.submit')}
                     </Button>
@@ -866,44 +872,48 @@ function ExchangeResultCard({
 }) {
   const difference = Number(result.difference);
   return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg text-ink">{t('exchange.done')}</h2>
-          <Badge tone="success">{t(`exchange.settle_${result.settlement_method}`)}</Badge>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="rounded-[var(--radius-md)] border border-border p-3">
-            <p className="text-xs text-ink-muted">{t('exchange.credit_note')}</p>
-            <p className="font-mono text-sm font-semibold text-ink">{result.return_number}</p>
-            <p className="mt-1 tabular-nums text-sm text-ink-muted">
-              {formatMoney(result.return_total, currency)}
-            </p>
+    <div data-exchange-result="">
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg text-ink">{t('exchange.done')}</h2>
+            <Badge tone="success">{t(`exchange.settle_${result.settlement_method}`)}</Badge>
           </div>
-          <div className="rounded-[var(--radius-md)] border border-border p-3">
-            <p className="text-xs text-ink-muted">{t('exchange.new_invoice')}</p>
-            <p className="font-mono text-sm font-semibold text-ink">{result.new_invoice_number}</p>
-            <p className="mt-1 tabular-nums text-sm text-ink-muted">
-              {formatMoney(result.new_total, currency)}
-            </p>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-[var(--radius-md)] border border-border p-3">
+              <p className="text-xs text-ink-muted">{t('exchange.credit_note')}</p>
+              <p className="font-mono text-sm font-semibold text-ink">{result.return_number}</p>
+              <p className="mt-1 tabular-nums text-sm text-ink-muted">
+                {formatMoney(result.return_total, currency)}
+              </p>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-border p-3">
+              <p className="text-xs text-ink-muted">{t('exchange.new_invoice')}</p>
+              <p className="font-mono text-sm font-semibold text-ink">
+                {result.new_invoice_number}
+              </p>
+              <p className="mt-1 tabular-nums text-sm text-ink-muted">
+                {formatMoney(result.new_total, currency)}
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-primary-500 bg-primary-50/60 p-3">
-          <span className="text-sm text-ink">
-            {difference > 0
-              ? t('exchange.difference_pay')
-              : difference < 0
-                ? t('exchange.difference_back')
-                : t('exchange.difference_none')}
-          </span>
-          <span className="tabular-nums text-lg font-semibold text-ink">
-            {formatMoney(Math.abs(difference).toFixed(2), currency)}
-          </span>
-        </div>
-        <div className="flex justify-end">
-          <Button onClick={onNew}>{t('exchange.new')}</Button>
-        </div>
-      </CardContent>
-    </Card>
+          <div className="flex items-center justify-between rounded-[var(--radius-md)] border border-primary-500 bg-primary-50/60 p-3">
+            <span className="text-sm text-ink">
+              {difference > 0
+                ? t('exchange.difference_pay')
+                : difference < 0
+                  ? t('exchange.difference_back')
+                  : t('exchange.difference_none')}
+            </span>
+            <span className="tabular-nums text-lg font-semibold text-ink">
+              {formatMoney(Math.abs(difference).toFixed(2), currency)}
+            </span>
+          </div>
+          <div className="flex justify-end">
+            <Button onClick={onNew}>{t('exchange.new')}</Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

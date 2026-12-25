@@ -61,3 +61,19 @@ node harness/real-route.mjs /cashier --widths 1440x3400:desktop --themes light -
 Kill anything listening on the web port first: a stale `next start` serves the old build and the frame
 comes back looking unchanged. Restart the API after an API change and log in again, because each process
 mints its own JWT keys.
+
+## Two defects the first version had, kept here as reasons
+
+Both looked like facts and were coincidences, and both cost a run to find.
+
+**A list position is not an identity.** The branch step took the first item in the branch list. That
+looked idempotent and was not: a pytest run against the same database adds branches, the first item moves,
+and the seeded counter is then looked for in the wrong branch. The script now finds the branch by name.
+
+**A filter in the query string is not a filter.** The counter was selected with `?branch_id=`, which the
+list route ignores - it answers with every counter the device knows. A counter from another branch passed
+that read and then failed three steps later inside `open_session` with "Unknown till for this branch",
+a failure far from its cause. The script now filters on the `branch_id` field of the row.
+
+The seeder was proven against a database a test run had since polluted, not against a clean one. That is
+the same standard as shooting rather than reasoning.

@@ -1,0 +1,244 @@
+"""
+A ROUTE'S RESPONSE MODEL MUST DECLARE EVERY KEY THE SERVICE HANDS IT.
+
+THE DEFECT THIS WAS WRITTEN FROM, 2026-12-25, twice in one day. `till_day_report` computed a
+`supplier_payments` block and `TillDayReportData` - the model the route answers with - did not
+declare it, so FastAPI dropped it on the way out and the counter's card could never print a
+supplier line. Four hours later the same shape appeared again: a `signing_kid` added to the
+licence state and to `public_view`, and a `LicenseStatusData` that did not declare it.
+
+WHY THE EXISTING CONTRACT GATE CANNOT SEE THIS, and it is the whole reason this test exists
+rather than a line added to that one: `check-api-contract.mjs` and the API's own staleness test
+both build the contract from `app.openapi()`, which is derived FROM the response models. A
+contract built from the models can never disagree with the models. FastAPI filtering an
+undeclared key is silent by design, so nothing in the response tells you it happened. The only
+place the two can be compared is the boundary: the keys the service returns against the fields
+the model declares.
+
+WHAT THIS CHECKS. For every route in the app that declares a `response_model` and answers with a
+dict the source can resolve statically - a dict literal, or a call to a service function whose
+own `return` is a dict literal - every key of that dict must be a field of the model (or of one
+member of a union).
+
+WHAT IT DOES NOT CHECK, stated so a green is not read as more than it is: keys a service adds
+through `**spread` or builds in a comprehension, routes whose dict is assembled by a helper the
+source cannot follow, and routes that return a pydantic model directly rather than a dict. Each
+of those is counted and printed, never silently passed.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import inspect
+import textwrap
+import types
+import typing
+from pathlib import Path
+
+import pytest
+
+ROUTERS = Path(__file__).resolve().parents[1] / "src" / "pharmaos_api" / "routers"
+
+
+def _dict_keys(node: ast.AST) -> set[str] | None:
+    """The literal keys of a dict display, or None when it is not one."""
+    if not isinstance(node, ast.Dict):
+        return None
+    keys: set[str] = set()
+    for key in node.keys:
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            keys.add(key.value)
+        else:
+            return None  # a spread or a computed key: not statically known
+    return keys
+
+
+def _returns(tree: ast.AST) -> list[ast.Return]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.Return)]
+
+
+def _module_source(module: types.ModuleType) -> ast.AST:
+    return ast.parse(textwrap.dedent(inspect.getsource(module)))
+
+
+def _function_source(fn: typing.Any) -> ast.AST | None:
+    try:
+        return ast.parse(textwrap.dedent(inspect.getsource(fn)))
+    except (OSError, TypeError):
+        return None
+
+
+def _called_function(node: ast.AST, module: types.ModuleType) -> typing.Any:
+    """Resolve `service.fn(...)` / `await service.fn(...)` to the function object, or None."""
+    if isinstance(node, ast.Await):
+        node = node.value
+    if not isinstance(node, ast.Call):
+        return None
+    target = node.func
+    if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+        holder = getattr(module, target.value.id, None)
+        if holder is None:
+            # `from ... import cashier_service` inside the function body is common; the router
+            # module has it at module level too, so this is only a fallback.
+            return None
+        return getattr(holder, target.attr, None)
+    if isinstance(target, ast.Name):
+        return getattr(module, target.id, None)
+    return None
+
+
+def _envelope_argument(node: ast.AST) -> ast.AST:
+    """`success_envelope(x)` answers with x; anything else is itself."""
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "success_envelope"
+    ):
+        if node.args:
+            return node.args[0]
+        for kw in node.keywords:
+            if kw.arg == "data":
+                return kw.value
+    return node
+
+
+def _keys_for_return(node: ast.AST, module: types.ModuleType) -> set[str] | None:
+    """The keys the route's answer carries, when the source says so statically."""
+    node = _envelope_argument(node)
+    literal = _dict_keys(node)
+    if literal is not None:
+        return literal
+    fn = _called_function(node, module)
+    if fn is None:
+        return None
+    source = _function_source(fn)
+    if source is None:
+        return None
+    keys: set[str] = set()
+    found = False
+    for ret in _returns(source):
+        if ret.value is None:
+            continue
+        candidate = _dict_keys(_envelope_argument(ret.value))
+        if candidate is None:
+            return None
+        keys |= candidate
+        found = True
+    return keys if found else None
+
+
+def _model_fields(model: typing.Any) -> set[str] | None:
+    fields = getattr(model, "model_fields", None)
+    if isinstance(fields, dict):
+        return set(fields)
+    return None
+
+
+def _declared_fields(annotation: typing.Any) -> set[str] | None:
+    """Fields of the model that describes the ANSWER, descending through the envelope.
+
+    Nearly every route answers with `success_envelope(data)` and declares an envelope model whose
+    `data` field carries the real shape. Comparing the dict's keys against the envelope's own fields
+    would report `success` and `data` as the only declared names and call every route an offender -
+    which is exactly what the first run of this test did: 193 of 183. The envelope is one level up
+    from the thing being compared, so the comparison descends to `data`.
+    """
+    fields = _model_fields(annotation)
+    if fields is not None and "data" in fields and len(fields) <= 3:
+        inner_annotation = annotation.model_fields["data"].annotation
+        # `data: dict[str, object]` accepts anything, so it cannot drop anything: those routes are a
+        # different class from the one that bit, and reporting them would bury the real ones under
+        # a hundred lines of "a dict model passes a dict through". They are counted as not compared.
+        if inner_annotation in (dict, object) or typing.get_origin(inner_annotation) is dict:
+            return None
+        # A descent that cannot resolve its member (a union with None, a model this file cannot
+        # import) returns None - "not compared" - and must NOT fall through to the envelope's own
+        # fields, which is how the first version reported a route as an offender simply because its
+        # `data` was nullable.
+        return _declared_fields(inner_annotation)
+    if fields is not None:
+        return fields
+    members = typing.get_args(annotation)
+    if members:
+        collected: set[str] = set()
+        for member in members:
+            member_fields = _model_fields(member)
+            if member_fields is None:
+                return None
+            collected |= member_fields
+        return collected
+    return None
+
+
+def _routes() -> typing.Iterator[tuple[str, typing.Any, ast.AsyncFunctionDef, ast.Module]]:
+    for path in sorted(ROUTERS.glob("*.py")):
+        if path.name.startswith("_"):
+            continue
+        module = importlib.import_module(f"pharmaos_api.routers.{path.stem}")
+        source = _module_source(module)
+        for node in ast.walk(source):
+            if not isinstance(node, ast.AsyncFunctionDef):
+                continue
+            for decorator in node.decorator_list:
+                if not isinstance(decorator, ast.Call):
+                    continue
+                model_node = next(
+                    (kw.value for kw in decorator.keywords if kw.arg == "response_model"), None
+                )
+                if model_node is None:
+                    continue
+                yield path.stem, module, node, model_node
+
+
+def test_every_response_model_declares_the_keys_its_service_returns() -> None:
+    checked: list[str] = []
+    unchecked: list[str] = []
+    offenders: list[str] = []
+
+    for module_name, module, handler, model_node in _routes():
+        try:
+            model = eval(  # noqa: S307 - names resolved in the router module's own namespace
+                compile(ast.Expression(model_node), "<response_model>", "eval"), vars(module)
+            )
+        except (
+            Exception
+        ):  # pragma: no cover - a name this test cannot resolve is reported, not passed
+            unchecked.append(f"{module_name}.{handler.name} (response_model name not resolvable)")
+            continue
+        declared = _declared_fields(model)
+        if declared is None:
+            unchecked.append(f"{module_name}.{handler.name} (model is not a pydantic model)")
+            continue
+        returns = [r for r in _returns(handler) if r.value is not None]
+        if not returns:
+            unchecked.append(f"{module_name}.{handler.name} (no return statement)")
+            continue
+        route_checked = False
+        for ret in returns:
+            keys = _keys_for_return(ret.value, module)
+            if keys is None:
+                continue
+            route_checked = True
+            missing = keys - declared
+            if missing:
+                offenders.append(
+                    f"{module_name}.{handler.name} answers with {sorted(missing)} that its"
+                    " response model does not declare - FastAPI drops them silently"
+                )
+        if route_checked:
+            checked.append(f"{module_name}.{handler.name}")
+        else:
+            unchecked.append(
+                f"{module_name}.{handler.name} (answer built where the source cannot follow)"
+            )
+
+    print(
+        f"response-model keys: {len(checked)} route(s) compared against the dict their service"
+        " returns,"
+        f" {len(unchecked)} not statically resolvable, {len(offenders)} with a dropped key"
+    )
+    for line in unchecked:
+        print(f"  not compared: {line}")
+    if offenders:
+        pytest.fail("\n".join(offenders))

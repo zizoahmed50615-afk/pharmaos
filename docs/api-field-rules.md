@@ -78,3 +78,21 @@ A savepoint is the boundary: `async with session.begin_nested()` around the INSE
 its own statement and nothing else. The pre-check is not a substitute - it loses a race with the
 constraint it is checking - so the constraint is the authority and the savepoint is what makes catching it
 safe.
+
+## 7. A field the service returns must be declared by the route's response model
+
+FastAPI answers with the response model, not with the dict the handler returned: a key the model does not
+declare is dropped, silently, with a 200. Twice on 2026-12-25. `till_day_report` computed a
+`supplier_payments` block and `TillDayReportData` did not declare it, so the counter's card could never
+print a supplier line while the API looked healthy. Hours later a `signing_kid` was added to the licence
+state and to `public_view`, and `LicenseStatusData` did not declare it either.
+
+The contract gate cannot see this, and that is the point: `check-api-contract.mjs` builds the contract
+from `app.openapi()`, which is derived from the models, so a contract built from the models can never
+disagree with them. The comparison has to happen at the boundary, and now does:
+`apps/api/tests/test_response_model_covers_service_keys.py` reads each route's response model and the dict
+its service returns and fails naming the route and the dropped keys. It prints how many routes it
+compared and how many it could not resolve, so a green says what it measured.
+
+So: **a new field on a route means the model declares it, in the same commit.** The test is the check; this
+paragraph is the reason it exists.

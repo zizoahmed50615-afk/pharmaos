@@ -356,6 +356,7 @@
     "test_reports_reconcile_till.py",
     "test_requires_serial.py",
     "test_response_key_audit_cycle.py",
+    "test_response_model_covers_service_keys.py",
     "test_response_model_keys.py",
     "test_response_models.py",
     "test_restore_catalog_fidelity.py",
@@ -433,6 +434,7 @@
     "test_supplier_documents_m12.py",
     "test_supplier_ledger_receiving.py",
     "test_supplier_payment_drawer.py",
+    "test_supplier_payments_without_a_drawer.py",
     "test_support_diagnostics.py",
     "test_tax_inspection_bundle.py",
     "test_temporary_password.py",
@@ -471,8 +473,7 @@
     "test_wave3_alternatives.py",
     "test_wave3_arabic_search.py",
     "test_writeoff_never_sellable_m12.py",
-    "test_z_report_vat_m12.py",
-    "test_supplier_payments_without_a_drawer.py"
+    "test_z_report_vat_m12.py"
   ],
   "chunks": [
     [
@@ -594,7 +595,8 @@
       "test_counter_endpoints.py",
       "test_credit_counts_unapproved_opening.py",
       "test_critical_path_journey.py",
-      "test_crypto.py"
+      "test_crypto.py",
+      "test_response_model_covers_service_keys.py"
     ],
     [
       "test_customer_branch_scope.py",
@@ -1085,7 +1087,8 @@
       "test_the_pharmacy_day_is_the_products_day.py",
       "test_transfer_acts_for_its_own_branch.py",
       "test_users_list_filters.py",
-      "test_supplier_payments_without_a_drawer.py"
+      "test_supplier_payments_without_a_drawer.py",
+      "test_response_model_covers_service_keys.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

@@ -72,6 +72,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # IS THIS RUN STILL RELEVANT? A RUN THAT ASKS BEFORE SPENDING 34 MINUTES IS BETTER THAN ANY
+      # QUEUE SETTING, because the queue's semantics are GitHub's and the judgement is ours.
+      #
+      # GitHub keeps at most one PENDING run per concurrency group, so a queued run is cancelled the
+      # moment the next push arrives - measured 25 Dec 2026: the run for b60fd785 never got a job and
+      # was cancelled at 19:16:25Z by the following push. A skip WE chose is a fact about the tree; a
+      # cancellation is an absence of information, and the two must not look the same in the log. So
+      # this step names both shas and writes a summary line the register can read.
+      #
+      # THE NIGHTLY SCHEDULED RUN IS THE FLOOR, NOT THIS. On a branch that is pushed continuously every
+      # push-triggered run will skip and the 02:30 scheduled run is the only one that completes. That
+      # is expected: the push trigger is the fast path when the branch is quiet, and the schedule is
+      # what guarantees a completed verdict exists at all.
+      - name: Is this run still relevant?
+        id: relevance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          echo "this run would test ${GITHUB_SHA}"
+          echo "the branch tip is  ${tip}"
+          if [ "$tip" = "${GITHUB_SHA}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; the nightly scheduled run is the floor that guarantees a completed verdict" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
       # A SHALLOW CLONE IS A GATE WITH NO SUBJECT, and the container gate was built from one. Four
       # tests inside the image read this repository's history - the lint ratchet names a commit, the
       # population guard compares writer with guard, the utf8 test walks the migrations - and with
@@ -85,14 +115,17 @@ jobs:
       # pharmaos_api.services.gate_environment, which executes initdb with the product's
       # ICU ar-EG contract and compares pg_dump's major with the server's.
       - name: Build the image
+        if: steps.relevance.outputs.current == 'true'
         run: docker build -f Dockerfile.gate -t pharmaos-gate .
 
       # Again on the built image, which catches an image that came from a cache or a
       # registry rather than from this commit.
       - name: The image can do what the gate tests
+        if: steps.relevance.outputs.current == 'true'
         run: docker run --rm pharmaos-gate python -m pharmaos_api.services.gate_environment
 
       - name: Run the gate inside the image
+        if: steps.relevance.outputs.current == 'true'
         # THE IMAGE'S OWN COMMAND, NOT A PATH TYPED HERE. This step said
         # `bash apps/api/scripts/gate-api.sh`, which resolves against the image's final WORKDIR
         # (/app/apps/api, set in Dockerfile.gate:81) and does not exist there - so the container

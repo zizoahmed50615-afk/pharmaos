@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 110 gates in this array, 57 of them named by a workflow step, 53 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
+ * 111 gates in this array, 57 of them named by a workflow step, 54 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
  *
  *   - wired from this array: check:api-contract, check:api-tests, check:api-types, check:body-attr, check:cause-arms, check:coarse-frames, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:design, check:direction, check:enum-in-dom, check:fields, check:fixture-money, check:fixtures-shadowed, check:format, check:frames-provenance, check:i18n, check:icons, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:manifest, check:migration-immutability, check:migration-versions, check:models-match-migrations, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:painted, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:printed-equals-compared, check:rawkeys, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:statehierarchy, check:states, check:states-import, check:sweep-verdict, check:tables, check:text, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:web-tests, check:weights, check:x-scroll.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -127,6 +127,12 @@ const GATES = [
   // empty. It sat in tools/ root, outside the three directories the manifest walks, so it was a check that
   // no arm of the register could see.
   'check:packaged-trust',
+  // IS THIS TREE GATED? The API gate is a 34-minute container run, and a tree whose last completed
+  // verdict names another commit is not a gated tree however green everything else is. The suite
+  // asserts the freshness invariant (a verdict within 24h on an ancestor); this row carries the strict
+  // claim the register is for - the certified sha IS HEAD - and is red for the 34 minutes after a push,
+  // truthfully. It reads apps/api/scripts/gate_last_green.py, the same implementation the suite reads.
+  'check:api-gate-fresh',
   'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',

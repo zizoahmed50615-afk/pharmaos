@@ -36,6 +36,20 @@ if (run.error || run.status === null) {
 }
 
 const said = (run.stdout || '').trim();
+
+// NOT RUN IS A STATE, NOT A PASS. The verdict comes from a child process, and a child that prints
+// nothing is either a missing package, a path that moved, or a script that returned without saying
+// anything - and all three would otherwise read as `PASS` with an empty sentence beside it, which is
+// the exact shape of a check that certifies nothing. The register's gate-subjects rule asks for this
+// branch by name; this is it.
+if (said === '') {
+  console.log(
+    "NOT RUN  the API gate's verdict script printed nothing (exit " +
+      `${run.status}); an empty report is not a verdict, and this tree's gate state is unknown`,
+  );
+  process.exit(1);
+}
+
 console.log(
   `${run.status === 0 ? 'PASS' : 'FAIL'}  ${said.replace(/^(GREEN|RED|CARRIED)\s+/, '')}`,
 );

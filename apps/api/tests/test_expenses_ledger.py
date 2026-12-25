@@ -13,7 +13,6 @@ These tests hold both halves of the fix apart:
   it claims to reverse.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -25,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Expense, ExpenseCategory, User
 from pharmaos_api.services import expense_service
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ async def _expense(
         branch_id=branch.id,
         expense_category_id=category.id,
         amount=Decimal(amount),
-        expense_date=dt.date.today(),
+        expense_date=pharmacy_today(),
         payment_method="cash",
     )
 
@@ -204,7 +204,7 @@ async def test_a_second_reversal_is_refused_by_the_service_and_by_the_database(
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash', :orig, 'again')
                     """),
-                {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
+                {"b": branch.id, "c": rent.id, "d": pharmacy_today(), "orig": original.id},
             )
 
 
@@ -258,7 +258,7 @@ async def test_a_negative_expense_with_no_origin_is_refused(
                                           currency_code, expense_date, payment_method)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash')
                     """),
-                {"b": branch.id, "c": rent.id, "d": dt.date.today()},
+                {"b": branch.id, "c": rent.id, "d": pharmacy_today()},
             )
     assert "must name the row it reverses" in str(refused.value)
 
@@ -282,7 +282,7 @@ async def test_a_positive_row_cannot_claim_to_be_a_reversal(
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, 100.00, 'EGP', :d, 'cash', :orig, 'not a reversal')
                     """),
-                {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
+                {"b": branch.id, "c": rent.id, "d": pharmacy_today(), "orig": original.id},
             )
     assert "but is not negative" in str(refused.value)
 
@@ -309,7 +309,7 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -50.00, 'EGP', :d, 'cash', :orig, 'half')
                     """),
-                {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
+                {"b": branch.id, "c": rent.id, "d": pharmacy_today(), "orig": original.id},
             )
     assert "must be exactly" in str(refused.value)
 
@@ -323,7 +323,7 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash', :orig, 'wrong bucket')
                     """),
-                {"b": branch.id, "c": repairs.id, "d": dt.date.today(), "orig": original.id},
+                {"b": branch.id, "c": repairs.id, "d": pharmacy_today(), "orig": original.id},
             )
     assert "another bucket" in str(refused_bucket.value)
 
@@ -337,6 +337,6 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash', :orig, '   ')
                     """),
-                {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
+                {"b": branch.id, "c": rent.id, "d": pharmacy_today(), "orig": original.id},
             )
     assert "must say why" in str(refused_reason.value)

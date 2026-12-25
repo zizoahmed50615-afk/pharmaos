@@ -1194,5 +1194,16 @@ if (!gateParses) failed = 1;
   }
 }
 
-if (failed === 0) console.log('\ngate-manifest: the list and the scripts agree');
+if (failed === 0) {
+  console.log('\ngate-manifest: the list and the scripts agree');
+} else {
+  // A RED WITH NO SENTENCE. The register reports a step that exits non-zero without printing a FAIL
+  // line as "exited 1 WITHOUT A REASON", and it was right: this gate printed its findings one per
+  // line and then exited 1, so a reader who greps for FAIL - which is what the register does - saw a
+  // red with nothing attached to it. The findings stay where they are; this line is the verdict.
+  console.log(
+    '\nFAIL  gate-manifest: the register, the scripts and the declaration disagree (findings above); ' +
+      'a gate that exists and is invoked by nothing reports nothing and counts as coverage',
+  );
+}
 process.exit(failed);

@@ -807,7 +807,10 @@
         "expense_category_id",
         "expense_date",
         "id",
-        "payment_method"
+        "is_reversed",
+        "payment_method",
+        "reversal_reason",
+        "reverses_expense_id"
       ]
     },
     "/api/v1/health": {

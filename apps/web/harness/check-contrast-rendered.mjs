@@ -385,8 +385,16 @@ for (const page of PAGES) {
           console.log(`  ? opacity ${d.opacity} on ${d.sel} - "${d.text}"`);
         }
       }
-      if (data.findings.length) failures += 1;
-      failedRows.add(where);
+      // THE LIST MUST BE THE ROWS THAT FAILED, NOT EVERY ROW THAT WAS MEASURED. `failedRows.add(where)`
+      // used to sit outside every branch, so the verdict line printed all 36 measured rows under a count
+      // that said 2: on 7ca56daf the register read "2 page-state-width row(s) refused" followed by the
+      // whole page list, and the two rows that actually failed (pos/customer and exchange/result, both
+      // rendering identical text to a sibling state) were somewhere inside it with nothing marking them.
+      // A red whose list is the population is a red nobody can act on.
+      if (data.findings.length) {
+        failures += 1;
+        failedRows.add(where);
+      }
     }
   }
 }

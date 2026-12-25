@@ -1075,5 +1075,9 @@
   "check:packaged-trust": {
     "script": "node tools/check-packaged-trust.mjs",
     "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. On this tree: \"PASS  apps/api/src/pharmaos_api/licensing/vendor_key.py: trusts the vendor kid (35a6ff5e), and no key we hold\", exit 0. The gate carries its own --plant, which builds a temp vendor_key.py with an empty map and one with a baked key and requires the first to fail and the second to pass, so the zero is a verdict about the artifact rather than a reader that found nothing."
+  },
+  "check:api-gate-fresh": {
+    "script": "node tools/design-rules/check-api-gate-fresh.mjs",
+    "plant": "PROVEN 2026-12-25 on feat/enterprise-transformation at 7ca56daf. The record the check reads is apps/api/scripts/gate-api-last-green.txt, which names the last commit the 34-minute container gate went green on. `node tools/design-rules/check-api-gate-fresh.mjs` on this tree prints \"FAIL  this tree is not gated: the API gate's last completed verdict is on dce4df6c19ac, certified 2026-12-25T08:47:50+02:00, and HEAD is 7ca56dafb092. A run on this commit has not completed yet.\" and exits 1 - the plant is the real state of the tree, not a fixture. The other direction is the child that says nothing: `PYTHON=/bin/true node tools/design-rules/check-api-gate-fresh.mjs` prints \"NOT RUN  the API gate's verdict script printed nothing (exit 0); an empty report is not a verdict, and this tree's gate state is unknown\" and exits 1, so a missing package or a moved path cannot read as a pass. It goes green only when a completed gate verdict names the commit under test, which is what it is for."
   }
 }

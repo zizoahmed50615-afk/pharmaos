@@ -218,7 +218,7 @@ export function PosCustomerPanel({
             variant="outline"
             className="h-11"
             onClick={() => onOpenChange(true)}
-            aria-keyshortcuts="F2"
+            aria-keyshortcuts="F1"
             title={`${t('pos.attach_customer')}`}
             data-pos-customer-open=""
           >

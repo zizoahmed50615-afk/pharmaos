@@ -8,7 +8,16 @@
 --
 -- Quantities are stored in the SMALLEST unit (tablet/unit), consistent with
 -- medication_batches; packaging_id records the level the line was ordered at
--- (reference/display). unit_cost is the cost of one smallest unit.
+-- (reference/display). EVERY QUANTITY AND COST ON THIS TABLE IS AT THE ORDERED PACKAGING
+-- LEVEL, not in smallest units: qty_ordered, qty_received and unit_cost are all in units of
+-- packaging_id, so line_total = qty_ordered x unit_cost and a box of 20 costs unit_cost, not
+-- unit_cost/20. The batch ledger is the smallest-unit side of the bridge and receiving makes
+-- the conversion there (qty x factor into the batch, unit_cost / factor as the per-smallest
+-- purchase price - purchase_service.receive).
+--
+-- CORRECTED 2026-12-25: these four comments said "smallest unit" and were wrong, while the
+-- code was right. A stale comment about units is a trap rather than untidiness - the next
+-- person to make the code match it multiplies on-order by the pack factor and calls it a fix.
 
 CREATE TABLE purchase_orders (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -49,9 +58,9 @@ CREATE TABLE purchase_items (
     purchase_order_id UUID NOT NULL REFERENCES purchase_orders(id),
     medication_id     UUID NOT NULL REFERENCES medications(id),
     packaging_id      UUID NOT NULL REFERENCES medication_packaging(id),  -- ordered level (reference)
-    qty_ordered       DECIMAL(12, 3) NOT NULL,             -- smallest unit
-    qty_received      DECIMAL(12, 3) NOT NULL DEFAULT 0,   -- smallest unit
-    unit_cost         DECIMAL(12, 2) NOT NULL,             -- cost of one smallest unit
+    qty_ordered       DECIMAL(12, 3) NOT NULL,             -- units of packaging_id
+    qty_received      DECIMAL(12, 3) NOT NULL DEFAULT 0,   -- units of packaging_id
+    unit_cost         DECIMAL(12, 2) NOT NULL,             -- cost of one packaging_id unit
     line_total        DECIMAL(12, 2) NOT NULL,
 
     is_deleted        BOOLEAN NOT NULL DEFAULT FALSE,

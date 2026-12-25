@@ -2245,6 +2245,7 @@ export default function PosPage() {
             <Button
               size="sm"
               variant="outline"
+              data-pos-more-open=""
               className="h-11 min-w-11 shrink-0 justify-center gap-1.5 px-2 text-base leading-none"
               /* THE COUNT GETS A NOUN. «المزيد (2)» names the menu and then a number with nothing
                  saying what it counts - and the count is the reason a cashier opens this menu at
@@ -2694,7 +2695,7 @@ export default function PosPage() {
             role="menu"
             align="start"
             trigger={
-              <Button size="sm" variant="outline" className="min-h-11">
+              <Button size="sm" variant="outline" data-pos-more-open="" className="min-h-11">
                 {t('pos.more_actions')}
                 {parkedCount > 0 && (
                   <Badge data-pos-parked-badge="" tone="warning" className="ms-1">

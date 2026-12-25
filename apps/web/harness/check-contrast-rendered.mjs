@@ -49,7 +49,12 @@ const STATES = {
     { name: 'parked', suffix: '&cart=1&open=parked', min: 3 },
     // The «المزيد» menu, held as a state of its own: it carries the parked list's entry and the keyboard hint
     // beside it, and it was measured once by accident and then not at all.
-    { name: 'menu', suffix: '&cart=1&open=menu', min: 3, hook: '[data-pos-menu-parked]' },
+    {
+      name: 'menu',
+      suffix: '&cart=1&click=%5Bdata-pos-more-open%5D',
+      min: 3,
+      hook: '[data-pos-menu-parked]',
+    },
     {
       name: 'results',
       suffix:
@@ -124,6 +129,7 @@ const probe = (hookSelector) => `(() => {
   // measured. The hook is the element the state exists to show, so its absence is a finding.
   const hookSel = ${JSON.stringify(hookSelector)};
   const hook = hookSel ? !!document.querySelector(hookSel) : null;
+  const clicked = document.body.getAttribute('data-open-target');
   let measured = 0;
   let sig = 0x811c9dc5;
   let unverified = 0;
@@ -198,7 +204,7 @@ const probe = (hookSelector) => `(() => {
       });
     }
   }
-  return JSON.stringify({ measured, unverified, findings, hook, textSignature: sig.toString(16) });
+  return JSON.stringify({ measured, unverified, findings, hook, clicked, textSignature: sig.toString(16) });
 })()`;
 
 async function measure(page, W, H, state) {
@@ -317,7 +323,7 @@ for (const page of PAGES) {
         failures += 1;
         failedRows.add(where);
         console.log(
-          `  ${where}: the hook never appeared (${state.hook}) - the state this row exists to show is not on the page`,
+          `  ${where}: the hook never appeared (${state.hook}) - the state this row exists to show is not on the page; the click landed on ${data.clicked ?? 'nothing recorded'}`,
         );
         continue;
       }
@@ -334,7 +340,7 @@ for (const page of PAGES) {
           failures += 1;
           failedRows.add(where);
           console.log(
-            `  ${twin} and ${state.name} render identical text (${signature}) - same measured nodes AND the same text, so this state did not happen, unless it is declared in IDENTICAL_PAIRS`,
+            `  ${twin} and ${state.name} render identical text (${signature}) - same measured nodes AND the same text, so this state did not happen, unless it is declared in IDENTICAL_PAIRS${data.clicked ? `; the click landed on ${data.clicked}` : ''}`,
           );
         }
       } else if (!twin) {

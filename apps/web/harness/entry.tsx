@@ -4211,7 +4211,17 @@ if (params.get('query') === 'tamper-cause' || params.get('query') === 'tamper-co
 
 if (params.get('click')) {
   setTimeout(() => {
-    const target = document.querySelector(params.get('click') as string);
+    // THE FIRST MATCH IS NOT ALWAYS THE VISIBLE ONE. The POS More control is drawn twice - once in
+    // the 390 header, once in the row above the cart at sm and up - and querySelector returned the
+    // header's at 1440, a button with a 0x0 box. The press landed on an element with no box, the
+    // popover never opened, and the frame was the cart. Measured 25 Dec 2026: "the click landed on
+    // button rect=0,0 0x0". The gate's own click helper has always filtered by box; this now does.
+    const candidates = Array.from(document.querySelectorAll(params.get('click') as string));
+    const target =
+      candidates.find((el) => {
+        const b = el.getBoundingClientRect();
+        return b.width > 0 && b.height > 0 && !(el as HTMLButtonElement).disabled;
+      }) ?? null;
     if (!target) {
       // Say so rather than shooting a frame that looks like the state and is not.
       document.body.setAttribute('data-open-missing', params.get('click') as string);
@@ -4220,6 +4230,27 @@ if (params.get('click')) {
       document.body.setAttribute('data-open-done', `${params.get('click') as string}|0`);
       return;
     }
+    // WHICH ELEMENT THE CLICK ACTUALLY LANDED ON, and whether a press reached it. A row whose state
+    // never appears is two different facts - "the click hit the wrong element" and "the click hit the
+    // right one and nothing happened" - and the frame cannot tell them apart. Recorded, not asserted.
+    const r0 = target.getBoundingClientRect();
+    const hookAttrs = Array.from(target.attributes)
+      .map((a) => a.name)
+      .filter((n) => n.startsWith('data-') || n === 'aria-label' || n === 'aria-expanded');
+    document.body.setAttribute(
+      'data-open-target',
+      `${target.tagName.toLowerCase()} rect=${Math.round(r0.x)},${Math.round(r0.y)} ${Math.round(r0.width)}x${Math.round(r0.height)} attrs=${hookAttrs.join(',')}`,
+    );
+    // A PERSON PRESSES A CONTROL; A SCRIPT DISPATCHES A CLICK. Radix popovers open on pointerdown, so
+    // a bare MouseEvent('click') opened nothing and the row measured the resting page.
+    if (typeof PointerEvent === 'function') {
+      target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    }
+    target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    if (typeof PointerEvent === 'function') {
+      target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+    }
+    target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
     target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     // THE HANDSHAKE. The runner used to assert the state before this timer fired, so every
     // click-driven assertion judged the pre-click page and the click then happened - or silently

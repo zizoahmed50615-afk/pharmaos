@@ -44,6 +44,8 @@ import {
   tenderSummary,
   type TenderLine,
 } from './pay-gate';
+import { PosCustomerPanel } from '@/components/pos-customer-panel';
+
 import { modalOwnsScreen as modalOwnsScreenFor } from './modal-keys';
 import { checkSerial } from './serial-accept';
 import { DdiOverrideDialog } from '@/components/ddi-override-dialog';
@@ -86,9 +88,9 @@ import {
   ApiRequestError,
   checkPosDrugInteractions,
   createPosSale,
-  getCustomer,
+  getPosCustomer,
   getStoreCredit,
-  type CustomerSummary,
+  type PosCustomer,
   type DdiCheckResult,
   getCurrentCashSession,
   getInvoiceReceipt,
@@ -98,7 +100,6 @@ import {
   getPosStock,
   getPrescription,
   type InvoiceReceipt,
-  listCustomers,
   listInventoryBranches,
   listParkedSales,
   discardPosDraft,
@@ -411,7 +412,18 @@ export default function PosPage() {
   } | null>(null);
 
   const [rxPickerFor, setRxPickerFor] = useState<number | null>(null);
-  const [customer, setCustomer] = useState<CustomerSummary | null>(null);
+  const [customer, setCustomer] = useState<PosCustomer | null>(null);
+  // THE PICKER IS A DRAWER AND IT IS CLOSED AT SALE START. Nothing opens it but the cashier: a
+  // walk-in sale must cost the actions it costs today, and a sheet that opens itself on the first
+  // scan spends a keystroke of every queue on a customer most sales do not have.
+  const [customerOpen, setCustomerOpen] = useState(false);
+  // The sale is on account: the payment sheet opens with a credit line for the rest, and the
+  // control that sets this exists only when the account has terms AND the cashier holds the grant.
+  const [onAccount, setOnAccount] = useState(false);
+  // ESC RETURNS THE CASHIER TO THE FIELD THEY SCAN INTO. The drawer hands focus back to whatever
+  // opened it - from the keyboard that is the scan field, from the button it is the button - so the
+  // close is followed by one explicit move to the barcode field, where the next action happens.
+  const customerWasOpen = React.useRef(false);
   const [redeemPoints, setRedeemPoints] = useState(0);
   // WAVE 2 / D-05: manual % discount. The approval token (if a manager approved) is
   // bound to this exact percent, so editing the percent drops it.
@@ -610,6 +622,11 @@ export default function PosPage() {
   // second being their own claim, the one they most need to finish. A number that disagrees with the
   // list it opens is worse than no number: it is a fact the screen states and then contradicts.
   const canSell = useAuth((s) => s.hasPermission('sales.create'));
+  // WHO MAY OPEN A DEBT. The server refuses a credit tender without this grant; the screen uses it
+  // to decide whether the control exists at all, because a control that is always refused is a
+  // control that teaches a cashier to argue with the till.
+  const canCredit = useAuth((s) => s.hasPermission('sales.credit'));
+  const canCreateCustomer = useAuth((s) => s.hasPermission('customers.create'));
   const parkedQuery = useQuery({
     queryKey: ['parked-sales', branchId],
     queryFn: () => listParkedSales(branchId, 'all'),
@@ -1005,6 +1022,7 @@ export default function PosPage() {
     // purchase history all belonged to someone who is not at the counter.
     setCustomer(null);
     setRedeemPoints(0);
+    setOnAccount(false);
     setDiscountPct('');
     setDiscountApproval(null);
     setPosSerials([]);
@@ -1018,7 +1036,7 @@ export default function PosPage() {
     // The parked cart carries only a display snapshot of the customer; the real
     // link is customer_id, so the loyalty balance is read from the server.
     if (row.customer_id) {
-      void getCustomer(row.customer_id)
+      void getPosCustomer(row.customer_id)
         .then((c) => setCustomer(c))
         .catch(() => setCustomer(null));
     } else {
@@ -1588,6 +1606,14 @@ export default function PosPage() {
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
   }, [altLine]);
+  React.useEffect(() => {
+    if (customerWasOpen.current && !customerOpen) {
+      const field = document.querySelector('[data-pos-scan]');
+      if (field instanceof HTMLInputElement) field.focus();
+    }
+    customerWasOpen.current = customerOpen;
+  }, [customerOpen]);
+
   const modalOwnsScreen = modalOwnsScreenFor({
     payOpen,
     oversell: oversell !== null,
@@ -1598,6 +1624,7 @@ export default function PosPage() {
     invoicesOpen,
     parkOpen,
     parkedOpen,
+    customerOpen,
     alternativesOpen: altLine !== null,
   });
   const altMedicationId = altLine === null ? null : (cart[altLine]?.medicationId ?? null);
@@ -1935,12 +1962,11 @@ export default function PosPage() {
       if (modalOwnsScreen) return;
 
       if (e.key === 'F1') {
+        // THE CUSTOMER SURFACE, FROM THE KEYBOARD. This used to focus a search field that was
+        // drawn only at lg and up; below that the key found a hidden input and did nothing a
+        // cashier could see. It opens the drawer now, at every width.
         e.preventDefault();
-        const field = document.querySelector('[data-pos-customer]');
-        if (field instanceof HTMLInputElement) {
-          field.focus();
-          field.select();
-        }
+        setCustomerOpen(true);
         return;
       }
       if (e.key === 'F2') {
@@ -2585,7 +2611,7 @@ export default function PosPage() {
             variant="outline"
             className="min-h-11 min-w-0 flex-1 justify-start gap-1 px-2 max-sm:w-11 max-sm:flex-none max-sm:justify-center max-sm:px-0"
             aria-label={t('pos.quick_customer')}
-            onClick={() => setQuickOpen('customer')}
+            onClick={() => setCustomerOpen(true)}
           >
             <span data-icon-slot="start" className="inline-flex shrink-0">
               <Icon name="users" size={16} />
@@ -5196,27 +5222,30 @@ export default function PosPage() {
         </div>
 
         <div className="flex flex-col gap-4">
-          {/* Customer (optional) - loyalty accrual + purchase history. Below lg the
-              quick strip's sheet is the whole picker, so the card is not drawn:
-              one customer, one representation, or the same person appears twice on
-              one screen. */}
-          {/* THE PILL IS NOT A DESKTOP CARD. This wrapper said `hidden lg:block` on the
-              reasoning that below lg the quick strip's sheet is the whole picker - true of
-              the SEARCH FIELD, false of the attached customer. With a customer attached the
-              phone showed a bare icon in the quick bar and no name anywhere on the screen:
-              a cashier could attach the wrong person, or attach none, and the sale looked
-              identical. The search field stays lg-only; the pill is drawn at every width
-              whenever there is someone to name. */}
-          <div className={customer ? '' : 'hidden lg:block'}>
-            <CustomerPicker
-              customer={customer}
-              onPick={setCustomer}
-              onClear={() => {
-                setCustomer(null);
-                setRedeemPoints(0);
-              }}
-            />
-          </div>
+          {/* THE CUSTOMER, ONE SURFACE AT EVERY WIDTH. A desktop card and a quick-bar sheet
+              held two copies of one picker, and the hidden copy was still the first match in the
+              document - which is how a 390 capture of this state typed into an invisible field and
+              photographed the cart twice. One line, one Drawer, both widths. */}
+          <PosCustomerPanel
+            open={customerOpen}
+            onOpenChange={setCustomerOpen}
+            customer={customer}
+            onPick={(next) => {
+              setCustomer(next);
+              setRedeemPoints(0);
+              setOnAccount(false);
+            }}
+            onClear={() => {
+              setCustomer(null);
+              setRedeemPoints(0);
+              setOnAccount(false);
+            }}
+            currency={currency}
+            canCreate={canCreateCustomer}
+            canCredit={canCredit}
+            onAccount={onAccount}
+            onOnAccountChange={setOnAccount}
+          />
 
           {/* Loyalty redemption (only when a customer with points is attached) */}
           {customer && customer.loyalty_points > 0 && cart.length > 0 && (
@@ -5413,28 +5442,6 @@ export default function PosPage() {
           <p className="text-sm leading-relaxed text-ink-muted" data-pos-keys-sheet="">
             {t(shortcutsKey)}
           </p>
-        </Modal>
-      )}
-
-      {quickOpen === 'customer' && (
-        <Modal
-          open
-          onClose={() => setQuickOpen(null)}
-          title={t('pos.customer')}
-          className="sheet-max-h max-w-lg overflow-y-auto"
-        >
-          <CustomerPicker
-            customer={customer}
-            onPick={(next) => {
-              setCustomer(next);
-              setQuickOpen(null);
-            }}
-            onClear={() => {
-              setCustomer(null);
-              setRedeemPoints(0);
-              setQuickOpen(null);
-            }}
-          />
         </Modal>
       )}
 
@@ -5809,6 +5816,8 @@ export default function PosPage() {
           stockAcks={stockAcks}
           currency={currency}
           customerId={customer?.id ?? null}
+            canCredit={canCredit}
+            onAccount={onAccount}
           ddiAckToken={ddiAckToken}
           busy={saleBusy}
           onBusy={setSaleBusy}
@@ -6513,121 +6522,6 @@ function ereceiptBandText(state: string | null | undefined): string {
   }
 }
 
-// ------------------------------ customer picker (M5) ------------------------------
-
-function CustomerPicker({
-  customer,
-  onPick,
-  onClear,
-}: {
-  customer: CustomerSummary | null;
-  onPick: (c: CustomerSummary) => void;
-  onClear: () => void;
-}) {
-  const [term, setTerm] = useState('');
-  const [open, setOpen] = useState(false);
-  const [highlight, setHighlight] = useState(0);
-  const debouncedTerm = useDebouncedValue(term);
-  const searchQuery = useQuery({
-    queryKey: ['pos-customer-search', debouncedTerm],
-    queryFn: () => listCustomers({ search: debouncedTerm, activeOnly: true }),
-    enabled: open && term.trim().length >= 2,
-  });
-  const results = searchQuery.data ?? [];
-
-  if (customer) {
-    return (
-      <div className="flex items-center justify-between rounded-[var(--radius-lg)] border border-primary-500/40 bg-primary-50/60 p-3">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-semibold text-ink" data-pos-customer-name="">
-            {customer.name}
-          </span>
-          {customer.phone && <span className="text-ink-muted">{customer.phone}</span>}
-          <Badge tone="primary">
-            {t('customers.points')}: {customer.loyalty_points}
-          </Badge>
-        </div>
-        <Button size="sm" className="h-11" variant="ghost" onClick={onClear}>
-          {t('pos.clear_customer')}
-        </Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-[var(--radius-lg)] border border-border bg-panel p-6">
-      {/* THE LABEL WAS DRAWN AND NOT ASSOCIATED. A `<Label>` above a field looks like a name and is
-          not one: without `htmlFor`/`id` the text is a paragraph next to the control, so the field
-          had no name at all and a screen reader announced a bare text box. */}
-      <Label htmlFor="pos-customer-search" className="text-xs text-ink-muted">
-        {t('pos.customer')}
-      </Label>
-      <div className="relative mt-1">
-        <Input
-          id="pos-customer-search"
-          value={term}
-          onChange={(e) => {
-            setTerm(e.target.value);
-            setOpen(true);
-            setHighlight(0);
-          }}
-          onKeyDown={(e) => {
-            // Arrow/Enter navigation for the results dropdown — same contract
-            // as the scan-results list, so the picker never needs a mouse.
-            if (!open || results.length === 0) return;
-            if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              setHighlight((h) => Math.min(h + 1, results.length - 1));
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              setHighlight((h) => Math.max(h - 1, 0));
-            } else if (e.key === 'Enter') {
-              e.preventDefault();
-              const c = results[highlight];
-              if (c) {
-                onPick(c);
-                setTerm('');
-                setOpen(false);
-                setHighlight(0);
-              }
-            } else if (e.key === 'Escape') {
-              setOpen(false);
-            }
-          }}
-          placeholder={t('pos.search_customer')}
-          data-pos-customer=""
-        />
-        {open && term.trim().length >= 2 && results.length > 0 && (
-          <div className="absolute z-10 mt-1 max-h-48 w-full overflow-y-auto rounded-[var(--radius-md)] border border-border bg-panel shadow-lg">
-            {results.map((c, i) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`flex w-full items-center justify-between px-3 py-2 text-start text-sm ${
-                  i === highlight ? 'bg-primary-50 text-primary-700' : 'hover:bg-primary-50'
-                }`}
-                onMouseEnter={() => setHighlight(i)}
-                onClick={() => {
-                  onPick(c);
-                  setTerm('');
-                  setOpen(false);
-                }}
-              >
-                <span className="text-ink">{c.name}</span>
-                {/* ink-faint is for labels on the page surface; on the picker's tinted
-                    surface it measured 4.37:1 against 4.5. The phone number is content a
-                    cashier reads aloud, so it takes the muted ink this surface can carry. */}
-                <span className="text-xs text-ink-muted">{c.phone ?? ''}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-      <p className="mt-1 text-xs text-ink-faint">{t('pos.walk_in_hint')}</p>
-    </div>
-  );
-}
-
 // ------------------------------ payment modal ------------------------------
 
 /**
@@ -6647,6 +6541,8 @@ export function PaymentModal({
   stockAcks,
   currency,
   customerId,
+  canCredit,
+  onAccount,
   ddiAckToken,
   busy,
   onBusy,
@@ -6671,6 +6567,10 @@ export function PaymentModal({
   stockAcks: Record<string, string>;
   currency: string;
   customerId: string | null;
+  /** `sales.credit`: without it the credit tender is not offered at all. */
+  canCredit: boolean;
+  /** The sale is on account, so the sheet opens with a credit line for the rest. */
+  onAccount: boolean;
   ddiAckToken: string | null;
   /** The busy state, owned by the screen so it survives this dialog being closed. */
   busy: BusyNoticeState | null;
@@ -6710,10 +6610,18 @@ export function PaymentModal({
   // cashier entered them; a line with no amount means "the rest" and only the last one may be
   // that. `payments[]` on the wire is built from this list and nothing else - the legacy
   // `payment_method` field is not sent at all, because the route refuses a request carrying both.
-  const [tenders, setTenders] = useState<TenderLine[]>([
-    { method: 'cash', amount: '' },
-    { method: 'card', amount: '' },
-  ]);
+  // ON ACCOUNT OPENS AS ONE CREDIT LINE FOR THE REST. The cashier decided at the customer line
+  // that this sale goes on the account; making them say it again in the sheet is the till asking
+  // the same question twice, and the second answer is the one that goes wrong. A walk-in sale
+  // still opens on cash and card, untouched.
+  const [tenders, setTenders] = useState<TenderLine[]>(
+    onAccount && customerId
+      ? [{ method: 'credit', amount: '' }]
+      : [
+          { method: 'cash', amount: '' },
+          { method: 'card', amount: '' },
+        ],
+  );
   // A CREDIT LINE WITHOUT A CUSTOMER IS A LIE THE SELECT TELLS. The picker offers «آجل» only when
   // someone is attached, so clearing the customer left the line credit while the select printed
   // «نقدي» over it. The line moves to cash the moment the customer goes, and the screen says so
@@ -7180,7 +7088,7 @@ export function PaymentModal({
                       <option value="card">{t('pos.card')}</option>
                       <option value="wallet">{t('pos.wallet')}</option>
                       <option value="bank_transfer">{t('pos.bank_transfer')}</option>
-                      {customerId ? <option value="credit">{t('pos.credit')}</option> : null}
+                      {customerId && canCredit ? <option value="credit">{t('pos.credit')}</option> : null}
                     </select>
                   </div>
                   <div className="w-28 space-y-1.5">

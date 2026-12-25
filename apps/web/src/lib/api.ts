@@ -2165,6 +2165,37 @@ export function createCustomer(body: NewCustomer) {
   });
 }
 
+// ---- The till's own customer read (POS) ----
+
+/**
+ * What the counter may know about a person: four facts and an identity.
+ *
+ * Deliberately NOT CustomerSummary. The customers screen's summary carries flags about
+ * identifiers the till must never see (has_national_id, has_insurance_number) and none of the
+ * money: the counter decides one thing - who owes this sale - so it gets the loyalty balance,
+ * the outstanding balance and whether the account has credit terms, and nothing else. The
+ * server answers this shape from /pos/customers, not from /customers.
+ */
+export interface PosCustomer {
+  id: string;
+  name: string;
+  phone: string | null;
+  loyalty_points: number;
+  /** What the customer owes now, as the wire carries it ("128.50"). */
+  balance: string;
+  /** Null when the account has no credit terms: the till draws no on-account control at all. */
+  credit_limit: string | null;
+}
+
+export function searchPosCustomers(term: string) {
+  const params = new URLSearchParams({ search: term });
+  return apiFetch<PosCustomer[]>(`/api/v1/pos/customers?${params.toString()}`);
+}
+
+export function getPosCustomer(id: string) {
+  return apiFetch<PosCustomer>(`/api/v1/pos/customers/${id}`);
+}
+
 export function updateCustomer(id: string, patch: Partial<NewCustomer> & { is_active?: boolean }) {
   return apiFetch<CustomerDetail>(`/api/v1/customers/${id}`, {
     method: 'PATCH',

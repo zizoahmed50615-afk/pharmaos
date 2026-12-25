@@ -88,6 +88,18 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
   // =================== المبيعات ===================
   'sales.view': ALL_ROLES,
   'sales.create': ['super_admin', 'branch_manager', 'pharmacist', 'cashier'],
+  // EXTENDING CREDIT IS ITS OWN GRANT, AND IT IS NOT sales.create.
+  // A sale on account hands goods over for a promise: the pharmacy is the one lending, and the
+  // money rule that stops it going too far is the customer's credit limit (enforced in the
+  // service). WHO may open that debt is a policy the pharmacy sets, so it is a permission and
+  // not a side effect of being able to sell - a counter can employ someone to take cash and
+  // card without trusting them to decide who owes money.
+  //
+  // The default matrix keeps today's behaviour: every role that can sell today can also sell on
+  // account, so shipping this grants nothing new and removes nothing. It exists so a pharmacy
+  // can withhold it - from a custom role, or from the cashier tier once roles are edited - and
+  // the till's on-account control disappears with it, while the server refuses the tender.
+  'sales.credit': ['super_admin', 'branch_manager', 'pharmacist', 'cashier'],
   'sales.cancel': ['super_admin', 'branch_manager'],
   'sales.discount': ['super_admin', 'branch_manager', 'pharmacist'],
   'sales.return': ['super_admin', 'branch_manager', 'pharmacist'],

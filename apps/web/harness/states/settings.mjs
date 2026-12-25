@@ -1,4 +1,19 @@
 export const settingsStates = {
+  // THE ACCENT SETS, on the card that carries them. The page is the card alone (`card` in
+  // harness/entry.tsx) so a capture shows the swatches rather than the page they sit below the fold in.
+  // Three facts, because each one is a different way this could be wrong: ten sets and not nine or
+  // eleven, exactly one pressed, and NO free colour input - the wheel was rejected on 25 Dec, so an
+  // input[type=color] appearing here would be the decision quietly reversed.
+  C1accent: {
+    page: 'card',
+    assert: `(() => {
+      const swatches = document.querySelectorAll('[data-accent-choice]').length;
+      const inputs = document.querySelectorAll('input[type=color]').length;
+      const pressed = document.querySelectorAll('[data-accent-choice][aria-pressed="true"]').length;
+      return { ok: swatches === 10 && inputs === 0 && pressed === 1, swatches, inputs, pressed };
+    })()`,
+  },
+
   S1set: {
     duplicates: {
       text: [

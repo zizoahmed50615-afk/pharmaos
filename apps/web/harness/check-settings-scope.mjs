@@ -193,6 +193,13 @@ async function visit(path) {
     path: await evaluate('location.pathname'),
     text: (await evaluate('document.body.innerText')) ?? '',
     themeChoices: await evaluate('document.querySelectorAll("[data-theme-choice]").length'),
+    // THE ACCENT SETS ARE COUNTED FOR THE SAME REASON THE THEME CHOICES ARE. He decided on ten named
+    // sets and no free picker; a screen that offered nine, or eleven, or a colour input, would still
+    // read as "the accent is on the settings screen" to every other check in this file.
+    accentChoices: await evaluate('document.querySelectorAll("[data-accent-choice]").length'),
+    accentInputs: await evaluate(
+      'document.querySelectorAll("input[type=color], input[type=text][name*=accent]").length',
+    ),
     fontChoices: await evaluate('document.querySelectorAll("[data-font-size]").length'),
   };
 }
@@ -221,6 +228,11 @@ for (const role of ROLES) {
   if (mine.path !== '/my-settings' || missingUser.length !== USER_SCREEN_MARKERS.length) {
     problems.push(
       `${role.role}: /my-settings did not render the person's screen (path ${mine.path}, found ${JSON.stringify(missingUser)})`,
+    );
+  }
+  if (mine.accentChoices !== 10 || mine.accentInputs !== 0) {
+    problems.push(
+      `${role.role}: /my-settings has ${mine.accentChoices} accent choices and ${mine.accentInputs} free colour input(s), expected 10 and 0`,
     );
   }
   if (mine.themeChoices !== 3 || mine.fontChoices !== 3) {

@@ -387,7 +387,11 @@ function StockTab({
             // A LINK CANNOT CONTAIN A BUTTON. The anchor wrapped a <Button>, so «أضف دواءً من الكتالوج» was two
             // focusable stops announcing the same words, and check:nested-interactive counted it at both widths.
             // The anchor carries the button's own classes now: same look, same 44px box, one control.
-            <Link href="/catalog?add=1" className={buttonVariants({ variant: 'outline' })}>
+            <Link
+              href="/catalog?add=1"
+              className={buttonVariants({ variant: 'outline' })}
+              data-inventory-add=""
+            >
               {t('catalog.add_from_catalog')}
             </Link>
           )}

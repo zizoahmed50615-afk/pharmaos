@@ -50,7 +50,10 @@ const PAGES = [
     page: 'inventory',
     fail: '/api/v1/inventory',
     expect: 'survives',
-    acts: ['إضافة دواء', 'استلام مخزون'],
+    // THE LABEL MOVED AND THIS LIST DID NOT, so from the rename until 26 Dec this row could not pass:
+    // «إضافة دواء» named a destination that was the catalogue list, and the control now says where it goes.
+    // The control also carries `data-inventory-add` now, so the next rename is a hook that does not move.
+    acts: ['أضف دواءً من الكتالوج', 'استلام مخزون'],
   },
   // THE 200-OF-THE-WRONG-SHAPE CASE, and it is the more dangerous of the two. A failed request is
   // at least a failure: something in the pipeline can see it. A 200 whose payload shape the screen

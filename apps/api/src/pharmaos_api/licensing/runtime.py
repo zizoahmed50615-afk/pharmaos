@@ -11,28 +11,41 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pharmaos_api.licensing.payload import LicensePayloadV1
+from pharmaos_api.licensing.status_words import (
+    STATUS_ACTIVE,
+    STATUS_CLOCK_ERROR,
+    STATUS_CLOCK_KEY_UNAVAILABLE,
+    STATUS_ERROR,
+    STATUS_GRACE,
+    STATUS_KEY_LOST,
+    STATUS_READ_ONLY,
+    STATUS_REVOKED,
+    STATUS_TAMPER,
+    STATUS_UNLICENSED,
+    STATUS_VOCABULARY,
+)
+
+#: Re-exported from licensing.status_words, which is the one list. Listed here so the names this
+#: module has always exposed stay importable from it, and so a linter does not read them as dead.
+__all__ = [
+    "GRACE_DAYS",
+    "WARNING_DAYS",
+    "STATUS_ACTIVE",
+    "STATUS_CLOCK_ERROR",
+    "STATUS_CLOCK_KEY_UNAVAILABLE",
+    "STATUS_ERROR",
+    "STATUS_GRACE",
+    "STATUS_KEY_LOST",
+    "STATUS_READ_ONLY",
+    "STATUS_REVOKED",
+    "STATUS_TAMPER",
+    "STATUS_UNLICENSED",
+    "STATUS_VOCABULARY",
+]
 
 GRACE_DAYS = 30
 WARNING_DAYS = 14
 
-# Frozen status vocabulary (P4 §3) — mirrored by the license_state CHECK.
-STATUS_UNLICENSED = "unlicensed"
-STATUS_ACTIVE = "active"
-STATUS_GRACE = "grace"
-STATUS_READ_ONLY = "read_only"
-#: The owner withdrew this licence (refund / abandoned install). Enforced like
-#: READ_ONLY: the pharmacy keeps reading and exporting its data, and only a NEW
-#: licence file (a different license_id) clears it. See licensing/revocation.py.
-STATUS_REVOKED = "revoked"
-STATUS_CLOCK_ERROR = "clock_error"
-STATUS_KEY_LOST = "key_lost"
-STATUS_ERROR = "error"
-STATUS_TAMPER = "tamper"
-#: The clock HMAC key could not be resolved through any link of its chain (OS
-#: keyring, then <data_dir>/licence-clock.key). This is the machine failing to
-#: hold a key, NOT the owner rolling a chain back: it has its own recovery, and
-#: conflating the two accuses a paying pharmacy of fraud on its first reboot.
-STATUS_CLOCK_KEY_UNAVAILABLE = "clock_key_unavailable"
 
 # Safe, non-sensitive diagnostics for a locked device. These values are
 # deliberately descriptive rather than exception text: they are exposed only

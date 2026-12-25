@@ -28,6 +28,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
+from pharmaos_api.licensing.status_words import STATUS_VOCABULARY
 from pharmaos_api.models.base import Base, MandatoryColumnsMixin
 
 
@@ -35,8 +36,7 @@ class LicenseState(Base, MandatoryColumnsMixin):
     __tablename__ = "license_state"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('unlicensed','active','grace','read_only','revoked','clock_error',"
-            "'key_lost','error','tamper')",
+            "status IN (" + ",".join(f"'{value}'" for value in STATUS_VOCABULARY) + ")",
             name="chk_license_state_status",
         ),
     )

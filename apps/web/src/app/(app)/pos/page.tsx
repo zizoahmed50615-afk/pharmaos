@@ -5816,8 +5816,8 @@ export default function PosPage() {
           stockAcks={stockAcks}
           currency={currency}
           customerId={customer?.id ?? null}
-            canCredit={canCredit}
-            onAccount={onAccount}
+          canCredit={canCredit}
+          onAccount={onAccount}
           ddiAckToken={ddiAckToken}
           busy={saleBusy}
           onBusy={setSaleBusy}

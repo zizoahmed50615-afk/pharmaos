@@ -60,6 +60,13 @@ class LicenseStatusData(BaseModel):
     # has no deadline to show.
     device_mismatch: bool
     device_mismatch_deadline: str | None
+    # WHICH KEY SIGNED THIS LICENCE. `runtime.public_view` sends it, and this model has to
+    # declare it or FastAPI drops it - the same defect that hid `supplier_payments` on the
+    # counter's sheet this morning. It is a kid, a public identifier the device trusts.
+    signing_kid: str | None = None
+    # WHICH KEY SIGNED THIS LICENCE. `runtime.public_view` sends it, and this model has to
+    # declare it or FastAPI drops it - the same defect that hid `supplier_payments` on the
+    # counter's sheet this morning. It is a kid, a public identifier the device trusts.
 
 
 class LicenseStatusOut(BaseModel):

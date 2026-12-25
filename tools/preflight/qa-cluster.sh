@@ -57,7 +57,13 @@ case "${1:-start}" in
   start)
     install_binaries || { echo "qa-cluster: could not fetch the portable build"; exit 1; }
     if [ ! -d "$PG_DATA" ]; then
-      initdb -D "$PG_DATA" -U postgres --auth=trust >/dev/null || exit 1
+      # THE CLUSTER'S OWN TEMPLATES DECIDE WHAT EVERY SCRATCH DATABASE IS. initdb with no locale
+      # follows the shell's, and a sandbox whose shell is not UTF-8 gets SQL_ASCII templates - so
+      # `create database ... template template0 encoding UTF8` still succeeds for the one database
+      # this script names, while every database a TEST creates from template1 comes out SQL_ASCII and
+      # dies on the first Arabic insert with "conversion between UTF8 and SQL_ASCII is not supported".
+      # Measured 25 Dec 2026: the licensing suite could not start on a cluster this script had built.
+      initdb -D "$PG_DATA" -U postgres --auth=trust --encoding=UTF8 --locale=C.UTF-8 >/dev/null || exit 1
     fi
     pg_ctl -D "$PG_DATA" -o "-p $PG_PORT -k /tmp" -l /tmp/pg.log start >/dev/null 2>&1
     for _ in $(seq 1 20); do psql -h /tmp -p "$PG_PORT" -U postgres -c 'select 1' >/dev/null 2>&1 && break; sleep 0.5; done

@@ -11,6 +11,7 @@
     "licensing/test_activation_over_http.py",
     "licensing/test_activation_without_a_data_directory.py",
     "licensing/test_clear_looks_at_the_cause.py",
+    "licensing/test_clock_inside_tolerance_is_not_a_verdict.py",
     "licensing/test_device_binding.py",
     "licensing/test_flag_is_persisted_with_its_reason.py",
     "licensing/test_hwid_fallback.py",
@@ -32,6 +33,7 @@
     "licensing/test_license_status_view.py",
     "licensing/test_login_confinement_payload.py",
     "licensing/test_restore_under_a_surviving_state_dir.py",
+    "licensing/test_signing_kid_reaches_the_status.py",
     "licensing/test_tamper_boot_logs_its_reasons.py",
     "licensing/test_tamper_login_confinement.py",
     "licensing/test_unknown_kid_message.py",
@@ -849,10 +851,11 @@
       "test_requires_serial.py"
     ],
     [
-      "test_response_key_audit_cycle.py",
+      "licensing/test_signing_kid_reaches_the_status.py",
       "test_debt_ageing.py",
       "test_invoice_cancellation.py",
       "test_payment_methods_wallet_transfer.py",
+      "test_response_key_audit_cycle.py",
       "test_role_refusal_names_codes.py",
       "test_scenario_close_seal_ordering.py",
       "test_staff_query_plans.py"
@@ -893,12 +896,13 @@
       "test_schema_version_constant.py"
     ],
     [
-      "test_search_key.py",
-      "test_security_alerts.py",
-      "test_security_audience_schema.py",
+      "licensing/test_clock_inside_tolerance_is_not_a_verdict.py",
       "test_per_person_read_indexes.py",
       "test_sale_line_sold_name.py",
       "test_scenario_no_sellable_packaging.py",
+      "test_search_key.py",
+      "test_security_alerts.py",
+      "test_security_audience_schema.py",
       "test_the_pharmacy_day_is_the_products_day.py"
     ],
     [
@@ -1088,7 +1092,9 @@
       "test_transfer_acts_for_its_own_branch.py",
       "test_users_list_filters.py",
       "test_supplier_payments_without_a_drawer.py",
-      "test_response_model_covers_service_keys.py"
+      "test_response_model_covers_service_keys.py",
+      "licensing/test_signing_kid_reaches_the_status.py",
+      "licensing/test_clock_inside_tolerance_is_not_a_verdict.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

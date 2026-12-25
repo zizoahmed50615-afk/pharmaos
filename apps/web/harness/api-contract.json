@@ -1035,6 +1035,7 @@
         "grace_until",
         "hwid",
         "needs_activation",
+        "signing_kid",
         "status",
         "valid_until"
       ]
@@ -3018,6 +3019,7 @@
         "grace_until",
         "hwid",
         "needs_activation",
+        "signing_kid",
         "status",
         "valid_until"
       ]
@@ -3032,6 +3034,7 @@
         "grace_until",
         "hwid",
         "needs_activation",
+        "signing_kid",
         "status",
         "valid_until"
       ]

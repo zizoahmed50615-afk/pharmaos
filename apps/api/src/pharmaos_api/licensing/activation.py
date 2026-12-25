@@ -345,6 +345,7 @@ async def activate_license(
         now_utc=now,
         high_water_utc=high_water,
         hwid=machine_hwid,
+        signing_kid=container.kid,
         tamper_flag=tamper_flag,
         diagnostic=diagnostic,
     )

@@ -171,6 +171,23 @@ def _declared_fields(annotation: typing.Any) -> set[str] | None:
     return None
 
 
+def _accepts_any_dict(annotation: typing.Any) -> bool:
+    """True when the model's `data` is a bare dict, so nothing can be dropped by construction.
+
+    These are not a coverage gap and must not be counted as one: a model that says `data: dict[str,
+    object]` passes whatever the service built straight through. They are a different class of route
+    from the one that bit, and lumping them into "could not read" overstates the gap by most of it.
+    """
+    fields = _model_fields(annotation)
+    if fields is None or "data" not in fields or len(fields) > 3:
+        return False
+    inner = annotation.model_fields["data"].annotation
+    if inner in (dict, object) or typing.get_origin(inner) is dict:
+        return True
+    members = typing.get_args(inner)
+    return bool(members) and all(_accepts_any_dict(member) for member in members)
+
+
 def _routes() -> typing.Iterator[tuple[str, typing.Any, ast.AsyncFunctionDef, ast.Module]]:
     for path in sorted(ROUTERS.glob("*.py")):
         if path.name.startswith("_"):
@@ -194,6 +211,7 @@ def _routes() -> typing.Iterator[tuple[str, typing.Any, ast.AsyncFunctionDef, as
 def test_every_response_model_declares_the_keys_its_service_returns() -> None:
     checked: list[str] = []
     unchecked: list[str] = []
+    passes_any_dict: list[str] = []
     offenders: list[str] = []
 
     for module_name, module, handler, model_node in _routes():
@@ -208,7 +226,10 @@ def test_every_response_model_declares_the_keys_its_service_returns() -> None:
             continue
         declared = _declared_fields(model)
         if declared is None:
-            unchecked.append(f"{module_name}.{handler.name} (model is not a pydantic model)")
+            if _accepts_any_dict(model):
+                passes_any_dict.append(f"{module_name}.{handler.name}")
+            else:
+                unchecked.append(f"{module_name}.{handler.name} (model is not a pydantic model)")
             continue
         returns = [r for r in _returns(handler) if r.value is not None]
         if not returns:
@@ -236,7 +257,12 @@ def test_every_response_model_declares_the_keys_its_service_returns() -> None:
     print(
         f"response-model keys: {len(checked)} route(s) compared against the dict their service"
         " returns,"
-        f" {len(unchecked)} not statically resolvable, {len(offenders)} with a dropped key"
+        f" {len(unchecked)} not statically resolvable, {len(passes_any_dict)} taking any dict"
+        f" (cannot drop a key), {len(offenders)} with a dropped key"
+    )
+    print(
+        f"  {len(passes_any_dict)} route(s) declare data: dict, so they pass the service's dict"
+        " untouched and cannot drop a key - not a gap"
     )
     for line in unchecked:
         print(f"  not compared: {line}")

@@ -80,6 +80,12 @@ class LicenseRuntimeState:
 
     status: str
     hwid: str | None = None
+    #: WHICH KEY SIGNED THE LICENCE THAT IS RUNNING. The row has carried it since activation
+    #: (`fresh_row.kid = container.kid`), and it never left the process: a build serving with the
+    #: development keyring merged in was indistinguishable from a shipped one from the outside, so
+    #: `keyring` in a capture sidecar was a declaration rather than a measurement. Null when
+    #: there is no verified payload - an unlicensed device has no signing key to name.
+    signing_kid: str | None = None
     license_id: str | None = None
     customer_name: str | None = None
     valid_until: datetime | None = None
@@ -120,6 +126,7 @@ def build_runtime_state(
     now_utc: datetime,
     high_water_utc: datetime | None,
     hwid: str | None = None,
+    signing_kid: str | None = None,
     tamper_flag: bool = False,
     device_mismatch: bool = False,
     device_mismatch_deadline: datetime | None = None,
@@ -144,6 +151,7 @@ def build_runtime_state(
     return LicenseRuntimeState(
         status=status,
         hwid=hwid or (payload.hwid if payload is not None else None),
+        signing_kid=signing_kid,
         license_id=payload.license_id if payload is not None else None,
         customer_name=payload.customer if payload is not None else None,
         valid_until=valid_until,
@@ -194,6 +202,10 @@ def public_view(state: LicenseRuntimeState) -> dict[str, Any]:
         ),
         "needs_activation": state.needs_activation,
         "diagnostic": state.diagnostic,
+        # WHICH KEY SIGNED THIS LICENCE, so a reader can tell a shipped trust set from a development
+        # one without being told. It is a kid, not a key: it names a public identifier the device
+        # already trusts, and the signature itself never leaves the device.
+        "signing_kid": state.signing_kid,
         # Additive, and deliberately so: an older client ignores them, and the
         # settings card needs them to say "this licence is for another machine,
         # send this code, it stops working on <date>" instead of an expiry story.

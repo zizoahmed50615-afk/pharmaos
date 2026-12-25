@@ -786,6 +786,9 @@ async def _evaluate(
         now_utc=now,
         high_water_utc=high_water,
         hwid=hwid,
+        # The row this evaluation just loaded (or created): `kid` is written by activation and is
+        # the only record of which key signed the licence that is running.
+        signing_kid=fresh_row.kid,
         tamper_flag=tamper_flag,
         device_mismatch=binding_window is not None,
         device_mismatch_deadline=binding_window.deadline if binding_window is not None else None,
@@ -855,6 +858,7 @@ async def _key_lost_outcome(
         now_utc=now,
         high_water_utc=None,
         hwid=hwid,
+        signing_kid=row.kid if row is not None else None,
         tamper_flag=tampered,
         diagnostic=DIAGNOSTIC_KEY_LOST if tampered else None,
     )

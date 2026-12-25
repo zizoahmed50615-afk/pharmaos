@@ -40,6 +40,12 @@ AMOUNT="400.00"
 FLOAT="500.00"
 TOKENS="/tmp/capture-tokens.env"
 PYTHON="${PHARMAOS_PYTHON:-python3}"
+# A SANDBOX IS NOT A PRODUCTION DEVICE, and it has to say so. The runtime refuses an explicit
+# DATABASE_URL on a production device - fail-closed, and correct - so every child this script starts
+# (the CLI bootstraps and the two python steps) needs the same environment the API it talks to was
+# started with. Left unset, the user-count step died with "DATABASE_URL must not be set on a
+# production device" three steps after the licence succeeded, which reads like a licence problem.
+export PHARMAOS_ENV="${PHARMAOS_ENV:-test}"
 BRANCH_NAME="فرع الكابتشر"
 
 while [ "$#" -gt 0 ]; do

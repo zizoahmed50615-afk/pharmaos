@@ -5,6 +5,7 @@ import { statusLabelFor } from './status-label';
 import {
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   ConfirmDialog,
@@ -383,8 +384,11 @@ function StockTab({
               permission gate is kept: this is the tip's newer call, and only the label and the
               destination are mine. */}
           {canAdd && (
-            <Link href="/catalog?add=1">
-              <Button variant="outline">{t('catalog.add_from_catalog')}</Button>
+            // A LINK CANNOT CONTAIN A BUTTON. The anchor wrapped a <Button>, so «أضف دواءً من الكتالوج» was two
+            // focusable stops announcing the same words, and check:nested-interactive counted it at both widths.
+            // The anchor carries the button's own classes now: same look, same 44px box, one control.
+            <Link href="/catalog?add=1" className={buttonVariants({ variant: 'outline' })}>
+              {t('catalog.add_from_catalog')}
             </Link>
           )}
           {/* The physical stocktake sheet, in bulk. A switchover pharmacy has thousands of
@@ -598,10 +602,12 @@ function StockTab({
                 // arrives here by importing the catalogue or by receiving a purchase, and both
                 // of those are controls this page can reach, so both are drawn in the box.
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <Link href="/catalog">
-                    <Button variant="outline" size="sm">
-                      {t('catalog.add')}
-                    </Button>
+                  {/* Same shape as the header's link: the anchor is the control. */}
+                  <Link
+                    href="/catalog"
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                  >
+                    {t('catalog.add')}
                   </Link>
                   {canReceive && (
                     <Button size="sm" onClick={() => setShowReceive(true)}>

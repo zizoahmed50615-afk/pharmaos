@@ -186,7 +186,13 @@ const PROBE = `(() => {
     scanned += 1;
     for (const token of text.split(/\\s+/)) {
       if (KEY.test(token) || SNAKE.test(token)) hits.push({ token, where: parent.tagName.toLowerCase(), kind: 'key' });
-      else if (NAMESPACES.has(token)) hits.push({ token, where: parent.tagName.toLowerCase(), kind: 'namespace' });
+      // A NAMESPACE IS A LEAK WHEN IT IS THE WHOLE TEXT, NOT WHEN IT IS A WORD INSIDE IT. The catalog renders a
+      // real pack size as part of the trade name - "Panadol Extra 24 tabs", "Augmentin 1 g 14 tabs" - and "tabs"
+      // is also a namespace name, so splitting the node into words and testing each one flagged sixteen correct
+      // rows as raw keys. A namespace rendered alone is still exactly the defect this rule is for (a key fragment
+      // with its leaf cut off), so the test is whole-node equality rather than membership in a word list.
+      else if (NAMESPACES.has(token) && text === token)
+        hits.push({ token, where: parent.tagName.toLowerCase(), kind: 'namespace' });
     }
   }
   return JSON.stringify({ scanned, hits });

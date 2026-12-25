@@ -1,5 +1,5 @@
 export { cn } from './cn';
-export { Button, type ButtonProps } from './button';
+export { Button, buttonVariants, type ButtonProps } from './button';
 export { Input, type InputProps } from './input';
 export { SearchField } from './search-field';
 export { Label, type LabelProps } from './label';

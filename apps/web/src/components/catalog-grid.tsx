@@ -1018,17 +1018,24 @@ export function CatalogGrid({
                           onClick={() => sort.onSort(column.sortKey as CatalogSortColumn)}
                         >
                           <span className="min-w-0 leading-tight">{column.label}</span>
-                          <Icon
-                            name={
-                              sorted
-                                ? sort.direction === 'asc'
-                                  ? 'chevron_up'
-                                  : 'chevron_down'
-                                : 'chevron_sort'
-                            }
-                            size={12}
-                            className={sorted ? 'text-primary-600' : 'text-ink-faint'}
-                          />
+                          {/* THE SORT INDICATOR DECLARES ITS SIDE. It is written after the label, so in a
+                              right-to-left row it paints at the inline end - and check:icons counted these four
+                              headers as "no declared side" at both widths: a label with an icon and no statement
+                              about where the icon belongs. The wrapper is the declaration and nothing else - no
+                              gap, no order - so the header paints exactly as it did before. */}
+                          <span data-icon-slot="end" className="inline-flex shrink-0">
+                            <Icon
+                              name={
+                                sorted
+                                  ? sort.direction === 'asc'
+                                    ? 'chevron_up'
+                                    : 'chevron_down'
+                                  : 'chevron_sort'
+                              }
+                              size={12}
+                              className={sorted ? 'text-primary-600' : 'text-ink-faint'}
+                            />
+                          </span>
                         </button>
                       ) : (
                         <span className="min-w-0 flex-1 px-2 text-xs font-semibold leading-tight text-ink">

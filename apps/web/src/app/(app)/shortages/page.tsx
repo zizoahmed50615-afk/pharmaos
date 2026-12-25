@@ -37,6 +37,7 @@ import {
   ConfirmDialog,
   Badge,
   Button,
+  buttonVariants,
   Card,
   CardContent,
   EmptyState,
@@ -228,8 +229,16 @@ export default function ShortagesPage() {
         {canCreate && rows.length > 0 && (
           <Button onClick={() => setAddOpen(true)}>{t('shortages.add_item')}</Button>
         )}
-        <a href={shortagesExportCsvUrl(branchId, kind)} download>
-          <Button variant="outline">{t('stocktake.export_csv')}</Button>
+        {/* A DOWNLOAD IS A LINK, NOT A BUTTON INSIDE A LINK. The anchor was wrapped around a <Button>, which is
+            a button element inside an anchor: two focusable stops for one control, and a press that lands on the
+            inner element or the outer one depending on where the finger falls. The anchor now carries the
+            button's own classes, so it looks and measures the same and is one control. */}
+        <a
+          href={shortagesExportCsvUrl(branchId, kind)}
+          download
+          className={buttonVariants({ variant: 'outline' })}
+        >
+          {t('stocktake.export_csv')}
         </a>
       </div>
 

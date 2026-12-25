@@ -3,7 +3,7 @@ import * as React from 'react';
 
 import { cn } from './cn';
 
-const buttonVariants = cva(
+export const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] text-sm font-semibold ' +
     // THE FOCUS INDICATOR IS AN OUTLINE WITH AN OFFSET, WHICH IS THE ONLY FORM WHOSE GAP IS THE BACKDROP ITSELF.
     //

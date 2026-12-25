@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.branch_access import request_scope
 from pharmaos_api.config import get_settings as get_app_settings
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
@@ -114,6 +115,45 @@ class PosSearchOut(BaseModel):
     success: Literal[True]
     data: list[PosSearchItemOut]
     meta: dict[str, int]
+
+
+class PosCustomerOut(BaseModel):
+    """One person as the till may know them, and nothing beyond that.
+
+    Four facts and an identity: who this is, the number to read back, the loyalty balance the
+    sale may redeem, and what they already owe. The national ID, the insurance number, the
+    address, the notes, the purchase history and the debt ledger are absent by construction -
+    the counter decides one thing with a customer (who owes this sale), and every other field
+    is the customer record's business. Declared as a model so the shape is in OpenAPI and a
+    harness fixture cannot invent a field the API never sends.
+
+    `balance` and `credit_limit` are strings because they are money: a float on the wire is a
+    rounding decision made by whoever serialised it last. `credit_limit` is null when the
+    customer has no credit terms, which is the till's signal that the on-account control must
+    not appear at all.
+    """
+
+    id: str
+    name: str
+    phone: str | None
+    loyalty_points: int
+    balance: str
+    credit_limit: str | None
+
+
+class PosCustomerListOut(BaseModel):
+    """The ApiResponse envelope for /pos/customers."""
+
+    success: Literal[True]
+    data: list[PosCustomerOut]
+    meta: dict[str, int]
+
+
+class PosCustomerOutEnvelope(BaseModel):
+    """The ApiResponse envelope for /pos/customers/{id}."""
+
+    success: Literal[True]
+    data: PosCustomerOut
 
 
 class EreceiptReadinessData(BaseModel):
@@ -529,6 +569,47 @@ async def search_catalog(
     trade names."""
     rows = await inventory_service.search_pos_catalog(session, branch_id=branch_id, search=search)
     return success_envelope(rows, meta={"page": 1, "total": len(rows), "per_page": len(rows)})
+
+
+@router.get("/customers", response_model=PosCustomerListOut)
+async def search_pos_customers(
+    search: str = Query(min_length=2, max_length=120),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = Depends(require_permission("sales.create")),
+) -> dict[str, object]:
+    """Who is at the counter: the till's own customer lookup.
+
+    `sales.create` and not `customers.view`: this is a selling surface, and it answers with the
+    four facts a sale needs rather than the customer record. The search is the customers list's
+    own two-arm search - phone digit run first, then the folded name - through the same function,
+    so the two screens cannot disagree about who a number belongs to.
+
+    Branch scope comes from the caller, exactly as the customers list takes it: a user who may
+    see one branch does not find another branch's customer by typing their phone number here.
+    """
+    rows = await customer_service.pos_lookup(session, search=search, allowed_branch_ids=scope)
+    return success_envelope(rows, meta={"page": 1, "total": len(rows), "per_page": len(rows)})
+
+
+@router.get("/customers/{customer_id}", response_model=PosCustomerOutEnvelope)
+async def pos_customer_by_id(
+    customer_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = Depends(require_permission("sales.create")),
+) -> dict[str, object]:
+    """One customer by id, for the cart that remembered a customer and not their balance.
+
+    A parked sale stores the customer id. Resuming it must show what is owed NOW, because the
+    balance may have moved while the cart sat parked - which is why this read exists rather
+    than the cart carrying the figures it saw an hour ago.
+    """
+    return success_envelope(
+        await customer_service.pos_customer(
+            session, customer_id=customer_id, allowed_branch_ids=scope
+        )
+    )
 
 
 @router.get("/stock", response_model=PosStockOut)
@@ -1301,6 +1382,20 @@ async def create_sale(
             422,
             message="Send either payment_method or payments, not both.",
         )
+    # WHO MAY OPEN A DEBT IS ITS OWN GRANT (sales.credit). The customer's credit limit is the
+    # money rule and the service enforces it under a row lock; this is the policy rule beside it.
+    # A till that hides the control is a suggestion, so the refusal lives here, before the sale
+    # touches stock or money: a cashier without the grant cannot post a credit tender by hand,
+    # by replaying a request, or through an older build of the screen.
+    tendered_methods = (
+        [line.method for line in body.payments]
+        if body.payments is not None
+        else [body.payment_method or "cash"]
+    )
+    if "credit" in tendered_methods and not await user_has_permission(
+        session, current_user, "sales.credit"
+    ):
+        raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
     # Which counter is this client standing at? The gateway vouches for the
     # address, never the body. It decides where the cash goes (a till handed
     # over mid-shift must take the sale into its own drawer), and it is None when

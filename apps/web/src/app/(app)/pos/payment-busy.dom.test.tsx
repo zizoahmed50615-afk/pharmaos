@@ -133,6 +133,8 @@ function Screen({ onDone, onClose }: { onDone: () => void; onClose: () => void }
         stockAcks={{}}
         currency="EGP"
         customerId={null}
+        canCredit={false}
+        onAccount={false}
         ddiAckToken={null}
         busy={busy}
         onBusy={setBusy}

@@ -4111,24 +4111,45 @@ if (params.get('open') === 'customer') {
     setter?.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
+  // THE SEARCH FIELD LIVES IN A DRAWER NOW, AND THE DRAWER IS CLOSED AT SALE START. This used to
+  // find the first input whose placeholder names the search, which at 390 was a copy inside a
+  // `hidden lg:block` card: the state typed into an input nobody could see, attached nobody, and
+  // the row measured the cart twice under the customer's name. So the driver opens the surface the
+  // way a cashier does - the one button that opens it - and then works inside the dialog.
+  const waitFor = (test: () => Element | null, run: (el: Element) => void, budget = 4000) => {
+    const started = Date.now();
+    const tick = window.setInterval(() => {
+      const el = test();
+      if (!el) {
+        if (Date.now() - started > budget) window.clearInterval(tick);
+        return;
+      }
+      window.clearInterval(tick);
+      run(el);
+    }, 50);
+  };
   setTimeout(() => {
-    const box = Array.from(document.querySelectorAll('input')).find((i) =>
-      (i.getAttribute('placeholder') || '').includes('ابحث بالاسم'),
-    ) as HTMLInputElement | undefined;
-    if (!box) return;
-    box.focus();
-    type(box, 'أحمد');
-    setTimeout(() => {
-      // The result row is a div with its own click handler, not a button: the name sits
-      // in a span inside it. Click the nearest ancestor that carries a handler, which is
-      // what a cashier's pointer does.
-      const name = Array.from(document.querySelectorAll('span')).find((sp) =>
-        (sp.textContent || '').trim().includes('أحمد سمير'),
-      );
-      const row = name?.closest('button, [role="option"], li, div');
-      row?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    }, 900);
-  }, 1600);
+    waitFor(
+      () => document.querySelector('[data-pos-customer-open]'),
+      (opener) => {
+        opener.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        waitFor(
+          () => document.querySelector('[data-pos-customer-search]'),
+          (field) => {
+            const box = field as HTMLInputElement;
+            box.focus();
+            type(box, 'أحمد');
+            waitFor(
+              () => document.querySelector('[data-pos-customer-result]'),
+              (result) => {
+                result.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              },
+            );
+          },
+        );
+      },
+    );
+  }, 1200);
 }
 
 // THE BRANCH SWITCH, AS A PERSON DOES IT. `&type=` and `&click=` cannot change a select, and this

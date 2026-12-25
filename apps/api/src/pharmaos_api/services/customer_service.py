@@ -28,6 +28,7 @@ from pharmaos_api.models import (
     Customer,
     CustomerBranch,
     CustomerClinicalFlag,
+    CustomerLedgerEntry,
     DataSubject,
     Invoice,
     LoyaltyTransaction,
@@ -435,6 +436,58 @@ async def delete_customer(session: AsyncSession, *, actor: User, customer: Custo
     await session.flush()
 
 
+def customer_search_arms(term: str) -> tuple[Any, Any]:
+    """The two arms a customer search runs, in the order it runs them.
+
+    ONE DEFINITION, TWO CALLERS. The customers list and the till's own lookup ask the same
+    question - "who is this person at the counter" - and a second copy of these clauses is a
+    second search that will disagree with the first one the day either is corrected. The list
+    is paged and scoped by branch; the till asks for eight rows and the two balances; the
+    matching is the same and is defined once, here.
+
+    Returns (indexed, floor): the arms an index can serve, and the folded ILIKE that finds the
+    row when the cluster's collation disagrees with the index.
+    """
+    # The name and the phone live on the subject now; the search follows them there.
+    # The national ID is encrypted, so it is matched through its keyed digest - exact
+    # equality only, which is what a counter needs: the person hands over a card and the
+    # pharmacist types fourteen digits. A partial national ID would need the plaintext,
+    # and storing one to make that possible would undo the encryption.
+    digest = national_id_lookup_hash(term) if term.isdigit() and len(term) == 14 else None
+    # The digest clause is a CONSTANT fragment chosen here, interpolated as a fragment and
+    # never as data: the fourteen digits travel as :q_digest, the sentence around them does
+    # not travel at all. (A concatenation of strings into `text()` is what the A03 gate
+    # refuses, and it is right to refuse it even when the pieces are constants.)
+    digest_clause = " OR data_subjects.national_id_lookup_hash = :q_digest" if digest else ""
+    # A PHONE NUMBER IS A DIGIT RUN, NOT A SUBSTRING OF A NAME. The arm runs only for a term
+    # that carries digits and no letters, so "احمد" never becomes "%" over every phone in the
+    # branch, and "0100 123 4567" and "01001234567" are the same search. The digits come out
+    # of the same fold the stored column is built with, so the two cannot disagree about
+    # Arabic-Indic digits or a stray space.
+    phone_clause = ""
+    if not any(character.isalpha() for character in term) and any(
+        character.isdigit() for character in term
+    ):
+        phone_clause = (
+            " OR data_subjects.phone_search_digits LIKE '%' || "
+            "regexp_replace(arabic_search_fold(:q), '[^0-9]', '', 'g') || '%'"
+        )
+    bind = {"q": term, "q_digest": digest} if digest else {"q": term}
+    indexed_search = text(
+        "(data_subjects.name_search_grams @@ arabic_char_query(:q)"
+        f"{phone_clause}{digest_clause})"
+    ).bindparams(**bind)
+    # THE FLOOR: the folded name, substring-matched, no index. It is what the search means
+    # when nothing clever answers, and it is the arm that keeps a collation from turning a
+    # search into silence.
+    floor_search = text(
+        "(arabic_search_fold(data_subjects.full_name) "
+        "ILIKE '%' || arabic_search_fold(:q) || '%'"
+        f"{phone_clause}{digest_clause})"
+    ).bindparams(**bind)
+    return indexed_search, floor_search
+
+
 async def list_customers(
     session: AsyncSession,
     *,
@@ -468,47 +521,9 @@ async def list_customers(
     # the table: slow, but it finds the row. A search that returns the right rows in 60ms is a
     # slow search; one that returns nothing because the cluster's collation disagreed with the
     # index is a broken one, and this is the difference between the two.
-    indexed_search: Any | None = None
-    floor_search: Any | None = None
-    if search and search.strip():
-        # The name and the phone live on the subject now; the search follows them there.
-        # The national ID is encrypted, so it is matched through its keyed digest - exact
-        # equality only, which is what a counter needs: the person hands over a card and the
-        # pharmacist types fourteen digits. A partial national ID would need the plaintext,
-        # and storing one to make that possible would undo the encryption.
-        term = search.strip()
-        digest = national_id_lookup_hash(term) if term.isdigit() and len(term) == 14 else None
-        # The digest clause is a CONSTANT fragment chosen here, interpolated as a fragment and
-        # never as data: the fourteen digits travel as :q_digest, the sentence around them does
-        # not travel at all. (A concatenation of strings into `text()` is what the A03 gate
-        # refuses, and it is right to refuse it even when the pieces are constants.)
-        digest_clause = " OR data_subjects.national_id_lookup_hash = :q_digest" if digest else ""
-        # A PHONE NUMBER IS A DIGIT RUN, NOT A SUBSTRING OF A NAME. The arm runs only for a term
-        # that carries digits and no letters, so "احمد" never becomes "%" over every phone in the
-        # branch, and "0100 123 4567" and "01001234567" are the same search. The digits come out
-        # of the same fold the stored column is built with, so the two cannot disagree about
-        # Arabic-Indic digits or a stray space.
-        phone_clause = ""
-        if not any(character.isalpha() for character in term) and any(
-            character.isdigit() for character in term
-        ):
-            phone_clause = (
-                " OR data_subjects.phone_search_digits LIKE '%' || "
-                "regexp_replace(arabic_search_fold(:q), '[^0-9]', '', 'g') || '%'"
-            )
-        bind = {"q": term, "q_digest": digest} if digest else {"q": term}
-        indexed_search = text(
-            "(data_subjects.name_search_grams @@ arabic_char_query(:q)"
-            f"{phone_clause}{digest_clause})"
-        ).bindparams(**bind)
-        # THE FLOOR: the folded name, substring-matched, no index. It is what the search means
-        # when nothing clever answers, and it is the arm that keeps a collation from turning a
-        # search into silence.
-        floor_search = text(
-            "(arabic_search_fold(data_subjects.full_name) "
-            "ILIKE '%' || arabic_search_fold(:q) || '%'"
-            f"{phone_clause}{digest_clause})"
-        ).bindparams(**bind)
+    indexed_search, floor_search = (
+        customer_search_arms(search.strip()) if search and search.strip() else (None, None)
+    )
 
     async def _page(search_clause: Any | None) -> tuple[list[dict[str, object]], int]:
         where = [*conditions, search_clause] if search_clause is not None else list(conditions)
@@ -539,6 +554,151 @@ async def list_customers(
     if total == 0 and floor_search is not None:
         rows, total = await _page(floor_search)
     return rows, total
+
+
+#: How many people the till's lookup offers for one search. Not a page: a cashier typing a
+#: phone number is choosing between one and three people, and a list long enough to scroll is
+#: a list that stops being a choice and becomes a search screen the till is not.
+POS_LOOKUP_LIMIT = 8
+
+
+def _pos_row(customer: Customer, owed: Decimal) -> dict[str, object]:
+    """What the till may know about a person, and nothing else.
+
+    The counter needs four facts to decide: who this is, the number to read back, the loyalty
+    balance it may redeem, and what they already owe. The national ID, the insurance number,
+    the address, the notes, the purchase history and the debt ledger are all absent on purpose -
+    they are the customer record's business, not the sale's, and a response that carries them
+    is a response a screen will eventually draw.
+    """
+    return {
+        "id": str(customer.id),
+        "name": customer.subject.full_name or "",
+        "phone": customer.subject.phone,
+        "loyalty_points": customer.loyalty_points,
+        "balance": str(to_piastre(owed)),
+        "credit_limit": (
+            str(customer.credit_limit) if customer.credit_limit is not None else None
+        ),
+    }
+
+
+async def _owed_by(
+    session: AsyncSession, customer_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Decimal]:
+    """What each of these customers owes, in one grouped read.
+
+    The same ledger and the same sign as receivables_service.balance: a credit sale adds debt,
+    a collection and a return relief take it away. One statement for the whole page, because
+    eight customers is eight round trips otherwise on the hottest screen in the product.
+    """
+    if not customer_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(
+                CustomerLedgerEntry.customer_id,
+                func.coalesce(func.sum(CustomerLedgerEntry.amount), 0),
+            )
+            .where(
+                CustomerLedgerEntry.customer_id.in_(list(customer_ids)),
+                CustomerLedgerEntry.is_deleted.is_(False),
+            )
+            .group_by(CustomerLedgerEntry.customer_id)
+        )
+    ).all()
+    return {row[0]: Decimal(row[1]) for row in rows}
+
+
+async def pos_lookup(
+    session: AsyncSession,
+    *,
+    search: str,
+    limit: int = POS_LOOKUP_LIMIT,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+) -> list[dict[str, object]]:
+    """The till's customer lookup: active accounts matching a phone number or a name.
+
+    Same matching as list_customers, by the same function, and only the four facts a sale
+    needs. Inactive accounts are left out: an account the pharmacy deactivated is not a
+    person to attach a sale to, and offering it invites a debt nobody will collect.
+    """
+    term = search.strip()
+    if not term:
+        return []
+    conditions: list[Any] = [Customer.is_deleted.is_(False), Customer.is_active.is_(True)]
+    if allowed_branch_ids is not None:
+        branch_ids = list(allowed_branch_ids)
+        if branch_ids:
+            conditions.append(
+                Customer.id.in_(
+                    select(CustomerBranch.customer_id).where(
+                        CustomerBranch.branch_id.in_(branch_ids),
+                        CustomerBranch.is_deleted.is_(False),
+                    )
+                )
+            )
+        else:
+            conditions.append(text("FALSE"))
+    indexed_search, floor_search = customer_search_arms(term)
+    capped = min(max(limit, 1), MAX_PAGE_SIZE)
+
+    async def _find(clause: Any) -> list[Customer]:
+        return list(
+            (
+                await session.execute(
+                    select(Customer)
+                    .join(DataSubject)
+                    .where(*conditions, clause)
+                    .order_by(DataSubject.full_name.nulls_last(), Customer.id)
+                    .limit(capped)
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    found = await _find(indexed_search)
+    if not found:
+        found = await _find(floor_search)
+    owed = await _owed_by(session, [customer.id for customer in found])
+    return [_pos_row(customer, owed.get(customer.id, Decimal("0.00"))) for customer in found]
+
+
+async def pos_customer(
+    session: AsyncSession,
+    *,
+    customer_id: uuid.UUID,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+) -> dict[str, object]:
+    """One customer by id, in the till's shape.
+
+    A resumed cart remembers the customer by id, not by the facts the previous screen had - the
+    balance may have moved since, and a parked sale resumed after a collection must show what is
+    owed now. This is the read that makes that true, and it answers 404 rather than an empty
+    record: "no such customer" is a different fact from "owes nothing".
+    """
+    conditions: list[Any] = [Customer.id == customer_id, Customer.is_deleted.is_(False)]
+    if allowed_branch_ids is not None:
+        branch_ids = list(allowed_branch_ids)
+        if branch_ids:
+            conditions.append(
+                Customer.id.in_(
+                    select(CustomerBranch.customer_id).where(
+                        CustomerBranch.branch_id.in_(branch_ids),
+                        CustomerBranch.is_deleted.is_(False),
+                    )
+                )
+            )
+        else:
+            conditions.append(text("FALSE"))
+    customer = (
+        await session.execute(select(Customer).join(DataSubject).where(*conditions))
+    ).scalar_one_or_none()
+    if customer is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404)
+    owed = await _owed_by(session, [customer.id])
+    return _pos_row(customer, owed.get(customer.id, Decimal("0.00")))
 
 
 async def get_customer_branch_ids(session: AsyncSession, customer_id: uuid.UUID) -> list[uuid.UUID]:

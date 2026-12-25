@@ -25,6 +25,21 @@ STATUS_TAMPER = "tamper"
 #: hold a key, NOT the owner rolling a chain back: it has its own recovery, and
 #: conflating the two accuses a paying pharmacy of fraud on its first reboot.
 STATUS_CLOCK_KEY_UNAVAILABLE = "clock_key_unavailable"
+#: THE CLOCK DISAGREES WITH THIS DEVICE'S OWN RECORD, AND THE CHAIN VERIFIES.
+#: Not a tamper (nobody rewrote the history: a clock set forward once - a wrong
+#: timezone, a CMOS battery, Windows correcting itself after a power cut - left
+#: marks ahead of the real clock), and not sellable (a clock that disagrees with
+#: its own history cannot decide whether a licence has expired).
+#:
+#: IT IS DURABLE, AND ITS CURE IS A LICENCE ISSUED AT OR AFTER THE LAST ACTIVATION.
+#: A word that is not persisted is cured by nothing; a word persisted without a
+#: rule for what cures it lets an old file heal it. The observation time is kept
+#: on the row for the status surface and for support, but the CURE compares the
+#: incoming licence's issue date against the device's last activation - NOT against
+#: the moment the disagreement was noticed, which is behind by exactly as much as
+#: the old file is old (measured: test_tamper_then_old_file_stays_tamper).
+STATUS_CLOCK_AHEAD = "clock_ahead"
+
 #: THE ONE LIST. The status word exists in four places - this vocabulary, the ORM
 #: model's CheckConstraint, the migration that owns the table's CHECK, and the
 #: chain's closed event Literal - and until 25 Dec 2026 nothing made them agree.
@@ -46,4 +61,5 @@ STATUS_VOCABULARY: tuple[str, ...] = (
     STATUS_ERROR,
     STATUS_TAMPER,
     STATUS_CLOCK_KEY_UNAVAILABLE,
+    STATUS_CLOCK_AHEAD,
 )

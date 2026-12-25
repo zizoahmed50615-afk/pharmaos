@@ -213,9 +213,13 @@ async def test_clock_rollback_is_tamper(licensing_fresh, keystore_per_test) -> N
         external_providers=[FakeStore()],
         now_utc=now - timedelta(days=2),
     )
+    # The store here reports itself wiped, which is a hard incident about the HISTORY, so this
+    # stays a tamper: the clock state must never mask one.
     assert outcome.status == "tamper"
     assert outcome.tamper_flag is True
-    assert any(ref == "clock" for _, ref in outcome.incidents)
+    # The tamper here comes from the wiped store, not from the clock: the clock disagreement
+    # on its own is clock_ahead, and a hard incident outranks it.
+    assert any(ref == "fake:wiped" for _, ref in outcome.incidents), outcome.incidents
 
 
 async def test_wiped_store_is_tamper_but_fresh_install_is_not(

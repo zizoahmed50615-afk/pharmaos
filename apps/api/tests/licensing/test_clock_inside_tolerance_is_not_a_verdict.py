@@ -55,7 +55,7 @@ async def test_a_clock_two_hours_behind_is_not_tamper(  # noqa: E501  type: igno
     assert outcome.tamper_flag is False
 
 
-async def test_a_clock_just_past_the_tolerance_is_tamper(  # noqa: E501  type: ignore[no-untyped-def]
+async def test_a_clock_just_past_the_tolerance_is_clock_ahead(  # noqa: E501  type: ignore[no-untyped-def]
     licensing_fresh, keystore_per_test
 ) -> None:
     """The other side of the same boundary, so the first is not passing trivially."""
@@ -74,5 +74,5 @@ async def test_a_clock_just_past_the_tolerance_is_tamper(  # noqa: E501  type: i
         external_providers=[store],
         now_utc=now - ROLLBACK_TOLERANCE - timedelta(hours=1),
     )
-    assert outcome.status == "tamper"
-    assert outcome.tamper_flag is True
+    assert outcome.status == "clock_ahead", outcome.status
+    assert outcome.tamper_flag is False

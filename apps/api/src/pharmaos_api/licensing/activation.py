@@ -64,6 +64,7 @@ from pharmaos_api.licensing.payload import (
 )
 from pharmaos_api.licensing.runtime import (
     STATUS_ACTIVE,
+    STATUS_CLOCK_AHEAD,
     STATUS_GRACE,
     STATUS_READ_ONLY,
     STATUS_TAMPER,
@@ -71,6 +72,7 @@ from pharmaos_api.licensing.runtime import (
     build_runtime_state,
     set_state,
 )
+from pharmaos_api.licensing.state import ROLLBACK_TOLERANCE
 from pharmaos_api.models.license import LicenseState
 from pharmaos_api.security.keystore import get_clock_hmac_key, set_clock_hmac_key
 
@@ -271,6 +273,18 @@ async def activate_license(
             fresh_row = LicenseState()
             session.add(fresh_row)
             await session.flush()
+        # THE CURE IS A LICENCE ISSUED AT OR AFTER THE LAST ACTIVATION, NOT ONE THAT MERELY
+        # VERIFIES. A licence's issue date is the vendor's clock; the anchor is this device's
+        # own record of when it last activated a file, which is the same anchor the clock rule
+        # uses, and an activation that happened at a forward clock is ignored so it cannot set
+        # a cure floor in the future that no licence could ever reach. The window is the same
+        # 24 hours activation already allows for a file issued ahead of this device's clock: a
+        # licence is normally issued shortly before it is activated, and anything older than a
+        # day predates the state it is supposed to cure.
+        #
+        # The anchor is the PREVIOUS activation: this activation must not cure itself by moving
+        # the anchor to now.
+        previous_activated_at = fresh_row.activated_at
         if new_activation:
             fresh_row.payload = container.payload.to_canonical_dict()
             fresh_row.signature = base64.b64encode(container.signature).decode("ascii")
@@ -292,6 +306,20 @@ async def activate_license(
         # idempotent (old-file) activation touches NOTHING licensing-relevant —
         # only the last-seen heartbeat, the tamper flag it may have just cleared, and
         # the derived status below.
+        # (the comparison is against the previous activation, captured above)
+        if fresh_row.clock_ahead_observed_at is not None:
+            anchor = previous_activated_at
+            if anchor is not None and anchor > now + ROLLBACK_TOLERANCE:
+                anchor = now  # a forward-clock activation cannot set a cure floor in the future
+            if new_activation and (
+                anchor is None
+                or container.payload.issued_at >= anchor - FUTURE_ISSUED_TOLERANCE
+            ):
+                fresh_row.clock_ahead_observed_at = None
+            else:
+                # Not a new file, or a file older than this device's own last activation: the
+                # device keeps reading and exporting, and keeps refusing to sell.
+                status = STATUS_CLOCK_AHEAD
         fresh_row.tamper_flag = tamper_flag
         fresh_row.status = status
         fresh_row.last_seen_utc = now

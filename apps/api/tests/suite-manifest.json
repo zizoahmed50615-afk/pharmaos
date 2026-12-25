@@ -37,6 +37,7 @@
     "licensing/test_tamper_boot_logs_its_reasons.py",
     "licensing/test_tamper_login_confinement.py",
     "licensing/test_the_clock_cure_returns_the_till_to_selling.py",
+    "licensing/test_the_clock_that_comes_back_is_its_own_state.py",
     "licensing/test_the_status_vocabulary_is_one_list.py",
     "licensing/test_unknown_kid_message.py",
     "test_admin_totp.py",
@@ -516,6 +517,7 @@
       "licensing/test_login_confinement_payload.py",
       "licensing/test_tamper_boot_logs_its_reasons.py",
       "licensing/test_tamper_login_confinement.py",
+      "licensing/test_the_clock_that_comes_back_is_its_own_state.py",
       "licensing/test_the_status_vocabulary_is_one_list.py",
       "licensing/test_unknown_kid_message.py"
     ],
@@ -1106,7 +1108,8 @@
       "test_api_host_must_be_loopback.py",
       "test_keyring_read_has_a_deadline.py",
       "licensing/test_the_clock_cure_returns_the_till_to_selling.py",
-      "licensing/test_the_status_vocabulary_is_one_list.py"
+      "licensing/test_the_status_vocabulary_is_one_list.py",
+      "licensing/test_the_clock_that_comes_back_is_its_own_state.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

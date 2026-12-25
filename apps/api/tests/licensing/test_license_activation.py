@@ -251,10 +251,10 @@ async def test_tamper_then_new_file_heals_reseal(licensing_fresh, keystore_per_t
         external_providers=[FakeStore()],
         now_utc=now - timedelta(days=2),
     )
-    assert broken.status == "tamper"
+    assert broken.status == "clock_ahead", broken.status
     # the OLD file cannot heal it
     result = await _activate(factory, raw1, now=now)
-    assert result.status == "tamper"
+    assert result.status == "clock_ahead", f"an old file answered {result.status}"
     # a NEW file (higher rank) clears the tamper — no re-seal needed here: the
     # tamper came from the clock, the chain itself is intact (resealed stays
     # False; the re-seal path is exercised by the key_lost test)
@@ -266,7 +266,9 @@ async def test_tamper_then_new_file_heals_reseal(licensing_fresh, keystore_per_t
     assert healed.runtime.status == "active"
 
 
-async def test_tamper_then_old_file_stays_tamper(licensing_fresh, keystore_per_test) -> None:  # type: ignore[no-untyped-def]
+async def test_a_clock_incident_then_an_old_file_stays_refused(  # noqa: E501
+    licensing_fresh, keystore_per_test
+) -> None:  # type: ignore[no-untyped-def]
     factory = licensing_fresh
     now = _now()
     raw1 = make_license(VENDOR, license_id="LIC-2026-000001", issued_at=now - timedelta(days=1))
@@ -282,7 +284,7 @@ async def test_tamper_then_old_file_stays_tamper(licensing_fresh, keystore_per_t
         now_utc=now - timedelta(days=2),
     )
     result = await _activate(factory, raw0, now=now)  # re-activate the older file
-    assert result.status == "tamper"
+    assert result.status == "clock_ahead", f"an old file answered {result.status}"
 
 
 async def test_key_lost_old_file_rejected_new_file_rotates(

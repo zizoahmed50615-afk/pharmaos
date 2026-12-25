@@ -55,8 +55,9 @@ from pharmaos_api.licensing.payload import (
 )
 from pharmaos_api.licensing.runtime import (
     DIAGNOSTIC_KEY_LOST,
-    STATUS_ERROR,
+    STATUS_CLOCK_AHEAD,
     STATUS_CLOCK_KEY_UNAVAILABLE,
+    STATUS_ERROR,
     STATUS_KEY_LOST,
     STATUS_READ_ONLY,
     STATUS_TAMPER,
@@ -103,6 +104,7 @@ def decide_status(
     key_lost: bool,
     structure_error: bool,
     revoked: bool = False,
+    clock_ahead: bool = False,
 ) -> str:
     """Pure status decision (P4 §3 ladder) — heavy integration paths test this
     directly. effective_now = max(now, high_water): the high-water mark never
@@ -112,6 +114,11 @@ def decide_status(
     withdrawn licence is not "expired" and must not drift into `grace` or
     `read_only` as the clock moves. It only ever applies to the licence actually
     installed here, so it can never turn an unlicensed device into anything."""
+    # BEFORE `payload is None`, and the order is load-bearing: a device whose clock disagrees
+    # with a verifying chain is clock_ahead whether or not a licence is installed, and putting
+    # this below the unlicensed check turned a revoked licence into `error`.
+    if clock_ahead:
+        return STATUS_CLOCK_AHEAD
     if tamper:
         return "tamper"
     if key_lost:
@@ -196,7 +203,8 @@ async def verified_stored_hwid(
 ) -> str | None:
     """The hwid of the stored licence, when its signature verifies; None in every other case.
 
-    WHY THIS EXISTS (patch 22). compute_hwid() raises when the collector fails or a component reports
+    WHY THIS EXISTS (patch 22). compute_hwid() raises when the collector fails or a
+    component reports
     a placeholder serial, and the boot path used to answer that with hwid=None - which meant every
     e-receipt on the device failed with "no installation identity" while the till kept selling, and
     a 900-second re-evaluation could flip a healthy device into that state and back.
@@ -459,8 +467,30 @@ async def _evaluate(
             clock_floor = activation_at if clock_floor is None else max(clock_floor, activation_at)
         if clock_floor is None:
             clock_floor = trusted_high_water
+        # A VERIFYING CHAIN THAT DISAGREES WITH THIS CLOCK IS NOT AN ACCUSATION. The same
+        # comparison catches two different things: a rewritten history (the chain does not
+        # verify - a tamper) and a clock that was set forward once and has come back (nobody
+        # touched the history). The second used to answer `tamper`, set the durable flag, and
+        # have no route back to selling.
+        #
+        # IT IS NOT A CHAIN EVENT, deliberately: `event_type` is a closed Literal and the only
+        # timestamp available at append time is the jumped one, so a row would land in the
+        # future and join the very high-water set this rule exists to escape. The observation
+        # is durable on the licence row instead.
+        clock_ahead_observed_at: datetime | None = None
+        clock_ahead_behind: int | None = None
         if clock_floor is not None and now < clock_floor - ROLLBACK_TOLERANCE:
-            incidents.append(("rollback_detected", "clock"))
+            if verification.ok:
+                clock_ahead_observed_at = now
+                clock_ahead_behind = int((clock_floor - now).total_seconds())
+                logger.warning(
+                    "licensing: this device's clock is %ss behind its own verified history; "
+                    "status is clock_ahead (not sellable) until a licence issued at or after "
+                    "the last activation is activated, or the clock agrees with the history",
+                    clock_ahead_behind,
+                )
+            else:
+                incidents.append(("rollback_detected", "clock"))
 
         # --- update rule (P4 §3): high_water := max(old, now) — never lowered ---
         # folding now in is what makes a forward-poisoned clock STICK (and a
@@ -571,7 +601,8 @@ async def _evaluate(
         # fails its chain — that boot has a head row, so it is still tamper.
         # The witnesses are the device's OWN record that it has existed before: a licence
         # row, a chain head, or a clock key file that predates this boot. The key file is the
-        # one that survives a wiped database (`test_a_wiped_state_with_a_key_file_is_not_a_virgin_install`),
+        # one that survives a wiped database
+        # (`test_a_wiped_state_with_a_key_file_is_not_a_virgin_install`),
         # which is why it counts here even though it is not a row. A fresh install whose key
         # was minted by activation or a restore has it too, and that is correct: such a device
         # HAS local history, so an incident on it is still an accusation. What has no witness
@@ -610,6 +641,17 @@ async def _evaluate(
                 )
             binding_window = mismatch_window(mismatch_since, now)
 
+        # THE OBSERVATION OUTLIVES THE BOOT THAT MADE IT, and the earliest sighting wins: a
+        # boot on which the rule does not fire no longer sees the disagreement, and the state
+        # must not evaporate because the marks aged.
+        persisted_clock_ahead = row.clock_ahead_observed_at if row is not None else None
+        if clock_ahead_observed_at is None:
+            clock_ahead_observed_at = persisted_clock_ahead
+        elif persisted_clock_ahead is not None:
+            clock_ahead_observed_at = min(clock_ahead_observed_at, persisted_clock_ahead)
+        if clock_ahead_observed_at is None:
+            clock_ahead_behind = None
+
         status = decide_status(
             payload=stored_payload,
             now_utc=now,
@@ -618,6 +660,10 @@ async def _evaluate(
             key_lost=False,
             structure_error=False,
             revoked=revoked,
+            # A TAMPER OUTRANKS THE CLOCK STATE. A forged mirror or a broken chain is an
+            # accusation about the history itself, and answering `clock_ahead` there would
+            # turn a real tamper into a state that a licence file cures.
+            clock_ahead=clock_ahead_observed_at is not None and not tamper_flag,
         )
         if binding_window is not None and binding_window.expired:
             # Read-only, not a lock: reading, exporting and backup keep working, so
@@ -672,6 +718,7 @@ async def _evaluate(
         fresh_row.anomaly_count = anomaly_count
         fresh_row.status = persist_status
         fresh_row.device_mismatch_since = mismatch_since
+        fresh_row.clock_ahead_observed_at = clock_ahead_observed_at
         for name, record in records.items():
             if record is not None:
                 sync_state[name] = _sync_entry(record, now)
@@ -811,7 +858,13 @@ async def _evaluate(
         # process log: `diagnostic: null` beside `status: tamper` tells an owner and a support
         # engineer nothing, and a verdict nobody can interrogate cannot be appealed.
         diagnostic=(
-            DIAGNOSTIC_DEVICE_MISMATCH
+            (
+                f"clock_ahead:clock:{clock_ahead_behind}"
+                if clock_ahead_behind is not None
+                else "clock_ahead"
+            )
+            if clock_ahead_observed_at is not None
+            else DIAGNOSTIC_DEVICE_MISMATCH
             if binding_window is not None and binding_window.expired
             else (
                 "tamper:" + "; ".join(f"{kind}:{ref}" for kind, ref in hard_incidents)

@@ -82,6 +82,13 @@ class LicenseState(Base, MandatoryColumnsMixin):
     #: hardware identity. NULL means it matches (or the identity could not be
     #: read). The self-service window runs from here; a file for THIS machine
     #: clears it. licensing/device_binding.py owns the rule.
+    #: WHEN this device first saw its clock disagree with its own verified chain, on the
+    #: device's clock at that moment (the corrected one, behind the marks - never the jumped
+    #: mark, which is in the future). It is what the status surface reports and what support
+    #: reads; the CURE does not compare against it (see licensing/activation.py).
+    clock_ahead_observed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     device_mismatch_since: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

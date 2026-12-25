@@ -13,6 +13,7 @@ from typing import Any
 from pharmaos_api.licensing.payload import LicensePayloadV1
 from pharmaos_api.licensing.status_words import (
     STATUS_ACTIVE,
+    STATUS_CLOCK_AHEAD,
     STATUS_CLOCK_ERROR,
     STATUS_CLOCK_KEY_UNAVAILABLE,
     STATUS_ERROR,
@@ -32,6 +33,7 @@ __all__ = [
     "WARNING_DAYS",
     "STATUS_ACTIVE",
     "STATUS_CLOCK_ERROR",
+    "STATUS_CLOCK_AHEAD",
     "STATUS_CLOCK_KEY_UNAVAILABLE",
     "STATUS_ERROR",
     "STATUS_GRACE",

@@ -55,9 +55,11 @@ async def test_the_acceptance_sequence_ends_in_selling(  # noqa: E501
     ), "the forward boot is silent; that is the defect's shape, not a pass"
 
     back = await _boot(factory, store, now)
-    assert (
-        back.status == "tamper" and back.tamper_flag is True
-    ), "the corrected clock must be caught"
+    # The corrected clock is clock_ahead since 25 Dec 2026: the chain verifies and nobody
+    # rewrote the history, so it is an observation with a cure rather than an accusation.
+    # What must not change is that it does not sell.
+    assert back.status == "clock_ahead", f"the corrected clock answered {back.status}"
+    assert back.tamper_flag is False
 
     healed = await _activate(factory, _file("LIC-2026-000002", now - timedelta(minutes=1)), now=now)
     assert healed.status == "active"
@@ -99,8 +101,8 @@ async def test_a_poisoned_chain_with_no_new_activation_stays_in_the_window(  # n
 
     first = await _boot(factory, store, now)
     second = await _boot(factory, store, now)
-    assert first.status == "tamper" and first.tamper_flag is True
-    assert second.status == "tamper", "a standing flag must not clear itself on the next boot"
+    assert first.status == "clock_ahead" and first.status != "active"
+    assert second.status == "clock_ahead", "the state must not clear itself on the next boot"
 
 
 async def test_an_old_file_does_not_heal_the_state(  # noqa: E501
@@ -119,4 +121,4 @@ async def test_an_old_file_does_not_heal_the_state(  # noqa: E501
     await _boot(factory, store, now - timedelta(days=2))
 
     again = await _activate(factory, older, now=now)
-    assert again.status == "tamper", f"an old file answered {again.status}"
+    assert again.status == "clock_ahead", f"an old file answered {again.status}"

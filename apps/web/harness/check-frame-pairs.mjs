@@ -185,6 +185,13 @@ if (walkA.length === 0 && walkB.length === 0) {
   console.log(
     `NOT APPLICABLE  no frame on disk in ${dirs} - this machine has no run to compare; call it where frames exist, or pass --shoot`,
   );
+  // THE POPULATION SENTENCE IS EMITTED EVEN WHEN THERE IS NOTHING TO JUDGE. check:populations judges
+  // whether a gate can say what it looked at, and a gate that goes quiet on the N/A path is
+  // indistinguishable from a gate that never printed - which is the defect the sentence exists to
+  // catch. Zero pairs here is a measurement: zero frames on this machine, not zero problems.
+  console.log(
+    `population: 0 pair(s) evaluated, 0 frame(s) on disk in ${dirs} - NOT APPLICABLE here`,
+  );
   process.exit(69);
 }
 if (PNGs.length === 0) {

@@ -54,6 +54,10 @@ if (packFiles.length === 0) {
   console.log(
     `NOT APPLICABLE  no .pack.json under ${dir} - this machine is not where it runs; call it where packs exist`,
   );
+  // THE POPULATION IS SAID OUT LOUD ON THIS PATH TOO. check:populations judges whether a gate can say
+  // what it looked at; a gate that goes quiet when it has no subject reads exactly like one that never
+  // printed. Zero frames bound here is a measurement of this machine, not a claim about the packs.
+  console.log(`provenance: 0 frame(s) bound, 0 pack(s) under ${dir} - NOT APPLICABLE here`);
   process.exit(69);
 }
 

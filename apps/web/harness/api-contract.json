@@ -3782,7 +3782,6 @@
     "/api/v1/medications/{medication_id}/packaging": {
       "kind": "list",
       "properties": [
-        "content_in_base_units",
         "content_source",
         "derived_from_packaging_id",
         "id",

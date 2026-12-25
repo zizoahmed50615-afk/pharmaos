@@ -67,15 +67,27 @@ async def _move_derived_allocations(
     The level is written before its allocation record because the allocation guard
     compares the two: writing the record first would be refused as a disagreement.
     """
-    from pharmaos_api.services import packaging_levels
+    from pharmaos_api.services import catalog_service, packaging_levels
 
-    content = (
+    # THE FACTOR IS DERIVED, NOT READ. This used to read the packaging row's content_in_base_units,
+    # the column backfilled once (20261223001400) that silently carried 1.000 on every row created
+    # after it - so a repriced pack's derived level was priced as if one box were one tablet.
+    # The derivation is the one the engine and the batch ledger use: pack_factor over the
+    # medication's
+    # own levels. A chain with an unrecorded size yields None, which is "not stated" and prices
+    # nothing - the same outcome as before, and not a zero that looks like a figure.
+    anchor = (
         await session.execute(
-            text("SELECT content_in_base_units FROM medication_packaging WHERE id = :p").bindparams(
+            text("SELECT medication_id, level FROM medication_packaging WHERE id = :p").bindparams(
                 p=packaging_id
             )
         )
-    ).scalar_one_or_none()
+    ).first()
+    if anchor is None:
+        return 0
+    medication_id, level = anchor
+    levels = await catalog_service.levels_by_medication(session, [medication_id])
+    content = catalog_service.pack_factor(levels.get(medication_id, {}), int(level))
     if content is None:
         return 0
     allocation = packaging_levels.allocation_for_content(pack_price, Decimal(str(content)))

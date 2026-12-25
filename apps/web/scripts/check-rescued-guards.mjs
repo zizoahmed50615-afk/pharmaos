@@ -59,7 +59,8 @@ const SUITES = JSON.parse(
 );
 
 /** `apps/web/src/x.tsx:12`, `scripts/x.mjs:3`, `apps/api/.../y.py:99` and their friends. */
-const FINDING = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)):(\d+)/g;
+const FINDING =
+  /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)):(\d+)/g;
 // THE SAME PATTERN WITHOUT /g, FOR TESTING. `FINDING.test(...)` on a global regex advances
 // lastIndex, so the next call starts mid-string and returns false for a line that plainly carries a
 // path and a line number. That is how findings with a good file:line fell through to the `msg:`
@@ -67,7 +68,8 @@ const FINDING = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]
 // read an old finding as new whenever a print window shifted. Measured 22 Dec 2026.
 const FINDING_TEST = new RegExp(FINDING.source);
 /** The same paths without a line number - `[Unpinned Version] apps/mobile/package.json ...`. */
-const BARE = /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json))\b/g;
+const BARE =
+  /((?:apps|packages|scripts|tools|supabase|installer)\/[\w./()[\]@+-]*\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json))\b/g;
 /** Some suites print a count and no path ("... and 75 more"). */
 const COUNT = /\b(\d+)\s+(?:issue|finding|problem|key)s?\b/i;
 /** A finding line: `- [Rule] ...`, `✖ ...`, `× ...`. */
@@ -129,7 +131,8 @@ function fileOf(key) {
   if (key.startsWith('msg:')) {
     const rest = key.slice(4);
     const parts = rest.split(':');
-    if (parts.length >= 2 && /\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)$/.test(parts[1])) return parts[1];
+    if (parts.length >= 2 && /\.(?:tsx?|mjs|cjs|jsx?|css|py|sql|json)$/.test(parts[1]))
+      return parts[1];
     return '(no file named)';
   }
   const cut = key.lastIndexOf(':');
@@ -175,7 +178,6 @@ for (const suite of SUITES) {
   // baseline then covers a smaller population than its name suggests. Reporting both is the condition
   // for trusting the number: 480 findings that mean 480 PRINTED findings is a different claim.
   results.push({ suite, status: run.status, keys, count, text, named: keys.length, notRun });
-
 }
 
 const baseline = existsSync(BASELINE)
@@ -184,6 +186,7 @@ const baseline = existsSync(BASELINE)
 
 let newFindings = 0;
 let knownFindings = 0;
+let retiredFindings = 0;
 let seenTotal = 0;
 let namedTotal = 0;
 const narrowSuites = [];
@@ -193,7 +196,9 @@ const notRunSuites = [];
 for (const { suite, status, keys, count, notRun } of results) {
   if (notRun) {
     notRunSuites.push(`${suite.id} (${notRun})`);
-    lines.push(`  NOT RUN ${suite.id.padEnd(18)} ${notRun} - nothing in this run says anything about it`);
+    lines.push(
+      `  NOT RUN ${suite.id.padEnd(18)} ${notRun} - nothing in this run says anything about it`,
+    );
     continue;
   }
   const prior = baseline.suites[suite.id] ?? { counts: {}, count: 0 };
@@ -218,7 +223,9 @@ for (const { suite, status, keys, count, notRun } of results) {
   namedTotal += keys.length;
   if (count > keys.length) narrowSuites.push(`${suite.id} (${keys.length} of ${count})`);
   const freshTotal = fresh.reduce((sum, f) => sum + (f.now - f.was), 0);
-  knownFindings += Object.values(ceiling).reduce((sum, n) => sum + n, 0);
+  const ceilingTotal = Object.values(ceiling).reduce((sum, n) => sum + n, 0);
+  const todayTotal = Object.values(now).reduce((sum, n) => sum + n, 0);
+  knownFindings += ceilingTotal;
   if (freshTotal > 0) {
     newFindings += freshTotal;
     lines.push(`  NEW   ${suite.id.padEnd(20)} ${freshTotal} finding(s) above the ceiling`);
@@ -226,16 +233,26 @@ for (const { suite, status, keys, count, notRun } of results) {
       lines.push(`          ${f.file} holds ${f.now}, ceiling ${f.was}`);
     if (fresh.length > 10) lines.push(`          ... and ${fresh.length - 10} more file(s)`);
   } else if (status !== 0) {
-    lines.push(`  KNOWN ${suite.id.padEnd(20)} ${Object.values(ceiling).reduce((sum, n) => sum + n, 0)} finding(s) at or below their ceilings, 0 new`);
+    // THE COUNT TODAY, WITH THE CEILING BESIDE IT. Printing the ceiling here described a budget as if it
+    // were the findings: after two files were taken to zero the line still read "7 finding(s)".
+    lines.push(
+      `  KNOWN ${suite.id.padEnd(20)} ${todayTotal} finding(s) today, ceiling ${ceilingTotal}, 0 new`,
+    );
   } else {
     lines.push(`  PASS  ${suite.id.padEnd(20)} clean`);
   }
-  // A CEILING ABOVE THE COUNT IS AN ALLOWANCE NOBODY CAN SPEND. It is reported so the ceiling can be
-  // lowered in the same commit that fixed the violation - the ratchet's own instruction, not a failure of
-  // the fix.
+  // A CEILING ABOVE THE COUNT IS AN ALLOWANCE NOBODY CAN SPEND - and it is a GAIN, not a fall. It was
+  // reported as "LOWER", which reads as the register standing still or drifting; a register that cannot
+  // report its own wins will keep looking like it is not moving. The count retired is the number, and the
+  // ceiling is still printed beside it so it can be lowered in the same commit that fixed the violation.
   if (fell.length > 0) {
-    lines.push(`  LOWER ${suite.id.padEnd(20)} ${fell.length} file(s) below their ceiling`);
-    for (const f of fell.slice(0, 10)) lines.push(`          ${f.file} holds ${f.now}, ceiling ${f.was}`);
+    const retired = fell.reduce((sum, f) => sum + (f.was - f.now), 0);
+    retiredFindings += retired;
+    lines.push(
+      `  GAIN  ${suite.id.padEnd(20)} ${retired} finding(s) retired, ${fell.length} file(s) now under their ceiling`,
+    );
+    for (const f of fell.slice(0, 10))
+      lines.push(`          ${f.file} holds ${f.now}, ceiling ${f.was} - ${f.was - f.now} retired`);
   }
 }
 
@@ -246,14 +263,16 @@ if (update) {
     (sum, entry) => sum + Object.values(entry.counts ?? {}).reduce((n, v) => n + v, 0),
     0,
   );
-  console.log(`rescued guards: baseline written to tools/design-rules/rescued-guards.baseline.json`);
+  console.log(
+    `rescued guards: baseline written to tools/design-rules/rescued-guards.baseline.json`,
+  );
   console.log(`  ${Object.keys(baseline.suites).length} suite(s), ${total} finding(s) recorded`);
   process.exit(0);
 }
 
 console.log(lines.join('\n'));
 console.log(
-  `\nrescued guards: ${results.length} suite(s) run, ${knownFindings} known finding(s) in the baseline, ${newFindings} new`,
+  `\nrescued guards: ${results.length} suite(s) run, ${knownFindings} known finding(s) in the baseline, ${retiredFindings} retired, ${newFindings} new`,
 );
 // THE POPULATION, SAID OUT LOUD. The baseline names 480 findings; a suite that truncates its own output
 // leaves findings the wrapper never sees, so the honest claim is "480 named of N seen". Agreement between
@@ -267,15 +286,15 @@ console.log(
 );
 if (!agrees) {
   console.log(`  truncated by: ${narrowSuites.join(', ')}`);
-  console.log('  The baseline covers what was printed. Fix: the suites emit their full list or a machine-readable one.');
+  console.log(
+    '  The baseline covers what was printed. Fix: the suites emit their full list or a machine-readable one.',
+  );
 }
 // NOT MEASURED IS ITS OWN VERDICT, and it is not a pass. A suite the wrapper could not run leaves the
 // baseline covering a population smaller than its name, which is the same lie the truncation line exists
 // to prevent - so it fails here, and it says which suites and why rather than printing a count of zero.
 if (notRunSuites.length > 0) {
-  console.error(
-    `\nNOT RUN (${notRunSuites.length}): ${notRunSuites.join(', ')}`,
-  );
+  console.error(`\nNOT RUN (${notRunSuites.length}): ${notRunSuites.join(', ')}`);
   console.error(
     'A suite this wrapper could not run is not a suite with no findings. Fix the suite or the environment; do not run --update, which would record an empty population as clean.',
   );
@@ -285,7 +304,9 @@ if (newFindings > 0) {
   console.error(
     '\nA finding not in tools/design-rules/rescued-guards.baseline.json is a rule broken for the first time.',
   );
-  console.error('Fix it. The baseline may only fall - do not run --update to accept a new finding.');
+  console.error(
+    'Fix it. The baseline may only fall - do not run --update to accept a new finding.',
+  );
   process.exit(1);
 }
 process.exit(0);

@@ -35,7 +35,7 @@ async def _levels(db_session: AsyncSession, medication_id: uuid.UUID) -> list[di
         await db_session.execute(
             text(
                 "SELECT id, level, name_ar, qty_in_parent, selling_price, price_kind,"
-                " content_in_base_units, content_source, single_level_reason,"
+                " content_source, single_level_reason,"
                 " derived_from_packaging_id"
                 " FROM medication_packaging WHERE medication_id = :m AND NOT is_deleted"
                 " ORDER BY level"
@@ -99,13 +99,13 @@ async def test_a_counted_pack_releases_two_levels_and_one_allocation(
     assert pack["price_kind"] == "registered_pack"
     assert pack["name_ar"] == "علبة"
     assert Decimal(str(pack["selling_price"])) == Decimal("24.00")
-    assert Decimal(str(pack["content_in_base_units"])) == Decimal("24")
+    # THE FACTOR IS THE CHAIN, NOT A COLUMN. content_in_base_units was dropped by 20261226000500;
+    # what a reader needs is the derivation, and the derivation is qty_in_parent.
     assert pack["derived_from_packaging_id"] is None
 
     assert tablet["price_kind"] == "derived_allocation"
     assert tablet["name_ar"] == "قرص"
     assert Decimal(str(tablet["qty_in_parent"])) == Decimal("24")
-    assert Decimal(str(tablet["content_in_base_units"])) == Decimal("1")
     assert tablet["derived_from_packaging_id"] == pack["id"]
     # A pack size read out of a name is a SUGGESTION, and the row says so.
     assert pack["content_source"] == "hint_from_name"
@@ -177,7 +177,9 @@ async def test_a_row_with_no_pack_size_keeps_one_level_and_says_why(
     only = levels[0]
     assert only["price_kind"] == "registered_pack"
     assert only["single_level_reason"] == "no_pack_size_in_source"
-    assert Decimal(str(only["content_in_base_units"])) == Decimal("1")
+    # A single level with no pack size in the source: the chain records no deeper size, which is
+    # the fact single_level_reason names.
+    assert only["qty_in_parent"] is None
     assert (
         await db_session.execute(
             text(

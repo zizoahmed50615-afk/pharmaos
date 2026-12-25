@@ -105,7 +105,6 @@ def _pkg(p: MedicationPackaging) -> dict[str, object]:
         # What the figure above IS. A derived allocation is arithmetic over the
         # registered pack price and is never a price the authority set.
         "price_kind": p.price_kind,
-        "content_in_base_units": str(p.content_in_base_units),
         "content_source": p.content_source,
         "single_level_reason": p.single_level_reason,
         "derived_from_packaging_id": (
@@ -333,8 +332,7 @@ class MedicationPackagingData(BaseModel):
     #: `registered_pack` (a price the authority set) or `derived_allocation` (arithmetic over that
     #: price, never a price of its own - EDA 480/2026 Art. 14 makes selling at one a violation).
     price_kind: str
-    #: How many smallest units one of this level holds, and where that number came from.
-    content_in_base_units: str
+    #: Where the number came from: a person stated it, or it was read out of a product name.
     content_source: str | None
     #: Why a product has only one level - the figure that stops a dead unit column looking working.
     single_level_reason: str | None

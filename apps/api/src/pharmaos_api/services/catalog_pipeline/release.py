@@ -223,7 +223,6 @@ async def _apply_pack_levels(
                 is_default_sale=planned.level == 1,
                 price_kind=planned.price_kind,
                 derived_from_packaging_id=derived_from,
-                content_in_base_units=planned.content_in_base_units,
                 content_source=plan.content_source,
                 single_level_reason=plan.single_level_reason,
                 created_by=actor.id,
@@ -237,7 +236,6 @@ async def _apply_pack_levels(
             row.unit_id = unit_id
             row.name_ar = planned.name_ar
             row.qty_in_parent = planned.qty_in_parent
-            row.content_in_base_units = planned.content_in_base_units
             row.price_kind = planned.price_kind
             row.derived_from_packaging_id = derived_from
             row.content_source = plan.content_source

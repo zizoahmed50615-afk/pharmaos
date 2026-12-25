@@ -103,11 +103,11 @@ class MedicationPackaging(MandatoryColumnsMixin, Base):
     derived_from_packaging_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("medication_packaging.id"), nullable=True
     )
-    # How many BASE units one of this level holds; quantity is always held in base
-    # units because the regulator's caps are written in treatment duration.
-    content_in_base_units: Mapped[Decimal] = mapped_column(
-        Numeric(12, 3), nullable=False, server_default=text("1")
-    )
+    # THE FACTOR IS NOT STORED HERE. content_in_base_units was backfilled once (20261223001400) and
+    # silently carried 1.000 on every packaging row created afterwards, so anything that read it
+    # multiplied a quantity by one and looked plausible. It is derived instead, at the point of use,
+    # by catalog_service.pack_factor over this medication's own levels - the same derivation the
+    # engine and the batch ledger use. The column is dropped by 20261226000500.
     # hint_from_name = read out of a product name (a suggestion a pharmacist confirms);
     # pharmacist_confirmed = a person stated it.
     content_source: Mapped[str | None] = mapped_column(String(24), nullable=True)

@@ -423,7 +423,7 @@ export default function PosPage() {
   // ESC RETURNS THE CASHIER TO THE FIELD THEY SCAN INTO. The drawer hands focus back to whatever
   // opened it - from the keyboard that is the scan field, from the button it is the button - so the
   // close is followed by one explicit move to the barcode field, where the next action happens.
-  const customerWasOpen = React.useRef(false);
+  const customerWasOpen = useRef(false);
   const [redeemPoints, setRedeemPoints] = useState(0);
   // WAVE 2 / D-05: manual % discount. The approval token (if a manager approved) is
   // bound to this exact percent, so editing the percent drops it.
@@ -1606,7 +1606,7 @@ export default function PosPage() {
     document.addEventListener('keydown', onEscape, true);
     return () => document.removeEventListener('keydown', onEscape, true);
   }, [altLine]);
-  React.useEffect(() => {
+  useEffect(() => {
     if (customerWasOpen.current && !customerOpen) {
       const field = document.querySelector('[data-pos-scan]');
       if (field instanceof HTMLInputElement) field.focus();

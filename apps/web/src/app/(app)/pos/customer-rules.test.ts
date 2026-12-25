@@ -47,7 +47,10 @@ describe('the search puts the phone match first', () => {
     customer({ phone: '01001234567' }),
   ];
   it('orders a phone term by the phone, not by the name order the API returned', () => {
-    expect(orderMatches(rows, '0100')[0].phone).toBe('01001234567');
+    expect(orderMatches(rows, '0100').map((row) => row.phone)).toEqual([
+      '01001234567',
+      '0223456789',
+    ]);
   });
   it('leaves a name term in the order it arrived', () => {
     expect(orderMatches(rows, 'أحمد')).toBe(rows);

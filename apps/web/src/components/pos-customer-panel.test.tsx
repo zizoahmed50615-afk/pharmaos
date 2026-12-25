@@ -21,7 +21,7 @@
  *  4. THE SALE SURVIVES THE DRAWER. A sibling state next to the panel keeps its value across
  *     open/close, which is the cart's situation in the page.
  */
-import { act } from 'react';
+import { act, type ComponentProps, type ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +55,7 @@ let container: HTMLDivElement;
 let root: Root;
 let client: QueryClient;
 
-function mount(element: React.ReactElement) {
+function mount(element: ReactElement) {
   act(() => {
     root.render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
   });
@@ -76,7 +76,7 @@ afterEach(() => {
   container.remove();
 });
 
-const props = (over: Partial<React.ComponentProps<typeof PosCustomerPanel>> = {}) => ({
+const props = (over: Partial<ComponentProps<typeof PosCustomerPanel>> = {}) => ({
   open: false,
   onOpenChange: vi.fn(),
   customer: null,
@@ -146,10 +146,9 @@ describe('the picker never creates a customer by itself', () => {
       save().click();
     });
     expect(api.createCustomer).toHaveBeenCalledTimes(1);
-    expect(api.createCustomer.mock.calls[0][0]).toMatchObject({
-      name: 'أحمد سمير',
-      phone: '01001234567',
-    });
+    expect(api.createCustomer).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'أحمد سمير', phone: '01001234567' }),
+    );
   });
 });
 

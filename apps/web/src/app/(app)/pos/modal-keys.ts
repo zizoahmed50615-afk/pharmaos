@@ -31,6 +31,13 @@ export type PosModalState = {
    * not fire while it is up.
    */
   belowCost: boolean;
+  /**
+   * THE CUSTOMER DRAWER. It covers the sale while the cashier picks who is buying, so F4 (pay),
+   * F8 (substitutes) and Delete must be dead behind it - the same rule as every other overlay,
+   * and the reason this key exists here rather than as a local flag in the page: a surface the
+   * predicate cannot see is a surface whose shortcuts stay live behind it.
+   */
+  customerOpen: boolean;
 };
 
 /** True when a dialog owns the screen: the bar is not drawn and the keys do nothing. */
@@ -45,6 +52,7 @@ export function modalOwnsScreen(s: PosModalState): boolean {
     s.parkOpen ||
     s.parkedOpen ||
     s.alternativesOpen ||
-    s.belowCost
+    s.belowCost ||
+    s.customerOpen
   );
 }

@@ -864,7 +864,14 @@ export default function AuditLogPage() {
                         amount underneath the pin: the freeze existed and the pair it exists for (when, and
                         how much) was never on screen together. The spacer lets a row scroll clear of the
                         pin. It is empty and aria-hidden: it is room, not a fact. */}
-                      <th scope="col" aria-hidden className="w-24 p-0" />
+                      {/* THE SPACER IS FOR THE PINNED SCROLL, AND ONLY AT 390. It is 96px of room so a
+                        row can scroll clear of the pinned time column; at sm and up the sheet does not
+                        scroll, so the same 96px is dead width that pushes the table past its container -
+                        measured on the gate image at 1440, 25 Dec 2026: the sheet is 1371px in a 1278px
+                        box, and the declaration that says the 390 scroll is intended was excusing that
+                        overflow at 1440 too. Hiding it above sm makes the sheet fit where it is meant to
+                        fit, so the declaration only ever excuses the scroll it was written for. */}
+                      <th scope="col" aria-hidden className="w-24 p-0 sm:hidden" />
                     </tr>
                   </thead>
                   <tbody>

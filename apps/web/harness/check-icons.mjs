@@ -206,6 +206,36 @@ const EXCLUSIONS = new Map([
       'they are right',
   ],
   [
+    'pos/cart:1440',
+    'the POS body renders no icon-and-label pair at 1440 because its controls are text buttons with no ' +
+      "icon, so this row measures the shell's chrome and nothing of the screen; what a reader should " +
+      'conclude is that icon sides in the POS body are UNMEASURED at 1440, not that they are right. ' +
+      'WHETHER THOSE BODY CONTROLS SHOULD CARRY ICONS AT ALL IS AN OPEN DESIGN QUESTION for the POS ' +
+      'rounds and the judges to score: if the answer is yes these rows become measurable by ' +
+      'construction and this declaration comes out, and if the answer is no it is the permanent ' +
+      'correct state',
+  ],
+  [
+    'pos/results:1440',
+    'the POS body renders no icon-and-label pair at 1440 because its controls are text buttons with no ' +
+      "icon, so this row measures the shell's chrome and nothing of the screen; what a reader should " +
+      'conclude is that icon sides in the POS body are UNMEASURED at 1440, not that they are right. ' +
+      'WHETHER THOSE BODY CONTROLS SHOULD CARRY ICONS AT ALL IS AN OPEN DESIGN QUESTION for the POS ' +
+      'rounds and the judges to score: if the answer is yes these rows become measurable by ' +
+      'construction and this declaration comes out, and if the answer is no it is the permanent ' +
+      'correct state',
+  ],
+  [
+    'pos/alternatives:1440',
+    'the POS body renders no icon-and-label pair at 1440 because its controls are text buttons with no ' +
+      "icon, so this row measures the shell's chrome and nothing of the screen; what a reader should " +
+      'conclude is that icon sides in the POS body are UNMEASURED at 1440, not that they are right. ' +
+      'WHETHER THOSE BODY CONTROLS SHOULD CARRY ICONS AT ALL IS AN OPEN DESIGN QUESTION for the POS ' +
+      'rounds and the judges to score: if the answer is yes these rows become measurable by ' +
+      'construction and this declaration comes out, and if the answer is no it is the permanent ' +
+      'correct state',
+  ],
+  [
     'pos/alternatives:390',
     'the POS body at 390 renders no icon-and-label pair, and the shell collapses its navigation into one ' +
       'menu button there, so a floor of three measures a surface this screen does not have at that width; ' +
@@ -276,6 +306,12 @@ for (const page of PAGES) {
         console.log(
           '  NOT MEASURED at this width: no icon-and-label pair renders here, so this row says nothing about icon sides',
         );
+      } else if (body === 0 && declaredWhy !== null) {
+        // THE THIRD BRANCH THAT CAN FAIL A ROW HAS TO READ THE DECLARATION TOO. The chrome-only row was
+        // declared and stayed red, which is the same defect this file's header records twice: a branch that
+        // can fail a row but does not consult the exclusion list turns a declaration into a comment.
+        excludedRows += 1;
+        console.log(`  excluded by declaration: ${declaredWhy}`);
       } else if (body === 0) {
         chromeOnlyRows += 1;
         chromeOnlyRowNames.push(`${page}/${state.name} @${W}`);

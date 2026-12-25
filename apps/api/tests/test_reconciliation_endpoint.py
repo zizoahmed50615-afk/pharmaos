@@ -12,8 +12,6 @@ import uuid
 import pytest
 from sqlalchemy import text
 
-pytestmark = pytest.mark.anyio
-
 
 async def _job(db_session, totals: dict[str, object]) -> uuid.UUID:
     row = (

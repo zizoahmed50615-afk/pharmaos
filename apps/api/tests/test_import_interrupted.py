@@ -16,8 +16,6 @@ from sqlalchemy import text
 from pharmaos_api.errors import ApiError
 from pharmaos_api.services import catalog_import_jobs as jobs
 
-pytestmark = pytest.mark.anyio
-
 
 async def _job(db_session, *, status: str, started_minutes_ago: int) -> uuid.UUID:
     started = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=started_minutes_ago)

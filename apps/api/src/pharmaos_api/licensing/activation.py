@@ -224,6 +224,41 @@ async def activate_license(
             or container.payload.activation_rank() > baseline
         )
 
+        # A FUTURE-DATED INCUMBENT PROVIDES NO RANKING FLOOR.
+        # A device whose clock was wrong when it activated holds a licence whose issue date is
+        # ahead of the device's own clock, and every real licence then ranks older than it: the
+        # cure file is read as an old file and the device answers clock_ahead for ever, with no
+        # licence the vendor can issue able to release it. Measured on the forward-clock
+        # activation sequence - a permanent lockout nobody had named.
+        #
+        # It cannot be manufactured: signing is the vendor's, so the only way to hold a
+        # future-dated licence is for the vendor to have issued it while this device's clock was
+        # wrong, which is a state its owner did not choose.
+        #
+        # THE ANCHOR COMES FIRST AND THE RANKING SECOND. Dropping the floor must not let through a
+        # file the device's own last activation refuses, so a candidate older than the trusted
+        # anchor stays a non-activation and the device keeps its state. An activation that
+        # happened at a forward clock is not an anchor either - it is the same trap one level up.
+        incumbent_unrankable = baseline is not None and baseline[0] > now
+        if incumbent_unrankable:
+            anchor = verification.last_activation_observed_at
+            if anchor is not None and anchor > now + ROLLBACK_TOLERANCE:
+                anchor = None
+            if anchor is not None and (
+                container.payload.issued_at < anchor - FUTURE_ISSUED_TOLERANCE
+            ):
+                new_activation = False
+                logger.warning(
+                    "licensing: %s is older than this device's last activation (%s); the "
+                    "incumbent's issue date is in the future and gives it no ranking floor, "
+                    "but it does not lower the anchor either",
+                    container.payload.license_id,
+                    anchor.isoformat(),
+                )
+            else:
+                baseline = None
+                new_activation = True
+
         # --- append the activation event (always) ----------------------------
         # No session factory: the append uses the chain-writer role, which can INSERT
         # on license_clock_events and read the three columns it needs to link the next

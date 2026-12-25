@@ -97,3 +97,54 @@ async def test_a_file_issued_at_the_last_activation_cures_it(  # noqa: E501
     assert healed.status == "active", f"the cure answered {healed.status}"
     after = await _boot(factory, store, now)
     assert after.status == "active" and after.tamper_flag is False
+
+
+async def test_a_device_activated_at_a_forward_clock_can_still_be_cured(  # noqa: E501
+    licensing_fresh, keystore_per_test
+) -> None:  # type: ignore[no-untyped-def]
+    """The trap: a future-dated licence ranks every real one as old, so nothing could cure it.
+
+    A pharmacy hits this when Windows corrects a clock mid-install: the licence the vendor issued
+    at that moment carries a date the device can never reach, and until now the device answered
+    clock_ahead for ever. A future-dated incumbent gives no ranking floor.
+    """
+    factory = licensing_fresh
+    now = _now()
+    store = FakeStore()
+    forward = now + timedelta(days=300)
+    await _activate(factory, _file("LIC-2026-000001", forward - timedelta(days=1)), now=forward)
+
+    back = await _boot(factory, store, now)
+    assert back.status != "active", (
+        "a device activated in the future must not sell at the real clock"
+    )
+
+    healed = await _activate(factory, _file("LIC-2026-000002", now - timedelta(minutes=1)), now=now)
+    assert healed.status == "active", f"the cure answered {healed.status} and no licence could"
+    after = await _boot(factory, store, now)
+    assert after.status == "active", f"the boot after the cure answered {after.status}"
+
+
+async def test_a_future_dated_incumbent_does_not_lower_the_anchor(  # noqa: E501
+    licensing_fresh, keystore_per_test
+) -> None:  # type: ignore[no-untyped-def]
+    """Dropping the ranking floor must not let through a file the last activation refuses."""
+    factory = licensing_fresh
+    now = _now()
+    await _activate(factory, _file("LIC-2026-000001", now - timedelta(days=1)), now=now)
+    # a vendor file issued ahead of this device's clock (inside the 24h a file may be issued
+    # ahead), activated at the real clock: the incumbent is future-dated, the anchor is real
+    await _activate(factory, _file("LIC-2026-000002", now + timedelta(hours=12)), now=now)
+
+    old = await _activate(factory, _file("LIC-2026-000000", now - timedelta(days=2)), now=now)
+    # The anchor refuses it as an activation: it does not become the licence this device runs on.
+    # (The status it reports is the incumbent's, which is still active - that is the device
+    # describing itself, not accepting the older file.)
+    assert old.new_activation is False, "an unrankable incumbent must not let an older file through"
+    from sqlalchemy import select
+
+    from pharmaos_api.models.license import LicenseState
+
+    async with factory() as session:
+        row = (await session.execute(select(LicenseState).limit(1))).scalar_one()
+        assert row.license_id == "LIC-2026-000002", row.license_id

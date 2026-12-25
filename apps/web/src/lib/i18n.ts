@@ -2874,7 +2874,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'رقم الموبايل مطلوب. بلا رقم لا يوجد ما يفرّق بين شخصين بنفس الاسم.',
     'pos.customer_create_confirm': 'حفظ العميل',
     'pos.customer_create_back': 'رجوع',
-    'pos.customer_duplicate_ack': 'هذا شخص آخر — أكمل',
+    'pos.customer_duplicate_ack': 'هذا شخص آخر، أكمل',
     'pos.customer_pick_hint': 'Enter يختار أول نتيجة، وEsc يغلق ويعيدك إلى حقل الباركود',
     'pos.customer_total_hidden':
       'فاتورتك كما هي. الإجمالي وزرار الدفع يرجعوا أول ما تقفل اللوحة.',

@@ -577,9 +577,7 @@ def _pos_row(customer: Customer, owed: Decimal) -> dict[str, object]:
         "phone": customer.subject.phone,
         "loyalty_points": customer.loyalty_points,
         "balance": str(to_piastre(owed)),
-        "credit_limit": (
-            str(customer.credit_limit) if customer.credit_limit is not None else None
-        ),
+        "credit_limit": (str(customer.credit_limit) if customer.credit_limit is not None else None),
     }
 
 

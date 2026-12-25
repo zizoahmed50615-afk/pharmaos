@@ -56,21 +56,58 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
+      # IS THIS RUN STILL RELEVANT? The API gate has asked this since 25 Dec 2026 and this workflow needs it
+      # MORE, not less: this IS the register, and a cancelled register run is the one that would have told
+      # you whether every other gate ran. Measured that night - the design gates for 585e4308, c7c84bbd,
+      # 972f1907 and deb0b067 were all cancelled by the next push, each after 3 to 25 minutes of work, and
+      # each cancellation looks exactly like a night on which nothing was measured.
+      #
+      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it
+      # ends deliberately, with a sentence naming both shas, and every work step below is skipped. A skip
+      # WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
+      # not look the same in a log. The tip: everything runs as before.
+      #
+      # THE PUSH TRIGGER IS NOT THE FLOOR. On a branch that is pushed continuously every push-triggered run
+      # will skip, and what guarantees a completed register verdict is the API gate's nightly plus the fact
+      # that a quiet branch gets a full run. cancel-in-progress is left exactly as it was: with the guard
+      # the setting stops mattering, and changing two things at once is how you lose the ability to say
+      # which one fixed it.
+      - name: Is this run still relevant?
+        id: relevance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          echo "this run would test ${GITHUB_SHA}"
+          echo "the branch tip is  ${tip}"
+          if [ "$tip" = "${GITHUB_SHA}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped register run is a fact about the tree, a cancelled one is a silence" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       # A gate that reads history needs history: check:migration-immutability compares each migration with
       # the commit that created it and passes in a shallow clone because it finds nothing to compare.
       - uses: actions/checkout@v5
+        if: steps.relevance.outputs.current == 'true'
         with:
           fetch-depth: 0
       - name: The release ref the trust-set gate reads, fetched by name
+        if: steps.relevance.outputs.current == 'true'
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
       - uses: pnpm/action-setup@v4
+        if: steps.relevance.outputs.current == 'true'
         with:
           version: 10.34.3
       - uses: actions/setup-node@v4
+        if: steps.relevance.outputs.current == 'true'
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        if: steps.relevance.outputs.current == 'true'
       # THE PAGE THE RENDERED GATES MEASURE HAS TO EXIST IN THIS JOB TOO. On the first run that got past
       # the recursion (51462537422, 77aa2a84) the register reached step 27 and check:weights refused:
       # "REFUSING a verdict - no bundle at /tmp/harness/dist/page.html". 33 gates in this chain read that
@@ -78,6 +115,7 @@ jobs:
       # fix there was the same one. Same step, same HARNESS_BUILD_ONLY=1, so there is one way to render a
       # bundle and not two.
       - name: Render the harness bundle the rendered gates measure
+        if: steps.relevance.outputs.current == 'true'
         shell: bash
         working-directory: apps/web
         run: |
@@ -93,6 +131,7 @@ jobs:
       # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
       # refuses to leave that file in the checkout.
       - name: check:register — the register, in order, with its progress file
+        if: steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         # The job's ceiling is the outer bound; this one names the step. Each GATE also has its own ceiling
         # inside the runner (GATE_TIMEOUT_SECONDS, 900 by default), so a hung gate reports as a named HUNG
@@ -123,7 +162,7 @@ jobs:
       # through a green aggregate is not a second aggregate. The job still fails if either failed:
       # a failed step fails the job, and this step's own verdict is now always its own.
       - name: check:populations — every declared sentence, read from the register's record
-        if: always()
+        if: always() && steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         run: |
           set -uo pipefail

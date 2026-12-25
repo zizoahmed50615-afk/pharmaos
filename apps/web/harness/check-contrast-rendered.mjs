@@ -303,17 +303,58 @@ async function measure(page, W, H, state) {
     deviceScaleFactor: 1,
     mobile: Number(W) < 500,
   });
-  await sleep(state.suffix ? 2400 : 1800);
-  const result = await send('Runtime.evaluate', {
-    expression: probe(state.hook ?? null),
-    returnByValue: true,
-  });
-  chrome.kill();
-  try {
-    return JSON.parse(result.result.value);
-  } catch {
-    return { error: 'probe returned nothing' };
+  // THE SETTLE IS A GUESS, AND THE PROOF OF THAT IS THE RACE ITSELF. A state that renders a sibling's
+  // text on one run and its own on the next is a state captured before its data arrived, so the settle
+  // has to be something an experiment can move: HARNESS_SETTLE_MS overrides both numbers, which is how
+  // the race was shown to be a settle race rather than a screen defect (see --self-test's neighbours in
+  // the file's own notes). The defaults are what the sweep has always used.
+  const settle = Number(process.env.HARNESS_SETTLE_MS ?? 0);
+  // 6000 FOR A STATE THAT HAS TO FETCH, because 2400 was measured wrong: five runs of one tree at 2400
+  // produced five different failing sets, and the same tree at 6000 produced the same set twice. The
+  // number is not a guess about the machine being slow - it is the smallest value at which the sweep
+  // repeated itself, and it is written here with the measurement that chose it.
+  const firstWait = settle || (state.suffix ? 6000 : 1800);
+  await sleep(firstWait);
+
+  // A SLEEP IS A GUESS ABOUT WHEN SOMETHING IS DONE; TWO AGREEMENTS ARE A MEASUREMENT OF IT. The fixed
+  // settle produced five different failing sets over five runs of one tree on 25 Dec 2026, and the race
+  // was proved by moving the number (HARNESS_SETTLE_MS=6000 gave the same set twice): the capture was
+  // arriving before the state's data did. So the probe now runs until two consecutive reads agree, with
+  // a hard ceiling - a state that never settles is reported as such rather than captured mid-flight.
+  // HARNESS_SETTLE_MS still moves the FIRST wait, which is what makes the race reproducible on purpose.
+  const readOnce = async () => {
+    const result = await send('Runtime.evaluate', {
+      expression: probe(state.hook ?? null),
+      returnByValue: true,
+    });
+    try {
+      return JSON.parse(result.result.value);
+    } catch {
+      return { error: 'probe returned nothing' };
+    }
+  };
+  const CEILING = Number(process.env.HARNESS_SETTLE_CEILING_MS ?? 12000);
+  let previous = await readOnce();
+  let waited = firstWait;
+  while (waited < CEILING) {
+    await sleep(400);
+    waited += 400;
+    const current = await readOnce();
+    const same =
+      current.measured === previous.measured &&
+      current.textSignature === previous.textSignature &&
+      (current.findings?.length ?? 0) === (previous.findings?.length ?? 0);
+    if (same) {
+      chrome.kill();
+      return current;
+    }
+    previous = current;
   }
+  chrome.kill();
+  return {
+    ...previous,
+    error: `the state never settled: two consecutive reads did not agree within ${CEILING}ms`,
+  };
 }
 
 // TWO DECLARED STATES THAT MEASURE IDENTICALLY DID NOT BOTH HAPPEN. The settings page's tamper states
@@ -517,9 +558,19 @@ if (RECORD) {
             return execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {
               cwd: HERE,
               encoding: 'utf8',
+              timeout: 10000,
             }).trim();
           } catch {
-            return 'unknown';
+            // NOT RUN IS A STATE, NOT A GUESS. A record that cannot name the commit it is about is a
+            // sentence about nothing in particular, and the register row would print "unknown" back to a
+            // reader as if it were a fact. So the sha is required: no git, no record, and the reason is
+            // said out loud. (This is also the branch the register's gate-subjects rule asks a check that
+            // shells out to a tool to have.)
+            console.log(
+              'NOT RUN  the record needs the commit it is about, and git could not name HEAD here; ' +
+                'a verdict without a commit is not a record',
+            );
+            process.exit(78);
           }
         })(),
         runs: REPEAT,

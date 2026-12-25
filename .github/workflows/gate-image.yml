@@ -27,6 +27,15 @@ name: API gate (container)
 
 on:
   workflow_dispatch:
+  # THE FLOOR. GitHub keeps at most ONE pending run per concurrency group, so a push-triggered run
+  # that is still queued when the next push arrives is cancelled before it ever starts - measured
+  # 25 Dec 2026: the run for b60fd785 was created at 18:58:36Z, never got a job, and was cancelled
+  # at 19:16:25Z when the next push created a run in the same group. A gate whose only trigger can
+  # be cancelled by the next commit has no guaranteed verdict, so this one runs daily on whatever
+  # the tip is then. The push trigger stays as the fast path; this is the floor that makes the
+  # 24-hour freshness test a fact rather than an aspiration.
+  schedule:
+    - cron: '30 0 * * *' # 02:30 Africa/Cairo, a quiet hour
   # A PUSH TO THE WORK BRANCH IS THE TRIGGER THAT ACTUALLY HAPPENS.
   push:
     branches:

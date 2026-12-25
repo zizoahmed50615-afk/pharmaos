@@ -184,7 +184,35 @@ let totalUndeclared = 0;
 // about icon sides. Reported separately because "0 pairs, 0 wrong" and "0 pairs,
 // nothing to be wrong" print the same number and mean opposite things.
 // A row that measured nothing refuses the gate; a row may be excluded only by a declaration here.
-const EXCLUSIONS = new Map([]);
+// A DECLARATION IS A CLAIM A READER CAN ARGUE WITH, AND IT COVERS THE FLOOR TOO. A row below its floor
+// either has pairs to measure, or says why the floor does not apply at that width and what a reader should
+// conclude instead. The floor is part of the same rule as the empty row: a number quietly lowered is not a
+// measurement, and a pair invented to satisfy a floor is not a screen. The waiver below is read by the
+// floor check and applies ONLY to a row declared here, so a declaration cannot silence a row that did
+// measure something and came out wrong.
+const EXCLUSIONS = new Map([
+  [
+    'pos/cart:390',
+    'the POS body at 390 renders no icon-and-label pair, and the shell collapses its navigation into one ' +
+      'menu button there, so a floor of three measures a surface this screen does not have at that width; ' +
+      'what a reader should conclude is that icon sides in the POS body are UNMEASURED at 390, not that ' +
+      'they are right',
+  ],
+  [
+    'pos/results:390',
+    'the POS body at 390 renders no icon-and-label pair, and the shell collapses its navigation into one ' +
+      'menu button there, so a floor of three measures a surface this screen does not have at that width; ' +
+      'what a reader should conclude is that icon sides in the POS body are UNMEASURED at 390, not that ' +
+      'they are right',
+  ],
+  [
+    'pos/alternatives:390',
+    'the POS body at 390 renders no icon-and-label pair, and the shell collapses its navigation into one ' +
+      'menu button there, so a floor of three measures a surface this screen does not have at that width; ' +
+      'what a reader should conclude is that icon sides in the POS body are UNMEASURED at 390, not that ' +
+      'they are right',
+  ],
+]);
 const unmeasured = ledger(EXCLUSIONS, 'page-state-width');
 let emptyRows = 0;
 // THE ROWS THEMSELVES, NOT ONLY HOW MANY. A count of rows that measured nothing tells a reader the
@@ -193,6 +221,7 @@ const emptyRowNames = [];
 const chromeOnlyRowNames = [];
 let excludedRows = 0;
 let chromeOnlyRows = 0;
+let floorWaivedRows = 0;
 
 for (const page of PAGES) {
   for (const W of widths) {
@@ -220,16 +249,27 @@ for (const page of PAGES) {
       // pairs are chrome reports zero and has been measured on nothing.
       const chrome = data.all.filter((row) => row.inHeader).length;
       const body = data.pairs - chrome;
+      const rowKey = `${page}/${state.name}:${W}`;
+      const declaredWhy = unmeasured.excluded(rowKey) ? EXCLUSIONS.get(rowKey) : null;
+      const belowFloor = Boolean(state.min) && data.pairs < state.min;
+      // ONLY A DECLARED ROW MAY HAVE ITS FLOOR WAIVED, and the waiver is printed with the row so a reader
+      // sees the number that was not met and the reason it does not apply, in the same breath.
+      const floorWaived = belowFloor && declaredWhy !== null;
       console.log(
         `${page}/${state.name} at ${W}px, direction ${data.rtl ? 'rtl' : 'ltr'}, pairs ${data.pairs} (chrome ${chrome}, body ${body})` +
           (state.min
-            ? ` (floor ${state.min}${data.pairs < state.min ? ' - BELOW FLOOR' : ''})`
+            ? ` (floor ${state.min}${
+                belowFloor ? ` - BELOW FLOOR${floorWaived ? ', waived by declaration' : ''}` : ''
+              })`
             : ''),
       );
-      if (state.min && data.pairs < state.min) failures += 1;
-      if (data.pairs === 0 && unmeasured.excluded(`${page}/${state.name}:${W}`)) {
+      if (belowFloor) {
+        if (floorWaived) floorWaivedRows += 1;
+        else failures += 1;
+      }
+      if (data.pairs === 0 && declaredWhy !== null) {
         excludedRows += 1;
-        console.log('  excluded by declaration: no icon-and-label pair renders here');
+        console.log(`  excluded by declaration: ${declaredWhy}`);
       } else if (data.pairs === 0) {
         emptyRows += 1;
         emptyRowNames.push(`${page}/${state.name} @${W}`);
@@ -267,7 +307,7 @@ if (update) {
 }
 
 console.log(
-  `pairs checked ${totalPairs}, pairs with no declared side ${totalUndeclared}, rows excluded by declaration ${excludedRows}`,
+  `pairs checked ${totalPairs}, pairs with no declared side ${totalUndeclared}, rows excluded by declaration ${excludedRows}, floors waived by declaration ${floorWaivedRows}`,
 );
 unmeasured.print();
 if (emptyRows > 0 || chromeOnlyRows > 0) {

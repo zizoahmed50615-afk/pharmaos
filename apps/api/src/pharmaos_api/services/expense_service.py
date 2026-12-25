@@ -142,16 +142,12 @@ def _expense_out(
     }
 
 
-async def _reversed_ids(
-    session: AsyncSession, expense_ids: list[uuid.UUID]
-) -> set[uuid.UUID]:
+async def _reversed_ids(session: AsyncSession, expense_ids: list[uuid.UUID]) -> set[uuid.UUID]:
     """Which of these expenses already have a reversal. One query, not one per row."""
     if not expense_ids:
         return set()
     rows = await session.execute(
-        select(Expense.reverses_expense_id).where(
-            Expense.reverses_expense_id.in_(expense_ids)
-        )
+        select(Expense.reverses_expense_id).where(Expense.reverses_expense_id.in_(expense_ids))
     )
     return {row[0] for row in rows.all() if row[0] is not None}
 
@@ -302,9 +298,7 @@ async def reverse_expense(
             message="This row is itself a reversal; reverse the expense it corrected instead.",
         )
     existing = (
-        await session.execute(
-            select(Expense.id).where(Expense.reverses_expense_id == expense.id)
-        )
+        await session.execute(select(Expense.id).where(Expense.reverses_expense_id == expense.id))
     ).scalar_one_or_none()
     if existing is not None:
         raise ApiError(
@@ -314,9 +308,7 @@ async def reverse_expense(
         )
     reason = (reason or "").strip()
     if not reason:
-        raise ApiError(
-            ErrorCode.VALIDATION_FAILED, 422, message="A reversal must say why."
-        )
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A reversal must say why.")
 
     reversal = Expense(
         branch_id=expense.branch_id,
@@ -497,9 +489,7 @@ async def list_expenses(
         # shows three expenses says four.
         conditions.append(
             Expense.id.not_in(
-                select(Expense.reverses_expense_id).where(
-                    Expense.reverses_expense_id.is_not(None)
-                )
+                select(Expense.reverses_expense_id).where(Expense.reverses_expense_id.is_not(None))
             )
         )
     total = (await session.execute(select(func.count(Expense.id)).where(*conditions))).scalar_one()

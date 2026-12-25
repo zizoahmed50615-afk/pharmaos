@@ -211,9 +211,7 @@ async def test_a_correction_reverses_the_expense_and_the_list_stops_counting_it(
     assert original.amount == Decimal("100.00")
     assert original.expense_category_id == category.id
 
-    reversal = await expense_service.delete_expense(
-        db_session, actor=actor, expense=corrected
-    )
+    reversal = await expense_service.delete_expense(db_session, actor=actor, expense=corrected)
     assert reversal.amount == Decimal("-175.50")
 
     rows, total = await expense_service.list_expenses(db_session, branch_id=branch.id)

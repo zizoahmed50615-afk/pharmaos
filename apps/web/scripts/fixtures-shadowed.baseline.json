@@ -6,9 +6,5 @@
   "/api/v1/reports/profit-loss": {
     "file": "reports.ts",
     "reason": "the harness computes this family in entry.tsx and answers before the fixtures lookup, so the static entry is dead; it answers the old fixed 2026-12-01..16 payload and would come back silently if the branch were removed or reordered"
-  },
-  "/api/v1/reports/sales": {
-    "file": "reports.ts",
-    "reason": "the harness computes this family in entry.tsx and answers before the fixtures lookup, so the static entry is dead; it answers the old fixed 2026-12-01..16 payload and would come back silently if the branch were removed or reordered"
   }
 }

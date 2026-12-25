@@ -123,9 +123,7 @@ async def test_a_correction_reverses_the_row_and_the_ledger_nets(
     original_out = await expense_service.get_expense_out(db_session, original.id)
     assert original_out["is_reversed"] is True
     reversal = (
-        await db_session.execute(
-            select(Expense).where(Expense.reverses_expense_id == original.id)
-        )
+        await db_session.execute(select(Expense).where(Expense.reverses_expense_id == original.id))
     ).scalar_one()
     assert reversal.amount == Decimal("-100.00")
     assert reversal.reversal_reason == "corrected"
@@ -200,14 +198,12 @@ async def test_a_second_reversal_is_refused_by_the_service_and_by_the_database(
     with pytest.raises(DBAPIError):
         async with db_session.begin_nested():
             await db_session.execute(
-                text(
-                    """
+                text("""
                     INSERT INTO expenses (branch_id, expense_category_id, amount,
                                           currency_code, expense_date, payment_method,
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash', :orig, 'again')
-                    """
-                ),
+                    """),
                 {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
             )
 
@@ -240,9 +236,7 @@ async def test_the_database_refuses_a_delete(
 
     with pytest.raises(DBAPIError) as refused:
         async with db_session.begin_nested():
-            await db_session.execute(
-                text("DELETE FROM expenses WHERE id = :i"), {"i": original.id}
-            )
+            await db_session.execute(text("DELETE FROM expenses WHERE id = :i"), {"i": original.id})
     assert "append-only" in str(refused.value)
 
 
@@ -259,13 +253,11 @@ async def test_a_negative_expense_with_no_origin_is_refused(
     with pytest.raises(DBAPIError) as refused:
         async with db_session.begin_nested():
             await db_session.execute(
-                text(
-                    """
+                text("""
                     INSERT INTO expenses (branch_id, expense_category_id, amount,
                                           currency_code, expense_date, payment_method)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash')
-                    """
-                ),
+                    """),
                 {"b": branch.id, "c": rent.id, "d": dt.date.today()},
             )
     assert "must name the row it reverses" in str(refused.value)
@@ -284,14 +276,12 @@ async def test_a_positive_row_cannot_claim_to_be_a_reversal(
     with pytest.raises(DBAPIError) as refused:
         async with db_session.begin_nested():
             await db_session.execute(
-                text(
-                    """
+                text("""
                     INSERT INTO expenses (branch_id, expense_category_id, amount,
                                           currency_code, expense_date, payment_method,
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, 100.00, 'EGP', :d, 'cash', :orig, 'not a reversal')
-                    """
-                ),
+                    """),
                 {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
             )
     assert "but is not negative" in str(refused.value)
@@ -313,14 +303,12 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
     with pytest.raises(DBAPIError) as refused:
         async with db_session.begin_nested():
             await db_session.execute(
-                text(
-                    """
+                text("""
                     INSERT INTO expenses (branch_id, expense_category_id, amount,
                                           currency_code, expense_date, payment_method,
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -50.00, 'EGP', :d, 'cash', :orig, 'half')
-                    """
-                ),
+                    """),
                 {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
             )
     assert "must be exactly" in str(refused.value)
@@ -329,14 +317,12 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
     with pytest.raises(DBAPIError) as refused_bucket:
         async with db_session.begin_nested():
             await db_session.execute(
-                text(
-                    """
+                text("""
                     INSERT INTO expenses (branch_id, expense_category_id, amount,
                                           currency_code, expense_date, payment_method,
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash', :orig, 'wrong bucket')
-                    """
-                ),
+                    """),
                 {"b": branch.id, "c": repairs.id, "d": dt.date.today(), "orig": original.id},
             )
     assert "another bucket" in str(refused_bucket.value)
@@ -345,14 +331,12 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
     with pytest.raises(DBAPIError) as refused_reason:
         async with db_session.begin_nested():
             await db_session.execute(
-                text(
-                    """
+                text("""
                     INSERT INTO expenses (branch_id, expense_category_id, amount,
                                           currency_code, expense_date, payment_method,
                                           reverses_expense_id, reversal_reason)
                     VALUES (:b, :c, -100.00, 'EGP', :d, 'cash', :orig, '   ')
-                    """
-                ),
+                    """),
                 {"b": branch.id, "c": rent.id, "d": dt.date.today(), "orig": original.id},
             )
     assert "must say why" in str(refused_reason.value)

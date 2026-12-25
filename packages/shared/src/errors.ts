@@ -76,6 +76,8 @@ export const ERROR_CODES = {
   SUPPLIER_PAYMENT_NEEDS_A_DRAWER: 'E-CSH-008',
   // بند خطة الشراء اتُّخذ فيه قرار بالفعل، والقرار لا يُستبدل
   PLAN_LINE_ALREADY_DECIDED: 'E-PLN-001',
+  // المصروف عُكس بالفعل، والعكس مسجَّل في الدفتر — صحّح المصروف المصحَّح بدلًا منه
+  EXPENSE_ALREADY_REVERSED: 'E-EXP-001',
   EXCHANGE_NOT_ALLOWED: 'E-EXC-001', // الفاتورة لم تُسدد على الكاشير — استخدم مرتجعًا وبيعًا جديدًا
   EXCHANGE_EMPTY: 'E-EXC-002', // الاستبدال يحتاج أصنافًا مرتجعة وأصنافًا بديلة
   EXCHANGE_DIFFERENCE_UNSETTLED: 'E-EXC-003', // فرق الاستبدال يجب تسويته

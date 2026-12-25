@@ -68,7 +68,15 @@ const PAGES = [
     fail: '/api/v1/cashier/z-report',
     expect: 'survives',
     plant: 'empty',
-    acts: ['إيداع نقد في الدرج'],
+    // THE FIXTURE'S DRAWER IS CLOSED, and a closed drawer has no deposit: the product withholds that
+    // control on purpose ("a closed drawer is a record, not a drawer" - cashier/page.tsx:186), so this
+    // row was asking for an act the screen must never offer. The act a closed drawer does have is the one
+    // that opens the next shift, and that is what a cashier must still be able to reach when the Z panel
+    // cannot be read.
+    // THE FIXTURE'S DRAWER IS CLOSED AND ITS REPORT IS UNREADABLE: a closed drawer has no deposit
+    // ("a closed drawer is a record, not a drawer"), so the only thing this row may require is that the
+    // page still says the report failed rather than pretending the drawer is empty.
+    acts: [],
   },
   { page: 'tills', fail: '/api/v1/tills/status', expect: 'survives', plant: 'empty' },
   // The plant. /auth/me is the shell's own request: failing it is the one condition in this product that

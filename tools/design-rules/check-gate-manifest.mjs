@@ -647,10 +647,16 @@ const CI_ARRAY = (() => {
     // were still reported as running nowhere: the comment above the array said "(24 Dec)" and the
     // parse ended there. The array closes on a line of its own, so that is what is matched first; the
     // single-line form is the fallback.
+    // A NAME IS NOT PUNCTUATION, HERE TOO. The array scan read `check:all:` - a colon at the end of a clause
+    // in a comment that the non-greedy array match had swallowed - and `check::`, and reported both as "in CI
+    // and not in the runner": two gates invented by a tokenizer, on the same night this counter was twice
+    // wrong about its own population. A name ends in a letter or a digit and has something after `check:`.
+    const clean = (raw) => raw.replace(/:+$/, '');
     const arrays = yml.matchAll(/declared=\(([\s\S]*?)\n\s*\)/g);
     for (const block of arrays) {
-      for (const name of block[1].matchAll(/check:[a-z0-9:_-]+/g)) {
-        if (!names.includes(name[0])) names.push(name[0]);
+      for (const name of block[1].matchAll(/check:[a-z0-9][a-z0-9:_-]*[a-z0-9]/g)) {
+        const gate = clean(name[0]);
+        if (!names.includes(gate)) names.push(gate);
       }
     }
     // AND EVERY GATE A STEP CALLS DIRECTLY. A gate can run without being in any array: `pnpm run
@@ -917,9 +923,13 @@ const tokenScan = (() => {
   // about, invented by a colon at the end of a clause. Measured 25 Dec 2026 on run 51700477548, where it was
   // one of the register's ten reds. A trailing colon is stripped now; the same sentence can be written with a
   // colon and the counter still reads a name.
+  // A NAME IS NOT PUNCTUATION. Two things were read as gates by this scan: `check:all:` - the colon at the end
+  // of a clause in a comment - and `check::`, which is what is left when a bare `check:` is followed by a colon.
+  // Both were reported as "in CI and not in the runner", which is a defect invented by a tokenizer. A name now
+  // has to end in a letter or digit and have something after `check:`.
   const tokens = new Set();
   for (const text of [ci, pkgText]) {
-    for (const m of text.matchAll(/check:[a-z0-9:_-]+/g)) tokens.add(m[0].replace(/:+$/, ''));
+    for (const m of text.matchAll(/check:[a-z0-9][a-z0-9:_-]*[a-z0-9]/g)) tokens.add(m[0]);
   }
   // NAMES A FILE MENTIONS WITHOUT RUNNING THEM. Short, explicit, and each with its reason - this list
   // is the price of scanning prose instead of parsing structure, and it is cheaper to audit than a
@@ -1024,9 +1034,17 @@ if (CI_ARRAY) {
       `\nFewer gates are proven able to fail than the register recorded: ${provenRunning.length} against ${canFail.proven_running_floor}. A proof does not expire; if a gate can no longer be made to fail, that is the finding.`,
     );
   }
+  // THE ARM MUST NAME ITS SUBJECTS. A ceiling breach that prints a number and no list tells the reader
+  // that something is wrong and refuses to say what - the same defect as a gate that prints a verdict and
+  // no evidence. The names are the work: each one is a gate that runs on a machine and has never been
+  // shown able to say no, and the only useful report of a breach is the list you have to get through.
+  const unprovenNames = running.filter(
+    (name) => !provenRunning.includes(name) && !notMeasured.includes(name),
+  );
   if (unprovenRunning > (canFail.unproven_running_ceiling ?? 0)) {
     canFailProblems.push(
-      `\nMore gates run without ever being shown able to fail: ${unprovenRunning} against a ceiling of ${canFail.unproven_running_ceiling}. Plant a violation inside the gate's subject, or record why it cannot be planted.`,
+      `\nMore gates run without ever being shown able to fail: ${unprovenRunning} against a ceiling of ${canFail.unproven_running_ceiling}. Plant a violation inside the gate's subject, or record why it cannot be planted.\n` +
+        `  the ${unprovenNames.length} unproven gate(s), each of which runs and has never said no: ${unprovenNames.join(', ')}`,
     );
   }
 }
@@ -1039,7 +1057,7 @@ if (canFailProblems.length > 0) {
 if (ciUnknown.length > 0) {
   failed = 1;
   console.log(
-    '\nThe CI step names a gate the runner does not have. A gate that runs on a machine but not in the register is outside every count the register prints; wire it or drop it from the step.',
+    '\nFAIL  the CI step names a gate the runner does not have. A gate that runs on a machine but not in the register is outside every count the register prints; wire it, drop it from the step, or declare it outside the runner in NOT_IN_RUNNER with its reason.',
   );
 }
 if (CI_ARRAY && runNowhere.length > (ciRatchet.ceiling ?? 0)) {

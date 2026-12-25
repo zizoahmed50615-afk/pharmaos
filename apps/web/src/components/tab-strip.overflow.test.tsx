@@ -15,6 +15,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+// THE ACT ENVIRONMENT IS NOT OPTIONAL, AND ITS ABSENCE IS A WARNING ON EVERY STATE UPDATE. React 19 prints
+// "The current testing environment is not configured to support act(...)" for each update made outside it,
+// which buries the one warning that matters in a wall of the one that does not. Set per file, because vitest
+// gives each file its own module registry.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 import {
   CHIP_FLOOR,
   CHIP_FLOOR_MIN,
@@ -150,7 +156,9 @@ describe('TabStrip overflow behaviour', () => {
         expect(label.className).toContain('whitespace-nowrap');
         expect(label.className).toContain('flex');
         expect(label.className).not.toContain('text-clip');
-        const cuttable = label.querySelector('[data-tab-name-middle], [data-tab-name-last], [data-tab-name-first]');
+        const cuttable = label.querySelector(
+          '[data-tab-name-middle], [data-tab-name-last], [data-tab-name-first]',
+        );
         expect(cuttable?.className).toContain('text-ellipsis');
         expect(label.className).toContain('text-start');
         expect(label.className).not.toContain('text-center');
@@ -190,7 +198,9 @@ describe('TabStrip overflow behaviour', () => {
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
     // Full chips: the name is there to read, and the part that can be cut says so with an ellipsis.
     expect(
-      container.querySelector('[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]')?.className,
+      container.querySelector(
+        '[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]',
+      )?.className,
     ).toContain('text-ellipsis');
   });
 
@@ -205,7 +215,9 @@ describe('TabStrip overflow behaviour', () => {
     expect(w).toBeLessThanOrEqual(CHIP_MAX);
     expect(container.querySelector('[data-tab-dot-only]')).toBeNull();
     expect(
-      container.querySelector('[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]')?.className,
+      container.querySelector(
+        '[data-tab-label] [data-tab-name-middle], [data-tab-label] [data-tab-name-last], [data-tab-label] [data-tab-name-first]',
+      )?.className,
     ).toContain('text-ellipsis');
   });
 
@@ -258,9 +270,9 @@ describe('TabStrip overflow behaviour', () => {
       expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
       // The floor is chrome plus a readable label now, so fifteen tabs hold that width and the strip
       // scrolls - the name goes to the icon step rather than to a two-glyph sliver.
-      expect(
-        chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR),
-      ).toBe(true);
+      expect(chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR)).toBe(
+        true,
+      );
       const labels = [...container.querySelectorAll<HTMLElement>('[data-tab-label]')];
       expect(labels).toHaveLength(15);
       expect(labels.every((label) => label.className.includes('sr-only'))).toBe(true);
@@ -395,9 +407,9 @@ describe('TabStrip overflow behaviour', () => {
     const chips = [...container.querySelectorAll<HTMLElement>('[data-tab-chip]')];
     expect(chips.every((chip) => chip.getAttribute('data-tab-dot-only') === 'true')).toBe(true);
     // The floor is chrome plus a readable label: a chip never shrinks below it, the strip scrolls.
-    expect(
-      chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR),
-    ).toBe(true);
+    expect(chips.every((chip) => Number(chip.style.width.replace('px', '')) === CHIP_FLOOR)).toBe(
+      true,
+    );
     // THE CLOSE IS 44 AT EVERY WIDTH, and this assertion used to demand the opposite: it required
     // `md:min-w-6`, the override that shrank the control to 24 wide from md up - the width at
     // which the strip is actually drawn. A test that asserts the defect turns the fix into a

@@ -11,6 +11,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// THE ACT ENVIRONMENT IS NOT OPTIONAL, AND ITS ABSENCE IS A WARNING ON EVERY STATE UPDATE. React 19 prints
+// "The current testing environment is not configured to support act(...)" for each update made outside it,
+// which buries the one warning that matters in a wall of the one that does not. Set per file, because vitest
+// gives each file its own module registry.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 import { OpeningFloat } from '@/components/opening-float';
 import { getCurrentCashSession } from '@/lib/api';
 import { t, setI18nLocale } from '@/lib/i18n';

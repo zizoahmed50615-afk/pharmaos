@@ -34,6 +34,7 @@ _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 ROOT_CN = "PharmaOS Root CA"
 ROOT_DAYS = 3650  # the anchor the phones pin: long-lived, offline, under SYSTEM
+CLIENT_DAYS = 90
 LEAF_DAYS = 90  # D18-B: a stolen leaf expires in a quarter, not in a year
 
 
@@ -238,6 +239,93 @@ def issue_leaf(base: Path | str, *, hosts: list[str], days: int = LEAF_DAYS) -> 
         "not_after": cert.not_valid_after_utc.isoformat(),
         "days": days,
         "gateway_url": f"https://{cn}:8443",
+    }
+
+
+def issue_client_cert(
+    base: Path | str,
+    *,
+    common_name: str,
+    days: int = CLIENT_DAYS,
+    not_before_days_ago: int = 0,
+) -> dict[str, Any]:
+    """Issue a TILL certificate, signed by the same root, for the gateway to ask for.
+
+    THE GATEWAY ASKED FOR A CERTIFICATE THAT NOTHING COULD ISSUE. `till_caddyfile` renders
+    `client_auth` with this root as the trust pool, and every leaf this module issued until now
+    carried SERVER_AUTH only - so a till had nothing to present and the edge reported an empty
+    serial for all of them. This is the missing half: a client certificate with CLIENT_AUTH, written
+    `<base>/tills/<name>.crt` and `.key` with the key private.
+
+    `not_before_days_ago` exists for one reason: an EXPIRED certificate is a state the edge has to
+    survive, and a test that cannot produce one cannot prove it does. It is not for installers.
+    """
+    p = paths(base)
+    if not p.root_cert.is_file() or not p.root_key.is_file():
+        raise PkiError(f"no root in {p.base}: run `pki init` first")
+    name = common_name.strip()
+    if not name or any(ch in name for ch in "/\\.."):
+        raise PkiError(f"refusing a till name that is not a plain name: {common_name!r}")
+    root_key = serialization.load_pem_private_key(p.root_key.read_bytes(), password=None)
+    root_cert = x509.load_pem_x509_certificate(p.root_cert.read_bytes())
+    if not isinstance(root_key, ec.EllipticCurvePrivateKey):
+        raise PkiError("the root key is not an EC key")
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = dt.datetime.now(dt.UTC)
+    start = now - dt.timedelta(minutes=5, days=not_before_days_ago)
+    end = start + dt.timedelta(days=days)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(
+            x509.Name(
+                [
+                    x509.NameAttribute(NameOID.COMMON_NAME, name),
+                    x509.NameAttribute(NameOID.ORGANIZATION_NAME, "PharmaOS till"),
+                ]
+            )
+        )
+        .issuer_name(root_cert.subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(start)
+        .not_valid_after(end)
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=True,
+                content_commitment=False,
+                key_encipherment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=False,
+                crl_sign=False,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
+        .add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(root_key.public_key()),
+            critical=False,
+        )
+        .sign(root_key, hashes.SHA256())
+    )
+    tills = p.base / "tills"
+    tills.mkdir(parents=True, exist_ok=True, mode=0o700)
+    cert_path = tills / f"{name}.crt"
+    key_path = tills / f"{name}.key"
+    _write_private(key_path, _key_pem(key))
+    cert_path.write_bytes(_cert_pem(cert))
+    return {
+        "common_name": name,
+        "cert": str(cert_path),
+        "key": str(key_path),
+        "not_before": cert.not_valid_before_utc.isoformat(),
+        "not_after": cert.not_valid_after_utc.isoformat(),
+        "serial": format(cert.serial_number, "x"),
     }
 
 

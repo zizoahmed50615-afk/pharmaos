@@ -282,13 +282,6 @@ async function measure(page, W, H, state) {
 // was never entered - or a pair that genuinely looks the same, which a person may declare here with a
 // reason. A declared pair prints every run; an undeclared one refuses the gate.
 const IDENTICAL_PAIRS = new Map([]);
-let failures = 0;
-// WHICH ROWS, IN A LINE THE REGISTER CAN READ. The gate printed every reason it had and then exited 1
-// with no line beginning FAIL, so the register recorded "exited 1 ... WITHOUT A REASON - it printed no
-// FAIL line" and five failing rows had no verdict attached to them anywhere. Every place that charges a
-// row now records the row, and the verdict line at the end names them.
-const failedRows = new Set();
-let totalMeasured = 0;
 // PAGES WHOSE SUBJECT IS NOT ON THE SCREEN. The receipt page's sheet is `.receipt-print`, which is
 // `display: none` outside `@media print` (globals.css:582) - so a screen render of that page measures an empty
 // page BY DESIGN, and a floor on it reports "3 text nodes against a floor of 5" about a document that is not
@@ -302,109 +295,196 @@ const PAPER_ONLY = new Map([
   ],
 ]);
 
-console.log(measuredOn('contrast rendered'));
-let rows = 0;
-let totalUnverified = 0;
-for (const page of PAGES) {
-  const seen = new Map();
-  for (const state of statesFor(page)) {
-    for (const W of WIDTHS) {
-      const data = await measure(page, W, 900, state);
-      rows += 1;
-      const where = `${page}/${state.name} at ${W}px`;
-      if (data.error) {
-        console.log(`${where}: ${data.error}`);
-        failures += 1;
-        failedRows.add(where);
-        continue;
-      }
-      totalMeasured += data.measured;
-      if (state.hook && data.hook === false) {
-        failures += 1;
-        failedRows.add(where);
-        console.log(
-          `  ${where}: the hook never appeared (${state.hook}) - the state this row exists to show is not on the page; the click landed on ${data.clicked ?? 'nothing recorded'}`,
-        );
-        continue;
-      }
-      // Content, not count: the count rides along so a reader can see both, but the verdict is on the text.
-      const signature = `${data.measured}:${data.textSignature}`;
-      const twin = seen.get(signature);
-      if (twin && twin !== state.name) {
-        const key = `${page}:${twin}/${state.name}`;
-        if (IDENTICAL_PAIRS.has(key)) {
-          console.log(
-            `  ${twin} and ${state.name} render identical text (${signature}) - declared: ${IDENTICAL_PAIRS.get(key)}`,
-          );
-        } else {
+// ONE SWEEP, CALLABLE N TIMES. `--repeat N` runs this N times on the same bundle and compares the
+// FAILING SETS; the default is one run and the default output is unchanged. WHICH ROWS, IN A LINE THE
+// REGISTER CAN READ: every place that charges a row records the row, and the verdict names them.
+async function sweepOnce() {
+  console.log(measuredOn('contrast rendered'));
+  let rows = 0;
+  let totalUnverified = 0;
+  let failures = 0;
+  const failedRows = new Set();
+  let totalMeasured = 0;
+  for (const page of PAGES) {
+    const seen = new Map();
+    for (const state of statesFor(page)) {
+      for (const W of WIDTHS) {
+        const data = await measure(page, W, 900, state);
+        rows += 1;
+        const where = `${page}/${state.name} at ${W}px`;
+        if (data.error) {
+          console.log(`${where}: ${data.error}`);
+          failures += 1;
+          failedRows.add(where);
+          continue;
+        }
+        totalMeasured += data.measured;
+        if (state.hook && data.hook === false) {
           failures += 1;
           failedRows.add(where);
           console.log(
-            `  ${twin} and ${state.name} render identical text (${signature}) - same measured nodes AND the same text, so this state did not happen, unless it is declared in IDENTICAL_PAIRS${data.clicked ? `; the click landed on ${data.clicked}` : ''}`,
+            `  ${where}: the hook never appeared (${state.hook}) - the state this row exists to show is not on the page; the click landed on ${data.clicked ?? 'nothing recorded'}`,
+          );
+          continue;
+        }
+        // Content, not count: the count rides along so a reader can see both, but the verdict is on the text.
+        const signature = `${data.measured}:${data.textSignature}`;
+        const twin = seen.get(signature);
+        if (twin && twin !== state.name) {
+          const key = `${page}:${twin}/${state.name}`;
+          if (IDENTICAL_PAIRS.has(key)) {
+            console.log(
+              `  ${twin} and ${state.name} render identical text (${signature}) - declared: ${IDENTICAL_PAIRS.get(key)}`,
+            );
+          } else {
+            failures += 1;
+            failedRows.add(where);
+            console.log(
+              `  ${twin} and ${state.name} render identical text (${signature}) - same measured nodes AND the same text, so this state did not happen, unless it is declared in IDENTICAL_PAIRS${data.clicked ? `; the click landed on ${data.clicked}` : ''}`,
+            );
+          }
+        } else if (!twin) {
+          seen.set(signature, state.name);
+        }
+        const paperOnly = PAPER_ONLY.get(page);
+        const floor = paperOnly ? 0 : (state.min ?? 0);
+        const thin = data.measured < floor;
+        console.log(
+          `${where}: ${data.measured} text nodes measured, ${data.findings.length} below 4.5:1` +
+            (paperOnly
+              ? ` - paper only, no screen state to measure: ${paperOnly}`
+              : floor
+                ? ` (floor ${floor}${thin ? ' - BELOW FLOOR' : ''})`
+                : ''),
+        );
+        for (const f of data.findings.slice(0, 12)) {
+          console.log(
+            `  ✖ ${f.ratio}:1 (needs ${f.need}) ${f.color} on ${f.bg} in ${f.sel} - "${f.text}"`,
           );
         }
-      } else if (!twin) {
-        seen.set(signature, state.name);
-      }
-      const paperOnly = PAPER_ONLY.get(page);
-      const floor = paperOnly ? 0 : (state.min ?? 0);
-      const thin = data.measured < floor;
-      console.log(
-        `${where}: ${data.measured} text nodes measured, ${data.findings.length} below 4.5:1` +
-          (paperOnly
-            ? ` - paper only, no screen state to measure: ${paperOnly}`
-            : floor
-              ? ` (floor ${floor}${thin ? ' - BELOW FLOOR' : ''})`
-              : ''),
-      );
-      for (const f of data.findings.slice(0, 12)) {
-        console.log(
-          `  ✖ ${f.ratio}:1 (needs ${f.need}) ${f.color} on ${f.bg} in ${f.sel} - "${f.text}"`,
-        );
-      }
-      if (thin) {
-        console.log(
-          '  a state that measures fewer nodes than it holds is a state whose content left it; re-choose the floor in the same commit if that was intended',
-        );
-        failures += 1;
-        failedRows.add(where);
-      }
-      totalUnverified += data.unverified || 0;
-      if ((data.unverified || 0) > 0) {
-        console.log(
-          `${where}: ${data.unverified} text node(s) UNVERIFIED - no opaque background was found behind them, so no ratio was computed. This is an instrument failure, not a pass and not a defect`,
-        );
-      }
-      if ((data.dimmed || 0) > 0) {
-        failures += 1;
-        failedRows.add(where);
-        console.log(
-          `${where}: ${data.dimmed} text node(s) under a non-1 opacity - COMPUTED COLOUR IS NOT RENDERED COLOUR, so no ratio was taken and this row refuses`,
-        );
-        for (const d of (data.dimmedSamples || []).slice(0, 5)) {
-          console.log(`  ? opacity ${d.opacity} on ${d.sel} - "${d.text}"`);
+        if (thin) {
+          console.log(
+            '  a state that measures fewer nodes than it holds is a state whose content left it; re-choose the floor in the same commit if that was intended',
+          );
+          failures += 1;
+          failedRows.add(where);
         }
-      }
-      // THE LIST MUST BE THE ROWS THAT FAILED, NOT EVERY ROW THAT WAS MEASURED. `failedRows.add(where)`
-      // used to sit outside every branch, so the verdict line printed all 36 measured rows under a count
-      // that said 2: on 7ca56daf the register read "2 page-state-width row(s) refused" followed by the
-      // whole page list, and the two rows that actually failed (pos/customer and exchange/result, both
-      // rendering identical text to a sibling state) were somewhere inside it with nothing marking them.
-      // A red whose list is the population is a red nobody can act on.
-      if (data.findings.length) {
-        failures += 1;
-        failedRows.add(where);
+        totalUnverified += data.unverified || 0;
+        if ((data.unverified || 0) > 0) {
+          console.log(
+            `${where}: ${data.unverified} text node(s) UNVERIFIED - no opaque background was found behind them, so no ratio was computed. This is an instrument failure, not a pass and not a defect`,
+          );
+        }
+        if ((data.dimmed || 0) > 0) {
+          failures += 1;
+          failedRows.add(where);
+          console.log(
+            `${where}: ${data.dimmed} text node(s) under a non-1 opacity - COMPUTED COLOUR IS NOT RENDERED COLOUR, so no ratio was taken and this row refuses`,
+          );
+          for (const d of (data.dimmedSamples || []).slice(0, 5)) {
+            console.log(`  ? opacity ${d.opacity} on ${d.sel} - "${d.text}"`);
+          }
+        }
+        // THE LIST MUST BE THE ROWS THAT FAILED, NOT EVERY ROW THAT WAS MEASURED. `failedRows.add(where)`
+        // used to sit outside every branch, so the verdict line printed all 36 measured rows under a count
+        // that said 2: on 7ca56daf the register read "2 page-state-width row(s) refused" followed by the
+        // whole page list, and the two rows that actually failed (pos/customer and exchange/result, both
+        // rendering identical text to a sibling state) were somewhere inside it with nothing marking them.
+        // A red whose list is the population is a red nobody can act on.
+        if (data.findings.length) {
+          failures += 1;
+          failedRows.add(where);
+        }
       }
     }
   }
+  console.log(
+    `\n${rows} page-state-width rows, ${totalMeasured} text nodes measured, ${totalUnverified} unverified, ${failures} failing rows`,
+  );
+  return {
+    failures,
+    rows,
+    totalMeasured,
+    totalUnverified,
+    failedRows: [...failedRows].sort(),
+  };
 }
-console.log(
-  `\n${rows} page-state-width rows, ${totalMeasured} text nodes measured, ${totalUnverified} unverified, ${failures} failing rows`,
-);
-// THE VERDICT LINE. Everything above it is evidence; this is the sentence the register reads, and
-// without it a red run is recorded as "exited 1 ... WITHOUT A REASON" no matter how much it printed.
-if (failures > 0) {
-  console.log(`FAIL  ${failures} page-state-width row(s) refused:`);
-  for (const row of failedRows) console.log(`  ${row}`);
+
+// THE VERDICT. Everything above it is evidence; this is the sentence the register reads, and without
+// it a red run is recorded as "exited 1 ... WITHOUT A REASON" no matter how much it printed.
+//
+// THREE STATES, AND UNSTABLE IS NOT ONE OF THE OTHER TWO. A gate that names a different set of rows on
+// the same tree is not measuring - it is producing a reading - and a reading that cannot be repeated
+// cannot certify anything. Measured on 972f1907, five sequential runs on one bundle gave five different
+// sets ({customer@390} twice, and three runs that also named exchange/result at 1440 or 390). So the
+// repeat mode exists, it is explicit, and it is NEVER on the default register path: the register takes
+// 25-40 minutes a push and making this row five times slower inside it would cost more than the
+// instability does. The nightly run repeats and records; the register row reads the record.
+const argOf = (flag) => {
+  const i = process.argv.indexOf(flag);
+  return i > -1 ? process.argv[i + 1] : null;
+};
+const REPEAT = Math.max(1, Number(argOf('--repeat') ?? 1));
+const RECORD = argOf('--record');
+
+const runs = [];
+for (let i = 0; i < REPEAT; i += 1) {
+  const run = await sweepOnce();
+  runs.push(run);
+  if (REPEAT > 1) {
+    console.log(
+      `run ${i + 1}/${REPEAT}: ${run.failures} failing row(s)` +
+        (run.failedRows.length ? ` - ${run.failedRows.join(', ')}` : ''),
+    );
+  }
 }
-process.exit(failures > 0 ? 1 : 0);
+
+const signatures = runs.map((r) => r.failedRows.join(' | '));
+const distinct = [...new Set(signatures)];
+const stable = distinct.length === 1;
+const failed = runs[0].failures > 0;
+const verdict = !stable ? 'unstable' : failed ? 'red' : 'green';
+
+if (verdict === 'green') {
+  console.log(`\nPASS  every page-state-width row measured clean over ${REPEAT} run(s)`);
+} else if (verdict === 'red') {
+  console.log(
+    `\nFAIL  ${runs[0].failures} page-state-width row(s) refused, the same set in all ${REPEAT} run(s):`,
+  );
+  for (const row of runs[0].failedRows) console.log(`  ${row}`);
+} else {
+  // ITS OWN SENTENCE, ITS OWN EXIT CODE, THE RUN COUNT, AND EVERY SET NAMED. An unstable instrument
+  // reported as red teaches the reader to fix the wrong screens.
+  console.log(
+    `\nUNSTABLE  the same tree produced ${distinct.length} different failing set(s) over ${REPEAT} run(s); ` +
+      'this row is not red and it is not green, it is an instrument that cannot repeat itself:',
+  );
+  distinct.forEach((signature, i) => {
+    const n = signatures.filter((x) => x === signature).length;
+    console.log(`  set ${i + 1} (${n} of ${REPEAT} run(s)): ${signature || '(no failing row)'}`);
+  });
+}
+
+if (RECORD) {
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(
+    RECORD,
+    `${JSON.stringify(
+      {
+        taken_at: new Date().toISOString(),
+        runs: REPEAT,
+        verdict,
+        sets: distinct,
+        counts: signatures.reduce((acc, sig) => ({ ...acc, [sig]: (acc[sig] ?? 0) + 1 }), {}),
+      },
+      null,
+      2,
+    )}\n`,
+    'utf8',
+  );
+  console.log(`recorded ${verdict} to ${RECORD}`);
+}
+
+// 0 green, 1 red, 75 UNSTABLE. 78 stays what it already is (no bundle, abstained) and 69 NOT APPLICABLE;
+// 75 is new and means exactly one thing: repeated runs of one tree disagreed.
+process.exit(verdict === 'green' ? 0 : verdict === 'red' ? 1 : 75);

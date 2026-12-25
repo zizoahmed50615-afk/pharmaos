@@ -3824,6 +3824,13 @@ export interface ExpenseRow {
   description: string | null;
   payment_method: ExpensePaymentMethod;
   created_at: string;
+  // THE LEDGER'S OWN FIELDS. dff919e2 made an expense a ledger row: a correction reverses the
+  // original rather than editing it, so a row says whether it is reversed, why, and which row it
+  // reverses. The contract exported them and this type did not carry them, so the fixture could not
+  // either - which is what the design-gates `test` step caught on 972f1907.
+  is_reversed: boolean;
+  reversal_reason: string | null;
+  reverses_expense_id: string | null;
 }
 
 export function listExpenseCategories(opts: { activeOnly?: boolean } = {}) {

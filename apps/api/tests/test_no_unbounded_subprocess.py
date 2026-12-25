@@ -145,6 +145,10 @@ RECORDED_UNBOUNDED_IN_TESTS = 0  # the harness carried 16 on 24 Dec 2026; all 16
 # and the exemption names it so the exception is a decision rather than an oversight.
 ALLOWED_IN_TESTS = {
     "test_wave1_crash_safety.py": "Popen has no timeout=; bounded at child.wait(timeout=30)",
+    "test_till_client_certificate_handshake.py": (
+        "Popen has no timeout=; bounded at proc.wait(timeout=10) after terminate, then a kill and "
+        "a second wait, and the start loop is bounded at 40 x 0.25s"
+    ),
 }
 
 

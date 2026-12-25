@@ -161,5 +161,13 @@ def test_four_clients_and_a_real_handshake(tmp_path: pathlib.Path) -> None:
         # request`, asserted here so nobody reads the header as identity.
         assert expired_body.strip() and foreign_body.strip()
     finally:
+        # A CHILD WITH NO DEADLINE IS A SILENCE. Popen takes no timeout= keyword, so the deadline
+        # is here: terminate, then wait for it with a bound, and kill it if the bound is missed. The
+        # start loop above is bounded too (40 x 0.25s), so nothing here can wait forever.
         proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=10)
         backend.shutdown()

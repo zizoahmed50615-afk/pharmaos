@@ -28,7 +28,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from pharmaos_api.config import get_settings
 from tests.test_config import _login, _seed_user, branch  # noqa: F401
 
 # One statement per entry: asyncpg refuses several commands in one prepared statement.
@@ -72,14 +71,8 @@ async def _run_as_owner(statements: tuple[str, ...]) -> None:
     owner's connection; when it is unset the suite is running as the owner anyway
     and DATABASE_URL is the same thing.
     """
-    import os
 
-    owner_url = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip() or (
-        get_settings().async_database_url
-    )
-    if owner_url.startswith("postgresql://"):
-        owner_url = owner_url.replace("postgresql://", "postgresql+asyncpg://", 1)
-    engine = create_async_engine(owner_url)
+    engine = create_async_engine(_qa_url())
     try:
         async with engine.begin() as conn:
             for statement in statements:
@@ -88,8 +81,33 @@ async def _run_as_owner(statements: tuple[str, ...]) -> None:
         await engine.dispose()
 
 
+def _qa_url() -> str:
+    """The database under test - never settings.
+
+    THIS FILE REACHED THE PRODUCTION DEFAULT AND NOTHING SAID SO. Both engines below were
+    built from get_settings().async_database_url, which is the production URL unless
+    DATABASE_URL says otherwise, so on a machine where something listens on 5433 these
+    tests measured another database and passed. The guard that named it is
+    tests/test_no_test_talks_to_another_database.py.
+    """
+    import os
+
+    url = os.environ.get("PHARMAOS_QA_OWNER_URL", "").strip()
+    if not url:
+        url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not url:
+        raise RuntimeError(
+            "REFUSING: neither PHARMAOS_QA_OWNER_URL nor TEST_DATABASE_URL is set, so this "
+            "test has no database under test. It will not fall back to settings - that is "
+            "the production default."
+        )
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    return url
+
+
 async def _branch_count(name: str) -> int:
-    engine = create_async_engine(get_settings().async_database_url)
+    engine = create_async_engine(_qa_url())
     try:
         async with engine.connect() as conn:
             return int(

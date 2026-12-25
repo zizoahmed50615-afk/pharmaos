@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 111 gates in this array, 57 of them named by a workflow step, 54 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
+ * 112 gates in this array, 57 of them named by a workflow step, 55 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
  *
  *   - wired from this array: check:api-contract, check:api-tests, check:api-types, check:body-attr, check:cause-arms, check:coarse-frames, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:design, check:direction, check:enum-in-dom, check:fields, check:fixture-money, check:fixtures-shadowed, check:format, check:frames-provenance, check:i18n, check:icons, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:manifest, check:migration-immutability, check:migration-versions, check:models-match-migrations, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:painted, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:printed-equals-compared, check:rawkeys, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:statehierarchy, check:states, check:states-import, check:sweep-verdict, check:tables, check:text, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:web-tests, check:weights, check:x-scroll.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -133,6 +133,11 @@ const GATES = [
   // claim the register is for - the certified sha IS HEAD - and is red for the 34 minutes after a push,
   // truthfully. It reads apps/api/scripts/gate_last_green.py, the same implementation the suite reads.
   'check:api-gate-fresh',
+  // IS THE CONTRAST ROW STABLE? It is not measured here: the sweep is a two-minute browser pass that
+  // produced five different failing sets over five runs of one tree on 25 Dec 2026, so this row READS
+  // the verdict the nightly repeat records and never runs the repeat itself. green / red / UNSTABLE,
+  // with UNSTABLE on its own exit code 75 so it cannot be read as either of the others.
+  'check:contrast-stability',
   'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',

@@ -1079,5 +1079,9 @@
   "check:api-gate-fresh": {
     "script": "node tools/design-rules/check-api-gate-fresh.mjs",
     "plant": "PROVEN 2026-12-25 on feat/enterprise-transformation at 7ca56daf. The record the check reads is apps/api/scripts/gate-api-last-green.txt, which names the last commit the 34-minute container gate went green on. `node tools/design-rules/check-api-gate-fresh.mjs` on this tree prints \"FAIL  this tree is not gated: the API gate's last completed verdict is on dce4df6c19ac, certified 2026-12-25T08:47:50+02:00, and HEAD is 7ca56dafb092. A run on this commit has not completed yet.\" and exits 1 - the plant is the real state of the tree, not a fixture. The other direction is the child that says nothing: `PYTHON=/bin/true node tools/design-rules/check-api-gate-fresh.mjs` prints \"NOT RUN  the API gate's verdict script printed nothing (exit 0); an empty report is not a verdict, and this tree's gate state is unknown\" and exits 1, so a missing package or a moved path cannot read as a pass. It goes green only when a completed gate verdict names the commit under test, which is what it is for."
+  },
+  "check:contrast-stability": {
+    "script": "node tools/design-rules/check-contrast-stability.mjs",
+    "plant": "PROVEN 2026-12-25 on feat/enterprise-transformation. node tools/design-rules/check-contrast-stability.mjs was run against four records and gave four different answers, each with its own exit code: no record at all prints NOT RUN and exits 78; a record whose verdict is green prints PASS and exits 0; the real 2-run record from 25 Dec prints FAIL naming the three rows and exits 1; an unstable record (2 sets over 5 runs) prints UNSTABLE with '3 of 5' and '2 of 5' and exits 75; and a record whose verdict is the word 'sort-of' prints NOT RUN and exits 78 rather than guessing. The unstable arm is the one that matters - it is the state the register could not express before tonight."
   }
 }

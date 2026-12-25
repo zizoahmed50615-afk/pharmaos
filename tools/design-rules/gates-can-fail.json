@@ -11,6 +11,7 @@
     "check:colour",
     "check:conflict-markers",
     "check:contrast",
+    "check:contrast-stability",
     "check:controls",
     "check:copy-register",
     "check:date-inputs",
@@ -67,7 +68,7 @@
     "check:use-before-define"
   ],
   "unproven_running_ceiling": 37,
-  "proven_running_floor": 63,
+  "proven_running_floor": 64,
   "not_measured": ["check:font-legibility"],
   "evidence": {
     "check:contrast": "planted 24 Dec: --text-faint set to #f5f5f5 in globals.css made it print four findings in the light theme (1.04:1 on --surface, 1.00:1 on --surface-2, and two harvested component pairs at 1.04:1 and 1.09:1) and exit 1; restoring the token returned exit 0.",

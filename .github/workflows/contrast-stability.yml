@@ -1,0 +1,98 @@
+# THE CONTRAST ROW'S VERDICT IS MEASURED HERE, ONCE A NIGHT, AND THE REGISTER READS IT.
+#
+# The contrast sweep is 36 page-state-width rows in a browser and takes about two minutes. On 25 Dec 2026
+# five sequential runs of the same tree and the same bundle produced five different failing sets, and a
+# --repeat 2 run had exchange/result failing at both widths in both runs while the single run right after
+# had it clean. A row that is red on one run and green on the next is an instrument that cannot repeat
+# itself, so the row has three states now - green, red and UNSTABLE - and only a repeat can tell them
+# apart.
+#
+# THE REPEAT DOES NOT BELONG IN THE REGISTER. The register takes 25 to 40 minutes on every push; making
+# one row five times slower inside it would cost more than the instability does, and a register people
+# skip measures nothing at all. So this workflow does the repeating, writes the verdict to a file, and
+# commits it; the register row (check:contrast-stability) reads that file and never measures.
+#
+# IT COMMITS ONLY WHEN THE VERDICT CHANGES, so a quiet night costs no push and no run.
+name: Contrast stability
+
+on:
+  schedule:
+    # 03:40 Africa/Cairo (UTC+2 in winter) - after the API gate's 02:30 run, so two long jobs do not
+    # compete for the same runner minutes.
+    - cron: '40 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: contrast-stability-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  repeat:
+    name: Five sweeps, one verdict, recorded
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      # THE WORK BRANCH, NAMED, BECAUSE A SCHEDULE FIRES ON THE DEFAULT BRANCH. A nightly that measured
+      # main would record a verdict about a tree this release is not shipping, and its commit would land
+      # on main. The branch is pinned here and in the push below, so the run and the record agree.
+      - uses: actions/checkout@v5
+        with:
+          ref: feat/enterprise-transformation
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Same step, same variables as the design-gates job: there is one way to render a bundle.
+      - name: Render the harness bundle the sweep measures
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+      - name: Five sweeps, one recorded verdict
+        id: repeat
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          node harness/check-contrast-rendered.mjs --repeat 5 --record harness/contrast-stability.json || rc=$?
+          rc=${rc:-0}
+          echo "verdict recorded, exit ${rc} (0 green, 1 red, 75 unstable)"
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Commit the record when it changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- apps/web/harness/contrast-stability.json; then
+            echo "the verdict did not change; nothing to commit"
+            exit 0
+          fi
+          git config user.name 'contrast-stability[bot]'
+          git config user.email 'contrast-stability@users.noreply.github.com'
+          git add apps/web/harness/contrast-stability.json
+          git commit -m "chore(gates): the contrast repeat verdict for $(git rev-parse --short=8 HEAD)"
+          git push origin HEAD:feat/enterprise-transformation
+      # THE JOB FAILS ON RED AND UNSTABLE, AFTER THE RECORD IS COMMITTED: the record is the fact, and a
+      # night whose verdict nobody can read because the job died first is the same silence as no run.
+      - name: Fail on a verdict that is not green
+        run: |
+          set -euo pipefail
+          rc="${{ steps.repeat.outputs.exit_code }}"
+          if [ "$rc" != "0" ]; then
+            echo "::error title=contrast-stability::the repeat verdict is not green (exit ${rc}); the record names the sets"
+            exit 1
+          fi

@@ -114,7 +114,46 @@ def _qa_guard_test_db() -> str:
 
 
 _TEST_DB = _qa_guard_test_db()
-os.environ["DATABASE_URL"] = _TEST_DB
+
+# THE PRODUCT'S ENGINE MUST POINT AT THE DATABASE UNDER TEST, AND IT DID NOT.
+#
+# On 25 Dec 2026 the land's database bucket failed with twenty errors in
+# tests/test_financial_immutability.py,
+# every one a ConnectionRefusedError to 127.0.0.1:5433 - the PRODUCTION default - because those
+# tests reach
+# the product's own engine (pharmaos_api.db.get_engine), which is built from get_settings(), and
+# settings
+# build their URL from DATABASE_URL. Nothing set it, so the engine went to the production
+# default while the
+# suite measured a cluster on 55432. On a machine where something DID listen on 5433 those tests
+# would have
+# passed while testing a different database, which is the same class as every other defect
+# tonight: a test
+# whose subject is not the thing it names.
+#
+# So the URL is pinned to the QA database here, before anything reads settings, and a settings
+# URL that
+# names another port refuses to start the session in words that name both.
+if not os.environ.get("DATABASE_URL", "").strip():
+    os.environ["DATABASE_URL"] = _TEST_DB.replace("postgresql+asyncpg://", "postgresql://", 1)
+
+
+def _assert_the_product_engine_points_at_the_qa_database() -> None:
+    """Refuse a session whose product engine would talk to another database."""
+    from urllib.parse import urlsplit
+
+    from pharmaos_api.config import get_settings
+
+    url = get_settings().resolved_database_url
+    port = urlsplit(url).port or 5432
+    if port != _QA_EXPECTED_PORT:
+        raise SystemExit(
+            f"REFUSING TO RUN PYTEST: the product's engine resolves to {url} "
+            f"(port {port}) but this suite measures the QA database on port {_QA_EXPECTED_PORT}. "
+            "A test that reaches the product's engine through get_settings() would measure another "
+            "database and pass. Set DATABASE_URL to the QA URL, or unset it so conftest can pin it."
+        )
+
 
 import uuid  # noqa: E402
 from collections.abc import AsyncIterator  # noqa: E402
@@ -889,6 +928,13 @@ def _sync_conn():  # noqa: ANN202
 # do not block each other.
 _SUITE_LOCK_KEY = 0x70686172  # 'phar'
 _SUITE_LOCK_WAIT_SECONDS = int(os.environ.get("PHARMAOS_SUITE_LOCK_WAIT_SECONDS", "900"))
+# HOW LONG THE SESSION MAY WAIT FOR THE DATABASE BEFORE IT REFUSES. The suite lock's own wait
+# for the
+# LOCK is _SUITE_LOCK_WAIT_SECONDS; this one is for the CONNECTION that carries it, and it is
+# short on
+# purpose: a database that is not there is not a slow test.
+_SUITE_LOCK_READY_SECONDS = 20
+
 _SUITE_LOCK: list[object] = []
 
 
@@ -911,7 +957,11 @@ class _SuiteLock:
 
         async def hold() -> None:
             conn = await asyncpg.connect(
-                self._dsn, server_settings={"application_name": "pharmaos-suite-lock"}
+                self._dsn,
+                server_settings={"application_name": "pharmaos-suite-lock"},
+                # The connect itself gets a deadline too: the wait below bounds the READY event, and
+                # this bounds the socket, so neither layer can hold the session open forever.
+                timeout=_SUITE_LOCK_READY_SECONDS,
             )
             # A BOUNDED WAIT, NOT AN INFINITE ONE. Blocking forever is the wrong failure: a suite
             # killed with -9 leaves no lock, but a suite that is merely stuck holds one, and an
@@ -952,8 +1002,25 @@ class _SuiteLock:
         loop.run_until_complete(hold())
 
     def acquire(self) -> None:
+        # A DEAD DATABASE MUST BE A FAILURE IN SECONDS, NOT A FUTEX WAIT. On 25 Dec 2026 the QA
+        # cluster
+        # went down between two land steps and the land sat for twenty minutes right here: the lock
+        # thread blocked in asyncpg.connect, the main thread waited on an event with no
+        # deadline, and
+        # nothing printed. pytest-timeout could not help - its deadline is per TEST, and this
+        # runs in
+        # pytest_sessionstart, before the first test exists. That is the class: every guard in this
+        # suite is per test, so anything in the session hook is unbounded.
         self._thread.start()
-        self._ready.wait()
+        if not self._ready.wait(timeout=_SUITE_LOCK_READY_SECONDS):
+            raise RuntimeError(
+                "REFUSING TO RUN PYTEST: the QA database did not answer within "
+                f"{_SUITE_LOCK_READY_SECONDS}s while taking the suite lock "
+                f"({self._dsn.split('@')[-1]}). A suite that waits for a database nobody is "
+                "serving is a futex wait with no deadline; start the cluster "
+                "(tools/preflight/qa-cluster.sh start) or point PHARMAOS_QA_PORT at the one "
+                "that is running."
+            )
         if self._error is not None:
             raise RuntimeError(self._error)
 
@@ -975,6 +1042,8 @@ def pytest_sessionstart(session):  # noqa: ANN001, ARG001
         lock = _SuiteLock(dsn)
         lock.acquire()
         _SUITE_LOCK.append(lock)
+
+    _assert_the_product_engine_points_at_the_qa_database()
 
     _SESSION_STARTED_AT.append(_time.time())
     conn = _sync_conn()

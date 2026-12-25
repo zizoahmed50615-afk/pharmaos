@@ -16,9 +16,49 @@
 // surface ever carries text, this needs a screenshot-based check instead.
 //
 // Usage: node harness/check-contrast-rendered.mjs [--pages pos,home] [--widths 1440,390]
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 import { measuredOn } from './measured-on.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+// THE VERDICT IS A FUNCTION OF THE SETS, AND IT IS PROVEN BOTH WAYS. The three states have to be told
+// apart by something other than a person reading a log: green (no failing row, every run), red (the
+// same failing set every run) and UNSTABLE (the runs disagree). `--self-test` feeds it sets that agree,
+// sets that differ, and the mixed case, and refuses unless each one lands on its own state and its own
+// exit code - because an instrument that cannot be shown to say UNSTABLE is an instrument whose
+// UNSTABLE arm nobody has run.
+function classifyVerdict(signatures) {
+  const distinct = [...new Set(signatures)];
+  if (distinct.length > 1) return 'unstable';
+  return distinct[0] === '' ? 'green' : 'red';
+}
+const EXIT_OF = { green: 0, red: 1, unstable: 75 };
+
+if (process.argv.includes('--self-test')) {
+  const cases = [
+    [['', ''], 'green', 0],
+    [['a', 'a', 'a'], 'red', 1],
+    [['a', 'b'], 'unstable', 75],
+    [['a', '', 'a'], 'unstable', 75],
+    [['', 'a'], 'unstable', 75],
+  ];
+  let bad = 0;
+  for (const [sets, want, code] of cases) {
+    const got = classifyVerdict(sets);
+    const ok = got === want && EXIT_OF[got] === code;
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  [${sets.join(' | ')}] -> ${got} (exit ${EXIT_OF[got]})`);
+    if (!ok) bad += 1;
+  }
+  console.log(
+    bad === 0
+      ? `PASS  the verdict tells green, red and UNSTABLE apart in ${cases.length} case(s)`
+      : `FAIL  ${bad} verdict case(s) wrong`,
+  );
+  process.exit(bad === 0 ? 0 : 1);
+}
 
 assertFreshBundle();
 
@@ -281,42 +321,6 @@ async function measure(page, W, H, state) {
 // rows carried the same node count. A state that measures exactly like its neighbour is a state that
 // was never entered - or a pair that genuinely looks the same, which a person may declare here with a
 // reason. A declared pair prints every run; an undeclared one refuses the gate.
-// THE VERDICT IS A FUNCTION OF THE SETS, AND IT IS PROVEN BOTH WAYS. The three states have to be told
-// apart by something other than a person reading a log: green (no failing row, every run), red (the
-// same failing set every run) and UNSTABLE (the runs disagree). `--self-test` feeds it sets that agree,
-// sets that differ, and the mixed case, and refuses unless each one lands on its own state and its own
-// exit code - because an instrument that cannot be shown to say UNSTABLE is an instrument whose
-// UNSTABLE arm nobody has run.
-function classifyVerdict(signatures) {
-  const distinct = [...new Set(signatures)];
-  if (distinct.length > 1) return 'unstable';
-  return distinct[0] === '' ? 'green' : 'red';
-}
-const EXIT_OF = { green: 0, red: 1, unstable: 75 };
-
-if (process.argv.includes('--self-test')) {
-  const cases = [
-    [['', ''], 'green', 0],
-    [['a', 'a', 'a'], 'red', 1],
-    [['a', 'b'], 'unstable', 75],
-    [['a', '', 'a'], 'unstable', 75],
-    [['', 'a'], 'unstable', 75],
-  ];
-  let bad = 0;
-  for (const [sets, want, code] of cases) {
-    const got = classifyVerdict(sets);
-    const ok = got === want && EXIT_OF[got] === code;
-    console.log(`${ok ? 'ok  ' : 'FAIL'}  [${sets.join(' | ')}] -> ${got} (exit ${EXIT_OF[got]})`);
-    if (!ok) bad += 1;
-  }
-  console.log(
-    bad === 0
-      ? `PASS  the verdict tells green, red and UNSTABLE apart in ${cases.length} case(s)`
-      : `FAIL  ${bad} verdict case(s) wrong`,
-  );
-  process.exit(bad === 0 ? 0 : 1);
-}
-
 const IDENTICAL_PAIRS = new Map([]);
 // PAGES WHOSE SUBJECT IS NOT ON THE SCREEN. The receipt page's sheet is `.receipt-print`, which is
 // `display: none` outside `@media print` (globals.css:582) - so a screen render of that page measures an empty
@@ -506,6 +510,18 @@ if (RECORD) {
     `${JSON.stringify(
       {
         taken_at: new Date().toISOString(),
+        // WHICH TREE THE VERDICT IS ABOUT. A record without a sha is a sentence about nothing in
+        // particular, and the register row prints it back to the reader.
+        sha: (() => {
+          try {
+            return execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {
+              cwd: HERE,
+              encoding: 'utf8',
+            }).trim();
+          } catch {
+            return 'unknown';
+          }
+        })(),
         runs: REPEAT,
         verdict,
         sets: distinct,

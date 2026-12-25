@@ -23,14 +23,20 @@ still produced confidence.
 
 from __future__ import annotations
 
+import datetime as dt
+import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from gate_last_green import freshness  # noqa: E402 - the module the register also runs
+
 RECORD = REPO / "apps" / "api" / "scripts" / "gate-api-last-green.txt"
 # A full sha, lowercase, and nothing else. The record carries the reasoning under its first
 # line, so a reader that takes the whole file as a sha is reading prose as a commit.
@@ -116,56 +122,73 @@ def _when(sha: str) -> str:
     return stamp or "a commit that is not in this history"
 
 
-def test_the_gate_has_a_full_green_run_on_this_commit() -> None:
-    recorded = _recorded()
-    assert recorded, (
-        f"{RECORD.relative_to(REPO)} is missing or empty: no full green gate run has ever "
-        "been recorded, so nothing here has been proved by the gate. Run "
-        "`bash apps/api/scripts/gate-api.sh` (or, once a runner with a container runtime "
-        "exists, .github/workflows/gate-image.yml) and it will record the commit."
-    )
+def test_a_completed_verdict_exists_within_a_day_on_an_ancestor() -> None:
+    """THE SUITE'S INVARIANT, not the register's strict claim.
 
-    head = _git("rev-parse", "HEAD")
-    assert head, (
-        "cannot establish which commit this is: git is not installed, or this tree has no "
-        ".git. The gate's record can only be compared against a real checkout - run this "
-        "from a clone rather than from an exported tarball."
-    )
+    The certificate is produced by a run that happens AFTER the commit exists, so "HEAD == the
+    certified sha" is false by construction at land time on every commit. Asserting that here would
+    be a test that can never pass - and one that skips whenever it would fail is a comment with a
+    run time. So the suite asserts the invariant that CAN fail for the reason that actually went
+    wrong: no completed verdict within 24 hours, naming a commit that is an ancestor of HEAD.
+    """
+    ok, sentence = freshness(REPO)
+    assert ok, sentence
 
-    # The first line must BE a sha before it is compared with one. A record whose first line
-    # carries prose, a path, a short sha or nothing fails here, with a message about the
-    # record's shape, rather than failing further down in git rev-parse with an error about a
-    # revision nobody can see. The notes below the first line are not part of the sha.
-    assert SHA.match(recorded), (
-        f"the record's first line is not a 40-character lowercase sha: {recorded[:80]!r}. "
-        "The first line is the commit and nothing else; the notes below it are not part of it."
-    )
 
-    # THE SHA HAS TO BE ONE THIS REPOSITORY CAN SHOW, before any comparison means anything.
-    assert _is_ancestor(recorded), (
-        f"the record names {recorded[:12]}, which is not an ancestor of HEAD and not a commit in "
-        "this repository's history: the record was copied from another tree. A certificate for a "
-        "commit nobody here can check is not a certificate - delete the record and let a real run "
-        "write it, rather than carrying somebody else's."
-    )
+def _fixture_repo(tmp_path: Path, *, record_age_hours: float) -> Path:
+    """A repo with two commits whose record names the FIRST, written `record_age_hours` ago."""
 
-    # HEAD is full-length too, so a straight comparison is the whole test.
-    matched = head.startswith(recorded) or recorded.startswith(head)
-    if not matched and _record_commit_for(head, recorded):
-        # The certificate was written by the pass that ran on the parent, and this commit
-        # carries nothing but the certificate. NAMED, NOT RETURNED: a return here is a pass
-        # with no measurement behind it, and the suite counts it as green.
-        pytest.skip(
-            f"this commit ({head[:12]}) carries nothing but the last-green record for "
-            f"{recorded[:12]}: the certificate was written by the pass on its parent, so "
-            "there is no run of this commit to compare against"
+    def git(*args: str, stamp: str | None = None) -> None:
+        env = dict(os.environ)
+        if stamp:
+            env["GIT_AUTHOR_DATE"] = stamp
+            env["GIT_COMMITTER_DATE"] = stamp
+        subprocess.run(  # noqa: S603 - resolved path, fixed arguments
+            ["git", "-C", str(tmp_path), *args],
+            check=True,
+            capture_output=True,
+            env=env,
+            timeout=30,
         )
-    assert matched, (
-        f"this commit has never had a full green pass: the last one was {recorded[:12]} "
-        f"at {_when(recorded)}. HEAD is {head[:12]}. Run the gate on this commit "
-        "(apps/api/scripts/gate-api.sh, or gate-image.yml where a container runtime "
-        "exists) before treating it as proved."
-    )
+
+    git("init", "-q")
+    git("config", "user.email", "gate@example.invalid")
+    git("config", "user.name", "gate")
+    (tmp_path / "a.txt").write_text("first\n", encoding="utf-8")
+    git("add", "a.txt")
+    git("commit", "-q", "-m", "first", stamp="2026-12-01T09:00:00+02:00")
+    certified = subprocess.run(  # noqa: S603
+        ["git", "-C", str(tmp_path), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout.strip()
+
+    record = tmp_path / "apps" / "api" / "scripts" / "gate-api-last-green.txt"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(f"{certified}\n# written by a run\n", encoding="utf-8")
+    git("add", "-A")
+    written = dt.datetime.now(dt.UTC) - dt.timedelta(hours=record_age_hours)
+    git("commit", "-q", "-m", "record", stamp=written.isoformat())
+
+    (tmp_path / "b.txt").write_text("second\n", encoding="utf-8")
+    git("add", "b.txt")
+    git("commit", "-q", "-m", "second")
+    return tmp_path
+
+
+def test_a_record_an_hour_old_on_an_ancestor_is_fresh(tmp_path: Path) -> None:
+    ok, sentence = freshness(_fixture_repo(tmp_path, record_age_hours=1))
+    assert ok, sentence
+
+
+def test_a_record_two_days_old_fails_and_names_the_date(tmp_path: Path) -> None:
+    """The failure that actually happened this week: the gate did not run for two days."""
+    ok, sentence = freshness(_fixture_repo(tmp_path, record_age_hours=48))
+    assert not ok, sentence
+    assert "not produced a completed verdict" in sentence
+    assert "48" in sentence or "47" in sentence or "49" in sentence, sentence
 
 
 def test_the_record_is_a_commit_this_repository_knows() -> None:

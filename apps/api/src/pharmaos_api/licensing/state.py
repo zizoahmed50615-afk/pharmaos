@@ -445,7 +445,21 @@ async def _evaluate(
         # --- clock rollback (the only immediate-lock clock rule) --------------
         # detected against the TRUSTED sources high-water, BEFORE now is folded
         # in (a boot's own now must never mask a rollback)
-        if trusted_high_water is not None and now < trusted_high_water - ROLLBACK_TOLERANCE:
+        # THE CLOCK RULE GETS ITS OWN FLOOR, AND IT IS NOT THE TABLE MAXIMUM. See
+        # ChainVerification: the maximum keeps a forward-poisoned mark for ever, so a corrected
+        # clock was accused permanently. The floor is rebuilt from the last activation - when it
+        # HAPPENED, plus the marks written after it - and an activation that happened at a forward
+        # clock is ignored until the clock comes back, so the cure cannot lock the device it is
+        # curing. The EXPIRY ladder keeps using the table maximum below: a licence must not be un-
+        # expired by a restored clock, and that is a different question from whether this device's
+        # clock agrees with its own history.
+        clock_floor = verification.post_activation_high_water_utc
+        activation_at = verification.last_activation_observed_at
+        if activation_at is not None and activation_at <= now:
+            clock_floor = activation_at if clock_floor is None else max(clock_floor, activation_at)
+        if clock_floor is None:
+            clock_floor = trusted_high_water
+        if clock_floor is not None and now < clock_floor - ROLLBACK_TOLERANCE:
             incidents.append(("rollback_detected", "clock"))
 
         # --- update rule (P4 §3): high_water := max(old, now) — never lowered ---

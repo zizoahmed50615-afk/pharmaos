@@ -110,6 +110,18 @@ class ChainVerification:
     head_high_water_utc: datetime | None
     last_activation_rank: tuple[datetime, int, int] | None
     db_high_water_utc: datetime | None
+    #: THE CLOCK RULE'S OWN FLOOR, and it is not the table maximum. A boot at a forward clock
+    #: writes a mark in the future, and `db_high_water_utc` keeps it for ever, so a corrected clock
+    #: is accused for the rest of the installation's life (measured 25 Dec 2026: activate, boot 300
+    #: days forward, boot at the correct clock - tamper - activate a new file - active - and the
+    #: next boot tamper again). The floor is rebuilt from the last activation instead: WHEN it
+    #: happened (`observed_at`, not the licence's `issued_at`, which is in the past and would LOWER
+    #: the floor) and the marks written after it. An activation that itself happened at a forward
+    #: clock is ignored until the clock comes back, so the cure cannot lock the device it is
+    #: curing.
+    last_activation_seq: int | None = None
+    last_activation_observed_at: datetime | None = None
+    post_activation_high_water_utc: datetime | None = None
     # WHY verification failed, in its own field (never parsed out of text): one of
     # anchor_missing, genesis_has_prev_hash, missing_prev_hash, linkage_broken,
     # unreadable_event, hash_mismatch. None when ok.
@@ -158,7 +170,7 @@ async def verify_chain(
         last_activation = (
             await session.execute(
                 text(
-                    "SELECT high_water_utc, ref FROM license_clock_events "
+                    "SELECT high_water_utc, ref, seq, observed_at FROM license_clock_events "
                     "WHERE event_type = 'activation' ORDER BY seq DESC LIMIT 1"
                 )
             )
@@ -166,6 +178,16 @@ async def verify_chain(
 
         db_high_water = (
             await session.execute(text("SELECT max(high_water_utc) FROM license_clock_events"))
+        ).scalar_one_or_none()
+        post_activation_high_water = (
+            await session.execute(
+                text("SELECT max(high_water_utc) FROM license_clock_events WHERE seq > :from_seq"),
+                {
+                    "from_seq": (
+                        int(last_activation.seq) if last_activation is not None else GENESIS_SEQ - 1
+                    )
+                },
+            )
         ).scalar_one_or_none()
 
     def _fail(bad_seq: int | None, why: str) -> ChainVerification:
@@ -178,6 +200,11 @@ async def verify_chain(
             head_high_water_utc=head[2] if head is not None else None,
             last_activation_rank=None,
             db_high_water_utc=_aware(db_high_water),
+            last_activation_seq=int(last_activation.seq) if last_activation is not None else None,
+            last_activation_observed_at=(
+                _aware(last_activation.observed_at) if last_activation is not None else None
+            ),
+            post_activation_high_water_utc=_aware(post_activation_high_water),
             failure=why,
         )
 
@@ -223,6 +250,11 @@ async def verify_chain(
         head_high_water_utc=head[2] if head is not None else None,
         last_activation_rank=last_activation_rank,
         db_high_water_utc=_aware(db_high_water),
+        last_activation_seq=int(last_activation.seq) if last_activation is not None else None,
+        last_activation_observed_at=(
+            _aware(last_activation.observed_at) if last_activation is not None else None
+        ),
+        post_activation_high_water_utc=_aware(post_activation_high_water),
     )
 
 

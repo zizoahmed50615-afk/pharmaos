@@ -126,6 +126,11 @@ export const setupFixtures: Record<string, unknown> = {
       // The API declares it (routers/license.py); the contract re-export named it, and a
       // fixture without it was the fixture being wrong, not the contract.
       grace_until: null,
+      // WHICH KEY SIGNED THE LICENCE THAT IS RUNNING, and it was missing here from the moment the
+      // API started answering it (25 Dec 2026). The fixture contract caught it in CI and not in the
+      // harness, which is the point of the contract: a fixture without a field the server sends
+      // renders a screen that looks complete and is not.
+      signing_kid: '2b5c2c97',
     },
   },
   // `branch_id: null` is the bell's roll-up across every branch, the same rule as the banner.

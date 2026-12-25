@@ -109,6 +109,17 @@ export function TillZReport({
     if (sessionTillId) setTillId(sessionTillId);
   }, [sessionTillId]);
 
+  // AND ADOPT THE FIRST COUNTER WHEN THE LIST ARRIVES AFTER THE FIRST RENDER. The initial state
+  // reads `tills[0]?.id`, which is empty on the render before the counters have loaded - and the
+  // report query is `enabled: Boolean(branchId && tillId)`, so it never fired and the card sat on
+  // «جارٍ تحميل تقرير هذه النقطة من الخادم» for ever, with a retry button that could not help.
+  // Measured on the served page at a 12 s settle: the counter's Z still pending, while the same
+  // route answered the branch block beside it in 30 ms through the same proxy and 10 ms direct,
+  // and five concurrent calls answered in 50 ms. The request was never made.
+  useEffect(() => {
+    if (!tillId && tills[0]?.id) setTillId(tills[0].id);
+  }, [tills, tillId]);
+
   const { reportQuery, sealQuery, postClose } = useTillPostClose(branchId, tillId, currency);
   const report = reportQuery.data;
   // THE SECOND HOP, NAMED ONCE. `report.supplier_payments.total` is a read two levels into a

@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, User
 from pharmaos_api.routers.cashier import _session_json
 from pharmaos_api.services import cashier_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
 
 
@@ -95,7 +96,7 @@ async def test_the_till_z_report_names_who_closed_it(
 ) -> None:
     await _closed(db_session, actor, branch)
     report = await cashier_service.till_day_report(
-        db_session, branch_id=branch.id, day=dt.date.today(), till_id=None
+        db_session, branch_id=branch.id, day=pharmacy_today(), till_id=None
     )
     rows = report["sessions"] if isinstance(report, dict) else report
     closed = [r for r in rows if r["status"] == "closed"]

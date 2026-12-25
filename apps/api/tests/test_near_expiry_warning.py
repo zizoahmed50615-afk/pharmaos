@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, Medication, MedicationBarcode, MedicationPackaging, User
 from pharmaos_api.services import inventory_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
+from pharmaos_api.timeutil import pharmacy_today
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +86,7 @@ async def _item(db_session: AsyncSession, branch: Branch, owner: User, *, days: 
         branch_id=branch.id,
         medication_id=med.id,
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=days),
+        expiry_date=pharmacy_today() + dt.timedelta(days=days),
         quantity=Decimal("10"),
         purchase_price=Decimal("5.00"),
     )
@@ -121,7 +122,7 @@ async def test_the_scan_reports_the_expiry_the_sale_would_pick(
         branch_id=branch.id,
         medication_id=medication_id,
         batch_number=f"B-{uuid.uuid4().hex[:6]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=900),
+        expiry_date=pharmacy_today() + dt.timedelta(days=900),
         quantity=Decimal("10"),
         purchase_price=Decimal("5.00"),
     )
@@ -131,7 +132,7 @@ async def test_the_scan_reports_the_expiry_the_sale_would_pick(
     )
     assert found is not None
     expiry_date, days_left = found
-    assert expiry_date == dt.date.today() + dt.timedelta(days=20)
+    assert expiry_date == pharmacy_today() + dt.timedelta(days=20)
     assert days_left == 20
     assert inventory_service.near_expiry_level(days_left) == "critical"
 
@@ -228,7 +229,7 @@ async def test_the_scan_endpoint_carries_the_warning(client, db_session, branch,
     warning = scanned.json()["data"]["expiry_warning"]
     assert warning["level"] == "critical"
     assert warning["days_left"] == 25
-    assert warning["expiry_date"] == (dt.date.today() + dt.timedelta(days=25)).isoformat()
+    assert warning["expiry_date"] == (pharmacy_today() + dt.timedelta(days=25)).isoformat()
 
 
 async def test_the_scan_endpoint_stays_quiet_for_a_fresh_batch(client, db_session, branch, owner):

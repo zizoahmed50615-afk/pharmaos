@@ -13,7 +13,6 @@ holds reports.inventory and not reports.financial, and a branch manager, who hol
 
 from __future__ import annotations
 
-import datetime as dt
 import pathlib
 import sys
 
@@ -22,6 +21,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, User
+from pharmaos_api.timeutil import pharmacy_today
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_alerts_m6 import _login, _seed_role_user  # noqa: E402
@@ -40,7 +40,7 @@ async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission
 ) -> None:
     barcode, _ = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
     await _oversell(db_session, branch, cashier, barcode=barcode, boxes=2)
-    today = dt.date.today().isoformat()
+    today = pharmacy_today().isoformat()
     url = f"/api/v1/reports/inventory/oversell/lines?branch_id={branch.id}&date_from={today}&date_to={today}"
 
     await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))

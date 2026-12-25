@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, BranchTransferLine, MedicationBatch, User
 from pharmaos_api.services import inventory_service, transfer_service
+from pharmaos_api.timeutil import pharmacy_today
 
 pytestmark = pytest.mark.asyncio
 
@@ -69,7 +70,7 @@ async def _batch(
         branch_id=branch.id,
         medication_id=med.id,
         batch_number=f"TRF-{uuid.uuid4().hex[:8]}",
-        expiry_date=dt.date.today() + dt.timedelta(days=400),
+        expiry_date=pharmacy_today() + dt.timedelta(days=400),
         quantity=Decimal(quantity),
         purchase_price=Decimal(cost),
     )
@@ -220,7 +221,7 @@ async def test_the_total_does_not_change_and_the_report_says_what_is_in_transit(
 
     # THE REPORT. The two buckets that used to be a permanent zero are the real movements now,
     # and the in-transit figure is its own field.
-    today = dt.date.today()
+    today = pharmacy_today()
     report = await inventory_service.movement_report(
         db_session, branch_id=sender.id, date_from=today, date_to=today
     )
@@ -443,7 +444,7 @@ async def test_stock_that_arrives_already_expired_lands_in_the_expiry_alerts(
         branch_id=sender.id,
         medication_id=(await _batch(db_session, sender, quantity=1)).medication_id,
         batch_number=f"TRF-EXP-{uuid.uuid4().hex[:8]}",
-        expiry_date=dt.date.today() - dt.timedelta(days=7),
+        expiry_date=pharmacy_today() - dt.timedelta(days=7),
         quantity=Decimal(6),
         purchase_price=Decimal("5.0000"),
     )
@@ -468,4 +469,4 @@ async def test_stock_that_arrives_already_expired_lands_in_the_expiry_alerts(
     arrived = [row for row in expired if row["medication_id"] == str(medication_id)]
     assert arrived, "a batch that arrived expired must appear in the receiving branch's alerts"
     assert arrived[0]["quantity"] == "6.000"
-    assert arrived[0]["expiry_date"] == (dt.date.today() - dt.timedelta(days=7)).isoformat()
+    assert arrived[0]["expiry_date"] == (pharmacy_today() - dt.timedelta(days=7)).isoformat()

@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch, CashSession, Invoice, InvoiceItem, Role, User
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import return_service, sales_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
 from tests.test_pos_api import _make_pos_med, _stock_tablets
 
@@ -106,7 +107,7 @@ async def shop(db_session: AsyncSession) -> dict:
     await open_drawer(db_session, seller, branch.id)
     await open_drawer(db_session, other, branch.id)
 
-    today = dt.date.today()
+    today = pharmacy_today()
     await _sale(db_session, branch=branch, seller=seller, barcode=ids["barcode"], quantity="1")
     await _sale(db_session, branch=branch, seller=seller, barcode=ids["barcode"], quantity="2")
     await _sale(db_session, branch=branch, seller=other, barcode=ids["barcode"], quantity="9")

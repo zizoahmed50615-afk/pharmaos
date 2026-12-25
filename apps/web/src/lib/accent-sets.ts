@@ -39,7 +39,7 @@ export const ACCENT_SETS: readonly AccentSet[] = [
   { id: 'slate', nameAr: 'رمادي', nameEn: 'Slate' },
 ] as const;
 
-export const DEFAULT_ACCENT: string = ACCENT_SETS[0].id;
+export const DEFAULT_ACCENT: string = ACCENT_SETS[0]!.id;
 
 const IDS = new Set(ACCENT_SETS.map((s) => s.id));
 

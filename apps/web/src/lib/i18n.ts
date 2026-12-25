@@ -1997,6 +1997,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.app.theme_system': 'تابع النظام',
     'settings.app.theme_hint':
       'تابع النظام يتغير مع إعداد الجهاز. الاختيار اليدوي يغلبه ويُحفظ هنا.',
+    'settings.app.accent': 'لون البرنامج',
+    'settings.app.accent_hint':
+      'عشر مجموعات ألوان جاهزة، كل واحدة مقيسة على الفاتح والداكن. اختر المجموعة التي تريحك، ولا حاجة لاختيار لون واحد.',
     'settings.tax_profile': 'الملف الضريبي (ض.ق.م)',
     'settings.tax_none': 'لا يوجد ملف ضريبي مُهيّأ لهذا الفرع',
     'settings.tax_name': 'اسم الملف الضريبي',
@@ -6838,6 +6841,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.app.theme_system': 'Follow the system',
     'settings.app.theme_hint':
       'Following the system changes with the device. A manual choice overrides it and is kept here.',
+    'settings.app.accent': 'Accent colour',
+    'settings.app.accent_hint':
+      'Ten ready colour sets, each measured on light and dark. Pick the one that reads best for you - there is nothing to mix.',
     'settings.tax_profile': 'Tax profile (VAT)',
     'settings.tax_none': 'No tax profile configured for this branch',
     'settings.tax_name': 'Profile name',

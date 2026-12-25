@@ -6637,6 +6637,8 @@ export interface MyPreferences {
   theme: 'light' | 'dark' | 'system';
   font_size: 'normal' | 'large' | 'larger';
   locale: 'ar' | 'en';
+  /** One of the ten measured sets in lib/accent-sets.ts. Optional on the wire, always present here. */
+  accent: string;
   stored: boolean;
 }
 
@@ -6645,7 +6647,7 @@ export async function getMyPreferences(): Promise<MyPreferences> {
 }
 
 export async function putMyPreferences(
-  prefs: Pick<MyPreferences, 'theme' | 'font_size' | 'locale'>,
+  prefs: Pick<MyPreferences, 'theme' | 'font_size' | 'locale'> & { accent?: string },
 ): Promise<MyPreferences> {
   return apiFetch<MyPreferences>('/api/v1/me/preferences', {
     method: 'PUT',

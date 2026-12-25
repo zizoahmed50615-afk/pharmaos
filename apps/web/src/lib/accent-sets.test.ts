@@ -30,7 +30,7 @@ function surface(theme: 'light' | 'dark'): string {
       : CSS.slice(CSS.indexOf("[data-theme='dark']"));
   const match = /--surface:\s*(#[0-9a-fA-F]{6})/.exec(scope);
   if (!match) throw new Error(`no --surface token in the ${theme} block of globals.css`);
-  return match[1];
+  return match[1]!;
 }
 
 function block(selector: string): Record<string, string> {
@@ -39,7 +39,7 @@ function block(selector: string): Record<string, string> {
   const end = CSS.indexOf('}', at);
   const body = CSS.slice(at, end);
   const tokens: Record<string, string> = {};
-  for (const m of body.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)) tokens[m[1]] = m[2];
+  for (const m of body.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)) tokens[m[1]!] = m[2]!;
   return tokens;
 }
 
@@ -57,7 +57,7 @@ function luminance(hex: string): number {
 
 function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  return (hi! + 0.05) / (lo! + 0.05);
 }
 
 const TOKENS = [
@@ -73,7 +73,7 @@ describe('the ten accent sets', () => {
   it('are ten, because ten is the decision and a list that drifts is a list nobody can pick from', () => {
     expect(ACCENT_SETS).toHaveLength(10);
     expect(new Set(ACCENT_SETS.map((s) => s.id)).size).toBe(10);
-    expect(ACCENT_SETS[0].id).toBe(DEFAULT_ACCENT);
+    expect(ACCENT_SETS[0]!.id).toBe(DEFAULT_ACCENT);
   });
 
   it('have a stylesheet block in both themes, carrying every token', () => {
@@ -99,7 +99,7 @@ describe('the ten accent sets', () => {
   });
 
   it('have no orphan block: a set in the stylesheet that no screen can choose is dead colour', () => {
-    const inCss = [...CSS.matchAll(/^\[data-accent='([a-z]+)'\] \{/gm)].map((m) => m[1]).sort();
+    const inCss = [...CSS.matchAll(/^\[data-accent='([a-z]+)'\] \{/gm)].map((m) => m[1]!).sort();
     const inTs = ACCENT_SETS.map((s) => s.id).sort();
     expect(inCss).toEqual(inTs);
   });
@@ -114,14 +114,14 @@ describe('the ten accent sets', () => {
       ] as const) {
         const t = block(selector);
         for (const fill of ['primary-500', 'primary-600', 'primary-fill-hover'] as const) {
-          const ratio = contrast(t['on-primary'], t[fill]);
+          const ratio = contrast(t['on-primary']!, t[fill]!);
           if (ratio < 4.5)
             failures.push(`${theme}: --on-primary on --${fill} is ${ratio.toFixed(2)}:1`);
         }
-        const onTint = contrast(t['primary-700'], t['primary-50']);
+        const onTint = contrast(t['primary-700']!, t['primary-50']!);
         if (onTint < 4.5)
           failures.push(`${theme}: --primary-700 on --primary-50 is ${onTint.toFixed(2)}:1`);
-        const againstPage = contrast(t['primary-500'], page);
+        const againstPage = contrast(t['primary-500']!, page);
         if (againstPage < 3)
           failures.push(`${theme}: --primary-500 on the page is ${againstPage.toFixed(2)}:1`);
       }

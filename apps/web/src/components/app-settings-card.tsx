@@ -24,6 +24,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { Checkbox } from '@/components/checkbox-field';
+import { AccentPicker } from '@/components/accent-picker';
 import { LocaleToggle } from '@/components/locale-toggle';
 import { getMyPreferences, putMyPreferences, type MyPreferences } from '@/lib/api';
 import { FONT_SIZES, useFontSize, type FontSize } from '@/lib/font-size-prefs';
@@ -53,8 +54,9 @@ export function AppSettingsCard() {
   const prefs = useQuery({ queryKey: ['my-preferences'], queryFn: getMyPreferences });
 
   const save = useMutation({
-    mutationFn: (next: Pick<MyPreferences, 'theme' | 'font_size' | 'locale'>) =>
-      putMyPreferences(next),
+    mutationFn: (
+      next: Pick<MyPreferences, 'theme' | 'font_size' | 'locale'> & { accent?: string },
+    ) => putMyPreferences(next),
     onSuccess: (saved) => {
       qc.setQueryData(['my-preferences'], saved);
     },
@@ -85,11 +87,16 @@ export function AppSettingsCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per loaded answer, not per store change
   }, [prefs.data]);
 
-  const persist = (next: Partial<Pick<MyPreferences, 'theme' | 'font_size' | 'locale'>>) => {
+  const persist = (
+    next: Partial<Pick<MyPreferences, 'theme' | 'font_size' | 'locale' | 'accent'>>,
+  ) => {
     save.mutate({
       theme: (next.theme ?? themeMode) as MyPreferences['theme'],
       font_size: (next.font_size ?? fontSize) as MyPreferences['font_size'],
       locale: (next.locale ?? locale) as MyPreferences['locale'],
+      // Sent only when it changed: the field is optional on the wire precisely so a screen that is
+      // changing the text size cannot reset an accent it never mentioned.
+      ...(next.accent ? { accent: next.accent } : {}),
     });
   };
 
@@ -181,6 +188,10 @@ export function AppSettingsCard() {
           </div>
           <p className="mt-1 text-xs text-[var(--text-muted)]">{t('settings.app.theme_hint')}</p>
         </div>
+
+        {/* The ten measured sets. There is no colour input: the only values a person can reach are
+            the ones the gate has measured in both themes. */}
+        <AccentPicker value={prefs.data?.accent} onChosen={(id) => persist({ accent: id })} />
 
         {save.isError && (
           <p className="mt-3 text-xs text-danger" role="status">

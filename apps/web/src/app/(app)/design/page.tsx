@@ -502,8 +502,28 @@ export function WidthGrid({
    *  VIEWPORT, which an iframe gives whatever the document is. */
   frameSrc?: (theme: 'light' | 'dark') => string;
 } = {}) {
+  // A FRAME THAT DOES NOT FIT IS A CAPTION NOBODY CAN READ. The boxes were sized from the frame
+  // width alone, so at 390 the grid measured 342 wide while each section was 390: the section hung
+  // 24px past the inline-start edge, its caption went with it, and the x-scroll gate caught the
+  // theme word clipped off the top of the page («فاتح» gone, only «390px» left). The scale now
+  // also respects the room the grid actually has, so a 390 frame is drawn at 342/390 at that width
+  // and a 1440 frame at 342/1440 - and at 1440 nothing changes, because there the room is larger
+  // than both frames and the old scales (1 and 0.42) are the smaller of the two.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const read = () => setRoom(el.clientWidth);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const fitScale = (frame: { width: number }, base: number) =>
+    room > 0 ? Math.min(base, Math.floor((room / frame.width) * 1000) / 1000) : base;
   return (
-    <div className="mx-auto w-full overflow-x-auto space-y-4" data-design-grid="">
+    <div ref={gridRef} className="mx-auto w-full overflow-x-auto space-y-4" data-design-grid="">
       {ROWS.map((row) => (
         <div
           key={row.join('-')}
@@ -513,11 +533,12 @@ export function WidthGrid({
           {row.map((frame) => {
             // 1440 does not fit beside anything, so it is drawn at its true width and scaled for display. The
             // scale is stated once here rather than per frame, so both themes are compared at the same size.
-            const scale = frame.width > 900 ? 0.42 : 1;
+            const scale = fitScale(frame, frame.width > 900 ? 0.42 : 1);
             return (
               <section
                 key={`${frame.theme}-${frame.width}`}
                 data-design-frame={`${frame.theme}-${frame.width}`}
+                className="max-w-full"
               >
                 <p className="mb-2 text-xs font-semibold text-ink-muted">
                   {t(frame.theme === 'dark' ? 'design.theme_dark' : 'design.theme_light')} ·{' '}

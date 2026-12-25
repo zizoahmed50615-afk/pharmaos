@@ -15,6 +15,7 @@ This fallback REFUSES to run in production (the spec forbids plaintext keys
 on production devices).
 """
 
+import concurrent.futures
 import contextlib
 import logging
 import os
@@ -128,10 +129,70 @@ def _dev_set(name: str, value: str) -> None:
     os.chmod(path, 0o600)
 
 
+# A KEYRING READ HAS NO DEADLINE OF ITS OWN, AND THE BOOT HAS ONE. `keyring.get_password` is a
+# synchronous call into the OS store. Measured 25 Dec 2026 with a backend that sleeps: the read
+# waited the full duration and returned, so nothing cuts it short - and a backend that blocks
+# (Windows Credential Manager, a locked Secret Service) blocks for as long as it likes. Above it,
+# the desktop launcher waits 90 seconds for /api/v1/health and then gives up, so a hung keyring
+# reads on screen as "PharmaOS did not start" with nothing connecting the two. Two numbers in the
+# wrong order is a bug whatever else is decided about what a timeout MEANS, so the read gets a
+# deadline well under the boot's patience, with one retry inside a total bound. What a timed-out
+# read then means is a separate question (the licence keeps trading on the last verified state, in
+# a state the product names, capped the way the device-mismatch window is capped); this constant
+# only makes the call finite.
+_KEYRING_READ_TIMEOUT_SECONDS = 5.0
+_KEYRING_READ_ATTEMPTS = 2
+
+#: How long the desktop launcher waits for /api/v1/health before it gives up. Mirrored here so the
+#: two numbers are COMPARED IN CODE rather than in a comment: orchestrator.ts calls
+#: `waitHttp(..., 90000, 'API')`, and a test reads that file and fails if the two drift - a comment
+#: cannot notice when somebody changes the launcher.
+_BOOT_PATIENCE_SECONDS = 90.0
+
+#: The whole keyring read, retries included, must fit inside the boot's patience with room for the
+#: rest of the boot. Asserted at import: a build whose keyring bound grew past this would hold the
+#: launcher to its limit and read on screen as "PharmaOS did not start", the defect this prevents.
+_KEYRING_BUDGET_SECONDS = _KEYRING_READ_TIMEOUT_SECONDS * _KEYRING_READ_ATTEMPTS
+if _KEYRING_BUDGET_SECONDS >= _BOOT_PATIENCE_SECONDS / 3:  # pragma: no cover - a build-time guard
+    raise RuntimeError(
+        f"the keyring read budget ({_KEYRING_BUDGET_SECONDS:.0f}s) is not comfortably inside the "
+        f"boot's patience ({_BOOT_PATIENCE_SECONDS:.0f}s): a hung keyring would hold the launcher "
+        "to its limit"
+    )
+
+
+def _keyring_read_with_deadline(name: str) -> str | None:
+    """`_keyring_read`, bounded. A timeout is raised as KeyringError so every caller's existing
+    handling applies: fail closed in production, dev-store fallback in development.
+
+    The worker thread cannot be killed, so a timed-out read leaves one thread behind. That is the
+    honest cost of a synchronous OS call: the alternative is the boot waiting for ever, and a leaked
+    thread is cheaper than a pharmacy that cannot open its till.
+    """
+    last: BaseException | None = None
+    for attempt in range(_KEYRING_READ_ATTEMPTS):
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
+            future = executor.submit(_keyring_read, name)
+            return future.result(timeout=_KEYRING_READ_TIMEOUT_SECONDS)
+        except concurrent.futures.TimeoutError as exc:
+            last = exc
+            logger.warning(
+                "OS keyring read timed out after %.1fs for %s (attempt %d of %d)",
+                _KEYRING_READ_TIMEOUT_SECONDS,
+                name,
+                attempt + 1,
+                _KEYRING_READ_ATTEMPTS,
+            )
+        finally:
+            executor.shutdown(wait=False)
+    raise KeyringError(f"keystore read timed out for {name}") from last
+
+
 def get_secret(name: str) -> str | None:
     """Read a secret from the OS keystore, falling back to the dev store."""
     try:
-        value = _keyring_read(name)
+        value = _keyring_read_with_deadline(name)
         if value is not None:
             return value
     except KeyringError as exc:

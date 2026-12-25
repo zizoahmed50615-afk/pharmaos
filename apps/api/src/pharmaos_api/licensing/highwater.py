@@ -19,8 +19,10 @@ else should need to.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -51,6 +53,35 @@ def read(pgdata_dir: Path) -> datetime | None:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
+def _write_private(target: Path, text: str) -> None:
+    """Write a licence artefact with the permissions the key store already uses.
+
+    THE STATE DIRECTORY HOLDS LICENCE HISTORY, NOT A CACHE. Until 25 Dec 2026 these files were
+    written with the process umask - 0o644 on a default install, inside a directory the installer
+    created world-traversable - so every local account could read the device's high-water mark, its
+    revocation mirror and its restore marker. The MAC on the line makes them unforgeable, not
+    private: an HMAC over a timestamp still tells the reader the timestamp, and "this pharmacy's
+    licence was restored on the 12th" is exactly the kind of fact a licence file should not leak to
+    whatever else runs on a shared till.
+
+    The directory is tightened as well as created: an install that already exists keeps the mode it
+    was made with, and fixing it only on new installs would leave every existing device readable.
+    A filesystem without POSIX modes (Windows) answers OSError and keeps the ACL the installer set;
+    this must never be the reason a boot fails, so both chmods are best-effort and the write itself
+    is not.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with contextlib.suppress(OSError):
+        os.chmod(target.parent, 0o700)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, text.encode("utf-8"))
+    finally:
+        os.close(fd)
+    with contextlib.suppress(OSError):
+        os.chmod(target, 0o600)
+
+
 def record(pgdata_dir: Path, value: datetime | None) -> None:
     """Advance the durable high-water to `value`. It is NEVER lowered: a lower
     value means the database was restored from an older backup, which is exactly
@@ -60,9 +91,7 @@ def record(pgdata_dir: Path, value: datetime | None) -> None:
     current = read(pgdata_dir)
     if current is not None and current >= value:
         return
-    target = path(pgdata_dir)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(value.isoformat(), encoding="utf-8")
+    _write_private(path(pgdata_dir), value.isoformat())
 
 
 # --- SIGNED MIRROR (the file has no integrity of its own) -------------------
@@ -132,13 +161,9 @@ def record_signed(pgdata_dir: Path, value: datetime | None, key: bytes) -> None:
         # lowering it: the upgrade path writes its signature on the first boot.
         existing, status = read_checked(pgdata_dir, key)
         if existing is not None and status != "valid":
-            target = path(pgdata_dir)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(
-                f"{existing.isoformat()} {_mac(key, existing.isoformat())}", encoding="utf-8"
+            _write_private(
+                path(pgdata_dir), f"{existing.isoformat()} {_mac(key, existing.isoformat())}"
             )
         return
-    target = path(pgdata_dir)
-    target.parent.mkdir(parents=True, exist_ok=True)
     body = value.isoformat()
-    target.write_text(f"{body} {_mac(key, body)}", encoding="utf-8")
+    _write_private(path(pgdata_dir), f"{body} {_mac(key, body)}")

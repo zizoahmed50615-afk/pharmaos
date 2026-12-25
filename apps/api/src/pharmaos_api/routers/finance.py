@@ -99,7 +99,15 @@ class ExpensePageMetaData(BaseModel):
 
 
 class ExpenseDeletedData(BaseModel):
-    deleted: bool
+    """What a DELETE did: the expense was REVERSED, not removed.
+
+    The field used to be `deleted: true`, which described the row as gone when the row
+    was still there and the ledger held a reversal beside it. The pair is the answer:
+    `reversed` says the expense no longer counts, `reversal_id` is the row that says why.
+    """
+
+    reversed: bool
+    reversal_id: str
 
 
 class ExpenseCategoryListOut(BaseModel):
@@ -244,21 +252,25 @@ async def update_expense(
 ) -> dict[str, object]:
     enforce_csrf(request)
     expense = await svc.get_expense(session, expense_id)
-    await svc.update_expense(
+    # A correction returns the CORRECTED row, which is a new row: the original is
+    # reversed, not rewritten. A description-only edit returns the same row.
+    corrected = await svc.update_expense(
         session, actor=actor, expense=expense, changes=body.model_dump(exclude_unset=True)
     )
-    return success_envelope(await svc.get_expense_out(session, expense_id))
+    return success_envelope(await svc.get_expense_out(session, corrected.id))
 
 
 @router.delete("/finance/expenses/{expense_id}", response_model=ExpenseDeletedOut)
 async def delete_expense(
     expense_id: uuid.UUID,
     request: Request,
+    reason: str | None = Query(default=None, max_length=500),
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _finance,
 ) -> dict[str, object]:
+    """Reverse the expense. The row stays; the reversal is what takes it out of the totals."""
     enforce_csrf(request)
     expense = await svc.get_expense(session, expense_id)
-    await svc.delete_expense(session, actor=actor, expense=expense)
-    return success_envelope({"deleted": True})
+    reversal = await svc.delete_expense(session, actor=actor, expense=expense, reason=reason)
+    return success_envelope({"reversed": True, "reversal_id": str(reversal.id)})

@@ -3895,7 +3895,11 @@ export function updateExpense(
 }
 
 export function deleteExpense(id: string) {
-  return apiFetch<{ deleted: boolean }>(`/api/v1/finance/expenses/${id}`, { method: 'DELETE' });
+  // A DELETE reverses the expense: the row stays in the ledger and the reversal takes it
+  // out of every total. The response says so instead of claiming the row is gone.
+  return apiFetch<{ reversed: boolean; reversal_id: string }>(`/api/v1/finance/expenses/${id}`, {
+    method: 'DELETE',
+  });
 }
 
 // ---- Compliance: ETA e-receipts + EDA track & trace (P2-M10 / P2-M11) ----

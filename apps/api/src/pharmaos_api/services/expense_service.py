@@ -117,7 +117,9 @@ async def update_category(
 # ---------------------------------- expenses ----------------------------------
 
 
-def _expense_out(e: Expense, category: ExpenseCategory) -> dict[str, object]:
+def _expense_out(
+    e: Expense, category: ExpenseCategory, *, is_reversed: bool = False
+) -> dict[str, object]:
     return {
         "id": str(e.id),
         "branch_id": str(e.branch_id),
@@ -129,8 +131,29 @@ def _expense_out(e: Expense, category: ExpenseCategory) -> dict[str, object]:
         "expense_date": e.expense_date.isoformat(),
         "description": e.description,
         "payment_method": e.payment_method,
+        # A REVERSED EXPENSE STAYS IN THE LEDGER AND SAYS SO. It is not hidden from a
+        # reader who asks for it: the row happened, and the reversal beside it is the
+        # correction. `is_reversed` is what lets a screen stop offering edit and delete
+        # on a row that already nets to zero.
+        "is_reversed": is_reversed,
+        "reverses_expense_id": str(e.reverses_expense_id) if e.reverses_expense_id else None,
+        "reversal_reason": e.reversal_reason,
         "created_at": e.created_at.isoformat(),
     }
+
+
+async def _reversed_ids(
+    session: AsyncSession, expense_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Which of these expenses already have a reversal. One query, not one per row."""
+    if not expense_ids:
+        return set()
+    rows = await session.execute(
+        select(Expense.reverses_expense_id).where(
+            Expense.reverses_expense_id.in_(expense_ids)
+        )
+    )
+    return {row[0] for row in rows.all() if row[0] is not None}
 
 
 async def _active_category_or_422(session: AsyncSession, category_id: uuid.UUID) -> ExpenseCategory:
@@ -249,41 +272,179 @@ async def get_expense_out(session: AsyncSession, expense_id: uuid.UUID) -> dict[
     if row is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Expense not found.")
     expense, category = row
-    return _expense_out(expense, category)
+    reversed_ids = await _reversed_ids(session, [expense.id])
+    return _expense_out(expense, category, is_reversed=expense.id in reversed_ids)
+
+
+async def reverse_expense(
+    session: AsyncSession, *, actor: User, expense: Expense, reason: str
+) -> Expense:
+    """Post the reversing entry for `expense`: the same expense, opposite sign.
+
+    THE CORRECTION IS A ROW, NOT AN EDIT. Both `update_expense` and `delete_expense`
+    end here, because an expense that has been booked cannot stop having been booked:
+    what changed is that it was reversed.
+
+    The reversal carries the original's branch, category, date, method and drawer, so
+    every grouping a report uses nets to zero through the SUM(amount) that already
+    exists - there is no second subtraction to keep in step, and the same list is
+    enforced in the database by expenses_reversal_paired(), so this function is not
+    the only thing holding the pair together.
+
+    A cash expense's reversal is money back INTO the drawer that paid it, so it keeps
+    that session and is not re-checked against the live balance: a reversal can only
+    raise a drawer, and the session it belongs to may already be closed.
+    """
+    if expense.reverses_expense_id is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="This row is itself a reversal; reverse the expense it corrected instead.",
+        )
+    existing = (
+        await session.execute(
+            select(Expense.id).where(Expense.reverses_expense_id == expense.id)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise ApiError(
+            ErrorCode.EXPENSE_ALREADY_REVERSED,
+            409,
+            message="This expense has already been reversed.",
+        )
+    reason = (reason or "").strip()
+    if not reason:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, 422, message="A reversal must say why."
+        )
+
+    reversal = Expense(
+        branch_id=expense.branch_id,
+        expense_category_id=expense.expense_category_id,
+        amount=-Decimal(expense.amount),
+        currency_code=expense.currency_code,
+        expense_date=expense.expense_date,
+        description=f"Reversal of {expense.id}",
+        payment_method=expense.payment_method,
+        cash_session_id=expense.cash_session_id,
+        reverses_expense_id=expense.id,
+        reversal_reason=reason[:500],
+        created_by=actor.id,
+        updated_by=actor.id,
+    )
+    session.add(reversal)
+    await session.flush()
+    await session.refresh(reversal)
+    return reversal
+
+
+#: The fields that can move a total. Everything else about an expense is either
+#: frozen by the update guard or, for `description`, not money.
+_FINANCIAL_FIELDS = frozenset({"expense_category_id", "amount", "expense_date", "payment_method"})
 
 
 async def update_expense(
     session: AsyncSession, *, actor: User, expense: Expense, changes: dict[str, Any]
 ) -> Expense:
-    """PATCH semantics — only the provided keys are applied."""
-    if "expense_category_id" in changes:
-        category_id = uuid.UUID(str(changes["expense_category_id"]))
+    """A correction, not an edit.
+
+    `description` is the only field that moves in place: it explains the row and
+    cannot change a total. Every field that CAN move a total - amount, category, date,
+    method - is corrected the way the ledger corrects things: the row in hand is
+    reversed, and the corrected expense is a new row. The caller gets the corrected
+    row back; the original stays with its reversal beside it, so a report of what was
+    booked that day still adds up.
+
+    Everything is validated BEFORE the reversal is written: a refused correction must
+    not leave a reversal in the ledger with no corrected row to explain it.
+    """
+    financial = {k: v for k, v in changes.items() if k in _FINANCIAL_FIELDS}
+    if not financial:
+        if "description" in changes:
+            val = changes["description"]
+            expense.description = str(val).strip() or None if val else None
+            expense.updated_by = actor.id
+            await session.flush()
+            await session.refresh(expense)
+        return expense
+
+    merged: dict[str, Any] = {
+        "expense_category_id": expense.expense_category_id,
+        "amount": Decimal(expense.amount),
+        "expense_date": expense.expense_date,
+        "description": expense.description,
+        "payment_method": expense.payment_method,
+    }
+    if "expense_category_id" in financial:
+        category_id = uuid.UUID(str(financial["expense_category_id"]))
         await _active_category_or_422(session, category_id)
-        expense.expense_category_id = category_id
-    if "amount" in changes:
-        amount = Decimal(str(changes["amount"]))
+        merged["expense_category_id"] = category_id
+    if "amount" in financial:
+        amount = Decimal(str(financial["amount"]))
         if amount <= 0:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Amount must be positive.")
-        expense.amount = amount
-    if "expense_date" in changes:
-        expense.expense_date = changes["expense_date"]
-    if "description" in changes:
-        val = changes["description"]
-        expense.description = str(val).strip() or None if val else None
-    if "payment_method" in changes:
-        method = str(changes["payment_method"])
+        merged["amount"] = amount
+    if "expense_date" in financial:
+        merged["expense_date"] = financial["expense_date"]
+    if "payment_method" in financial:
+        method = str(financial["payment_method"])
         if method not in PAYMENT_METHODS:
             raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown payment method.")
-        expense.payment_method = method
-    expense.updated_by = actor.id
+        merged["payment_method"] = method
+    if "description" in changes:
+        val = changes["description"]
+        merged["description"] = str(val).strip() or None if val else None
+
+    # The drawer only pays the DIFFERENCE. The reversal puts the old amount back, so
+    # the cash actually leaving the drawer is what the correction adds - and when the
+    # correction moves an expense into cash for the first time, all of it does.
+    corrected_method = merged["payment_method"]
+    cash_session_id: uuid.UUID | None = None
+    if corrected_method == "cash":
+        if expense.payment_method == "cash":
+            cash_session_id = expense.cash_session_id
+            delta = merged["amount"] - Decimal(expense.amount)
+        else:
+            delta = merged["amount"]
+        drawer = await cashier_service.lock_open_session(
+            session, branch_id=expense.branch_id, cashier_id=actor.id
+        )
+        if drawer is not None:
+            if delta > 0:
+                await cashier_service.require_drawer_covers(
+                    session, drawer=drawer, amount=delta, outflow="expense"
+                )
+            cash_session_id = drawer.id
+
+    await reverse_expense(session, actor=actor, expense=expense, reason="corrected")
+
+    corrected = Expense(
+        branch_id=expense.branch_id,
+        currency_code=expense.currency_code,
+        cash_session_id=cash_session_id,
+        created_by=actor.id,
+        updated_by=actor.id,
+        **merged,
+    )
+    session.add(corrected)
     await session.flush()
-    await session.refresh(expense)
-    return expense
+    await session.refresh(corrected)
+    return corrected
 
 
-async def delete_expense(session: AsyncSession, *, actor: User, expense: Expense) -> None:
-    expense.is_deleted = True
-    expense.updated_by = actor.id
+async def delete_expense(
+    session: AsyncSession, *, actor: User, expense: Expense, reason: str | None = None
+) -> Expense:
+    """`DELETE /finance/expenses/{id}` reverses the expense; it does not remove it.
+
+    The row stays, because it happened: the day it was booked was short by exactly
+    that amount, and a row that vanishes takes the explanation with it. What changes
+    is that the ledger now holds the reversal too, so every total that summed the
+    expense sums it back out. The audit entry names the reversal.
+    """
+    reversal = await reverse_expense(
+        session, actor=actor, expense=expense, reason=reason or "removed by a user, no reason given"
+    )
     await audit_service.record(
         session,
         AuditAction.EXPENSE_DELETED,
@@ -296,9 +457,12 @@ async def delete_expense(session: AsyncSession, *, actor: User, expense: Expense
             "currency": expense.currency_code,
             "expense_date": expense.expense_date.isoformat(),
             "payment_method": expense.payment_method,
+            "reversal_id": str(reversal.id),
+            "reversal_reason": reversal.reversal_reason,
         },
     )
     await session.flush()
+    return reversal
 
 
 async def list_expenses(
@@ -310,15 +474,34 @@ async def list_expenses(
     date_to: dt.date | None = None,
     skip: int = 0,
     limit: int = 50,
+    include_reversed: bool = False,
 ) -> tuple[list[dict[str, object]], int]:
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
-    conditions = [Expense.branch_id == branch_id, Expense.is_deleted.is_(False)]
+    # A reversal is the mechanism, not a second expense to read: the working list shows
+    # the expenses that still count. The ledger keeps both rows, and every total sums
+    # both, so the net is right without a negative line for a reader to interpret.
+    # `include_reversed` is how a caller asks for the history back.
+    conditions = [
+        Expense.branch_id == branch_id,
+        Expense.is_deleted.is_(False),
+        Expense.reverses_expense_id.is_(None),
+    ]
     if category_id is not None:
         conditions.append(Expense.expense_category_id == category_id)
     if date_from is not None:
         conditions.append(Expense.expense_date >= date_from)
     if date_to is not None:
         conditions.append(Expense.expense_date <= date_to)
+    if not include_reversed:
+        # The page's count has to agree with the rows it pages through, or a list that
+        # shows three expenses says four.
+        conditions.append(
+            Expense.id.not_in(
+                select(Expense.reverses_expense_id).where(
+                    Expense.reverses_expense_id.is_not(None)
+                )
+            )
+        )
     total = (await session.execute(select(func.count(Expense.id)).where(*conditions))).scalar_one()
     rows = (
         await session.execute(
@@ -330,4 +513,10 @@ async def list_expenses(
             .limit(capped)
         )
     ).all()
-    return [_expense_out(e, c) for e, c in rows], int(total)
+    reversed_ids = await _reversed_ids(session, [e.id for e, _c in rows])
+    out = [
+        _expense_out(e, c, is_reversed=e.id in reversed_ids)
+        for e, c in rows
+        if include_reversed or e.id not in reversed_ids
+    ]
+    return out, int(total)

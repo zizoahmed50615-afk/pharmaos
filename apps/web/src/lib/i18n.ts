@@ -1577,6 +1577,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'plan.value_unknown': 'القيمة غير معروفة',
     'plan.decided': 'اتقرر',
     'errors.E-PLN-001': 'هذا السطر في خطة الشراء اتُّخذ فيه قرار بالفعل، والقرار لا يُستبدل.',
+    'errors.E-EXP-001':
+      'هذا المصروف عُكس بالفعل، والعكس مسجَّل في الدفتر. صحّح المصروف المصحَّح بدلًا منه.',
     'audit.action.purchase_plan.recorded': 'خطة شراء اتحسبت',
     'audit.action.purchase_plan.decided': 'قرار على سطر في خطة الشراء',
     'purchases.page_title': 'المشتريات',
@@ -3418,7 +3420,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'finance.creating': 'جارٍ الإنشاء…',
     'finance.expense_created_ok': 'تم تسجيل المصروف',
     'finance.expense_updated_ok': 'تم تحديث المصروف',
-    'finance.expense_deleted_ok': 'تم حذف المصروف',
+    'finance.expense_deleted_ok': 'تم عكس المصروف',
     'finance.delete': 'حذف',
     'finance.no_active_categories': 'أضف تصنيفاً نشطاً أولاً (من تبويب التصنيفات)',
     'variances.tab': 'فروق الرصيد',
@@ -6356,7 +6358,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'plan.no_history': 'No sales history',
     'plan.live_title': 'What needs ordering today',
     'plan.live_count': '{total} of {population} products need a decision',
-    'plan.live_nothing_needed': 'Nothing needs ordering: 0 of {population} products need a decision',
+    'plan.live_nothing_needed':
+      'Nothing needs ordering: 0 of {population} products need a decision',
     'plan.live_none_tracked':
       'Nothing is tracked yet: 0 of 0 means the catalogue has no stock records, not that the pharmacy is fully stocked',
     'plan.live_loading': 'Working out what needs ordering…',
@@ -6402,7 +6405,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'plan.window_closed': 'Window closed {date}',
     'plan.value_unknown': 'Value unknown',
     'plan.decided': 'Decided',
-    'errors.E-PLN-001': 'This buying-plan line has already been decided, and a decision is not replaced.',
+    'errors.E-PLN-001':
+      'This buying-plan line has already been decided, and a decision is not replaced.',
+    'errors.E-EXP-001':
+      'This expense has already been reversed, and the reversal is in the ledger. Correct the corrected expense instead.',
     'audit.action.purchase_plan.recorded': 'Buying plan recorded',
     'audit.action.purchase_plan.decided': 'Decision on a buying-plan line',
     'purchases.page_title': 'Purchases',
@@ -8205,7 +8211,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'finance.creating': 'Creating…',
     'finance.expense_created_ok': 'Expense recorded',
     'finance.expense_updated_ok': 'Expense updated',
-    'finance.expense_deleted_ok': 'Expense deleted',
+    'finance.expense_deleted_ok': 'Expense reversed',
     'finance.delete': 'Delete',
     'finance.no_active_categories': 'Add an active category first (Categories tab)',
     'variances.tab': 'Stock variances',

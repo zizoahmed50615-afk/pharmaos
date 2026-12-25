@@ -228,6 +228,11 @@ class ErrorCode:
     # first decision is what the pharmacy acted on and a second one would replace evidence.
     PLAN_LINE_ALREADY_DECIDED = "E-PLN-001"
 
+    # An expense is corrected by being reversed, and one expense is reversed once. The
+    # second request is a question with an answer, not a validation failure: the
+    # reversal is in the ledger, and a second one would net the expense twice.
+    EXPENSE_ALREADY_REVERSED = "E-EXP-001"
+
     # First-run onboarding (installer): the catalog import job + the finish gate.
     CATALOG_IMPORT_BUSY = "E-CAT-015"
     CATALOG_IMPORT_RETRY_NOT_ALLOWED = "E-CAT-016"
@@ -304,6 +309,10 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     ErrorCode.PLAN_LINE_ALREADY_DECIDED: (
         "This line has already been decided. The first decision is what the pharmacy acted on, and "
         "a second one would replace that record."
+    ),
+    ErrorCode.EXPENSE_ALREADY_REVERSED: (
+        "This expense has already been reversed. The reversal is in the ledger; correct the "
+        "corrected expense instead, or ask a manager to review the reversal."
     ),
     ErrorCode.NO_BRANCH_ASSIGNED: (
         "This account has no branch assigned yet. Ask an administrator to assign one, then try again."

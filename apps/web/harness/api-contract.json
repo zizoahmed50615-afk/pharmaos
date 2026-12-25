@@ -26,7 +26,8 @@
     "/api/v1/finance/expenses/{expense_id}": {
       "kind": "object",
       "properties": [
-        "deleted"
+        "reversal_id",
+        "reversed"
       ]
     },
     "/api/v1/medications/{medication_id}": {

@@ -48,3 +48,13 @@ class Expense(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     cash_session_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("cash_sessions.id"), nullable=True
     )
+    # AN EXPENSE LEAVES THE LEDGER BY BEING REVERSED, never by being edited or deleted.
+    # A reversal is the same expense with the opposite sign, pointing at the row it
+    # reverses. The pairing - exact negation, same branch/category/day/method/drawer,
+    # one reversal - is enforced in the database by expenses_reversal_paired() and a
+    # unique partial index, so a write path that never loads this model still cannot
+    # break the pair.
+    reverses_expense_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("expenses.id"), nullable=True
+    )
+    reversal_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)

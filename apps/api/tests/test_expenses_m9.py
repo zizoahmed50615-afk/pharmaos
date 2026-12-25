@@ -165,9 +165,18 @@ async def test_expense_rejects_unknown_branch(db_session: AsyncSession, actor: U
         )
 
 
-async def test_update_and_soft_delete_expense(
+async def test_a_correction_reverses_the_expense_and_the_list_stops_counting_it(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
+    """The old test asserted the row CHANGED in place and then VANISHED.
+
+    Both halves were the defect. A money row that can be rewritten leaves a P&L that
+    agrees with itself and nothing else, and one that can be removed leaves a drawer
+    short by exactly the row that went. So: the correction is a NEW row, the row it
+    corrects stays with its reversal beside it, and the working list stops showing an
+    expense that no longer counts. The ledger itself is held in
+    tests/test_expenses_ledger.py; this keeps the M9 suite's own claim honest.
+    """
     category = await _make_category(db_session, actor)
     other_category = await _make_category(db_session, actor)
     expense = await expense_service.create_expense(
@@ -180,7 +189,7 @@ async def test_update_and_soft_delete_expense(
         payment_method="cash",
     )
 
-    updated = await expense_service.update_expense(
+    corrected = await expense_service.update_expense(
         db_session,
         actor=actor,
         expense=expense,
@@ -191,15 +200,21 @@ async def test_update_and_soft_delete_expense(
             "description": None,
         },
     )
-    assert updated.amount == Decimal("175.50")
-    assert updated.expense_category_id == other_category.id
-    assert updated.payment_method == "bank_transfer"
-    assert updated.description is None
+    assert corrected.id != expense.id
+    assert corrected.amount == Decimal("175.50")
+    assert corrected.expense_category_id == other_category.id
+    assert corrected.payment_method == "bank_transfer"
+    assert corrected.description is None
 
-    await expense_service.delete_expense(db_session, actor=actor, expense=expense)
-    with pytest.raises(ApiError) as exc:
-        await expense_service.get_expense(db_session, expense.id)
-    assert exc.value.code == ErrorCode.VALIDATION_FAILED
+    # The original is still there and still says what was booked.
+    original = await expense_service.get_expense(db_session, expense.id)
+    assert original.amount == Decimal("100.00")
+    assert original.expense_category_id == category.id
+
+    reversal = await expense_service.delete_expense(
+        db_session, actor=actor, expense=corrected
+    )
+    assert reversal.amount == Decimal("-175.50")
 
     rows, total = await expense_service.list_expenses(db_session, branch_id=branch.id)
     assert total == 0 and rows == []
@@ -324,7 +339,12 @@ async def test_expense_api_permissions_and_csrf(
     deleted = await client.delete(
         f"/api/v1/finance/expenses/{data['id']}", headers={"X-CSRF-Token": bm_csrf}
     )
-    assert deleted.status_code == 200 and deleted.json()["data"]["deleted"] is True
+    # A DELETE reverses the expense: the response says so, and names the row that did it.
+    assert deleted.status_code == 200
+    assert deleted.json()["data"]["reversed"] is True
+    assert deleted.json()["data"]["reversal_id"]
+    after = await client.get("/api/v1/finance/expenses", params={"branch_id": str(branch.id)})
+    assert all(e["id"] != data["id"] for e in after.json()["data"])
 
 
 async def test_expense_category_api_permissions_and_csrf(

@@ -324,7 +324,16 @@ jobs:
               [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$tokens, [ref]$errors) | Out-Null
               if ($errors.Count -gt 0) {
                 $failed++
-                foreach ($e in $errors) { Write-Host "::error file=$f::$($e.Message)" }
+                # THE PATH AND THE LINE, IN PLAIN TEXT AS WELL AS AS AN ANNOTATION. The first version of this
+                # step emitted only `::error file=...::`, and GitHub CONSUMES a workflow command: it turns it
+                # into an annotation and removes it from the log, so the reader saw "41 file(s) parsed, 1 with a
+                # syntax error" and no way to know which one. A gate that says "one of forty-one is broken"
+                # without saying which is the same defect as every other one tonight. Measured 25 Dec 2026, its
+                # first execution.
+                foreach ($e in $errors) {
+                  Write-Host "  SYNTAX  $f (line $($e.Extent.StartLineNumber), column $($e.Extent.StartColumnNumber)): $($e.Message)"
+                  Write-Host "::error file=$f,line=$($e.Extent.StartLineNumber),col=$($e.Extent.StartColumnNumber)::$($e.Message)"
+                }
               }
             }
             Write-Host "powershell: $count file(s) parsed, $failed with a syntax error"

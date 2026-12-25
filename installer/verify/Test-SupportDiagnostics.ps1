@@ -59,4 +59,9 @@ else {
         throw 'The installed rehearsal must run before sample jobs or receipts are added.'
     }
 }
-Write-Host "PASS diagnostics $ExpectedMode: file parsed, local ACL scoped, installed commit matches."
+# ${ExpectedMode}, NOT $ExpectedMode: - a colon right after a variable name inside a double-quoted string is a
+# SCOPE separator to PowerShell's tokenizer, and `$ExpectedMode: ` is "Variable reference is not valid. ':' was
+# not followed by a valid variable name character". Measured 25 Dec 2026 by the new PowerShell parse step on its
+# first execution: 41 files parsed, this one with a syntax error - which means this verification script has
+# never run, on any machine, since the day it was written. The braces delimit the name.
+Write-Host "PASS diagnostics ${ExpectedMode}: file parsed, local ACL scoped, installed commit matches."

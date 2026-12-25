@@ -504,7 +504,14 @@ const excluded = (progress.excluded ?? []).length;
 const notMeasured = progress.not_measured ?? [];
 // Derived from what actually ran rather than kept in a second list: a parallel array drifts from the
 // record, and 2 and 78 are the not-measured codes that were already separated above.
-const failed = progress.steps.filter((s) => s.code !== 0 && s.code !== 2 && s.code !== 78);
+// 69 IS NOT A FAILURE, AND THIS LINE USED TO DISAGREE WITH THE SUMMARY ABOVE IT. `not_applicable` was collected
+// and printed in the REGISTER line, and this filter still counted 69 as failed - so on 25 Dec 2026 (run
+// 51700477548) the same report said "3 not applicable" and listed the same three gates among "10 failed".
+// Two readers of one fact disagreeing is the defect this whole night is about, in the summary line a person
+// reads first. The three not-measured codes are excluded here for the same reason they are excluded above.
+const failed = progress.steps.filter(
+  (s) => s.code !== 0 && s.code !== 2 && s.code !== 69 && s.code !== 78,
+);
 const declared = steps.length;
 // THE REGISTER'S OWN DENOMINATOR, ON EVERY RUN. "63 declared, 63 ran, 5 failed" is a sentence a
 // reader can check; "the register is complete" is one they cannot. Before this, a red step ended the

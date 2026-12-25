@@ -911,9 +911,15 @@ const tokenScan = (() => {
       return '';
     }
   })();
+  // A COLON IS PUNCTUATION, NOT PART OF A NAME. The scan used to take `check:[a-z0-9:_-]+` as written, so the
+  // sentence "steps of check:all: they have no other machine" produced the token `check:all:` and this arm
+  // reported "MENTIONED BY A FILE, NOT IN THE REGISTER (1): check:all:" - a gate the register does not know
+  // about, invented by a colon at the end of a clause. Measured 25 Dec 2026 on run 51700477548, where it was
+  // one of the register's ten reds. A trailing colon is stripped now; the same sentence can be written with a
+  // colon and the counter still reads a name.
   const tokens = new Set();
   for (const text of [ci, pkgText]) {
-    for (const m of text.matchAll(/check:[a-z0-9:_-]+/g)) tokens.add(m[0]);
+    for (const m of text.matchAll(/check:[a-z0-9:_-]+/g)) tokens.add(m[0].replace(/:+$/, ''));
   }
   // NAMES A FILE MENTIONS WITHOUT RUNNING THEM. Short, explicit, and each with its reason - this list
   // is the price of scanning prose instead of parsing structure, and it is cheaper to audit than a

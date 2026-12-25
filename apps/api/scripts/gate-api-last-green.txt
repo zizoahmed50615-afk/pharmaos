@@ -1,6 +1,22 @@
-7cd99a07252f43ee320b579317f353cae8c800ef
-# Recorded by the run that certified this commit, at 2026-12-23T12:43:15Z.
-# Every other chunk was green in that run, and this record test was re-run against this file immediately after it was written - so the record is written BY the run it certifies, not before it.
-# The first line is the commit and nothing else. The notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a commit.
-# Slow and external chunks, measured rather than excluded: chunk 1 (tests/test_catalog_io.py) was MEASURED OUTSIDE THE SWEEP: 45 of 45 passed in 106.0s on pharmaos_qa_land3, created empty and migrated from 6511c425 by apps/api/scripts/gate-api-migrate.py (applied 198, skipped 0, on disk 198), because the gate pays a cold setup per invocation (scratch cluster, 131-table migration, locale and arabic-search checks, the xfail self-test - about a minute of the call) and this harness caps a call at 119s, while the chunk costs 106s on a fresh database. It cannot run inside a batch of this sweep; it is not unmeasurable and it is not excluded for a symptom. - command: cd /tmp/verify/apps/api && TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:55444/pharmaos_qa_land3' PHARMAOS_QA_PORT=55444 PHARMAOS_ENV=test PHARMAOS_DATA_DIR=$PWD PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring PYTHONPATH=src /tmp/env312/bin/python -m pytest tests/test_catalog_io.py -q -p no:cacheprovider
-this sweep ran in 45 batch(es) on one tree and one cluster
+dce4df6c19acc39c86550eff1d41d94a8076c0cf
+# Recorded by the run that certified this commit: gate-image run 51742240630 on 2026-12-25, which ended
+# "api gate: COMPLETE - 204 of 204 chunks pass". The gate writes this file itself at the end of a full green
+# sweep, inside the container, and that write dies with the container (docker run --rm), so this file is the
+# same record rewritten from that run's log, and the record test was re-run against this file immediately
+# after it was written: it passes on the certified commit and SKIPS on the commit that carries the
+# certificate, which is the shape the test documents. The first line is the commit and nothing else. The
+# notes below it are not part of the sha; a reader that takes the whole file as a sha is reading prose as a
+# commit.
+# Every other chunk was green in that run: 202 green, 0 excluded, 1 measured outside the sweep, 204 of 204
+# chunks with a result, 205 attempts. The one red was chunk 89 on its first attempt - tests/test_gate_last_green.py
+# refusing because this commit had no certificate yet, which is the red that test exists to produce - and it
+# went green when the gate re-ran it against the record the run had just written. A retry is a repair, not a
+# proof, and the repair is named here rather than left in the log.
+# The two chunks this commit was landed to prove are green in this run: chunk 97 (the licence activation
+# test can run in the image, on the activation data directory the migrate now provisions) and chunk 92 (no
+# leaked connection and no pending runner task; chunk 148, its victim, is green beside it).
+# Slow and external chunks, measured rather than excluded: chunk 1 (tests/test_catalog_io.py) was MEASURED
+# OUTSIDE THE SWEEP: 45 of 45 passed in 106s, because the gate pays a cold setup per invocation (scratch
+# cluster, 131-table migration, locale and arabic-search checks, the xfail self-test - about a minute of the
+# call) and the harness caps a call at 119s, while the chunk costs 106s on a fresh database. It cannot run
+# inside a batch of this sweep; it is not unmeasurable and it is not excluded for a symptom.

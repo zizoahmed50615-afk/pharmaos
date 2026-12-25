@@ -60,17 +60,25 @@ export function BrandLockup({ className }: { className?: string }) {
           </g>
         </g>
       </g>
+      {/* CAMELCASE, BECAUSE REACT DROPS A HYPHENATED DOM PROP. `font-family`, `font-size`, `font-weight` and
+          `letter-spacing` were written here as SVG attribute names, and React ignores an unknown prop on a DOM
+          element: measured 25 Dec 2026, every render of the shell's top bar printed "Invalid DOM property
+          `font-weight`. Did you mean `fontWeight`?" four times, which means the wordmark has been painting in the
+          browser's default font at the default size and spacing - in the product whose whole last phase was
+          typography to global standards. The lockup is in the top bar on every screen, on the login page and on
+          the code page, so this was every screen. The warnings sat in the test log as stderr and nobody read
+          them; that is the same defect as an exit code nobody defined. */}
       <text
         x="116"
         y="80"
-        font-family="Inter, Helvetica, Arial, sans-serif"
-        font-size="68"
-        font-weight="500"
-        letter-spacing="-1.4"
+        fontFamily="Inter, Helvetica, Arial, sans-serif"
+        fontSize="68"
+        fontWeight="500"
+        letterSpacing="-1.4"
         fill="currentColor"
       >
         Pharma
-        <tspan font-weight="800" fill="var(--brand-blue)">
+        <tspan fontWeight="800" fill="var(--brand-blue)">
           OS
         </tspan>
       </text>

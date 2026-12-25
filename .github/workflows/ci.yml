@@ -296,6 +296,41 @@ jobs:
             exit 1
           fi
           echo "all ${#ran[@]} gates the register does not run passed"
+      # POWERSHELL PARSES ITSELF, AND THIS STEP ASSERTS ITS OWN TOOL. Forty-two .ps1 files in this repository -
+      # the installer among them - and nothing parsed any of them: prettier formats them and no analyzer exists
+      # here. [Parser]::ParseFile reports syntax errors as error records without running the file, the same shape
+      # as the bash -n step in land.sh. IT RUNS ON ubuntu-latest BECAUSE pwsh IS THERE AND THE WINDOWS WORKFLOWS
+      # ARE NOT: suite-windows.yml, installer-windows.yml and rehearsal-local.yml all declare the self-hosted
+      # label and no runner is registered to it, so a step in one of them would run nowhere - which is the defect
+      # this whole night is about. AND IT ASSERTS pwsh RATHER THAN ASSUMING IT: `command -v pwsh` first and exit
+      # 1 when it is missing, because a step that skips quietly when its tool is absent is a NOT RUN counted as
+      # green. If the ubuntu image turns out not to carry pwsh, the first run says so and this step fails; that
+      # is the step doing its job, not a flake.
+      - name: PowerShell parses (every tracked .ps1)
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! command -v pwsh >/dev/null 2>&1; then
+            echo "::error title=no pwsh::pwsh is not on this runner, so this step measured nothing - install it or move the step, never skip it"
+            exit 1
+          fi
+          pwsh -NoProfile -NonInteractive -Command '
+            $failed = 0
+            $count = 0
+            foreach ($f in (git ls-files "*.ps1")) {
+              $count++
+              $tokens = $null
+              $errors = $null
+              [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$tokens, [ref]$errors) | Out-Null
+              if ($errors.Count -gt 0) {
+                $failed++
+                foreach ($e in $errors) { Write-Host "::error file=$f::$($e.Message)" }
+              }
+            }
+            Write-Host "powershell: $count file(s) parsed, $failed with a syntax error"
+            if ($count -eq 0) { Write-Host "::error::no .ps1 file was found, so this step measured nothing"; exit 1 }
+            if ($failed -gt 0) { exit 1 }
+          '
       # THE GATES THAT MEASURE THE RENDERED PAGE RAN BEFORE ANYTHING RENDERED IT. On 22 Dec the
       # register step reported three gates that declare a population sentence and never print it -
       # check:rawkeys (which throws at import), check:painted and check:x-scroll (which measure

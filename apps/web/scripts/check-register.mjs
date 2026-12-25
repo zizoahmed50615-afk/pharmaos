@@ -21,7 +21,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -237,6 +237,44 @@ const writeSummary = () => {
   }
 };
 
+// A WRITE THAT CANNOT FAIL LOUDLY IS WORSE THAN AN ASYNCHRONOUS ONE. The first version of this fix called
+// writeFileSync(1, said) to stop a gate's output being lost at exit, and on 25 Dec 2026 (run 51698165318) the
+// register died INSIDE `npm test`'s output with no reason in the log: fd 1 is a non-blocking pipe in a runner,
+// a 300KB burst fills it, writeFileSync throws EAGAIN, and the uncaught error's own message goes to the same
+// blocked pipe - so the process exited 1 and said nothing. That is the sixth face of tonight's one bug: a
+// verdict that exists and cannot be read, this time because the instrument died while writing it. EAGAIN is
+// not an error, it is "not now": retry the same offset until the reader drains.
+// AND IT MAY NOT SPIN FOREVER: a pipe nobody drains is a hang, and a hang at the register's own write would sit
+// there until the job ceiling. After SPIN_LIMIT refusals the text goes to a file on disk and the log gets one
+// line saying where it went - the output is not lost and the instrument does not become the thing it measures.
+const SPIN_LIMIT = 20000;
+const writeAll = (fd, text, label = 'output') => {
+  const buf = Buffer.from(text);
+  let off = 0;
+  let refusals = 0;
+  while (off < buf.length) {
+    try {
+      off += writeSync(fd, buf, off, buf.length - off);
+      refusals = 0;
+    } catch (error) {
+      if (error.code !== 'EAGAIN' && error.code !== 'EWOULDBLOCK') throw error;
+      refusals += 1;
+      if (refusals > SPIN_LIMIT) {
+        const spill = join(
+          progressDir,
+          `spilled-${String(label).replace(/[^a-z0-9:-]/gi, '_')}.log`,
+        );
+        writeFileSync(spill, buf.subarray(off));
+        writeFileSync(
+          1,
+          `  (the log stopped reading; the rest of this gate's output is at ${spill})\n`,
+        );
+        return;
+      }
+    }
+  }
+};
+
 const record = (step, code, ms, firstLine = '', said = '') => {
   // THE POPULATION SENTENCE IS A FACT THIS RUN ALREADY HAS. Matching it here costs one regex over output that
   // is in memory; re-running the gate to find it costs the gate again. `tail` and `crashed` travel with it so
@@ -332,7 +370,7 @@ for (let i = start; i < steps.length; i += 1) {
   // "FAILED ... carrying on" rather than "WITHOUT A REASON"), and not one byte of what they said reached the
   // job log - so the reds were named and their reasons were not. A verdict the reader cannot read is the
   // delivery defect this file was already fixed for once tonight. writeFileSync on fd 1 is synchronous.
-  if (said) writeFileSync(1, said.endsWith('\n') ? said : `${said}\n`);
+  if (said) writeAll(1, said.endsWith('\n') ? said : `${said}\n`, step);
   const timedOut = hitCeiling || (run.signal === 'SIGTERM' && ms >= gateTimeoutMs - 2000);
   if (timedOut) {
     console.error(

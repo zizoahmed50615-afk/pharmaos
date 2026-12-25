@@ -2,7 +2,7 @@
 
 import { ConfirmDialog, Icon, cn } from '@pharmaos/ui';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { StripControls } from '@/components/strip-controls';
 import { t, textForKey } from '@/lib/i18n';
@@ -773,7 +773,12 @@ export function TabStrip({
             const previous = tabs[index - 1];
             const divider = index > 0 && !selected && previous?.id !== activeId;
             return (
-              <>
+              // A FRAGMENT IN A MAP CANNOT CARRY A KEY, SO THE KEY GOES ON A KEYED FRAGMENT. React printed
+              // "Each child in a list should have a unique 'key' prop ... Check the render method of `TabStrip`"
+              // in two test files, because this map returned a bare <> with the key on an inner div. The strip
+              // reorders by design - that is what a tab strip is for - so a missing key is a reconciliation
+              // defect, not a warning. Measured 25 Dec 2026 in the register's log, where it sat in stderr.
+              <Fragment key={tab.id}>
                 {divider && (
                   <span
                     aria-hidden="true"
@@ -782,7 +787,6 @@ export function TabStrip({
                   />
                 )}
                 <div
-                  key={tab.id}
                   data-tab-chip=""
                   // THE SOURCE STRING THE LABEL MUST COMPOSE, on the chip itself. A gate that compares
                   // the rendered label against the record's name needs both in one place, and the
@@ -1140,7 +1144,7 @@ export function TabStrip({
                       );
                     })()}
                 </div>
-              </>
+              </Fragment>
             );
           })}
           {/* THE + SITS BESIDE THE LAST CHIP AND STAYS ON SCREEN, and it takes both properties to say

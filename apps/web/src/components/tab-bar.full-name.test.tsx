@@ -17,6 +17,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setI18nLocale } from '@/lib/i18n';
 import type { TabState } from '@/lib/tabs-store';
 
+// AN ACT CALL IN AN ENVIRONMENT THAT DOES NOT SUPPORT ACT DOES NOT FLUSH. React printed "The current
+// testing environment is not configured to support act(...)" beside every interaction in this file, which
+// means the assertions after each act() were reading whatever the DOM happened to hold at that moment. The
+// other five tab-bar test files set this on their first line; these two did not. Measured 25 Dec 2026 in the
+// register's log, where the sentence sat in stderr next to a real failure.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 vi.mock('next/navigation', () => ({
   usePathname: () => '/customers/1',
   useRouter: () => ({ push: () => {} }),

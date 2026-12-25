@@ -37,6 +37,10 @@ import {
   ChartPie,
   HandCoins,
   KeyRound,
+  Key,
+  LifeBuoy,
+  DatabaseBackup,
+  Percent,
   Siren,
   Store,
   TrendingUp,
@@ -139,6 +143,16 @@ export const ICONS = {
   // different controls as the reader clicks down a table.
   chevron_up: ChevronUp,
   chevron_sort: ChevronsUpDown,
+  // THE SETTINGS PAGE'S OWN GROUPS. Four glyphs added because the page grouped itself and each
+  // group has to be findable without reading its heading: a percent sign for the tax identity, a
+  // cylinder-and-arrow for the backup, a key for the licence that belongs to the machine, and a
+  // ring for the support call. None of them is a route glyph borrowed for a second meaning -
+  // `roles` keeps KeyRound because a role is what a person may do, and the licence key is a
+  // different key.
+  tax: Percent,
+  backup: DatabaseBackup,
+  licence: Key,
+  support: LifeBuoy,
 } as const;
 
 export type IconName = keyof typeof ICONS;

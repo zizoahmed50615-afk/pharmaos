@@ -12,6 +12,9 @@ import {
   Select,
   Spinner,
   PageHeader,
+  Icon,
+  IconSlot,
+  type IconName,
 } from '@pharmaos/ui';
 import { BackupKeyNotice } from '@/components/backup-key-notice';
 import { SaveStateHint } from '@/components/save-state-hint';
@@ -265,8 +268,14 @@ export default function SettingsPage() {
         <section aria-labelledby="scope-system" className="space-y-6">
           <ScopeHeading
             id="scope-system"
+            icon="settings"
             title={t('settings.scope.system')}
             hint={t('settings.scope.system_hint')}
+          />
+          <GroupHeading
+            id="group-branch"
+            icon="branches"
+            title={t('settings.group.branch_invoice')}
           />
           <Card>
             <CardHeader>
@@ -482,13 +491,16 @@ export default function SettingsPage() {
             )}
           </form>
 
+          <GroupHeading id="group-tax" icon="tax" title={t('settings.group.tax')} />
           <TaxProfileCard branchId={branch.id} canEdit={canEdit} />
 
+          <GroupHeading id="group-backup" icon="backup" title={t('settings.group.backup')} />
           <BackupManagementCard
             pharmacyName={form.pharmacy_name || branch.name}
             branchName={branch.name}
           />
 
+          <GroupHeading id="group-licence" icon="licence" title={t('settings.group.licence')} />
           <SoftwareLicenseCard />
         </section>
       )}
@@ -500,6 +512,7 @@ export default function SettingsPage() {
       <section aria-labelledby="scope-support" className="space-y-6">
         <ScopeHeading
           id="scope-support"
+          icon="support"
           title={t('settings.scope.support')}
           hint={t('settings.scope.support_hint')}
         />
@@ -1078,14 +1091,43 @@ function FieldInput({
 }
 
 /** One of the page's two scopes. A person must be able to tell which half of /settings they are in
- *  without reading the cards, and a role that has no system scope must not see the heading for one. */
-function ScopeHeading({ id, title, hint }: { id: string; title: string; hint: string }) {
+ *  without reading the cards, and a role that has no system scope must not see the heading for one.
+ *
+ *  The heading carries the glyph, and the glyph goes through IconSlot: the side is then a property
+ *  of the pair rather than something each heading decides, so the Arabic heading reads icon-first
+ *  from the right edge. The gate that measures icon sides had nothing to measure on this page -
+ *  every pair it found was the shell's chrome - because the page had no icon-and-label pair of its
+ *  own. A heading is the pair the screen actually has. */
+function ScopeHeading({
+  id,
+  icon,
+  title,
+  hint,
+}: {
+  id: string;
+  icon: IconName;
+  title: string;
+  hint: string;
+}) {
   return (
     <div className="space-y-1 border-b border-[var(--surface-edge)] pb-2">
       <h2 id={id} className="text-lg font-semibold">
-        {title}
+        <IconSlot icon={<Icon name={icon} size={18} />}>{title}</IconSlot>
       </h2>
       <p className="text-xs text-[var(--text-muted)]">{hint}</p>
     </div>
+  );
+}
+
+/** A named group inside a scope. The system scope holds four different jobs - the branch and what
+ *  it prints, the tax identity the receipt carries, the backup, and the licence - and they used to
+ *  be eight cards in a column with nothing between them, so a manager looking for the licence read
+ *  three unrelated cards first. The heading names the job and carries its glyph; it is an h3 under
+ *  the scope's h2 so the outline still says which half of the page this is. */
+function GroupHeading({ id, icon, title }: { id: string; icon: IconName; title: string }) {
+  return (
+    <h3 id={id} className="text-sm font-semibold text-[var(--text-muted)]">
+      <IconSlot icon={<Icon name={icon} size={16} />}>{title}</IconSlot>
+    </h3>
   );
 }

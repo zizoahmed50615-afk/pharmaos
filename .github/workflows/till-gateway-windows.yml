@@ -24,13 +24,28 @@ name: Till gateway — the acceptance gate on a hosted Windows runner
 on:
   push:
     branches: [integration, main]
+    # THE FILTER IS THE CLOSURE, NOT THE DIRECTORY. This ran `installer\build-installer.ps1`, which builds
+    # from apps/desktop and reads apps/api/src (build-installer.ps1:89 and :139), so a change to the API or
+    # the desktop app could break the gate this workflow exists for without triggering it - the same trap
+    # `apps/mobile/**` would have been. Listed by what the script actually reads.
     paths:
-      - 'installer/verify/**'
       - 'installer/**'
+      - 'apps/api/**'
+      - 'apps/desktop/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
       - '.github/workflows/till-gateway-windows.yml'
   pull_request:
     paths:
-      - 'installer/verify/**'
+      - 'installer/**'
+      - 'apps/api/**'
+      - 'apps/desktop/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
   workflow_dispatch:
 
 concurrency:

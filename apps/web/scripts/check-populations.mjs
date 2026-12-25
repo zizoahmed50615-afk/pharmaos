@@ -2,30 +2,47 @@
 /**
  * A DECLARATION AND AN EMISSION ARE TWO DIFFERENT FACTS.
  *
- * gate.mjs lists 93 gates in GATES, holds a POPULATION regex for the ones that must say how much they
- * measured, and fails a row whose sentence never appears. What nothing checked was that the sentence
- * appears AT ALL: `check:x-scroll` was wired with a regex for
- * 'population: N of M declared state(s) swept' while that line only printed when `--state` was passed,
- * so the row would have failed with NO POPULATION SENTENCE the first time anyone ran it - and nobody
- * had. Three times on 2026-12-20 a declared measurement was never emitted, and the first two were in
- * packs. The register had only ever been checked for the declaration.
+ * gate.mjs lists the gates in GATES, holds a POPULATION regex for the 21 that must say how much they measured,
+ * and fails a row whose sentence never appears. What nothing checked was that the sentence appears AT ALL:
+ * `check:x-scroll` was wired with a regex for 'population: N of M declared state(s) swept' while that line only
+ * printed when `--state` was passed, so the row would have failed with NO POPULATION SENTENCE the first time
+ * anyone ran it - and nobody had. Three times on 2026-12-20 a declared measurement was never emitted, and the
+ * first two were in packs. The register had only ever been checked for the declaration.
  *
- * So this runs the gates. For each row that declares a population sentence it executes the gate's own
- * command from apps/web/package.json, reads the combined output, and requires the regex to match it.
- * A row whose regex matches nothing is MISSING and fails, whatever its exit code was.
+ * IT READS THE REGISTER'S RECORD INSTEAD OF RUNNING THE GATES AGAIN. It used to re-run every declared row - 21
+ * rows, eight of them browser sweeps - immediately after check:register had run 15 of the same rows. Measured
+ * 25 Dec 2026 on run 51688362856: the register reached its verdict in 17m02s and this gate then spent 12+
+ * minutes running the same sweeps a second time, printing nothing while it did (its rows are printed after its
+ * loop), which read as a hang and made the most expensive part of the workflow run twice. check:register now
+ * matches each declared row's sentence from the output it already captured and writes it into its progress
+ * record; this gate compares the declaration against that record. One pass, one artifact.
  *
- * WHAT IS EXEMPT, AND WHY: a gate that exits 69 (NOT APPLICABLE - no pack on this machine, no database)
- * or 78 (COULD NOT RUN - a precondition is absent) measured nothing by definition and its own sentence
- * says why. Those are counted and named, not passed. Everything else must speak.
+ * WHAT THE RECORD CANNOT ANSWER FOR, IT STILL RUNS. Six of the 21 declared rows - check:icons,
+ * check:frame-pairs, check:pack-provenance, check:rawkeys, check:contrast-rendered, check:target-size - are not
+ * steps of check:all, so no register run can say anything about them. This gate runs those itself and names
+ * them. Reading the record for them would be a green about rows nothing ran, and that list is derived from
+ * check:all's own chain rather than typed here, so a row that joins or leaves the chain moves by itself.
  *
- * IT IS NOT A ROW IN THE RUNNER, because it runs every row: a gate that runs the runner would run
- * itself. `check:manifest --populations` is the arm that invokes it, and check-gate-manifest declares
- * the reason in NOT_IN_RUNNER so the absence is written down rather than inferred.
+ * WHAT IT REFUSES RATHER THAN GUESSES: no record, a record for another commit, a record written by a register
+ * that did not record populations, a record from a bounded or interrupted run. Each says NOT MEASURED, names
+ * what is missing and exits 78. `--run-the-gates` measures every declared row directly, for a lane with no
+ * register behind it; that is the old behaviour, kept and named rather than the default.
  *
- * Usage: node scripts/check-populations.mjs [--only a,b] [--timeout <seconds>] [--self-test]
+ * WHAT IS EXEMPT, AND WHY: a gate that exits 69 (NOT APPLICABLE - no pack on this machine, no database) or 78
+ * (COULD NOT RUN - a precondition is absent) measured nothing by definition and its own sentence says why. Those
+ * are counted and named, not passed. A gate that hits its ceiling (124) is named as HUNG: the register already
+ * reports it, and calling it a missing sentence would send the reader to the wrong file.
+ *
+ * IT IS NOT A ROW IN THE RUNNER: it reads the runner's record, and runs the six rows the runner cannot.
+ * `check:manifest --populations` is the arm that invokes it, and check-gate-manifest declares the reason in
+ * NOT_IN_RUNNER so the absence is written down rather than inferred.
+ *
+ * Usage: node scripts/check-populations.mjs [--record <file>] [--only a,b] [--run-the-gates] [--timeout <s>]
+ *        node scripts/check-populations.mjs --self-test
  */
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { spawnSync, execSync } from 'node:child_process';
+import { readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
@@ -73,9 +90,38 @@ if (orphans.length) {
   process.exit(1);
 }
 
+// WHICH DECLARED ROWS THE REGISTER CAN ANSWER FOR, DERIVED FROM ITS OWN CHAIN. check:all is read with the same
+// parse check:register uses, so the split cannot drift from the runner by someone forgetting to edit a list.
+const chain =
+  JSON.parse(readFileSync(join(WEB_DIR, 'package.json'), 'utf8')).scripts?.['check:all'] ?? '';
+const stepName = (piece) => {
+  const m = /^npm\s+(?:run\s+(?:-s\s+)?)?(\S.*)$/.exec(piece.trim());
+  return m ? m[1].trim() : piece.trim();
+};
+const chainSteps = chain.split('&&').map(stepName).filter(Boolean);
+const declaredRows = [...patterns.keys()];
+const fromRecord = declaredRows.filter((g) => chainSteps.includes(g));
+const measuredHere = declaredRows.filter((g) => !chainSteps.includes(g));
+
+// ONE ROW'S VERDICT FROM ONE RECORD ENTRY, IN ONE PLACE, SO THE TWO MODES CANNOT DISAGREE. `code: null` is the
+// finished register having no row for a declared gate: nothing ran it, which is not the same as it staying
+// silent, and the fix is to wire it rather than to make it speak.
+const classify = (entry) => {
+  if (entry.code === null) return 'not-recorded';
+  if (entry.population) return 'emitted';
+  if (entry.code === 69) return 'not-applicable';
+  if (entry.code === 78) return 'could-not-run';
+  if (entry.code === 124) return 'hung';
+  if (entry.crashed) return 'crashed';
+  if (entry.code !== 0) return 'exited-nonzero';
+  return 'said-nothing';
+};
+
 if (argv.includes('--self-test')) {
-  // BOTH DIRECTIONS, ON THE MATCHER ITSELF. A matcher that reports every row present is the defect this
-  // file exists for; a matcher that reports every row missing is a file nobody can use.
+  // BOTH DIRECTIONS, ON THE MATCHER AND ON THE CLASSIFIER. A matcher that reports every row present is the
+  // defect this file exists for; a matcher that reports every row missing is a file nobody can use. A classifier
+  // is only worth having if a row with a sentence and a row without one land in different buckets, from a
+  // record, without the gate being run.
   const hit = patterns.get('check:x-scroll');
   const cases = [
     [
@@ -97,7 +143,52 @@ if (argv.includes('--self-test')) {
     if (got !== want) bad += 1;
     console.log(`  ${got === want ? 'ok  ' : 'FAIL'}  ${name} -> ${got}`);
   }
-  console.log(`self-test ${bad === 0 ? 'PASS' : 'FAIL'}: ${cases.length} cases, ${bad} failed`);
+  const buckets = [
+    [
+      'a recorded sentence is emitted',
+      { population: 'population: 22 page(s) swept', code: 0 },
+      'emitted',
+    ],
+    [
+      'a clean exit with no sentence is said-nothing',
+      { population: null, code: 0 },
+      'said-nothing',
+    ],
+    [
+      'a non-zero exit with no sentence is exited-nonzero',
+      { population: null, code: 1 },
+      'exited-nonzero',
+    ],
+    ['a crash signature is crashed', { population: null, code: 1, crashed: true }, 'crashed'],
+    ['69 is not applicable, not missing', { population: null, code: 69 }, 'not-applicable'],
+    ['78 is could-not-run, not missing', { population: null, code: 78 }, 'could-not-run'],
+    ['124 is a hang, not a missing sentence', { population: null, code: 124 }, 'hung'],
+    [
+      'no row in the record is not-recorded, not silent',
+      { population: null, code: null },
+      'not-recorded',
+    ],
+  ];
+  for (const [name, entry, want] of buckets) {
+    const got = classify(entry);
+    if (got !== want) bad += 1;
+    console.log(`  ${got === want ? 'ok  ' : 'FAIL'}  ${name} -> ${got}`);
+  }
+  // AND THE TWO MODES MUST SPLIT THE DECLARED ROWS BETWEEN THEM, with nothing in neither and nothing in both:
+  // a row answered twice is work done twice, a row answered by neither is a population nobody measures.
+  const both = fromRecord.filter((g) => measuredHere.includes(g));
+  const neither = declaredRows.filter((g) => !fromRecord.includes(g) && !measuredHere.includes(g));
+  const splitOk = both.length === 0 && neither.length === 0;
+  if (!splitOk) bad += 1;
+  console.log(
+    `  ${splitOk ? 'ok  ' : 'FAIL'}  every declared row is answered by exactly one mode -> ` +
+      `${fromRecord.length} from the record, ${measuredHere.length} measured here` +
+      (both.length ? `, ${both.length} in both` : '') +
+      (neither.length ? `, ${neither.length} in neither` : ''),
+  );
+  console.log(
+    `self-test ${bad === 0 ? 'PASS' : 'FAIL'}: ${cases.length + buckets.length + 1} cases, ${bad} failed`,
+  );
   process.exit(bad === 0 ? 0 : 1);
 }
 
@@ -115,84 +206,194 @@ if (onlyList) {
     process.exit(2);
   }
 }
+const wanted = (g) => !onlyList || onlyList.includes(g);
 const perGateMs = Number(value('--timeout', '300')) * 1000;
 
-const rows = [];
-for (const gate of gated) {
-  const pattern = patterns.get(gate);
-  if (!pattern) continue;
-  if (onlyList && !onlyList.includes(gate)) continue;
-  const command = JSON.parse(readFileSync(join(WEB_DIR, 'package.json'), 'utf8')).scripts?.[gate];
-  if (!command) {
-    rows.push({ gate, kind: 'no-script', matched: false });
-    continue;
+const shortSha = () => {
+  try {
+    return execSync('git rev-parse --short HEAD', { cwd: WEB_DIR, encoding: 'utf8' }).trim();
+  } catch {
+    return null;
   }
-  const started = Date.now();
-  const result = spawnSync('npm', ['run', gate, '--silent'], {
-    cwd: WEB_DIR,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: perGateMs,
+};
+
+// THE MEASUREMENT WITH NO RECORD BEHIND IT. Same spawn as before, one row at a time, same three-way split on
+// the exit code: it is the six rows the register does not run, or every row under --run-the-gates.
+const measureDirect = (gates) =>
+  gates.filter(wanted).map((gate) => {
+    const command = JSON.parse(readFileSync(join(WEB_DIR, 'package.json'), 'utf8')).scripts?.[gate];
+    if (!command) {
+      return {
+        step: gate,
+        code: 127,
+        population: null,
+        tail: '(no such script in package.json)',
+        crashed: false,
+      };
+    }
+    const started = Date.now();
+    const result = spawnSync('npm', ['run', gate, '--silent'], {
+      cwd: WEB_DIR,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: perGateMs,
+    });
+    const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
+    const matched = patterns.get(gate).exec(output);
+    // spawnSync reports its own timeout as an error and a null status; 124 is this repository's HUNG code.
+    const code = result.signal || result.status === null ? 124 : (result.status ?? 1);
+    return {
+      step: gate,
+      code,
+      population: matched ? matched[0].trim() : null,
+      tail: (output.trim().split('\n').filter(Boolean).pop() ?? '').slice(0, 300),
+      crashed: /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m.test(output),
+      seconds: ((Date.now() - started) / 1000).toFixed(1),
+    };
   });
-  const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
-  const matched = pattern.exec(output);
-  const kind =
-    result.status === 69
-      ? 'not-applicable'
-      : result.status === 78
-        ? 'could-not-run'
-        : result.signal || result.status === null
-          ? 'timed-out'
-          : 'ran';
-  rows.push({
-    gate,
-    kind,
-    status: result.status,
-    matched: Boolean(matched),
-    sentence: matched ? matched[0].trim() : null,
-    seconds,
-    tail: (output.trim().split('\n').filter(Boolean).pop() ?? '').slice(0, 90),
-    body: output.slice(0, 4000),
-  });
+
+// THE RECORD, OR A REFUSAL THAT NAMES WHAT IS MISSING. Every branch is a different reason a record cannot be
+// read as a measurement, and each exits 78 rather than reporting a pass over rows nobody ran.
+const loadRecord = () => {
+  const here = shortSha();
+  const path =
+    value('--record', null) ??
+    (here ? join(tmpdir(), 'pharmaos-register', `progress-${here}.json`) : null);
+  if (!path)
+    return { error: 'cannot read the commit from git, so there is no record path to look for' };
+  if (!existsSync(path)) {
+    return { error: `no register record at ${path} - check:register writes one after every step` };
+  }
+  let data;
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    return {
+      error: `the register record at ${path} is not JSON (${String(error.message).split('\n')[0]})`,
+    };
+  }
+  if (here && data.commit && data.commit !== here) {
+    return {
+      error: `the record at ${path} is for ${data.commit} and this tree is ${here} - a record from another commit is not a measurement of this one`,
+    };
+  }
+  if (!Array.isArray(data.steps)) return { error: `the record at ${path} has no steps array` };
+  if (data.records_populations !== true) {
+    return {
+      error: `the record at ${path} was written by a register that did not record population sentences - re-run check:register, or measure every row directly with --run-the-gates`,
+    };
+  }
+  if (!data.finished_at) {
+    return {
+      error: `the register that wrote ${path} never finished (${data.steps.length} step(s) recorded) - the rows after its last step were never run, so this gate cannot judge them`,
+    };
+  }
+  if (data.bounded === true) {
+    return {
+      error: `the record at ${path} came from a bounded run that started at "${data.started_at_step}" - the steps before it never ran, so it is not a measurement of the whole chain`,
+    };
+  }
+  return { data, path };
+};
+
+let entries;
+let recordPath = null;
+if (argv.includes('--run-the-gates')) {
+  console.log(
+    'check-populations: --run-the-gates - measuring every declared row directly, no record read',
+  );
+  entries = measureDirect(declaredRows);
+} else {
+  const loaded = loadRecord();
+  if (loaded.error) {
+    console.error(`check-populations: NOT MEASURED - ${loaded.error}`);
+    console.error(
+      `  a declaration checked against nothing reads as coverage, so this gate makes no verdict on the tree: ` +
+        `${fromRecord.length} declared row(s) can only be answered from a register record (${fromRecord.join(', ')})`,
+    );
+    console.error(
+      '  run `npm run check:register` first, or measure every row directly with `--run-the-gates`',
+    );
+    process.exit(78);
+  }
+  recordPath = loaded.path;
+  const byStep = new Map(loaded.data.steps.map((s) => [s.step, s]));
+  entries = [];
+  for (const gate of fromRecord) {
+    const entry = byStep.get(gate);
+    entries.push(
+      entry
+        ? { ...entry, step: gate, source: 'record' }
+        : {
+            step: gate,
+            code: null,
+            population: null,
+            tail: '(no row in the register record)',
+            source: 'record',
+          },
+    );
+  }
+  entries.push(...measureDirect(measuredHere).map((e) => ({ ...e, source: 'direct' })));
 }
 
-// THREE WAYS A GATE FAILS TO SAY WHAT IT MEASURED, AND THEY ARE NOT ONE THING. On 22 Dec three rows
-// were "MISSING" and each was a different bug: check:rawkeys threw at import, so its output was a stack
-// and Node's version banner; check:painted and check:x-scroll ran clean over a page that had never been
-// built. Collapsing them into one word sends the reader to the wrong file, so the exit code decides the
-// column: a crash signature with a non-zero status is CRASHED, any other non-zero status is
-// EXITED-NONZERO, and a zero status with no sentence is SAID-NOTHING. All three fail; none is exempt.
-const crashSignature = /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m;
-const missing = rows.filter((r) => !r.matched && r.kind === 'ran');
-const crashed = missing.filter((r) => crashSignature.test(r.tail + '\n' + (r.body ?? '')));
-const nonzero = missing.filter((r) => !crashed.includes(r) && r.status !== 0);
-const saidNothing = missing.filter((r) => !crashed.includes(r) && r.status === 0);
-const exempt = rows.filter((r) => !r.matched && r.kind !== 'ran');
-const emitted = rows.filter((r) => r.matched);
+const rows = entries
+  .filter((e) => wanted(e.step))
+  .map((entry) => ({ ...entry, kind: classify(entry) }));
+const crashed = rows.filter((r) => r.kind === 'crashed');
+const nonzero = rows.filter((r) => r.kind === 'exited-nonzero');
+const saidNothing = rows.filter((r) => r.kind === 'said-nothing');
+const hung = rows.filter((r) => r.kind === 'hung');
+const exempt = rows.filter((r) => r.kind === 'not-applicable' || r.kind === 'could-not-run');
+const unrun = rows.filter((r) => r.kind === 'not-recorded');
+const emitted = rows.filter((r) => r.kind === 'emitted');
+const missing = rows.filter(
+  (r) => r.kind === 'crashed' || r.kind === 'exited-nonzero' || r.kind === 'said-nothing',
+);
+
+const LABELS = {
+  emitted: 'EMITTED',
+  'not-recorded': 'NOT RECORDED',
+  'not-applicable': 'NOT APPLICABLE',
+  'could-not-run': 'COULD NOT RUN',
+  hung: 'HUNG',
+  crashed: 'CRASHED',
+  'exited-nonzero': 'MISSING',
+  'said-nothing': 'MISSING',
+};
 for (const row of rows) {
-  const label = row.matched ? 'EMITTED' : row.kind === 'ran' ? 'MISSING' : row.kind.toUpperCase();
+  const detail = row.population ? `«${row.population}»` : row.tail || '(no output)';
   console.log(
-    `  ${label.padEnd(14)} ${row.gate.padEnd(24)} ${row.matched ? `«${row.sentence}»` : row.tail || '(no output)'}`,
+    `  ${LABELS[row.kind].padEnd(14)} ${row.step.padEnd(24)} ${detail}` +
+      (row.source === 'direct' ? '   [measured here: no register step runs it]' : ''),
   );
 }
+
+const directCount = rows.filter((r) => r.source === 'direct').length;
 console.log(
-  `populations: ${emitted.length} of ${rows.length} gate(s) emitted their declared sentence; not emitted: ` +
+  `populations: ${emitted.length} of ${rows.length} gate(s) emitted their declared sentence ` +
+    `(${rows.length - directCount} read from the register's record${recordPath ? ` at ${recordPath}` : ''}, ` +
+    `${directCount} measured here because no register step runs them); not emitted: ` +
     `${crashed.length} crashed, ${nonzero.length} exited non-zero without a sentence, ` +
-    `${saidNothing.length} printed nothing and exited zero, ${exempt.length} exempt (not applicable or could not run)`,
+    `${saidNothing.length} printed nothing and exited zero, ${hung.length} hung, ${unrun.length} not in the record, ` +
+    `${exempt.length} exempt (not applicable or could not run)`,
 );
-if (missing.length) {
-  const name = (list, why) =>
-    list.map((r) => `${r.gate} (${why}, exit ${r.status})`).join(', ');
+if (missing.length || unrun.length) {
+  const name = (list, why) => list.map((r) => `${r.step} (${why}, exit ${r.code})`).join(', ');
   const parts = [
     crashed.length ? `CRASHED: ${name(crashed, 'a stack or a Node banner')}` : '',
-    nonzero.length ? `EXITED NON-ZERO WITHOUT A SENTENCE: ${name(nonzero, 'a status and no count')}` : '',
-    saidNothing.length ? `PRINTED NOTHING AND EXITED ZERO: ${name(saidNothing, 'a clean exit over no population')}` : '',
+    nonzero.length
+      ? `EXITED NON-ZERO WITHOUT A SENTENCE: ${name(nonzero, 'a status and no count')}`
+      : '',
+    saidNothing.length
+      ? `PRINTED NOTHING AND EXITED ZERO: ${name(saidNothing, 'a clean exit over no population')}`
+      : '',
+    unrun.length ? `NOT IN THE REGISTER RECORD: ${name(unrun, 'no row, so nothing ran it')}` : '',
   ].filter(Boolean);
   console.log(
     `\nFAIL: ${parts.join('; ')}. Each declares a population sentence in gate.mjs and never printed it, and ` +
-      'the three are different failures: a crash is a broken gate, a non-zero exit is a gate that decided ' +
-      'nothing, and a clean exit with no sentence is a gate that measured an empty set and called it a day.',
+      'the four are different failures: a crash is a broken gate, a non-zero exit is a gate that decided ' +
+      'nothing, a clean exit with no sentence is a gate that measured an empty set and called it a day, and a ' +
+      'row the register does not run is a declaration with no machine behind it.',
   );
   process.exit(1);
 }

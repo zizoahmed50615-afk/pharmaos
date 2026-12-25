@@ -31,8 +31,8 @@ concurrency:
 jobs:
   register:
     # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
-    # check:populations runs every row that declares a population sentence - so inside a loop that runs
-    # gates, each one runs the register again. Measured 23 Dec 2026: both were killed at that loop's
+    # check:populations reads the record that run writes - so inside a loop that runs gates, the first would
+    # run the register again and the second would have nothing to read. Measured 23 Dec 2026: both were killed at that loop's
     # 900-second ceiling and the step reported "NOT A GREEN RUN: 2 gate(s) abstained" with no defect
     # behind either. They are the two gates that answer "does the whole register run, in order, without a
     # kill" - a real question with a real failure mode (a killed run reported 140 PASS lines and no FAIL
@@ -109,15 +109,20 @@ jobs:
             exit 1
           fi
           exit "$rc"
-      # check:populations is the other aggregate: it runs every row that declares a population sentence,
-      # which is why it cannot be a row in the runner. It comes second because check:register is the one
-      # whose interruption mode this job exists for.
+      # check:populations is the other aggregate: it compares every declared population sentence against the
+      # record check:register has just written, and runs directly only the six declared rows that are not steps
+      # of check:all. It used to re-run all 21 declared rows - eight of them browser sweeps - immediately after
+      # the register had run 15 of the same rows, and that duplication is where this job's extra twelve minutes
+      # went on 25 Dec 2026 (run 51688362856: register 17m02s, then twelve minutes of the same sweeps again,
+      # printing nothing because that gate printed its rows after its loop). It must stay in THIS job: the
+      # record is a file under /tmp, and a separate job would read nothing and call it a pass. It comes second
+      # because check:register is the one whose interruption mode this job exists for.
       # if: always(), BECAUSE TWO AGGREGATES ARE NOT A CHAIN. check:populations has never run in its
       # life, in any job, because it sits behind check:register and that chain stops at the first red -
       # measured 24 Dec 2026, four aggregate runs and four times skipped. An aggregate reachable only
       # through a green aggregate is not a second aggregate. The job still fails if either failed:
       # a failed step fails the job, and this step's own verdict is now always its own.
-      - name: check:populations — every row that declares a population sentence
+      - name: check:populations — every declared sentence, read from the register's record
         if: always()
         working-directory: apps/web
         run: |

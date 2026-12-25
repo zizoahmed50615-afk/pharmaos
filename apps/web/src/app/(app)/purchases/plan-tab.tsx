@@ -452,7 +452,11 @@ export function PlanTab() {
           {liveQuery.isLoading ? (
             <p className="mt-1 text-sm text-ink-muted">{t('plan.live_loading')}</p>
           ) : liveQuery.isError ? (
-            <p className="mt-1 text-sm text-ink-muted">
+            // A FAILURE THAT IS PAINTED AND NOT ANNOUNCED IS A FAILURE A SCREEN READER NEVER HEARS.
+            // role="alert" is the whole fix: the sentence appears on screen, so it must appear in the
+            // accessibility tree as a change, not as text that was always there. This was the last of
+            // the nineteen the announced-errors gate was built for (todo-01MA8JKWNMYF15FWN9XPG4308W).
+            <p role="alert" className="mt-1 text-sm text-ink-muted">
               {formatApiErrorMessage({
                 code:
                   liveQuery.error instanceof ApiRequestError

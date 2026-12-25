@@ -65,7 +65,9 @@ if (steps.length < 10) {
 if (process.argv.includes('--list')) {
   console.log(`check register: ${steps.length} step(s) read from check:all`);
   steps.forEach((s, i) =>
-    console.log(`${String(i + 1).padStart(2)}. ${s}${s in (pkg.scripts ?? {}) ? '' : '   <-- NO SUCH SCRIPT'}`),
+    console.log(
+      `${String(i + 1).padStart(2)}. ${s}${s in (pkg.scripts ?? {}) ? '' : '   <-- NO SUCH SCRIPT'}`,
+    ),
   );
   process.exit(0);
 }
@@ -78,6 +80,40 @@ if (absent.length > 0) {
       'nothing, which reads as a red gate; the register did not measure these, so it makes no verdict on the tree.',
   );
   process.exit(78);
+}
+
+// A GATE THAT KNOWS ITS OWN POPULATION SAYS IT ONCE, IN THE RUN THAT ALREADY HAPPENED.
+// check:populations used to RE-RUN every row that declares a population sentence - 21 rows, eight of them
+// browser sweeps - right after this register had run 15 of the same rows. Measured 25 Dec 2026 on run
+// 51688362856: the register reached its verdict in 17m02s and the workflow then spent 12+ minutes running
+// the same sweeps a second time, printing nothing while it did (that gate prints its rows after its loop),
+// which read as a hang and made the most expensive part of the workflow run twice. So the sentence is
+// matched HERE, from output this run already captured, and written into the record; check:populations
+// compares the declaration against the record instead of running the gates again.
+// NOTHING IS SKIPPED. Six of the 21 declared rows are not steps of check:all at all, so no register run can
+// answer for them; check:populations still runs those itself and names them. Inheriting silence for a row
+// nothing ran would be a green about an empty population, which is the defect this file exists for.
+// A PARSE THAT FAILS MUST NOT BREAK THE REGISTER: no map means no population fields, one line saying so,
+// and check:populations then refuses the record rather than reading absence as a pass.
+const POPULATION_MAP = (() => {
+  try {
+    const src = readFileSync(join(WEB, 'scripts/gate.mjs'), 'utf8');
+    const block = src.match(/const POPULATION = \{([\s\S]*?)\n\};/);
+    if (!block) return new Map();
+    const map = new Map();
+    for (const line of block[1].split('\n')) {
+      const m = line.match(/^\s*'([^']+)':\s*\/(.+)\/,\s*$/);
+      if (m) map.set(m[1], new RegExp(m[2]));
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+})();
+if (POPULATION_MAP.size === 0) {
+  console.log(
+    '  NOTE  no population map could be read from scripts/gate.mjs - this run records no population sentences, and check:populations will refuse the record rather than read absence as a pass',
+  );
 }
 
 const arg = (name, fallback = null) => {
@@ -127,9 +163,100 @@ if (from && start === 0 && steps[0] !== from) {
 const progress = existsSync(progressPath)
   ? JSON.parse(readFileSync(progressPath, 'utf8'))
   : { commit: sha, started_at: new Date().toISOString(), steps: [], cut: null };
-const record = (step, code, ms, firstLine = '') => {
-  progress.steps.push({ step, code, ms, first_line: firstLine });
+// ONE ROW PER GATE, IN THE JOB SUMMARY, BECAUSE THE CI UI SHOWS ONE STEP - AND IT IS REWRITTEN AFTER EVERY
+// STEP, BECAUSE A VERDICT NOBODY CAN READ IS NOT DELIVERED.
+// check:register is a single process that spawns each of check:all's steps as a child, so GitHub renders one
+// step whatever happens inside it: seven red gates look like one red step, and a reader cannot take them one
+// at a time because they cannot see them one at a time. The summary is the cheapest place to put them where
+// a person looks, and it is written from the same record the verdict comes from, so it cannot disagree with
+// it. IT USED TO BE WRITTEN ONCE, AT THE END, and on 25 Dec 2026 that cost the reader the verdict: the
+// register reached a RED at 17m02s and the red list was invisible for as long as the next step ran, because
+// the only other place it existed was a job log GitHub does not serve until the job ends. A verdict that
+// exists on a machine and cannot be read until everything after it finishes is a delivery problem, not a
+// measurement problem. The block is REPLACED on each write - read the file, cut at the marker, append the
+// current table - so the summary always shows one table and never a growing stack of stale ones.
+const SUMMARY_MARK = '### check:register — one row per gate';
+const writeSummary = () => {
+  const out = process.env.GITHUB_STEP_SUMMARY;
+  if (!out) return;
+  const declaredCount = steps.length;
+  const ranCount = progress.steps.length;
+  const greenCount = progress.steps.filter((s) => s.code === 0).length;
+  const notGreenCount = progress.steps.filter((s) => s.code !== 0).length;
+  const declaredRows = [...POPULATION_MAP.keys()].filter((g) => steps.includes(g));
+  const emittedRows = declaredRows.filter(
+    (g) => progress.steps.find((s) => s.step === g)?.population,
+  );
+  const lines = [];
+  lines.push(SUMMARY_MARK);
+  lines.push('');
+  lines.push(
+    `\`${sha}\` — ${ranCount} ran of ${declaredCount} declared, ${greenCount} green, ${notGreenCount} not green` +
+      (progress.finished_at
+        ? ' — **finished**'
+        : ' — **still running**, this table grows after every step'),
+  );
+  lines.push('');
+  if (declaredRows.length) {
+    const silent = declaredRows.filter((g) => !emittedRows.includes(g));
+    lines.push(
+      `population sentences: ${emittedRows.length} of ${declaredRows.length} declared row(s) in this chain emitted theirs` +
+        (silent.length
+          ? ` — not emitted by: ${silent
+              .map((g) => (progress.steps.find((s) => s.step === g) ? g : `${g} (not run yet)`))
+              .join(', ')}`
+          : ''),
+    );
+    lines.push('');
+  }
+  lines.push('| # | gate | verdict | ms | population | first line of what it said |');
+  lines.push('| - | ---- | ------- | -- | ---------- | -------------------------- |');
+  steps.forEach((name, i) => {
+    const row = progress.steps.find((s) => s.step === name);
+    const verdict =
+      row === undefined
+        ? progress.finished_at
+          ? 'did not run'
+          : 'not yet'
+        : row.code === 0
+          ? 'pass'
+          : row.code === 124
+            ? 'HUNG - hit its ceiling'
+            : `exit ${row.code}`;
+    const ms = row?.ms ?? '';
+    const pop = (row?.population ? `«${row.population}»` : '').replace(/\|/g, '\\|');
+    const said = (row?.first_line ?? '').replace(/\|/g, '\\|').slice(0, 160);
+    lines.push(`| ${i + 1} | ${name} | ${verdict} | ${ms} | ${pop} | ${said} |`);
+  });
+  try {
+    const existing = existsSync(out) ? readFileSync(out, 'utf8') : '';
+    const at = existing.indexOf(SUMMARY_MARK);
+    writeFileSync(out, `${at === -1 ? existing : existing.slice(0, at)}${lines.join('\n')}\n`);
+  } catch {
+    // A summary that cannot be written must not change the verdict.
+  }
+};
+
+const record = (step, code, ms, firstLine = '', said = '') => {
+  // THE POPULATION SENTENCE IS A FACT THIS RUN ALREADY HAS. Matching it here costs one regex over output that
+  // is in memory; re-running the gate to find it costs the gate again. `tail` and `crashed` travel with it so
+  // check:populations can still tell a crash from a clean exit that said nothing, without the record holding
+  // every gate's whole output.
+  const pattern = POPULATION_MAP.get(step);
+  const sentence = pattern ? (said.match(pattern)?.[0]?.trim() ?? null) : null;
+  progress.steps.push({
+    step,
+    code,
+    ms,
+    first_line: firstLine,
+    declares_population: Boolean(pattern),
+    population: sentence,
+    tail: (said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '').slice(0, 300),
+    crashed: /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m.test(said),
+  });
   writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
+  // The summary is rewritten with every step, so the verdict is readable while later steps still run.
+  writeSummary();
 };
 
 // A RUN THAT IS KILLED WRITES ITS OWN OBITUARY. SIGTERM/SIGINT arrive on the shell's timeout and on a
@@ -212,6 +339,7 @@ for (let i = start; i < steps.length; i += 1) {
     code,
     ms,
     (said.split('\n').find((line) => line.trim().length > 0) ?? '').trim().slice(0, 200),
+    said,
   );
   if (code !== 0) {
     // A HANG IS ALREADY REPORTED, and the branches below would report it a second time as "killed by
@@ -287,45 +415,15 @@ for (let i = start; i < steps.length; i += 1) {
   }
 }
 
-// ONE ROW PER GATE, IN THE JOB SUMMARY, BECAUSE THE CI UI SHOWS ONE STEP.
-// check:register is a single process that spawns each of check:all's steps as a child, so GitHub renders
-// one step whatever happens inside it: seven red gates look like one red step, and a reader cannot take
-// them one at a time because they cannot see them one at a time. The summary is the cheapest place to put
-// them where a person looks, and it is written from the same record the verdict comes from, so it cannot
-// disagree with it.
-const writeSummary = () => {
-  const out = process.env.GITHUB_STEP_SUMMARY;
-  if (!out) return;
-  const lines = [];
-  lines.push('### check:register — one row per gate');
-  lines.push('');
-  lines.push(`\`${sha}\` — ${progress.steps.length} ran of ${steps.length} declared, ` +
-    `${progress.steps.filter((s) => s.code === 0).length} green, ` +
-    `${progress.steps.filter((s) => s.code !== 0).length} not green`);
-  lines.push('');
-  lines.push('| # | gate | verdict | ms | first line of what it said |');
-  lines.push('| - | ---- | ------- | -- | -------------------------- |');
-  steps.forEach((name, i) => {
-    const row = progress.steps.find((s) => s.step === name);
-    const verdict =
-      row === undefined
-        ? 'did not run'
-        : row.code === 0
-          ? 'pass'
-          : row.code === 124
-            ? 'HUNG - hit its ceiling'
-            : `exit ${row.code}`;
-    const ms = row?.ms ?? '';
-    const said = (row?.first_line ?? '').replace(/\|/g, '\\|').slice(0, 160);
-    lines.push(`| ${i + 1} | ${name} | ${verdict} | ${ms} | ${said} |`);
-  });
-  try {
-    appendFileSync(out, `${lines.join('\n')}\n`);
-  } catch {
-    // A summary that cannot be written must not change the verdict.
-  }
-};
-
+// A RECORD THAT CANNOT SAY WHETHER IT FINISHED IS NOT A RECORD. check:populations reads this file: a run that
+// was cut, and a run that started partway with --from, must not look like a run whose rows were silent. Both
+// facts are written down, and check:populations refuses such a record rather than guessing at it.
+progress.finished_at = new Date().toISOString();
+progress.declared = steps.length;
+progress.started_at_step = start;
+progress.bounded = start > 0;
+progress.records_populations = POPULATION_MAP.size > 0;
+writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
 writeSummary();
 
 const green = progress.steps.filter((s) => s.code === 0).length;
@@ -340,9 +438,26 @@ const declared = steps.length;
 // run with STOPPED and the number of steps that never ran, which is honest about the gap but leaves
 // the tree measured only as far as the first failure - on 24 Dec 2026 that was step 36 of 63, and
 // the other 27 had never been asked anything on any run.
-console.log(
-  `\nREGISTER  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${excluded} excluded as aggregates`,
+// THE POPULATION SENTENCES ARE COUNTED IN THE SAME LINE AS EVERY OTHER POPULATION. The register runs 15 of the
+// 21 rows that declare one; the six it does not run are check:populations' own, and it names them. This line
+// states the count without judging it: the verdict on a silent row belongs to check:populations, and a number
+// reported in two places under two rules is how a counter starts disagreeing with itself.
+const declaredRows = [...POPULATION_MAP.keys()].filter((g) => steps.includes(g));
+const emittedRows = declaredRows.filter(
+  (g) => progress.steps.find((s) => s.step === g)?.population,
 );
+const silentRows = declaredRows.filter((g) => !emittedRows.includes(g));
+console.log(
+  `\nREGISTER (the whole chain)  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${excluded} excluded as aggregates` +
+    (declaredRows.length
+      ? `; population sentences ${emittedRows.length} of ${declaredRows.length} declared row(s) in this chain emitted`
+      : ''),
+);
+if (silentRows.length) {
+  console.log(
+    `      population sentences NOT emitted by: ${silentRows.join(', ')} - check:populations is the gate that judges this, not this line`,
+  );
+}
 if (failed.length > 0) {
   console.error(
     `\nFAIL  ${failed.length} step(s) red on ${sha}: ` +
@@ -360,6 +475,17 @@ if (notMeasured.length > 0) {
     `      every step that did run is above, with its own verdict. Progress: ${progressPath}`,
   );
   process.exit(78);
+}
+// A RUN THAT STARTED PARTWAY IS NOT THE REGISTER'S VERDICT, and it used to print "nothing left - the register is
+// complete" anyway. --from exists so a lane can re-measure a slice; the steps before the slice never ran, so the
+// sentence was false in exactly the way this file was written to stop. A red still exits 1 above; a bounded run
+// that is green exits 3 and says which steps it did not cover.
+if (start > 0) {
+  console.log(
+    `\nBOUNDED RUN  started at "${steps[start]}" - the ${start} step(s) before it did not run here, so this is ` +
+      `not the register's verdict on ${sha}. Progress: ${progressPath}`,
+  );
+  process.exit(3);
 }
 console.log(
   `\nPASS  ${progress.steps.length} step(s) ran, ${green} green, ${excluded} excluded as aggregates (${(progress.excluded ?? []).join(', ') || 'none'}), nothing left - the register is complete on ${sha}. Progress: ${progressPath}`,

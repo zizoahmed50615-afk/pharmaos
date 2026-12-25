@@ -49,20 +49,29 @@ const NOT_IN_RUNNER = {
   // These four have an npm script and a declaredManual entry keyed by FILE, because what they need is a
   // rendered bundle rather than a source tree; this map is keyed by script and is the other half of the
   // same declaration, so the script arm does not read them as orphans.
-  'check:cash-movements': 'declared manual at apps/web/harness/check-cash-movements.mjs - needs a rendered bundle (exit 78 on a stale one)',
-  'check:frame-height': 'declared manual at apps/web/harness/check-frame-height.mjs - needs a rendered bundle (exit 78 on a stale one)',
-  'check:numerals': 'declared manual at apps/web/harness/check-numerals.mjs - needs a rendered bundle (exit 78 on a stale one)',
-  'check:table-columns': 'declared manual at apps/web/harness/check-table-columns.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:cash-movements':
+    'declared manual at apps/web/harness/check-cash-movements.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:frame-height':
+    'declared manual at apps/web/harness/check-frame-height.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:numerals':
+    'declared manual at apps/web/harness/check-numerals.mjs - needs a rendered bundle (exit 78 on a stale one)',
+  'check:table-columns':
+    'declared manual at apps/web/harness/check-table-columns.mjs - needs a rendered bundle (exit 78 on a stale one)',
   'check:all': 'the aggregator itself, which the runner replaces',
   'check:icons:update': 'an update mode for check:icons, not a check',
   'check:text:plant': 'a plant mode that proves check:text can fail, not a check',
   'check:populations':
-    'node scripts/check-populations.mjs [--only a,b] [--timeout 300] - IT RUNS EVERY ROW THAT DECLARES A ' +
-    'POPULATION SENTENCE, so it cannot be a row in the runner: the runner would run it and it would run the ' +
-    'runner. It exists because a declaration and an emission are two different facts - check:x-scroll carried a ' +
-    'regex for a sentence it only printed with --state, and would have failed NO POPULATION SENTENCE the first ' +
-    'time anyone ran it, which nobody had. Invoked as `npm run check:manifest -- --populations` at push time; ' +
-    'its own --self-test proves the matcher both ways.',
+    'node scripts/check-populations.mjs [--record <file>] [--only a,b] [--run-the-gates] [--timeout 300] - IT READS ' +
+    "THE REGISTER'S RECORD, so it cannot be a row in the runner: it consumes what check:register wrote, and a row " +
+    'in the runner would either run beside the register with nothing to read or run the register again. It exists ' +
+    'because a declaration and an emission are two different facts - check:x-scroll carried a regex for a sentence ' +
+    'it only printed with --state, and would have failed NO POPULATION SENTENCE the first time anyone ran it, ' +
+    'which nobody had. It used to RE-RUN every declared row (21 rows, eight browser sweeps) immediately after the ' +
+    'register had run 15 of the same rows: measured 25 Dec 2026 on run 51688362856, the register reached its ' +
+    'verdict in 17m02s and the workflow then spent 12+ minutes running the same sweeps a second time while ' +
+    'printing nothing. It now compares the declaration against the record, and runs only the six declared rows ' +
+    'that are not steps of check:all. Invoked as `npm run check:manifest -- --populations` at push time; its own ' +
+    '--self-test proves the matcher and the classifier both ways.',
   'check:announced-errors':
     'node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
     "wiring is the release queue's: GATES and the check:all step list are the queue's alone. A rendered error message " +
@@ -148,12 +157,13 @@ const gated = [...block[1].matchAll(/^\s*'([^']+)',/gm)].map((m) => m[1]);
 const gateDuplicates = [...new Set(gated.filter((name, i) => gated.indexOf(name) !== i))];
 
 /**
- * THE ARM THAT RUNS THEM. Everything else in this file is a statement about the lists; this one is a statement
+ * THE ARM THAT CHECKS THEM. Everything else in this file is a statement about the lists; this one is a statement
  * about the gates' own output. A row can be in GATES, have a script, have a plant, and still never print the
  * population sentence its POPULATION regex demands - which is what check:x-scroll was doing when it was wired
- * without --state. `--populations` delegates to scripts/check-populations.mjs, which runs each such row and
- * requires the regex to match its output; the delegation keeps one implementation of the run and lets this file
- * be the place the arm is named.
+ * without --state. `--populations` delegates to scripts/check-populations.mjs, which reads from check:register's
+ * record the sentence each such row emitted and requires the declared regex to match it, running directly only
+ * the six declared rows that are not steps of check:all; the delegation keeps one implementation and lets this
+ * file be the place the arm is named.
  */
 if (process.argv.includes('--populations')) {
   const at = process.argv.indexOf('--populations');
@@ -309,12 +319,23 @@ const declaredManual = {
     'named outside the pattern the manifest walks: it existed, nothing invoked it, and the manifest could not see it ' +
     '- a naming convention deciding what gets audited. render.mjs records the absence in its provenance as ' +
     '"not called by any gate", which is a note, not an audit.',
+  'tools/design-rules/check-preflight-buckets.mjs':
+    'node tools/design-rules/check-preflight-buckets.mjs - NOT A GATE IN THE RUNNER, AND NOT A GATE OF THE ' +
+    'PRODUCT: it compares the bucket lists in tools/preflight/pre-land.sh against check:all, both ways, and it ' +
+    'runs first in pre-land.sh so a step that no bucket runs is named before the land rather than after it. It ' +
+    'reads the land chain, not the tree, so it cannot be a row of check:all: inside the register it would run ' +
+    'before the file it audits exists on a lane that has no pre-land step at all. The 18 steps of check:all that ' +
+    'no bucket and no direct call runs are pinned by name in KNOWN_UNCOVERED inside the script, and that list ' +
+    'may only fall.',
   'apps/web/scripts/check-populations.mjs':
-    'node scripts/check-populations.mjs [--only a,b] [--timeout 300] - IT RUNS EVERY ROW THAT DECLARES A ' +
-    'POPULATION SENTENCE, so it cannot be a row in the runner: the runner would run it and it would run the ' +
-    'runner. It exists because a declaration and an emission are two different facts - check:x-scroll carried a ' +
-    'regex for a sentence it only printed with --state and would have failed NO POPULATION SENTENCE the first ' +
-    'time anyone ran it, which nobody had. Invoked as `npm run check:manifest -- --populations` at push time.',
+    'node scripts/check-populations.mjs [--record <file>] [--only a,b] [--run-the-gates] [--timeout 300] - IT ' +
+    "READS THE REGISTER'S RECORD, so it cannot be a row in the runner: a row in the runner would either run " +
+    'beside the register with nothing to read or run the register again. It exists because a declaration and an ' +
+    'emission are two different facts - check:x-scroll carried a regex for a sentence it only printed with ' +
+    '--state and would have failed NO POPULATION SENTENCE the first time anyone ran it, which nobody had. It used ' +
+    'to re-run every declared row after the register had already run 15 of them; it now reads the record and ' +
+    'runs only the six declared rows that are not steps of check:all. Invoked as `npm run check:manifest -- ' +
+    '--populations` at push time.',
   'apps/web/harness/check-frame-pairs.mjs':
     'node harness/check-frame-pairs.mjs --shoot --dir /tmp/frame-pairs - NOT IN THE RUNNER: it shoots two frames ' +
     'per pair through render.mjs (35 seconds for two pairs) and compares their bytes. It answers a question no ' +
@@ -410,9 +431,7 @@ const scriptFor = (file) => {
 // the gate arrived red. The list lives in tools/design-rules/rescued-guards.json - one declaration, two
 // consumers - so a suite added there is accounted for in both places without a second sentence to drift.
 const rescuedScripts = new Set(
-  JSON.parse(
-    readFileSync(join(HERE, 'rescued-guards.json'), 'utf8'),
-  ).map((suite) => suite.script),
+  JSON.parse(readFileSync(join(HERE, 'rescued-guards.json'), 'utf8')).map((suite) => suite.script),
 );
 const invoked = [];
 const manual = [];
@@ -431,7 +450,9 @@ console.log(
 );
 for (const file of manual) console.log(`  manual: ${file} - ${declaredManual[file]}`);
 for (const { file, script } of byCi)
-  console.log(`  by CI: ${file} - the CI workflow runs \`${script}\` (root package.json: ${rootScripts[script]})`);
+  console.log(
+    `  by CI: ${file} - the CI workflow runs \`${script}\` (root package.json: ${rootScripts[script]})`,
+  );
 if (PLANT) {
   const caught = unaccounted.some((u) => u.file.endsWith('check-planted-orphan.mjs'));
   const rootSeen = byCi.some((u) => u.file.endsWith('check-planted-root-run.mjs'));
@@ -493,7 +514,9 @@ try {
   unmeasuredRatchet = [];
 }
 const ratchet = new Set(unmeasuredRatchet);
-const audited = gated.filter((name) => name in audit && !(audit[name]?.plant ?? '').startsWith('UNPROVEN'));
+const audited = gated.filter(
+  (name) => name in audit && !(audit[name]?.plant ?? '').startsWith('UNPROVEN'),
+);
 const inForm = audited.filter((name) => measured(audit[name]));
 const notInForm = audited.filter((name) => !measured(audit[name]));
 const newOffenders = notInForm.filter((name) => !ratchet.has(name));
@@ -673,13 +696,16 @@ const CI_ARRAY = (() => {
 })();
 let ciRatchet = { ceiling: 0, gates: [] };
 try {
-  ciRatchet = JSON.parse(readFileSync(join(ROOT, 'tools/design-rules/gates-run-nowhere.json'), 'utf8'));
+  ciRatchet = JSON.parse(
+    readFileSync(join(ROOT, 'tools/design-rules/gates-run-nowhere.json'), 'utf8'),
+  );
 } catch {
   ciRatchet = { ceiling: 0, gates: [] };
 }
 // A GATE THE STEP RUNS AND THE REGISTER DOES NOT IS NOT AUTOMATICALLY A DEFECT: check:announced-errors,
 // check:hidden-overlay and check:populations are declared outside the runner with their reasons (the first
-// two are not wired yet, the third runs the runner). What IS a defect is a name in neither place - a gate
+// two are not wired yet, the third reads the register's own record). What IS a defect is a name in neither
+// place - a gate
 // that runs on a machine and is written down nowhere the register can see.
 const ciUnknown = CI_ARRAY
   ? CI_ARRAY.filter((name) => !gated.includes(name) && !(name in NOT_IN_RUNNER))
@@ -799,7 +825,9 @@ const populationProof = (() => {
     }
   }
   const inRegister = new Set(gated);
-  const scriptOutsideRegister = scriptNames.filter((name) => !inRegister.has(name) && !(name in NOT_IN_RUNNER));
+  const scriptOutsideRegister = scriptNames.filter(
+    (name) => !inRegister.has(name) && !(name in NOT_IN_RUNNER),
+  );
   // The register's gates that NO source reaches: the ones that genuinely run on no machine. They are named
   // one by one rather than summarised, because "49" is a number and a list of 49 is a work queue.
   const listedButNeverMentioned = gated.filter((name) => !runs.has(name));
@@ -875,7 +903,8 @@ const tokenScan = (() => {
   // is the price of scanning prose instead of parsing structure, and it is cheaper to audit than a
   // regex that tries to tell a comment from a command.
   const MENTIONED_NOT_A_GATE = {
-    'check:api-contract': 'named in the step that explains why it runs in the API job instead of this one',
+    'check:api-contract':
+      'named in the step that explains why it runs in the API job instead of this one',
     'check:api-types': 'named in the same explanation; it exits 78 there for want of mypy',
     'check:coarse-frames': 'named in the same explanation; it needs a rendered pack',
     'check:all': 'the aggregate, named wherever the reason for not using it is written',
@@ -900,7 +929,9 @@ if (tokenScan.missing.length > 0) {
   console.log(
     `  IN THE REGISTER, MENTIONED BY NO FILE (${tokenScan.missing.length}): ${tokenScan.missing.join(', ')}`,
   );
-  console.log('  A gate no file mentions is a typo or a ghost. One of the two, and both are findings.');
+  console.log(
+    '  A gate no file mentions is a typo or a ghost. One of the two, and both are findings.',
+  );
 }
 if (tokenScan.unknown.length > 0) {
   canFailProblems.push('');
@@ -912,7 +943,9 @@ if (tokenScan.unknown.length > 0) {
   );
 }
 if (tokenScan.missing.length === 0 && tokenScan.unknown.length === 0) {
-  console.log('  both directions agree: every gate the register lists is named in a file, and every name a file uses is a gate the register knows.');
+  console.log(
+    '  both directions agree: every gate the register lists is named in a file, and every name a file uses is a gate the register knows.',
+  );
 }
 
 if (CI_ARRAY) {
@@ -936,7 +969,9 @@ if (CI_ARRAY) {
   // together, and the second is the one that says whether the first is the only problem left.
   let canFail = { proven_red: [], proven_running_floor: 0, unproven_running_ceiling: 0 };
   try {
-    canFail = JSON.parse(readFileSync(join(ROOT, 'tools/design-rules/gates-can-fail.json'), 'utf8'));
+    canFail = JSON.parse(
+      readFileSync(join(ROOT, 'tools/design-rules/gates-can-fail.json'), 'utf8'),
+    );
   } catch {
     canFail = { proven_red: [], proven_running_floor: 0, unproven_running_ceiling: 0 };
   }
@@ -994,8 +1029,11 @@ if (CI_ARRAY && runNowhere.length > (ciRatchet.ceiling ?? 0)) {
 if (scriptMismatch.length > 0) {
   failed = 1;
   console.log('\nA plant entry names a different script than the runner runs:');
-  for (const m of scriptMismatch) console.log(`  ${m.name}\n    register: ${m.runner}\n    plant:    ${m.plant}`);
-  console.log('A plant measured with another invocation proves another gate. Make them the same command.');
+  for (const m of scriptMismatch)
+    console.log(`  ${m.name}\n    register: ${m.runner}\n    plant:    ${m.plant}`);
+  console.log(
+    'A plant measured with another invocation proves another gate. Make them the same command.',
+  );
 }
 if (flagGap.length > 0) {
   failed = 1;
@@ -1010,7 +1048,9 @@ if (plantExtra.length > 0) {
   failed = 1;
   console.log('\nA plant entry passes a measurement flag the register does not:');
   for (const f of plantExtra)
-    console.log(`  ${f.name} plants with ${f.flags}\n    register: ${f.runner}\n    plant:    ${f.plant}`);
+    console.log(
+      `  ${f.name} plants with ${f.flags}\n    register: ${f.runner}\n    plant:    ${f.plant}`,
+    );
   console.log(
     'A plant-only mode is how a gate is proved; a measurement flag passed only by the plant means the plant measured a different invocation than the register performs.',
   );
@@ -1018,7 +1058,9 @@ if (plantExtra.length > 0) {
 if (gateDuplicates.length > 0) {
   failed = 1;
   console.log(`\nA gate is listed twice in the runner: ${gateDuplicates.join(', ')}`);
-  console.log('It runs twice, and every count over the runner is one too high per duplicate. Keep one row.');
+  console.log(
+    'It runs twice, and every count over the runner is one too high per duplicate. Keep one row.',
+  );
 }
 if (newOffenders.length > 0) {
   failed = 1;
@@ -1034,7 +1076,9 @@ if (ratchetDrift !== 0) {
   console.log(
     `\nThe plant ratchet and the tree disagree: ceiling ${ratchet.size}, measured ${notInForm.length}, difference ${ratchetDrift}.`,
   );
-  console.log(`  in the tree and not in the ratchet: ${notInForm.filter((n) => !ratchet.has(n)).join(', ') || 'none'}`);
+  console.log(
+    `  in the tree and not in the ratchet: ${notInForm.filter((n) => !ratchet.has(n)).join(', ') || 'none'}`,
+  );
   console.log(`  in the ratchet and not in the tree: ${staleRatchet.join(', ') || 'none'}`);
   console.log('Regenerate the ratchet in the same commit as the change that moved it.');
 }
@@ -1043,7 +1087,9 @@ if (staleRatchet.length > 0) {
   console.log(
     `\nThese plant entries are in measured form now, so their ratchet lines are allowances nobody can spend: ${staleRatchet.join(', ')}`,
   );
-  console.log(`Delete them from ${UNMEASURED}. A ratchet that does not fall when the work is done is a tolerance.`);
+  console.log(
+    `Delete them from ${UNMEASURED}. A ratchet that does not fall when the work is done is a tolerance.`,
+  );
 }
 if (unaudited.length > 0) {
   failed = 1;

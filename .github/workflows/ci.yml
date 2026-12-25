@@ -273,190 +273,19 @@ jobs:
           test -s /tmp/harness/dist/page.html
           echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
 
-      - name: The static register gates (the fifty nothing ran)
-        shell: bash
-        working-directory: apps/web
-        run: |
-          set -uo pipefail
-          failed=()
-          ran=()
-          abstained=()
-          timed_out=()
-          # TWO GATES CANNOT RUN INSIDE THIS LOOP, and both are aggregates rather than gates: check:register
-          # runs the same steps check:all runs (five spawnSync calls), and check:populations runs every row
-          # that declares a population sentence. Run from inside a loop that runs gates, each one runs the
-          # register again - measured 23 Dec 2026, both were killed by the loop's 900-second ceiling and the
-          # step reported them as NOT A GREEN RUN with no defect behind either. They belong in their own job
-          # with their own ceiling, not in a list of gates.
-          # THE LIST IS NAMED BEFORE ANY MEMBER RUNS.
-          # A killed run used to leave the summary saying "ran 58 of the workflow's list": a difference,
-          # not a population. Declaring the members as a value means the summary can name the ones a kill
-          # never reached, because the list outlives the kill and a count does not.
-          declared=(
-            check:announced-errors
-            check:arabic-units
-            check:bidi-isolation
-            check:build
-            check:calc-spacing
-            check:cause-arms
-            check:conflict-markers
-            check:controls
-            check:date-inputs
-            check:dateformat
-            check:dynamic-keys
-            check:error-chrome
-            check:escapes
-            check:fixtures-queue
-            check:focus
-            check:frames-provenance
-            check:gate-subjects
-            check:harness-parses
-            check:hidden-facts
-            check:hidden-overlay
-            check:jsx-comment-text
-            check:lock-matches-manifest
-            check:manifest
-            check:migration-immutability
-            check:migration-versions
-            check:option-labels
-            check:packaged-trust
-            check:permission-callsites
-            check:perm-coverage
-            check:permission-strings
-            check:permissions-source
-            check:primitives
-            check:printed-equals-compared
-            check:rehearsal-key
-            check:rescued
-            check:route-coverage
-            check:state-copy-literals
-            check:state-pages
-            check:state-params
-            check:statecolour
-            check:statehierarchy
-            check:states-queue
-            check:stateshape
-            check:theme-tokens
-            check:three-states
-            check:title-facts
-            check:token-params
-            check:token-params-proves
-            check:use-before-define
-          )
-          for gate in "${declared[@]}"; do
-            echo "== $gate"
-            ran+=("$gate")
-            # `|| rc=$?` and not a bare call followed by `rc=$?`: GitHub's bash shell runs with -e, so a
-            # failing gate killed the whole step at the first red and the rest of the list never ran -
-            # measured 22 Dec 2026, the run stopped at check:migration-versions and reported one gate
-            # out of eleven. A loop that stops at the first failure reports a smaller population than it
-            # names, which is the defect this loop exists to remove.
-            # A GATE THAT HANGS IS NOT A GATE THAT PASSED. Each gate gets its own ceiling; exit 124
-            # means the timeout fired, and that is recorded as an abstention with the gate named,
-            # never as green and never as silently absent. Measured 22 Dec 2026: with the loop
-            # running every gate to the end, check:populations alone can outlast the job's ceiling.
-            rc=0
-            timeout 900 pnpm run "$gate" || rc=$?
-            if [ "$rc" = 124 ]; then
-              timed_out+=("$gate")
-            elif [ "$rc" = 78 ]; then
-              # AN ABSTENTION IS NOT A PASS AND NOT A FAILURE. Exit 78 means the gate could not measure
-              # (no interpreter, no ref, no artifact) and said so. Counting it as a pass is how a gate
-              # that checks nothing reads as coverage; counting it as red makes an honest abstention
-              # indistinguishable from a defect. It is recorded, named, and reported.
-              abstained+=("$gate")
-            elif [ "$rc" != 0 ]; then
-              failed+=("$gate")
-              # One annotation per failing gate, because the job log needs a token to
-              # read and a list nobody can read is the same as no list. Measured 21 Dec:
-              # the first run of this step failed and its output was invisible from
-              # outside the runner.
-              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
-            fi
-          done
-          # THE SUMMARY CARRIES THE WHOLE LIST, BECAUSE THE ANNOTATIONS DO NOT. GitHub truncates a
-          # step's annotations; on 22 Dec the API returned ten of the twelve real failures, and a
-          # report written from that list disagreed with the run. The count is printed next to the
-          # list so a truncated view can never again be mistaken for the population.
-          abstained+=("${timed_out[@]}")
-          measured=$(( ${#ran[@]} - ${#failed[@]} - ${#abstained[@]} ))
-          # THE COUNTS GO TO THE LOG AS WELL AS THE SUMMARY. The table below is written to
-          # GITHUB_STEP_SUMMARY, which is only visible on the run page - so a reader of the job log (and the
-          # API, and anything that greps a log) saw the FAILED GATES line and never the population it was
-          # taken over. Measured 23 Dec 2026: the step's log ended with the abstention error and no counts.
-          echo "static register gates: measured ${measured}, failed ${#failed[@]}, not measured ${#abstained[@]}, of ${#ran[@]} run of ${#declared[@]} declared" 
-          {
-            echo "### Static register gates"
-            echo ""
-            echo "| measured | failed | not measured |"
-            echo "| --- | --- | --- |"
-            echo "| $measured | ${#failed[@]} | ${#abstained[@]} |"
-            echo ""
-            echo "ran ${#ran[@]} of the workflow's list"
-            # NAMES, NOT A COUNT. This is what makes a killed run readable: a gate the step never
-            # reached is listed here rather than left as the remainder of an arithmetic sum.
-            not_reached=()
-            for g in "${declared[@]}"; do
-              case " ${ran[*]} " in
-                *" $g "*) ;;
-                *) not_reached+=("$g") ;;
-              esac
-            done
-            if [ ${#not_reached[@]} -gt 0 ]; then
-              echo ""
-              echo "**NOT REACHED (${#not_reached[@]}) - no verdict was produced on these:** ${not_reached[*]}"
-              echo ""
-              echo "NOT REACHED: ${not_reached[*]}"
-            fi
-            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed (${#failed[@]}):** ${failed[*]}"; fi
-            if [ ${#abstained[@]} -gt 0 ]; then echo ""; echo "**Not measured (${#abstained[@]}):** ${abstained[*]}"; fi
-            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Timed out, not measured (${#timed_out[@]}):** ${timed_out[*]}"; fi
-          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-          if [ ${#failed[@]} -gt 0 ]; then
-            echo ""
-            echo "FAILED GATES (${#failed[@]}): ${failed[*]}"
-            exit 1
-          fi
-          # AN ABSTENTION COUNT IS A PROMISE, NOT A FOOTNOTE. The three gates this job cannot decide
-          # (check:api-contract, check:api-types, check:coarse-frames) are excluded from the list by
-          # name, so in this loop the declared number of gates that may abstain is ZERO. A run where
-          # anything abstains is not a green run: it is a green run about fewer gates than it names,
-          # and the summary above says which. Measured 22 Dec 2026: the job was green about twenty
-          # gates and silent about two.
-          DECLARED_ABSTENTIONS=0
-          if [ ${#abstained[@]} -ne "$DECLARED_ABSTENTIONS" ]; then
-            echo "::error title=abstentions::${#abstained[@]} gate(s) did not measure: ${abstained[*]}"
-            echo "NOT A GREEN RUN: ${#abstained[@]} gate(s) abstained, and this loop declares $DECLARED_ABSTENTIONS"
-            echo "abstention(s). Move the gate to a job that can answer it, or declare it here by name."
-            exit 1
-          fi
-          # A GATE MAY NOT WRITE INTO THE CHECKOUT. A file left behind is cached state that survives
-          # between runs and between gates - a mechanism for order-dependence in a job whose whole
-          # point is that each gate decides on its own. Measured 22 Dec: check:register left
-          # apps/web/.register-progress.<sha>.json in the tree. The tree must be clean at the end.
-          dirty=$(git status --porcelain)
-          if [ -n "$dirty" ]; then
-            echo "::error title=tree-dirty::a gate wrote into the checkout: $dirty"
-            echo "FAIL  a gate wrote into the checkout, so the next gate is measuring a different tree:"
-            echo "$dirty"
-            exit 1
-          fi
-          echo "tree clean after ${#ran[@]} gates (${#abstained[@]} abstained)"
-          # THE PASS LINE COUNTS WHAT RAN. The first version of this step said "all 50" as a
-          # constant while three of the fifty abstained, so the number was a claim about the
-          # list rather than about this run.
-          echo "all ${#ran[@]} static register gates passed (3 declared NOT RUN in this job: check:api-contract, check:api-types, check:coarse-frames - see the register)"
-
-      # THE SUITE RUNS IN MORE THAN ONE TIMEZONE, because a suite with one timezone measures a
-      # machine. On 21 Dec the frontend suite passed on every laptop in Cairo and failed in CI:
-      # the licence's valid-until was read back with the LOCAL date getters, so a process in UTC
-      # printed 30/03/2027 for a licence issued for the 31st - an expiry shown a day early to a
-      # pharmacy whose clock is behind the issuer's. One zone could not see it.
+      # THE STATIC REGISTER SUBSET IS GONE FROM CI, AND design-gates.yml OWNS THE REGISTER.
       #
-      # Three arms, chosen for the directions that break rather than for coverage theatre:
-      #   UTC                 the runner's own clock, and two hours behind the issuer
-      #   Africa/Cairo        the pharmacy's clock, where the defect was invisible
-      #   Pacific/Kiritimati  UTC+14, east of the issuer, so the day boundary is crossed the other way
+      # It was a hand-written list of 49 gates run here as well as in the full chain, so the same gate could be
+      # red in two workflows and a person reading two red X's could not tell one problem from two. Measured
+      # 25 Dec 2026: check:announced-errors failed here AND inside check:register, and a reader took CI's
+      # 'green except one gate' as the state of the project while the three rendered gates - not in this
+      # subset - were red in the chain. One owner per check: the register runs in design-gates.yml, and this
+      # workflow runs the product's own build, lint, typecheck, tests, migrations, artifacts and android.
+      #
+      # WHAT IS STILL DUPLICATED, said rather than left to be discovered: this job also runs the twelve design
+      # gates and the receipt-print gate, which are steps of the chain too. That duplication is smaller and it
+      # buys a fast verdict on the design surface before the 20-minute chain gets there, so it stays - but it is
+      # named here, because "one owner per check" is only true of the part that was removed.
       - name: Run pnpm test (UTC, the pharmacy's clock, and one ahead of it)
         shell: bash
         # COLLECT, DO NOT ABORT - for the same reason as the design gates above, and with a sharper
@@ -604,7 +433,19 @@ jobs:
           status=$?
           cat /tmp/ratchet.txt
           total=$(grep -oE 'total [0-9]+' /tmp/ratchet.txt | tail -1 | grep -oE '[0-9]+')
-          echo "::error title=ruff ratchet::${total:-unknown} finding(s) against the recorded ratchet on this commit"
+          # THE ANNOTATION FOLLOWS THE VERDICT; IT DOES NOT PRE-EMPT IT. This line used to print `::error`
+          # unconditionally, so a PASSING run carried a failure-level annotation. Measured 25 Dec 2026 on run
+          # 51688362863: the check-run's conclusion was success, its only annotation read "397 finding(s)
+          # against the recorded ratchet on this commit", and the step's own log above it read
+          # "PASS  no file is above its ratchet (total 397, ratchet 397)". Two records of one fact, and the
+          # louder one was false - a green tick over a red sentence teaches the reader that the annotation is
+          # noise, which is the one thing an annotation cannot afford. The count still reaches the API on
+          # every run; only its level now follows the exit status.
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=ruff ratchet::${total:-unknown} finding(s) against the recorded ratchet on this commit"
+          else
+            echo "::notice title=ruff ratchet::${total:-unknown} finding(s), none above the recorded ratchet on this commit - PASS"
+          fi
           exit $status
 
   artifacts:
@@ -768,36 +609,3 @@ jobs:
   # Two things differ from the old repository's version of this job, both because our tree is
   # one pnpm workspace rather than a per-app install: the install runs at the root against the
   # root lockfile, and there is no apps/mobile/pnpm-lock.yaml to cache against.
-  mobile-android:
-    name: Mobile Android - prebuild / assembleDebug (JDK 17)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      NODE_OPTIONS: '--no-deprecation'
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: pnpm install --frozen-lockfile
-      - name: Prebuild the Android project
-        working-directory: apps/mobile
-        run: npx expo prebuild -p android --clean
-      - name: Build debug APK
-        working-directory: apps/mobile/android
-        run: ./gradlew assembleDebug --no-daemon
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: pharmaos-mobile-debug-apk
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk

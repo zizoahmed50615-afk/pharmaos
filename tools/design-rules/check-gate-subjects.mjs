@@ -281,6 +281,21 @@ const pinnedWalkers = existsSync(RATCHET)
   ? (JSON.parse(readFileSync(RATCHET, 'utf8')).walkingWithoutEmptyGuard ?? [])
   : [];
 const newUnguarded = unguarded.filter((r) => !pinnedWalkers.includes(r.rel));
+// ARM 2 AS A RATCHET THAT ONLY FALLS, AND FALLS BY NAME. Thirty checks iterate a declared list without
+// guarding it against empty and without printing how many it read - thirty places where a check can measure
+// nothing and report clean, which is the defect this whole gate exists for, sitting inside the gate's own
+// report-only arm. It was report-only because a static scan cannot tell a population from a vocabulary, and
+// that reasoning still holds: so the count does not fail, the LIST does. A new entry fails (a new list is a new
+// question nobody answered), and an entry that has been fixed and left behind fails too (a ratchet that only
+// holds is a budget nobody is spending down). Every fall is a named line removed in the commit that fixed it.
+const pinnedLists = existsSync(RATCHET)
+  ? (JSON.parse(readFileSync(RATCHET, 'utf8')).iteratedListsNotGuardedOrPrinted ?? [])
+  : [];
+const currentListKeys = listy.flatMap((r) =>
+  r.unguardedLists.map((l) => `${r.rel}|${r.script}|${l.name}`),
+);
+const newLists = currentListKeys.filter((k) => !pinnedLists.includes(k));
+const staleLists = pinnedLists.filter((k) => !currentListKeys.includes(k));
 
 if (has('--audit')) {
   console.log(
@@ -315,8 +330,15 @@ for (const r of unguarded)
 // review and the count is in the pass line; --strict-lists exits on it for the day each list carries a
 // declaration saying which it is.
 for (const r of listy) {
+  const keys = r.unguardedLists.map((l) => `${r.rel}|${r.script}|${l.name}`);
+  const isNew = keys.some((k) => newLists.includes(k));
   console.log(
-    `  review ${r.rel} [${r.script}] iterates a declared list and neither guards nor prints it: ${r.unguardedLists.map((l) => l.name).join(', ')}`,
+    `  ${isNew ? 'FAIL' : 'pinned'} ${r.rel} [${r.script}] iterates a declared list and neither guards nor prints it: ${r.unguardedLists.map((l) => l.name).join(', ')}`,
+  );
+}
+for (const key of staleLists) {
+  console.log(
+    `  STALE ${key} is pinned in gate-subjects.ratchet.json and no longer exists - remove its line in the same commit that fixed it, or the ratchet stops measuring`,
   );
 }
 for (const r of newShellOuts) {
@@ -325,10 +347,14 @@ for (const r of newShellOuts) {
   );
 }
 const failures =
-  newUnguarded.length + newShellOuts.length + (has('--strict-lists') ? listy.length : 0);
+  newUnguarded.length +
+  newShellOuts.length +
+  newLists.length +
+  staleLists.length +
+  (has('--strict-lists') ? listy.length : 0);
 console.log(
   failures === 0
-    ? `PASS  every walking check fails on an empty subject set (${walkers.length} of ${rows.length} scripts walk, ${pinnedWalkers.length} pinned by name in gate-subjects.ratchet.json and printed above); ${shellOuts.length} shell-out(s) have no NOT RUN branch, ${pinnedShellOut.length} pinned by name (${newShellOuts.length} new); ${listy.length} iterated list(s) are unguarded and unprinted, printed above for review and not failed on`
-    : `FAIL  ${newUnguarded.length} unpinned walking check(s) would report a clean tree from an empty one (${pinnedWalkers.length} pinned), ${newShellOuts.length} new shell-out(s) with no NOT RUN branch`,
+    ? `PASS  every walking check fails on an empty subject set (${walkers.length} of ${rows.length} scripts walk, ${pinnedWalkers.length} pinned by name in gate-subjects.ratchet.json and printed above); ${shellOuts.length} shell-out(s) have no NOT RUN branch, ${pinnedShellOut.length} pinned by name (${newShellOuts.length} new); ${currentListKeys.length} iterated list(s) unguarded and unprinted, ${pinnedLists.length} pinned by name in the same file (${newLists.length} new, ${staleLists.length} stale) - the two mechanisms in one pinned population, because they are the same question asked of a list and of a tool`
+    : `FAIL  ${newUnguarded.length} unpinned walking check(s) would report a clean tree from an empty one (${pinnedWalkers.length} pinned), ${newShellOuts.length} new shell-out(s) with no NOT RUN branch, ${newLists.length} new iterated list(s) with no empty guard and no count, ${staleLists.length} pinned list(s) that no longer exist`,
 );
 process.exit(failures === 0 ? 0 : 1);

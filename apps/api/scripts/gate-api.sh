@@ -506,6 +506,19 @@ if ! PHARMAOS_ENV=test PHARMAOS_DATA_DIR="$PHARMAOS_ACTIVATION_DATA_DIR" \
   "$PY" scripts/gate-api-migrate.py "$TEST_DATABASE_URL" "$REPO" >"$WORK/migrate.log" 2>&1; then
   echo "FAIL  api gate: migrations did not apply; their own words:"
   tail -20 "$WORK/migrate.log"
+  # A RED RUN THAT DIES BEFORE THE FIRST CHUNK STILL HAS TO LEAVE ITS REASON BEHIND. On run 51741506893
+  # the migrate refused and the run uploaded nothing: "No files were found with the provided path:
+  # gate-failures/", because only chunk output was ever written there. The reason was on the console that
+  # time by luck, and the next reader would have had a red run and no file. Same directory, same short sha
+  # as the chunk logs, and the same rule about a write that fails: say so rather than report success.
+  migrate_fail_dir="${API_GATE_FAILURE_DIR:-/tmp/api-gate-failures}/$(git -C "$REPO" rev-parse --short HEAD)"
+  mkdir -p "$migrate_fail_dir" 2>/dev/null || true
+  migrate_fail_log="$migrate_fail_dir/migrate.log"
+  if cp "$WORK/migrate.log" "$migrate_fail_log" 2>/dev/null; then
+    echo "api gate: the migrate's whole output is at $migrate_fail_log"
+  else
+    echo "api gate: COULD NOT WRITE $migrate_fail_log - the migrate's output is only in this log"
+  fi
   exit 1
 fi
 applied=$("$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d "$GATEDB" -tAc \

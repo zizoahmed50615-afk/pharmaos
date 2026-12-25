@@ -1179,18 +1179,20 @@ def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
     if not _os.environ.get("TEST_DATABASE_URL", "").strip():
         return
     leaked = _leaked_connections()
+    # Built outside the assert: black and ruff disagree about a long line here, and the message
+    # is not the thing that should lose.
+    previous = (
+        f" - the test that ran before this one was {_PREVIOUS_TEST[0]!r}, so start there"
+        if _PREVIOUS_TEST[0]
+        else ""
+    )
+    found = "; ".join(
+        f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" + _owner_of(r[0])
+        for r in leaked
+    )
     assert not leaked, (
         "a connection outlived the previous test and is still inside a transaction, so "
-        "it holds its row locks until something else ends it: "
-        + "; ".join(
-            f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" + _owner_of(r[0])
-            for r in leaked
-        )
-        + (
-            f" - the test that ran before this one was {_PREVIOUS_TEST[0]!r}, so start there"
-            if _PREVIOUS_TEST[0]
-            else ""
-        )
+        "it holds its row locks until something else ends it: " + found + previous
     )
 
 

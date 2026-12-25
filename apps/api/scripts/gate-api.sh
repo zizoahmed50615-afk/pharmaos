@@ -926,7 +926,14 @@ PYEOF
     # The chunk's output is the only place the assertion lives, and it used to die with the
     # scratch directory: the gate could name the test and not quote the line. Kept per commit, so
     # a later run reads what failed instead of reproducing it.
-    local fail_dir="/tmp/api-gate-failures/$(git -C "$REPO" rev-parse --short HEAD)"
+    # WHERE THE OUTPUT GOES IS THE CALLER'S, BECAUSE /tmp DIES WITH THE CONTAINER. Inside gate-image
+    # this used to write /tmp/api-gate-failures/<sha>/chunk-N.log - a path that is inside the container,
+    # so the run named the failing test, printed the path, and then threw the file away when the
+    # container exited. Measured 25 Dec 2026 on run 51722248505: six red chunks, one of which (92) had
+    # no FAILED line and was printed in full, and four whose reasons existed only in a file nobody could
+    # reach. The default is unchanged for a local run; the workflow sets API_GATE_FAILURE_DIR to a path
+    # it mounts and uploads.
+    local fail_dir="${API_GATE_FAILURE_DIR:-/tmp/api-gate-failures}/$(git -C "$REPO" rev-parse --short HEAD)"
     mkdir -p "$fail_dir"
     fail_log="$fail_dir/chunk-$index.log"
     printf '%s\n' "$out" > "$fail_log"

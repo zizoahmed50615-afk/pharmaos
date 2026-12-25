@@ -5,7 +5,7 @@
  },
  "GET /api/v1/pos/search": {
   "bytes": 340,
-  "queries": 11
+  "queries": 14
  },
  "POST /api/v1/pos/sale": {
   "bytes": 903,

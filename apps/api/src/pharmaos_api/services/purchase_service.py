@@ -898,6 +898,7 @@ async def receipts_for_order(session: AsyncSession, po_id: uuid.UUID) -> list[di
                     PurchaseReceipt.received_on,
                     PurchaseReceipt.receipt_number,
                     PurchaseReceipt.created_at,
+                    PurchaseReceipt.id,
                 )
             )
         )

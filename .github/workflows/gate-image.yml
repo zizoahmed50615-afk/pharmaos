@@ -81,7 +81,27 @@ jobs:
         # write path the product uses is still exercised; only the storage behind it differs.
         # A writable HOME is where that backend keeps its file.
         run: |
+          # THE REASONS LEAVE THE CONTAINER, OR THE NEXT RED RUN IS AS BLIND AS THE LAST. The gate
+          # writes each failing chunk's whole output to $API_GATE_FAILURE_DIR/<sha>/chunk-N.log; with
+          # --rm and no mount that file died with the container, so a run could name six failing tests
+          # and quote none of them (measured on run 51722248505, 25 Dec 2026). Mounted at the workspace
+          # and uploaded below, a red run arrives with its evidence.
+          mkdir -p "$GITHUB_WORKSPACE/gate-failures"
           docker run --rm \
             -e PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring \
             -e HOME=/tmp/gate-home \
+            -e API_GATE_FAILURE_DIR=/gate-failures \
+            -v "$GITHUB_WORKSPACE/gate-failures:/gate-failures" \
             pharmaos-gate
+
+      - name: Upload the failing chunks' output
+        # ALWAYS, not on failure: a green run uploads nothing (the directory is empty) and a cancelled
+        # run still keeps whatever it measured. if-no-files-found: ignore, because a green run having no
+        # evidence to show is the expected state and not a missing artifact.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-gate-failures-${{ github.sha }}
+          path: gate-failures/
+          if-no-files-found: ignore
+          retention-days: 14

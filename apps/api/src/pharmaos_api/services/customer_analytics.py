@@ -92,7 +92,7 @@ async def analytics(
                     "       max(i.created_at) FILTER (WHERE i.status = 'completed') AS last_at, "
                     # THE CURRENCY TRAVELS WITH THE FIGURES, read from the sales themselves: a
                     # screen that formats an amount without knowing its currency is guessing.
-                    "       (array_agg(i.currency_code ORDER BY i.created_at DESC))[1] "
+                    "       (array_agg(i.currency_code ORDER BY i.created_at DESC, i.id DESC))[1] "
                     "           AS currency_code "
                     "FROM invoices i "
                     f"WHERE i.customer_id = :cid AND i.is_deleted = FALSE{scope}"  # noqa: S608 - scope is an internal branch allowlist; every value is bound

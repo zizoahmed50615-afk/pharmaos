@@ -264,7 +264,11 @@ async def _latest_run(session: AsyncSession, branch_id: uuid.UUID) -> dict[str, 
                 PurchasePlanLine.branch_id == branch_id,
                 PurchasePlanLine.is_deleted.is_(False),
             )
-            .order_by(PurchasePlanLine.as_of.desc(), PurchasePlanLine.created_at.desc())
+            .order_by(
+                PurchasePlanLine.as_of.desc(),
+                PurchasePlanLine.created_at.desc(),
+                PurchasePlanLine.id.desc(),
+            )
             .limit(1)
         )
     ).first()

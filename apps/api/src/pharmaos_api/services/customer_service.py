@@ -1285,7 +1285,7 @@ async def delete_clinical_flag(
 # Contract: the fragment takes :cid and :scope_branches.
 _PURCHASE_AGG_CTE = (
     "WITH sold AS ("
-    "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, "
+    "  SELECT ii.medication_id, ii.qty_smallest, ii.line_total, ii.invoice_id, ii.id, "
     "         i.created_at, "
     "         COALESCE(ii.sold_name, m.trade_name_ar, m.trade_name) AS name, "
     "         m.trade_name AS name_en, "
@@ -1314,12 +1314,12 @@ _PURCHASE_AGG_CTE = (
     "         count(*) AS line_count, "
     "         min(created_at) AS first_purchased_at, "
     "         max(created_at) AS last_purchased_at, "
-    "         (array_agg(name ORDER BY created_at DESC))[1] AS name, "
-    "         (array_agg(name_en ORDER BY created_at DESC))[1] AS name_en, "
-    "         (array_agg(scientific_name ORDER BY created_at DESC))[1] "
+    "         (array_agg(name ORDER BY created_at DESC, id DESC))[1] AS name, "
+    "         (array_agg(name_en ORDER BY created_at DESC, id DESC))[1] AS name_en, "
+    "         (array_agg(scientific_name ORDER BY created_at DESC, id DESC))[1] "
     "             AS scientific_name, "
-    "         (array_agg(strength ORDER BY created_at DESC))[1] AS strength, "
-    "         (array_agg(dosage_form ORDER BY created_at DESC))[1] AS dosage_form, "
+    "         (array_agg(strength ORDER BY created_at DESC, id DESC))[1] AS strength, "
+    "         (array_agg(dosage_form ORDER BY created_at DESC, id DESC))[1] AS dosage_form, "
     "         bool_and(as_sold) AS as_sold "
     "  FROM sold GROUP BY medication_id)"
 )

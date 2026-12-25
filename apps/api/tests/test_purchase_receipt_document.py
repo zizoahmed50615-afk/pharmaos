@@ -46,6 +46,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.timeutil import pharmacy_today
 from tests.test_purchases_po_m2 import (  # noqa: F401 - fixtures collected from here
     FUTURE,
     admin,
@@ -468,8 +469,6 @@ async def test_a_receipt_dated_after_the_pharmacy_day_is_refused(
     arrived last night and are being entered this morning are the ordinary case.
     """
     import datetime as dt
-
-    from pharmaos_api.timeutil import pharmacy_today
 
     client, csrf = admin
     po_id, item_id, medication_id, _ = await _approved_po(client, csrf, db_session, branch.id)

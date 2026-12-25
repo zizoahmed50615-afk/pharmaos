@@ -27,6 +27,7 @@ from tests.customer_support import new_customer
 from tests.drawer_support import open_drawer_for_username
 from tests.test_alerts_m6 import _login, _seed_role_user
 from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  # noqa: F401
+from pharmaos_api.timeutil import pharmacy_today
 
 _API_ROOT = pathlib.Path(__file__).resolve().parents[1] / "src" / "pharmaos_api"
 

@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer_for_username
 from tests.test_alerts_m6 import _login, _seed_role_user
 from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  # noqa: F401
@@ -162,7 +163,6 @@ async def test_every_document_number_is_allocated_by_the_one_numbering_function(
         return_service,
         sales_service,
     )
-    from pharmaos_api.timeutil import pharmacy_today
 
     calls: list[tuple[str, uuid.UUID]] = []
     real = numbering.next_number

@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError
-from pharmaos_api.models import Branch, MedicationBatch, User
+from pharmaos_api.models import Branch, Invoice, MedicationBatch, User
 from pharmaos_api.services import return_service
 from tests.test_returns_m7 import (  # noqa: F401  (fixtures + helpers)
     _cached,

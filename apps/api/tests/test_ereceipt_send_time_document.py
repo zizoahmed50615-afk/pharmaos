@@ -32,7 +32,7 @@ from pharmaos_api.services import config_service
 from pharmaos_api.services.compliance import ereceipt_service, eta_canonical
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from test_ereceipt_m10 import _make_med, _receive, _sell  # noqa: E402
+from test_ereceipt_m10 import _make_med, _receive, _sell, actor, branch, eta_device  # noqa: E402
 
 
 async def _queue_row(db_session: AsyncSession, invoice_id: uuid.UUID) -> EReceiptQueue:

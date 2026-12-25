@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError
-from pharmaos_api.models import CustomerBranch, User
+from pharmaos_api.models import Customer, CustomerBranch, User
 from pharmaos_api.services import sales_service
 from pharmaos_api.services.sales_service import PaymentLine, SaleLine
 from pharmaos_api.timeutil import pharmacy_today

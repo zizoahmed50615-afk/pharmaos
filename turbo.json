@@ -19,7 +19,13 @@
     "check:i18n": {},
     "test": {
       "dependsOn": ["^build"],
-      "outputs": ["coverage/**"]
+      "outputs": ["coverage/**"],
+      // TZ IS PART OF THE HASH BECAUSE IT IS PART OF THE MEASUREMENT. Without this, the three-arm
+      // step in ci.yml ran the UTC arm and REPLAYED its logs for Africa/Cairo and Pacific/Kiritimati
+      // ("cache hit, replaying logs", "Time: 60ms >>> FULL TURBO"), so a defect that only appears on
+      // the pharmacy's own clock passed all three arms. Measured 2026-12-25 with a plant that prints
+      // the TZ its worker received: before this line the Cairo arm printed TZ_SEEN=UTC.
+      "env": ["TZ"]
     }
   }
 }

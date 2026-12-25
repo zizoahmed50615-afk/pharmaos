@@ -83,7 +83,7 @@ const statesFor = (page) => STATES[page] ?? [{ name: 'default', suffix: '', min:
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const PROBE = `(() => {
+const probe = (hookSelector) => `(() => {
   const parse = (c) => {
     const m = String(c).match(/rgba?\\(([^)]+)\\)/);
     if (!m) return null;
@@ -119,6 +119,11 @@ const PROBE = `(() => {
     return null;
   };
   const findings = [];
+  // A ROW THAT DECLARES A HOOK IS CHARGED WHEN IT NEVER APPEARS. The hook field was declared on the
+  // menu row and read by nothing: the row could render the resting page and still be counted as
+  // measured. The hook is the element the state exists to show, so its absence is a finding.
+  const hookSel = ${JSON.stringify(hookSelector)};
+  const hook = hookSel ? !!document.querySelector(hookSel) : null;
   let measured = 0;
   let sig = 0x811c9dc5;
   let unverified = 0;
@@ -193,7 +198,7 @@ const PROBE = `(() => {
       });
     }
   }
-  return JSON.stringify({ measured, unverified, findings, textSignature: sig.toString(16) });
+  return JSON.stringify({ measured, unverified, findings, hook, textSignature: sig.toString(16) });
 })()`;
 
 async function measure(page, W, H, state) {
@@ -253,7 +258,10 @@ async function measure(page, W, H, state) {
     mobile: Number(W) < 500,
   });
   await sleep(state.suffix ? 2400 : 1800);
-  const result = await send('Runtime.evaluate', { expression: PROBE, returnByValue: true });
+  const result = await send('Runtime.evaluate', {
+    expression: probe(state.hook ?? null),
+    returnByValue: true,
+  });
   chrome.kill();
   try {
     return JSON.parse(result.result.value);
@@ -305,6 +313,14 @@ for (const page of PAGES) {
         continue;
       }
       totalMeasured += data.measured;
+      if (state.hook && data.hook === false) {
+        failures += 1;
+        failedRows.add(where);
+        console.log(
+          `  ${where}: the hook never appeared (${state.hook}) - the state this row exists to show is not on the page`,
+        );
+        continue;
+      }
       // Content, not count: the count rides along so a reader can see both, but the verdict is on the text.
       const signature = `${data.measured}:${data.textSignature}`;
       const twin = seen.get(signature);

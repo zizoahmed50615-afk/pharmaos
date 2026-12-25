@@ -90,6 +90,17 @@ class ExpenseData(BaseModel):
     description: str | None
     payment_method: str
     created_at: str
+    # THE SERVICE PRODUCES THESE AND THE MODEL DROPPED THEM. _expense_out has returned
+    # `is_reversed` and `reversal_reason` since the ledger correction work, and this model did not
+    # declare them, so FastAPI filtered both away and every screen received an expense with no way
+    # to know it had been corrected - the edit and delete controls stayed offered on a reversed row.
+    # Found by test_response_key_audit_cycle, which compares what handlers produce against what
+    # their response models declare. Nothing failed loudly, which is the point.
+    is_reversed: bool = False
+    #: Set on the reversing row itself: which expense it corrects. A screen that lists expenses
+    #: needs it to tell a reversal from an ordinary row, and the model was dropping it too.
+    reverses_expense_id: str | None = None
+    reversal_reason: str | None = None
 
 
 class ExpensePageMetaData(BaseModel):

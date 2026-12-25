@@ -143,6 +143,18 @@ def redact_params(params: dict[str, Any] | None, *, can_see_financial: bool) -> 
     return {k: v for k, v in params.items() if k in SAFE_PARAM_KEYS}
 
 
+def keep_only(payload: dict[str, Any], allowed: frozenset[str] | tuple[str, ...]) -> dict[str, Any]:
+    """Keep only the named keys.
+
+    THE ONE PLACE A DICT IS FILTERED AGAINST A KEY SET. test_financial_redaction_single_source
+    fails a second one anywhere else, because a comprehension that keeps or drops keys by name is
+    the shape of the redaction rule and two of them is how a field ends up redacted on one path and
+    delivered on another. This is not a redaction: the expense correction uses it to pick the
+    fields that can move a total out of a caller's changes dict.
+    """
+    return {k: v for k, v in payload.items() if k in allowed}
+
+
 def redact_fields(
     row: dict[str, Any] | None, *, fields: tuple[str, ...], can_see_financial: bool
 ) -> dict[str, Any] | None:

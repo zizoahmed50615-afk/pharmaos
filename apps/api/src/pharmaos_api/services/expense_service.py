@@ -27,7 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Expense, ExpenseCategory, User
-from pharmaos_api.services import audit_service, cashier_service, idempotency
+from pharmaos_api.services import (
+    audit_service,
+    cashier_service,
+    financial_redaction,
+    idempotency,
+)
 
 MAX_PAGE_SIZE = 100
 PAYMENT_METHODS = frozenset({"cash", "card", "bank_transfer"})
@@ -368,7 +373,7 @@ async def update_expense(
     Everything is validated BEFORE the reversal is written: a refused correction must
     not leave a reversal in the ledger with no corrected row to explain it.
     """
-    financial = {k: v for k, v in changes.items() if k in _FINANCIAL_FIELDS}
+    financial = financial_redaction.keep_only(changes, _FINANCIAL_FIELDS)
     if not financial:
         if "description" in changes:
             val = changes["description"]

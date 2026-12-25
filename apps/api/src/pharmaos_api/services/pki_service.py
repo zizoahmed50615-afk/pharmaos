@@ -471,14 +471,27 @@ def till_caddyfile(
         "}",
         "",
         f"{listen} {{",
-        # A TILL PRESENTS A CERTIFICATE, AND A BROKEN ONE NEVER STOPS IT SELLING.
-        # `mode request` is the whole point: Caddy asks for a client certificate and verifies it
-        # against the PharmaOS root this gateway already serves, but a till that has none, an
-        # expired one or one that fails verification is still admitted. Refusing at the edge would
-        # turn a certificate problem - a clock, an expiry, a half-copied file - into a counter that
-        # cannot sell, and the certificate is not what authenticates a till: the registry allowlist
-        # and the gateway token are. What the certificate adds is an identity the edge can report,
-        # and the basis for enforcing one later, once every till provably has one.
+        # A TILL PRESENTS A CERTIFICATE, AND A BROKEN ONE NEVER STOPS IT SELLING - WHICH IS ALSO
+        # WHY IT PROVES NOTHING. Measured against the pinned Caddy v2.10.2 on 25 Dec 2026 with four
+        # clients (valid, none, expired, foreign root): all four are admitted, and the expired and
+        # the foreign serials are reported exactly like the valid one's. `mode request` asks for a
+        # certificate and does not verify it, so the trust pool below is inert.
+        #
+        # That is deliberate, not an oversight. The tills are CLIENTS of one machine, so a mode that
+        # fails the handshake on a bad certificate (`verify_if_given`) means a till that cannot
+        # reach the server at all - the clock bug wearing a different hat. There is no mode that
+        # both verifies and cannot lock a till out, and a renewal schedule does not change that: it
+        # only decides when the lockout happens.
+        #
+        # SO THE GATEWAY'S IDENTITY MECHANISM IS THE PER-TILL TOKEN AND THE REGISTRY ALLOWLIST,
+        # both revocable in one action and neither expiring on a date. The certificate is a REPORT:
+        # the serial below is evidence for a support engineer and never authority, and a client that
+        # presents nothing sends this placeholder's literal text rather than an empty value.
+        #
+        # Two field consequences worth knowing before an upgrade: configuring client_auth turns on
+        # Caddy's strict SNI-Host enforcement, so a till that reaches the gateway by IP address gets
+        # 421 Misdirected Request - tills must reach it by NAME - and the placeholder text above is
+        # why nothing may read the header as an identity.
         f"\ttls {p.leaf_chain} {p.leaf_key} {{",
         "\t\tclient_auth {",
         "\t\t\tmode request",

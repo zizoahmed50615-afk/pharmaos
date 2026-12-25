@@ -39,9 +39,9 @@ def test_the_wait_grows_and_then_stops_growing() -> None:
     for i in range(4):
         backoff.record_failure("k", now=100.0 + i)
     assert activation_backoff_seconds(4) < activation_backoff_seconds(5)
-    assert activation_backoff_seconds(6) == activation_backoff_seconds(50), (
-        "the schedule must cap: a device that keeps failing waits a bounded time, never forever"
-    )
+    assert activation_backoff_seconds(6) == activation_backoff_seconds(
+        50
+    ), "the schedule must cap: a device that keeps failing waits a bounded time, never forever"
     assert ACTIVATION_BACKOFF_SECONDS[-1] <= 300
 
 

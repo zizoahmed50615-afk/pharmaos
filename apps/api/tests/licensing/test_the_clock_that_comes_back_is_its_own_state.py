@@ -57,9 +57,9 @@ async def test_the_corrected_clock_is_clock_ahead_and_not_sellable(  # noqa: E50
     assert back.tamper_flag is False, "nobody rewrote the history; the flag must stay clear"
     assert back.status not in ("active", "grace"), "clock_ahead must not sell"
     assert back.runtime.diagnostic is not None
-    assert back.runtime.diagnostic.startswith("clock_ahead:clock:"), (
-        f"the verdict does not name its magnitude: {back.runtime.diagnostic}"
-    )
+    assert back.runtime.diagnostic.startswith(
+        "clock_ahead:clock:"
+    ), f"the verdict does not name its magnitude: {back.runtime.diagnostic}"
 
 
 async def test_the_state_survives_the_next_boot(  # noqa: E501
@@ -115,9 +115,9 @@ async def test_a_device_activated_at_a_forward_clock_can_still_be_cured(  # noqa
     await _activate(factory, _file("LIC-2026-000001", forward - timedelta(days=1)), now=forward)
 
     back = await _boot(factory, store, now)
-    assert back.status != "active", (
-        "a device activated in the future must not sell at the real clock"
-    )
+    assert (
+        back.status != "active"
+    ), "a device activated in the future must not sell at the real clock"
 
     healed = await _activate(factory, _file("LIC-2026-000002", now - timedelta(minutes=1)), now=now)
     assert healed.status == "active", f"the cure answered {healed.status} and no licence could"

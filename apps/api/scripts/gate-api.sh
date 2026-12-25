@@ -493,9 +493,16 @@ mkdir -p "$PHARMAOS_ACTIVATION_DATA_DIR"
 # image carries keyrings.alt precisely so the migrate has a working keyring, so the chain_writer
 # credential went into that file store and never into the device the licence test inspects. Running
 # THIS ONE COMMAND with a failing backend puts the credential in the dev store under the data directory
-# the test is told about, which is the same path a headless pharmacy machine takes. The chunks keep the
-# image's keyring: the test reads the file, and it passes either way (proved on the QA cluster).
-if ! PHARMAOS_DATA_DIR="$PHARMAOS_ACTIVATION_DATA_DIR" PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring \
+# the test is told about, which is the same path a headless pharmacy machine takes.
+# AND IT HAS TO NAME ITS ENVIRONMENT, BECAUSE A REFUSING KEYRING IS FATAL IN PRODUCTION. keystore.get_secret
+# fails closed when PHARMAOS_ENV says production: a failed read raises KeystoreUnavailableError instead of
+# falling back to the dev store, so the same command that works here refused in the image with "keystore
+# read failed for DB_APP_PASSWORD ... role provisioning failed, so this database is NOT a usable device"
+# (gate-image run 51741506893). The image leaves PHARMAOS_ENV unset, which means production. The chunks
+# never had that problem because tests/conftest.py sets PHARMAOS_ENV=test (line 148), so the migrate now
+# sets it too rather than inheriting whatever the caller's shell happened to hold.
+if ! PHARMAOS_ENV=test PHARMAOS_DATA_DIR="$PHARMAOS_ACTIVATION_DATA_DIR" \
+  PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring \
   "$PY" scripts/gate-api-migrate.py "$TEST_DATABASE_URL" "$REPO" >"$WORK/migrate.log" 2>&1; then
   echo "FAIL  api gate: migrations did not apply; their own words:"
   tail -20 "$WORK/migrate.log"

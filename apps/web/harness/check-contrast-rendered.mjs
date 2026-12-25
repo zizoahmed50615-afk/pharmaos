@@ -56,7 +56,15 @@ const STATES = {
         '&cart=1&type=%5Bdata-pos-scan%5D%7C%D8%A8%D8%A7%D8%B1%D8%A7%D8%B3%D9%8A%D8%AA%D8%A7%D9%85%D9%88%D9%84',
       min: 3,
     },
-    { name: 'alternatives', suffix: '&cart=1&click=%5Bdata-pos-alternatives-open%5D', min: 3 },
+    // THE CONTROL ONLY EXISTS ON A LINE THE SHELF CANNOT SUPPLY, so this row needs the cart that
+    // HAS one. With cart=1 the click found nothing, the sheet never opened, and the frame was a
+    // photograph of the cart - which is why this row failed as "the same text as cart" rather than
+    // as a contrast problem. Measured 25 Dec 2026.
+    {
+      name: 'alternatives',
+      suffix: '&cart=heavy&click=%5Bdata-pos-alternatives-open%5D',
+      min: 3,
+    },
   ],
   // THE TAMPER BLOCK IS NOT REACHABLE FROM THE HARNESS, and that is stated here rather than papered
   // over with a suffix that does nothing. The block renders when the licence API reports status

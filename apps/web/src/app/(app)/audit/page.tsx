@@ -1101,13 +1101,18 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
         data-audit-row=""
         {...(broken ? { 'data-audit-chain-broken': '' } : {})}
         onClick={() => setOpen((v) => !v)}
-        className={`relative h-11 cursor-pointer border-b border-border align-middle odd:bg-surface-2 ${
+        // ROWS GROW WHEN THE ACTION TEXT WRAPS, AND THEY ONLY WRAP ABOVE 390. The sheet needs 1371px of
+        // columns at 1440 against a 1278px container on the gate image (25 Dec 2026), and the widest column
+        // is this one: an action label plus a badge, held nowrap. Wrapping it frees the width; a fixed h-11
+        // would then clip the second line, so the row is min-h-11 above sm and the 44px target stays a
+        // floor rather than a cap. At 390 the cell keeps nowrap because the sheet scrolls by design there.
+        className={`relative min-h-11 cursor-pointer border-b border-border align-middle odd:bg-surface-2 ${
           broken ? 'bg-danger/10' : ''
         }`}
       >
         <td
           data-audit-time=""
-          className="sticky start-0 z-10 h-11 whitespace-nowrap bg-panel px-3 py-0 text-xs tabular-nums text-ink-muted"
+          className="sticky start-0 z-10 h-11 whitespace-nowrap bg-panel px-3 py-0 text-xs tabular-nums text-ink-muted sm:h-auto"
         >
           <span className="block">{row.created_at ? formatDateTime(row.created_at) : '—'}</span>
           {/* AT 390 THE AMOUNT RIDES IN THE PINNED CELL. The freeze exists so that WHEN and HOW
@@ -1122,7 +1127,7 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
             </span>
           ) : null}
         </td>
-        <td className="whitespace-nowrap px-3 py-0">
+        <td className="whitespace-nowrap px-3 py-0 sm:whitespace-normal">
           <span data-audit-action="" className="me-2 text-sm font-medium text-ink">
             {actionLabel}
           </span>

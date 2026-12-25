@@ -96,6 +96,39 @@ const evaluate = async (expression) => {
   return result?.result?.value;
 };
 
+// THE SHELL'S STRIP IS NOT A TABLIST, AND THIS GATE WAS MEASURING SOMETHING ELSE.
+//
+// The strip is `<nav aria-label="Tabs">` with `aria-current="page"` on the open route - route navigation,
+// deliberately not the ARIA tabs pattern, and tab-bar.keyboard.test.tsx asserts that shape by name
+// ("a nav with aria-current, not a tablist"). So `document.querySelector('[role="tablist"]')` never finds
+// it. Measured on 26 Dec: `--page home --widths 768,1024,1440` returned "no tablist on the page" at every
+// width, including 1440 where the strip is plainly on screen - and on the default page (reports) the query
+// found the REPORTS PAGE'S OWN tabs instead, so the gate named for the shell strip has been measuring a
+// page's internal tabs at every width it ever ran.
+//
+// The subject here is the strip's own scroller (`data-tab-scroll`, tab-bar.tsx:740), its tabs (`data-tab`)
+// and the route it says is current (`aria-current="page"`).
+const MEASURE_SHELL = `(() => {
+  const list = document.querySelector('[data-tab-scroll]');
+  if (!list) return JSON.stringify({ ok: false, why: 'no shell tab strip on the page' });
+  const tabs = [...list.querySelectorAll('[data-tab]')];
+  const active = list.querySelector('[aria-current="page"]');
+  if (!active) return JSON.stringify({ ok: false, why: 'no tab carries aria-current="page"' });
+  const l = list.getBoundingClientRect();
+  const a = active.getBoundingClientRect();
+  const inside = a.left >= l.left - 0.5 && a.right <= l.right + 0.5;
+  return JSON.stringify({
+    ok: true,
+    inside,
+    tabs: tabs.length,
+    activeLeft: Math.round(a.left),
+    activeRight: Math.round(a.right),
+    listLeft: Math.round(l.left),
+    listWidth: Math.round(l.width),
+    scrollLeft: Math.round(list.scrollLeft),
+  });
+})()`;
+
 const MEASURE = `(() => {
   const list = document.querySelector('[role="tablist"]');
   if (!list) return JSON.stringify({ ok: false, why: 'no tablist on the page' });
@@ -203,6 +236,22 @@ for (const width of WIDTHS) {
   });
   await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}` });
   await sleep(1800);
+  // THE SHELL'S STRIP FIRST, because it is the subject this gate is named for.
+  const shellStrip = JSON.parse(await evaluate(MEASURE_SHELL));
+  if (!shellStrip.ok) {
+    console.log(
+      `${width}px shell strip: NOT MEASURED - ${shellStrip.why} (hidden below md by design)`,
+    );
+  } else {
+    rows += 1;
+    if (!shellStrip.inside) failures += 1;
+    console.log(
+      `${width}px shell strip: ${shellStrip.tabs} tab(s); active ${shellStrip.inside ? 'inside' : 'OUTSIDE'} ` +
+        `(active at ${shellStrip.activeLeft}-${shellStrip.activeRight} in a strip at ${shellStrip.listLeft} ` +
+        `width ${shellStrip.listWidth}, scrollLeft ${shellStrip.scrollLeft})`,
+    );
+  }
+
   const first = JSON.parse(await evaluate(MEASURE));
   if (!first.ok) {
     // A WIDTH WITH NO STRIP IS NOT A BEHAVIOUR FAILURE, AND IT IS NOT A PASS EITHER. The strip is

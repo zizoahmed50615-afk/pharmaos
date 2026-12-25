@@ -21,6 +21,28 @@ _Owner, quoted (Dec 14, 22:01):_ «اريد نفس واجهة تطبيق pharma 
 The active tab merges into the page with no divider under it. `+` opens a new tab named **الرئيسية**, and the tab you are on becomes whatever screen you pick. Close `×` sits on the active tab always, on inactive tabs on hover, and on all tabs when they shrink to minimum width. Tabs shrink with the available width down to a readable minimum, then the strip scrolls with the active tab kept in view. Limit 15 tabs with a warning; `+` stays visible and is **disabled**, not hidden, at the limit.
 _Owner, dated (Dec 17, 00:08–01:12):_ «في التابات المفروض تكون شبه المتصفح كفكرة», «المتصفح بيحل مشكلة التابات الكتيرة، اعملها زيه». `knowledge/decisions/pharmaos-ui-tab-bar-and-header.md`
 
+**2a. The strip is a desktop control, and the phone must still carry the model it gives.**
+The strip is hidden below 768 (`hidden ... md:flex`, `components/tab-bar.tsx:737`). That is a decision, not an
+omission: fifteen browser-style tabs at 390 would fail the touch floor and the contrast line this project
+measures on rendered pixels, and line 2's "shrink to a readable minimum, then scroll" describes the widths
+where the strip exists rather than claiming it must exist everywhere.
+_Decided by the owner on 26 Dec 2026 (01:55), conditionally._
+
+**THE CONDITION, MEASURED.** Hiding the strip is defensible only if the phone does not lose what the strip
+provides - the list of open screens, switching between them, closing one, and the `+`. Measured on the
+harness bundle at 390x844, 26 Dec 2026, by driving the rendered shell: the phone's only navigation control is
+a `كل القوائم` button (`aria-expanded="false"`); opening it lists ROUTE LINKS (الرئيسية، كتالوج الأدوية، ثقة
+الكتالوج، نقطة البيع، المرتجعات، الوصفات الطبية، المخزون، الجرد ...), and it contains no visible `[data-tab]`,
+no close control of its own beyond its dismiss, and no `+`. `[data-tab]` elements visible at 390: 0.
+
+**So the phone has lost the multi-tab model, and that is an OPEN DEFECT, not an adaptation.** It is recorded
+here rather than fixed by widening this line: the product can reach every screen from the phone, but it cannot
+show which screens are open, switch between two of them, or close one, which is exactly the problem the tab
+strip exists to solve («المتصفح بيحل مشكلة التابات الكتيرة»). Until a phone surface carries the same model -
+a sheet listing the open screens with close and `+` - line 2 holds only at md and above, and this file says so
+instead of leaving the phone silent.
+_Measured, not decided: the instrument is the rendered bundle, and the numbers above are its output._
+
 **3. Arabic first, RTL.** Arabic labels and a mirrored layout, not an English layout with translated words dropped in.
 _Owner, quoted (standing charter, first pasted Dec 16, 12:34, restated through Dec 17):_ "full Arabic theming & RTL". `knowledge/preferences/instinct/ui-work-method.md`
 

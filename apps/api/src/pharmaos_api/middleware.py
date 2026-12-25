@@ -75,6 +75,60 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+#: HOW LONG A DEVICE WAITS AFTER CONSECUTIVE FAILED ACTIVATION ATTEMPTS, in seconds, indexed by the
+#: number of consecutive failures. A flat 5-per-minute window is a rate, not a backoff: it lets a
+#: machine try the same wrong thing 7,200 times a day and never costs it more than the wait for the
+#: next minute. This costs more each time.
+#:
+#: THE CAP IS FIVE MINUTES, AND THAT IS THE POINT. A licence activation is something a
+#: pharmacist does by hand with a file the vendor sent; a wrong file is the ordinary case
+#: (the wrong branch's file, a file for another machine), and an owner who finally gets
+#: the right one must not be locked out of their own trading day by our schedule. So the wait grows,
+#: stops growing at five minutes, and a single success clears it entirely.
+ACTIVATION_BACKOFF_SECONDS: tuple[int, ...] = (0, 0, 0, 0, 5, 30, 300)
+
+
+def activation_backoff_seconds(consecutive_failures: int) -> int:
+    """The wait before the next activation attempt is even looked at."""
+    if consecutive_failures <= 0:
+        return 0
+    index = min(consecutive_failures, len(ACTIVATION_BACKOFF_SECONDS) - 1)
+    return ACTIVATION_BACKOFF_SECONDS[index]
+
+
+class ActivationBackoff:
+    """Consecutive failed activations, and how long the next attempt has to wait.
+
+    Its own object rather than three dicts inside the middleware, because the schedule is the part
+    worth testing and the rate limiter would otherwise be the thing a test measured. In memory on
+    purpose: a process that restarts has already lost every other reason to trust itself, and a
+    pharmacy restarting its till must not inherit a penalty from before the restart.
+    """
+
+    def __init__(self) -> None:
+        self._failures: dict[str, int] = {}
+        self._last: dict[str, float] = {}
+
+    def wait_remaining(self, key: str, now: float) -> int:
+        wait = activation_backoff_seconds(self._failures.get(key, 0))
+        last = self._last.get(key)
+        if not wait or last is None:
+            return 0
+        remaining = wait - (now - last)
+        return int(remaining) + 1 if remaining > 0 else 0
+
+    def record_failure(self, key: str, now: float) -> None:
+        self._failures[key] = self._failures.get(key, 0) + 1
+        self._last[key] = now
+
+    def record_success(self, key: str) -> None:
+        self._failures.pop(key, None)
+        self._last.pop(key, None)
+
+    def failures(self, key: str) -> int:
+        return self._failures.get(key, 0)
+
+
 class LoginRateLimitMiddleware(BaseHTTPMiddleware):
     """Sliding-window limiter for sensitive endpoints (login, license activation)."""
 
@@ -82,6 +136,7 @@ class LoginRateLimitMiddleware(BaseHTTPMiddleware):
         super().__init__(app)
         self._window = window_seconds
         self._hits: dict[str, deque[float]] = {}
+        self._backoff = ActivationBackoff()
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -112,7 +167,28 @@ class LoginRateLimitMiddleware(BaseHTTPMiddleware):
                     status_code=429,
                     content=error_envelope(ErrorCode.RATE_LIMITED, msg),
                 )
+            # THE BACKOFF SITS BEFORE THE ATTEMPT IS LOOKED AT, and it is measured from the last
+            # FAILURE, not from the last attempt: a device that is waiting must not be able to keep
+            # its place by hammering the endpoint.
+            if path == "/api/v1/license/activate":
+                wait = self._backoff.wait_remaining(bucket_key, now)
+                if wait:
+                    return JSONResponse(
+                        status_code=429,
+                        content=error_envelope(
+                            ErrorCode.RATE_LIMITED,
+                            "Too many failed activation attempts. Try again shortly.",
+                        ),
+                        headers={"Retry-After": str(wait)},
+                    )
             bucket.append(now)
+            if path == "/api/v1/license/activate":
+                response = await call_next(request)
+                if response.status_code < 400:
+                    self._backoff.record_success(bucket_key)
+                elif response.status_code != 429:
+                    self._backoff.record_failure(bucket_key, now)
+                return response
         return await call_next(request)
 
 

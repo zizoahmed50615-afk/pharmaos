@@ -230,17 +230,23 @@ function Catalogue({
               its name - the same fault as swatches that do not sit with their
               values. */}
           {TYPE.map((row) => (
-            <div key={row.name} className="grid grid-cols-[5.5rem_1fr] items-baseline gap-3">
+            <div
+              key={row.name}
+              data-hscroll="intended"
+              className="grid grid-cols-[5.5rem_1fr] items-baseline gap-3 overflow-x-auto"
+            >
               <code className="text-xs text-ink-muted">{row.name}</code>
               {/* One line at every width. A specimen that wraps stops being a
                   specimen: two lines of text-2xl beside one line of text-base is
                   no longer a comparison of sizes. */}
-              <span
-                className={cn(
-                  'min-w-0 overflow-hidden text-ellipsis whitespace-nowrap',
-                  row.className,
-                )}
-              >
+              {/* THE SPECIMEN DOES NOT WRAP, AND IT IS NO LONGER CLIPPED EITHER. It used to carry
+                  overflow-hidden + text-ellipsis, which painted the sample past its own box and cut it -
+                  check:x-scroll charges a cell whose text is wider than its box whatever the cell
+                  declares, because that rule is the one whose absence let the cart defect through. So
+                  the ROW scrolls instead (overflow-x-auto, declared data-hscroll="intended") and the
+                  sample keeps its single line: a specimen that wraps stops comparing sizes, and one
+                  that is cut hides the end of the sample it exists to show. */}
+              <span className={cn('min-w-max whitespace-nowrap', row.className)}>
                 {t('design.sample_line')}
               </span>
             </div>

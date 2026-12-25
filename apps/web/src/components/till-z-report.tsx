@@ -689,14 +689,14 @@ function Stat({
 }) {
   return (
     <div
-      className={`min-h-[var(--tile-height)] rounded-[var(--radius-md)] border border-border p-3${span ? ' col-span-2' : ''}`}
+      className={`min-h-[var(--tile-height)] min-w-0 rounded-[var(--radius-md)] border border-border p-3${span ? ' col-span-2' : ''}`}
     >
       {/* THE LABEL SLOT IS TWO LINES AT SIX ACROSS. Measured on the six-tile row: «مبيعات بطاقة صافي
           (اليوم، هذه النقطة)» wraps at 1440, and with a one-line slot it pushed its figure 18px below the
           five beside it - the same two-baseline defect the shift card's tiles were fixed for. Two lines
           reserved, every figure on one baseline, and a label that needs one line simply leaves the
           second empty in every tile. */}
-      <div className="min-h-12 text-xs text-ink-muted">{label}</div>
+      <div className="min-h-12 break-words text-xs text-ink-muted">{label}</div>
       {/* THE COUNT LINE IS RESERVED EVEN WHEN THERE IS NO COUNT. The shift card's tiles carry a «حركة»
           count under the figure and these did not, so the point card's tiles were 96px against the other
           two cards' 121 and the page ran three tile heights (seat 3, round 12). Same slot, same reserved

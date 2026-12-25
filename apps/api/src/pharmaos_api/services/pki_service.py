@@ -383,7 +383,20 @@ def till_caddyfile(
         "}",
         "",
         f"{listen} {{",
-        f"\ttls {p.leaf_chain} {p.leaf_key}",
+        # A TILL PRESENTS A CERTIFICATE, AND A BROKEN ONE NEVER STOPS IT SELLING.
+        # `mode request` is the whole point: Caddy asks for a client certificate and verifies it
+        # against the PharmaOS root this gateway already serves, but a till that has none, an
+        # expired one or one that fails verification is still admitted. Refusing at the edge would
+        # turn a certificate problem - a clock, an expiry, a half-copied file - into a counter that
+        # cannot sell, and the certificate is not what authenticates a till: the registry allowlist
+        # and the gateway token are. What the certificate adds is an identity the edge can report,
+        # and the basis for enforcing one later, once every till provably has one.
+        f"\ttls {p.leaf_chain} {p.leaf_key} {{",
+        "\t\tclient_auth {",
+        "\t\t\tmode request",
+        f"\t\t\ttrust_pool file {p.root_cert}",
+        "\t\t}",
+        "\t}",
         "",
     ]
     if serve_nobody:
@@ -415,6 +428,11 @@ def till_caddyfile(
             "\t\t\t# The web server forwards /api/v1 to the loopback API itself, so this",
             "\t\t\t# header is the only record of which till a request came from.",
             "\t\t\theader_up X-PharmaOS-Till-Client {http.request.remote.host}",
+            # Reported, not trusted yet: the API still proves provenance with the gateway
+            # token, and this header is the certificate's serial when the till presented a
+            # valid one and empty otherwise. A till with a broken certificate shows empty
+            # here and keeps selling.
+            "\t\t\theader_up X-PharmaOS-Till-Cert {http.request.tls.client.serial}",
             "\t\t\t# The proof that the address above came from this gateway. header_up",
             "\t\t\t# replaces whatever the client sent, so a forged token cannot ride",
             "\t\t\t# along next to ours.",

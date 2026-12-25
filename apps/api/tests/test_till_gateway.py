@@ -147,3 +147,29 @@ def test_the_same_port_on_two_different_hosts_is_allowed() -> None:
         mobile_gateway_listen="192.168.1.10:8443",
     )
     assert settings.till_gateway_listen == "127.0.0.1:8443"
+
+
+def test_the_gateway_asks_for_a_till_certificate_and_never_requires_one(tmp_path) -> None:
+    """A BROKEN CERTIFICATE MUST NEVER STOP A TILL SELLING.
+
+    The edge asks for a client certificate and verifies it against the PharmaOS root it already
+    serves - but `mode request`, never `require`. A till with no certificate, an expired one, or one
+    that fails verification is still admitted, because the certificate is not what authenticates a
+    till: the registry allowlist and the gateway token are. Refusing at the edge would turn a clock
+    or a half-copied file into a counter that cannot sell.
+    """
+    base = _leaf(tmp_path)
+    conf = pki_service.till_caddyfile(base, allowed_cidrs=["192.168.1.0/24"])
+    paths = pki_service.paths(base)
+
+    assert "client_auth {" in conf
+    assert "mode request" in conf
+    assert "mode require" not in conf, "requiring a certificate locks out a till that lost its own"
+    assert f"trust_pool file {paths.root_cert}" in conf, "the edge must verify against our own root"
+    # the certificate's serial is reported to the API when one was presented, and empty when not
+    assert "header_up X-PharmaOS-Till-Cert {http.request.tls.client.serial}" in conf
+
+    # and the access model that actually authenticates a till is untouched by any of it
+    assert "@tills remote_ip 192.168.1.0/24" in conf
+    assert "header_up X-PharmaOS-Gateway-Token {env.PHARMAOS_GATEWAY_TOKEN}" in conf
+    assert "reverse_proxy 127.0.0.1:3000" in conf

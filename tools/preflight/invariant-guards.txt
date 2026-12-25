@@ -1,0 +1,20 @@
+# CROSS-FILE INVARIANTS THE LAND CHAIN ALWAYS RUNS.
+#
+# WHY THIS FILE EXISTS, 2026-12-25. land.sh runs only the test files the batch TOUCHED. That is the
+# right population for a batch's own tests and the wrong one for a guard whose subject is a PAIR of
+# files, because a batch that breaks the pair cannot touch the guard. Three of those bit in one day:
+#   - a test file added to the manifest's list but to no chunk (the chunk runner could not see it);
+#   - the manifest itself, left naming a file the tree did not have;
+#   - E-EXP-001 added to the API's error registry and not to packages/shared/src/errors.ts, which
+#     made the tip red and was found only by running the whole web suite by hand.
+# So this list is fixed, it lives in one file, and adding an invariant means adding a line here with
+# the reason beside it. Format: the command, then " ||| ", then the reason.
+#
+# NOT IN THIS FILE: apps/api/scripts/check-suite-population.py. It runs at step 7 of land.sh, after
+# staging, because it reads git's TRACKED files - running it earlier compares the tree as it was
+# before the batch and reports success on the wrong population.
+
+cd apps/web && npx --no-install vitest run src/lib/api-errors.test.ts ||| the API error registry and packages/shared/src/errors.ts must stay identical: a batch that adds an error code cannot touch this test, so the touched-tests step never runs it
+cd apps/api && "$PYTHON" -m pytest tests/test_suite_manifest_matches_the_tree.py -q ||| every test file is in the manifest AND in exactly one chunk: a file in the list but in no chunk is a file CI never runs
+cd apps/web && node scripts/check-i18n.mjs ||| both dictionaries carry every key and every API error code: a new code with no sentence is a sentence a pharmacy reads as "Unexpected error."
+node tools/design-rules/check-models-match-migrations.mjs ||| a model column and its migration agree: a batch that edits one side of the pair looks complete and is not

@@ -142,6 +142,28 @@ else
   bash tools/preflight/lane-handoff.sh
 fi
 
+# THE BATCH'S OWN MIGRATIONS, BEFORE ITS OWN TESTS. On 2026-12-25 a batch that ADDED a migration
+# failed its own tests because the QA database had not had it applied - lane-handoff runs the tests
+# and does not migrate - and the only way past was to migrate by hand and land again. A chain that
+# has to be corrected by hand once per batch will be corrected wrongly one day, and the wrong
+# correction looks exactly like a green run.
+echo "== 5b/8 the batch's own migrations, then the cross-file invariant guards"
+if [ -n "${TEST_DATABASE_URL:-}" ]; then
+  DERIVED_DB="$(printf '%s' "$TEST_DATABASE_URL" | sed -n 's#.*/\([^/?]*\)$#\1#p')"
+  if [ -n "$DERIVED_DB" ]; then export PG_DB="$DERIVED_DB"; fi
+  export PG_PORT="${PHARMAOS_QA_PORT:-55432}"
+  bash tools/preflight/qa-cluster.sh migrate || {
+    echo "land: the batch's migrations did not apply to ${PG_DB:-the QA database}. The touched tests below would then measure the tree as it was before this batch." >&2
+    exit 1
+  }
+else
+  echo "   no database: the batch's own migrations are NOT RUN, and the commit says so"
+fi
+# THE GUARDS WHOSE SUBJECT IS A PAIR OF FILES. A batch that breaks the pair cannot touch the guard,
+# so the touched-tests step below can never be the population for these. The list is a file with the
+# reason beside each line, so adding an invariant is adding a line rather than editing this chain.
+bash tools/preflight/run-invariant-guards.sh || exit 1
+
 echo "== 6/8 the suite files this batch touched"
 # A DELETED TEST FILE HAS NO TESTS TO RUN. The list came from `git status`, so removing a test file put
 # its path in it and pytest answered "file or directory not found ... collected 0 items" - a red with no

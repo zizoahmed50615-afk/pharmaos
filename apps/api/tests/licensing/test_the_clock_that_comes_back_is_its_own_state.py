@@ -125,10 +125,11 @@ async def test_a_device_activated_at_a_forward_clock_can_still_be_cured(  # noqa
     assert after.status == "active", f"the boot after the cure answered {after.status}"
 
 
-async def test_a_future_dated_incumbent_does_not_lower_the_anchor(  # noqa: E501
+async def test_an_incumbent_inside_the_band_keeps_its_rank(  # noqa: E501
     licensing_fresh, keystore_per_test
 ) -> None:  # type: ignore[no-untyped-def]
-    """Dropping the ranking floor must not let through a file the last activation refuses."""
+    """A licence issued within 24h of this device's clock keeps its rank, so an older file is
+    still refused. Only beyond that window does the incumbent stop providing a floor at all."""
     factory = licensing_fresh
     now = _now()
     await _activate(factory, _file("LIC-2026-000001", now - timedelta(days=1)), now=now)
@@ -140,7 +141,7 @@ async def test_a_future_dated_incumbent_does_not_lower_the_anchor(  # noqa: E501
     # The anchor refuses it as an activation: it does not become the licence this device runs on.
     # (The status it reports is the incumbent's, which is still active - that is the device
     # describing itself, not accepting the older file.)
-    assert old.new_activation is False, "an unrankable incumbent must not let an older file through"
+    assert old.new_activation is False, "an older file was accepted past the incumbent's rank"
     from sqlalchemy import select
 
     from pharmaos_api.models.license import LicenseState

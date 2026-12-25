@@ -239,7 +239,13 @@ async def activate_license(
         # file the device's own last activation refuses, so a candidate older than the trusted
         # anchor stays a non-activation and the device keeps its state. An activation that
         # happened at a forward clock is not an anchor either - it is the same trap one level up.
-        incumbent_unrankable = baseline is not None and baseline[0] > now
+        # The band is the same 24 hours activation already allows for a file issued ahead of this
+        # device's clock. A device a few minutes slow must not enter a different ranking class
+        # because of skew, and one window for "issued ahead" and a second for "unrankable" would be
+        # two rules where one is enough. Inside the band the incumbent keeps its rank, so an older
+        # file is still refused; outside it the incumbent has no rank at all. The anchor applies
+        # either way.
+        incumbent_unrankable = baseline is not None and baseline[0] > now + FUTURE_ISSUED_TOLERANCE
         if incumbent_unrankable:
             anchor = verification.last_activation_observed_at
             if anchor is not None and anchor > now + ROLLBACK_TOLERANCE:
@@ -347,8 +353,7 @@ async def activate_license(
             if anchor is not None and anchor > now + ROLLBACK_TOLERANCE:
                 anchor = now  # a forward-clock activation cannot set a cure floor in the future
             if new_activation and (
-                anchor is None
-                or container.payload.issued_at >= anchor - FUTURE_ISSUED_TOLERANCE
+                anchor is None or container.payload.issued_at >= anchor - FUTURE_ISSUED_TOLERANCE
             ):
                 fresh_row.clock_ahead_observed_at = None
             else:

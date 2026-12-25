@@ -545,6 +545,37 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _refuse_an_api_that_listens_off_loopback(self) -> "Settings":
+        """
+        A PRODUCTION API NEVER BINDS OFF LOOPBACK. The gateway is the only door.
+
+        The old rule here was a convention: a non-loopback API_HOST was allowed as long as
+        COOKIE_SECURE was also true, which means the one thing standing between a pharmacy's API
+        and every device on its wifi was an operator setting two variables consistently. A guard
+        that can be satisfied by getting a second variable right is not a guard - it is the same
+        shape as a licence check that a flag can turn off, and the one time it is set wrong is
+        the one that matters.
+
+        So a production process whose host is not loopback does not start, and says why. The
+        supported path is the gateway (TILL_GATEWAY_LISTEN / MOBILE_GATEWAY_LISTEN behind the
+        Caddy PKI), which listens on the LAN and proxies to this API on loopback - one place to
+        authenticate a device, instead of two places that can disagree.
+
+        Development keeps the freedom, because the sandbox and the rehearsal device need it and
+        they are not a pharmacy.
+        """
+        host = self.api_host.strip().lower()
+        if self.pharmaos_env == "production" and host not in _LOOPBACK_HOSTS:
+            raise ConfigError(
+                f"API_HOST ({self.api_host!r}) is not a loopback address. In production the API "
+                "listens on 127.0.0.1 only; a device on the pharmacy network reaches it through "
+                "the gateway (TILL_GATEWAY_LISTEN / MOBILE_GATEWAY_LISTEN, served with the gateway "
+                "certificate), which is the one place a device is authenticated. Set API_HOST to "
+                "127.0.0.1 and point the gateway at it."
+            )
+        return self
+
+    @model_validator(mode="after")
     def _till_gateway_needs_secure_cookies(self) -> "Settings":
         """A till session crosses the pharmacy LAN, so it must be Secure.
 

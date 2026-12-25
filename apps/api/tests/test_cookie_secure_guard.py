@@ -12,9 +12,16 @@ def test_production_exposed_host_requires_secure_cookie() -> None:
         Settings(pharmaos_env="production", api_host="192.168.1.20", cookie_secure=False)
 
 
-def test_production_exposed_host_with_secure_cookie_is_fine() -> None:
-    s = Settings(pharmaos_env="production", api_host="0.0.0.0", cookie_secure=True)  # noqa: S104
-    assert s.cookie_secure is True
+def test_production_exposed_host_is_refused_even_with_a_secure_cookie() -> None:
+    """
+    THE COOKIE FLAG NO LONGER DECIDES THIS. A non-loopback API_HOST used to be allowed as long as
+    COOKIE_SECURE was true, which made the guard a convention: the only thing between the API and
+    the pharmacy's wifi was an operator setting a second variable correctly. A production API now
+    refuses to bind off loopback at all; see test_api_host_must_be_loopback.py for the refusal and
+    its sentence.
+    """
+    with pytest.raises(ConfigError, match="loopback"):
+        Settings(pharmaos_env="production", api_host="0.0.0.0", cookie_secure=True)  # noqa: S104
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])

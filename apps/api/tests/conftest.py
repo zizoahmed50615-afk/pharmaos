@@ -1055,6 +1055,11 @@ def pytest_sessionfinish(session, exitstatus):  # noqa: ANN001, ARG001
 # <test> at <file:line> and never returned.
 _OPEN_CHECKOUTS: dict[int, dict[str, str]] = {}
 _CURRENT_TEST: list[str] = [""]
+# WHICH TEST RAN BEFORE THIS ONE. The setup hook finds a connection that outlived the previous test,
+# and when the checkout recorder has no record of the pid the message could only say "no checkout
+# recorded" - which names nobody. The previous nodeid narrows it to one test, and it is free: pytest
+# hands it to the teardown hook.
+_PREVIOUS_TEST: list[str] = [""]
 
 
 def _server_pid(dbapi_conn: object) -> int | None:
@@ -1162,6 +1167,11 @@ def _leaked_connections() -> list[tuple]:
         return []
 
 
+def pytest_runtest_teardown(item, nextitem):  # noqa: ANN001, ARG001
+    """Remember which test just ended, so the next test's setup can name it."""
+    _PREVIOUS_TEST[0] = item.nodeid
+
+
 def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
     import os as _os
 
@@ -1175,6 +1185,11 @@ def pytest_runtest_setup(item):  # noqa: ANN001, ARG001
         + "; ".join(
             f"pid={r[0]} app={r[1]!r} started={r[3]} state={r[2]} last={r[4]!r}" + _owner_of(r[0])
             for r in leaked
+        )
+        + (
+            f" - the test that ran before this one was {_PREVIOUS_TEST[0]!r}, so start there"
+            if _PREVIOUS_TEST[0]
+            else ""
         )
     )
 

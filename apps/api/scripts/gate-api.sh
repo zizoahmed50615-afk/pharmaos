@@ -478,7 +478,25 @@ fi
 
 # The same migrate entry reset-test-db.sh uses, in its own file so a heredoc cannot
 # swallow the error handling.
-if ! "$PY" scripts/gate-api-migrate.py "$TEST_DATABASE_URL" "$REPO" >"$WORK/migrate.log" 2>&1; then
+# THE LICENCE TEST'S DEVICE, AND WHY THE MIGRATIONS MUST BE THE ONES THAT MAKE IT. A fresh activation
+# writes its clock chain with the `chain_writer` credential the migrations provision, and that
+# credential lives in the device's dev store under the data directory the migrations ran with. This gate
+# migrated with no data directory at all, so tests/test_license_activation_fresh.py refused with "no
+# chain-writer credential under /tmp/qa-data-activation: the cluster on this port was not migrated with a
+# data directory" (gate-image run 51735530775, chunk 97) - the one test that exercises a pharmacy's
+# first activation could not run in the only place that runs the whole suite. The credential is created
+# here, by the same migrate, and the test is told where to look.
+export PHARMAOS_ACTIVATION_DATA_DIR="$WORK/activation-data"
+mkdir -p "$PHARMAOS_ACTIVATION_DATA_DIR"
+# THE CREDENTIAL HAS TO LAND WHERE THE TEST LOOKS, AND THAT MEANS A KEYRING THAT REFUSES. keystore.set_secret
+# writes to the OS keyring when it can and falls back to the 0600 dev store only when it cannot; the
+# image carries keyrings.alt precisely so the migrate has a working keyring, so the chain_writer
+# credential went into that file store and never into the device the licence test inspects. Running
+# THIS ONE COMMAND with a failing backend puts the credential in the dev store under the data directory
+# the test is told about, which is the same path a headless pharmacy machine takes. The chunks keep the
+# image's keyring: the test reads the file, and it passes either way (proved on the QA cluster).
+if ! PHARMAOS_DATA_DIR="$PHARMAOS_ACTIVATION_DATA_DIR" PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring \
+  "$PY" scripts/gate-api-migrate.py "$TEST_DATABASE_URL" "$REPO" >"$WORK/migrate.log" 2>&1; then
   echo "FAIL  api gate: migrations did not apply; their own words:"
   tail -20 "$WORK/migrate.log"
   exit 1

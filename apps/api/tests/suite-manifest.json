@@ -471,7 +471,8 @@
     "test_wave3_alternatives.py",
     "test_wave3_arabic_search.py",
     "test_writeoff_never_sellable_m12.py",
-    "test_z_report_vat_m12.py"
+    "test_z_report_vat_m12.py",
+    "test_supplier_payments_without_a_drawer.py"
   ],
   "chunks": [
     [
@@ -807,7 +808,8 @@
       "test_purchases_supply_terms.py",
       "test_purchasing_engine.py",
       "test_purchasing_engine_rules.py",
-      "test_supplier_payment_drawer.py"
+      "test_supplier_payment_drawer.py",
+      "test_supplier_payments_without_a_drawer.py"
     ],
     [
       "test_query_plans.py",
@@ -1082,7 +1084,8 @@
       "test_supplier_payment_drawer.py",
       "test_the_pharmacy_day_is_the_products_day.py",
       "test_transfer_acts_for_its_own_branch.py",
-      "test_users_list_filters.py"
+      "test_users_list_filters.py",
+      "test_supplier_payments_without_a_drawer.py"
     ],
     "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
   }

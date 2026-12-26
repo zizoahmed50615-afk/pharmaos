@@ -21,8 +21,8 @@ import {
   accentCookie,
   accentName,
   parseAccent,
-  readAccent,
-  writeAccent,
+  recallAccent,
+  rememberAccent,
 } from '@/lib/accent-sets';
 import { t } from '@/lib/i18n';
 import { useLocaleStore } from '@/lib/locale-store';
@@ -50,7 +50,7 @@ export function AccentPicker({
     // HTML, and storage is the device's copy for a session that has not loaded yet.
     document.documentElement.dataset.accent = next;
     document.cookie = accentCookie(next);
-    writeAccent(typeof window === 'undefined' ? null : window.localStorage, next);
+    rememberAccent(next);
     onChosen(next);
   };
 
@@ -58,7 +58,7 @@ export function AccentPicker({
   // initial value falls back to storage rather than to the default.
   useEffect(() => {
     if (value) return;
-    const stored = readAccent(typeof window === 'undefined' ? null : window.localStorage);
+    const stored = recallAccent();
     if (stored !== chosen) setChosen(stored);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on the first paint, before the row
   }, []);

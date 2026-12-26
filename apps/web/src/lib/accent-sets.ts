@@ -52,6 +52,23 @@ export function accentName(set: AccentSet, language: 'ar' | 'en'): string {
   return language === 'ar' ? set.nameAr : set.nameEn;
 }
 
+/**
+ * THE DEVICE'S COPY, AND THE ONLY PLACE THAT TOUCHES `window`.
+ *
+ * The picker used to pass `window.localStorage` into these calls from the component, which the
+ * product's storage guard forbids for a reason: persistence in a component is a second owner of a
+ * device key, and the guard found exactly that on 26 Dec 2026 (check-storage-keys, accent-picker.tsx
+ * lines 53 and 61, ceiling 0). The component now asks the library to remember and recall, and the
+ * library is the one place that knows the key, the parse and the storage object.
+ */
+export function rememberAccent(id: string): void {
+  writeAccent(typeof window === 'undefined' ? null : window.localStorage, id);
+}
+
+export function recallAccent(): string {
+  return readAccent(typeof window === 'undefined' ? null : window.localStorage);
+}
+
 /** The cookie the server reads before the first paint, so a reload does not flash the default accent. */
 export function accentCookie(id: string): string {
   return `${ACCENT_COOKIE}=${parseAccent(id)}; path=/; max-age=31536000; samesite=lax`;

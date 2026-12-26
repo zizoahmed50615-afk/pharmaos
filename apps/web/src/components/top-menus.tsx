@@ -769,7 +769,6 @@ export function TopMenus({
           </svg>
           <span className="sr-only">{t('menu.all')}</span>
         </button>
-        <MobileTabSheet open={tabsOpen} onClose={() => setTabsOpen(false)} />
         {mobileOpen && (
           <div
             data-top-menus-mobile=""
@@ -924,6 +923,11 @@ export function TopMenus({
           </div>
         )}
       </div>
+      {/* THE SHEET LIVES OUTSIDE THE RESPONSIVE WRAPPER. It was mounted inside the md:hidden row and
+          check:hidden-overlay read that as an overlay whose trigger sits outside its own hiding wrapper:
+          the control survives and the thing it opens does not. The drawer renders its own portal, so it
+          belongs at the component's edge rather than inside a row that exists to be hidden. */}
+      <MobileTabSheet open={tabsOpen} onClose={() => setTabsOpen(false)} />
     </div>
   );
 }

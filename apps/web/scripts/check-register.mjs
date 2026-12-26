@@ -229,11 +229,24 @@ if (proveIdx !== -1) {
   }
   if (mergeOut) {
     const byName = new Map([...A.rec.steps, ...B.rec.steps].map((s) => [s.step, s]));
+    // THE MERGED RECORD HAS TO BE A RECORD check:populations CAN READ, NOT JUST A PILE OF ROWS. The first
+    // version carried the steps and nothing else, so the gate refused it - measured on run 51891633898,
+    // "the record ... was written by a register that did not record population sentences", because
+    // records_populations and finished_at live at the top of the file and the halves' own values were never
+    // carried across. A merge that drops the header is not a merge.
+    const finishedAt = [A.rec.finished_at, B.rec.finished_at].filter(Boolean).sort().pop() ?? null;
     const merged = {
       commit: A.rec.commit ?? B.rec.commit ?? null,
       started_at: A.rec.started_at ?? B.rec.started_at ?? null,
+      finished_at: finishedAt,
       halves: { a: fileA, b: fileB },
       declared: steps.length,
+      // BOUNDED IS FALSE BECAUSE THE PROOF ABOVE JUST SHOWED IT IS NOT. Half b is bounded by its cut - it
+      // starts at row 38 by construction - so carrying its flag would make every merged record look like a
+      // run that skipped the front of the chain, and check:populations refuses a bounded record for exactly
+      // that reason.
+      bounded: false,
+      records_populations: A.rec.records_populations === true && B.rec.records_populations === true,
       steps: steps.filter((n) => byName.has(n)).map((n) => byName.get(n)),
       cut: B.rec.cut ?? null,
       not_applicable: [...(A.rec.not_applicable ?? []), ...(B.rec.not_applicable ?? [])],

@@ -44,7 +44,18 @@ export function faceSentence(facts) {
  * `evaluate` is the gate's own Runtime.evaluate call, so this adds no second CDP connection.
  */
 export async function requireProductFace(evaluate, gate) {
-  const raw = await evaluate(FACE_EXPR);
+  // A PAGE THAT DOES NOT ANSWER IS NOT A PASS. The first version took the first answer and crashed on an
+  // empty one (check-target-size evaluates before the page has painted its body), so an unanswered question
+  // surfaced as a TypeError rather than as a refusal. Three tries, then the refusal.
+  let raw = '';
+  for (let attempt = 0; attempt < 3 && !raw; attempt += 1) {
+    try {
+      raw = (await evaluate(FACE_EXPR)) ?? '';
+    } catch {
+      raw = '';
+    }
+    if (!raw) await new Promise((r) => setTimeout(r, 400));
+  }
   let facts = null;
   try {
     facts = JSON.parse(raw);

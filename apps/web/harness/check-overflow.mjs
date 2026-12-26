@@ -391,9 +391,12 @@ for (const t of targets) {
   if (cookieHeader && cookieHeader !== '-') {
     await sendS('Network.setExtraHTTPHeaders', { headers: { Cookie: cookieHeader } });
   }
+  // THE VIEWPORT HEIGHT IS A CHOICE, SO IT IS NAMED. 900 was hardcoded; the register's own rendered gates use
+  // 900 too, but a charge that depends on the height must be able to be re-measured at another one, or a
+  // harness choice gets reported as a product defect. VIEWPORT_H exists so the question can be answered.
   await sendS('Emulation.setDeviceMetricsOverride', {
     width: t.width,
-    height: 900,
+    height: Number(process.env.VIEWPORT_H ?? '900'),
     deviceScaleFactor: 1,
     mobile: t.width < 700,
   });

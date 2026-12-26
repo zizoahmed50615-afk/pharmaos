@@ -239,7 +239,10 @@ jobs:
     # minutes of work; 30 gives it room to be slow on a cold runner and still refuses to sit for an hour and
     # a half. A workflow that cannot tell "slow" from "stuck" is the same instrument failure as a counter
     # that reads half its population.
-    timeout-minutes: 30
+    # THE CEILING IS A MEASUREMENT OF THE WORK, NOT A HABIT. Half b carries every rendered sweep AND, since
+    # 26 Dec, check:overflow's 68-arm harness pass - and on run 51911495822 it was killed at 25 minutes with the
+    # chain still running. 45 leaves room for a cold runner and still refuses to sit for an hour and a half.
+    timeout-minutes: 45
     concurrency:
       group: design-gates-register-b-${{ github.ref }}
       cancel-in-progress: true
@@ -367,7 +370,7 @@ jobs:
         # The job's ceiling is the outer bound; this one names the step. Each GATE also has its own ceiling
         # inside the runner (GATE_TIMEOUT_SECONDS, 900 by default), so a hung gate reports as a named HUNG
         # row and the register still runs the rest.
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           set -uo pipefail
           pnpm check:register -- --half b --progress "$RUNNER_TEMP/register-b.json" || rc=$?

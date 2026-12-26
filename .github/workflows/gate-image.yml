@@ -45,6 +45,15 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'apps/api/**'
+      # THE RECORD IS NOT A CHANGE TO THE GATE. apps/api/scripts/gate-api-last-green.txt names the commit a full
+      # run certified; committing it changes no code the gate measures. Before this line, every record-only commit
+      # matched apps/api/** and paid for a run that had to be cancelled by hand - three times on 2026-12-26
+      # (a846c2ba, 54967314, f62f20bb). A rule kept by remembering is a rule that gets forgotten.
+      #
+      # A NEGATION INSIDE paths, NOT paths-ignore: GitHub does not allow paths and paths-ignore on one event, and
+      # this trigger needs the positive list. A negation excludes one file and nothing else, so a commit touching
+      # the record AND anything under apps/api still matches apps/api/** and still runs the gate.
+      - '!apps/api/scripts/gate-api-last-green.txt'
       - 'Dockerfile.gate'
       - '.github/workflows/gate-image.yml'
   pull_request:

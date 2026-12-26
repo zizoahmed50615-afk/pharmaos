@@ -1180,6 +1180,18 @@ if (staleDeclarations.length > 0) {
 // returned nothing" is a fact about that row, and the run may still end red or green for other reasons. What
 // this refuses is a line that STARTS with the verdict and is followed by a zero exit, because that is the
 // shape a reader greps for and the shape the register believes.
+const collectCheckFiles = () => {
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(rel);
+      else if (/^check-.*\.mjs$/.test(entry.name)) found.push(rel);
+    }
+  };
+  for (const dir of CHECK_DIRS) if (existsSync(join(ROOT, dir))) walk(dir);
+  return found;
+};
 const VERDICT_SENTENCE = /^(NOT MEASURED|NO VERDICT|BASELINE DISQUALIFIED)\b/;
 const VERDICT_ZERO_EXEMPT = {
   // none: a gate that prints a verdict it did not reach and exits 0 is the defect, not a choice. If a case
@@ -1210,15 +1222,17 @@ const verdictRuleSample = (source) => {
   return hits;
 };
 {
-  const files = [];
-  const walk = (dir) => {
-    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
-      const rel = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(rel);
-      else if (/^check-.*\.mjs$/.test(entry.name)) files.push(rel);
-    }
-  };
-  for (const dir of CHECK_DIRS) if (existsSync(join(ROOT, dir))) walk(dir);
+  const files = collectCheckFiles();
+  // A WALK THAT FINDS NOTHING WOULD REPORT A CLEAN TREE. If the directories move or the naming changes, every
+  // check in the tree drops out of the population and this arm passes by having nothing to look at - which is
+  // the same defect it exists to catch, one level up. So an empty walk is a failure with a sentence.
+  if (!files.length) {
+    failed = 1;
+    console.log(
+      `\nThe verdict-and-exit rule found no check script to read under ${CHECK_DIRS.join(', ')}. A walk that ` +
+        'finds nothing is not a clean tree; it is a rule that measured nothing.',
+    );
+  }
   for (const file of files.sort()) {
     if (VERDICT_ZERO_EXEMPT[file]) continue;
     for (const hit of verdictRuleSample(readFileSync(join(ROOT, file), 'utf8')))
@@ -1310,6 +1324,63 @@ for (const [scriptName, spec] of Object.entries(POPULATION_GATES)) {
           'than the one it grades cannot confirm or refute it, whatever it prints.',
       );
     }
+  }
+}
+
+// A RECORD-ONLY COMMIT MUST NOT COST A GATE RUN, AND A REMEMBERED CANCEL IS NOT A MECHANISM.
+//
+// The last-green record lives under apps/api/scripts, so the push filter for the API gate matches it and every
+// record commit paid for a run that was cancelled by hand. Measured three times on 2026-12-26 (a846c2ba,
+// 54967314, f62f20bb). A rule kept by someone remembering is a rule that gets forgotten at the worst moment.
+//
+// THE MECHANISM IS A NEGATION INSIDE paths, NOT paths-ignore: GitHub's own syntax page says a workflow cannot
+// use both paths and paths-ignore for one event, and this trigger already has paths. The negation excludes one
+// file and nothing else, so a commit touching the record AND a test still matches apps/api/** and still runs.
+const GATE_IMAGE = join(ROOT, '.github/workflows/gate-image.yml');
+const RECORD_FILE = 'apps/api/scripts/gate-api-last-green.txt';
+{
+  const problems = [];
+  if (!existsSync(GATE_IMAGE)) {
+    problems.push('there is no .github/workflows/gate-image.yml to read');
+  } else {
+    const yml = readFileSync(GATE_IMAGE, 'utf8');
+    const from = yml.indexOf('\n  push:');
+    const to = yml.indexOf('\n  pull_request:');
+    if (from < 0 || to < from) {
+      problems.push('the push trigger cannot be found, so its filter is unreadable');
+    } else {
+      // A COMMENT IS NOT A FILTER: the prose above the list names paths-ignore and the negation, and reading
+      // the raw block would make this guard fail on its own documentation.
+      const pushBlock = yml
+        .slice(from, to)
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('#'))
+        .join('\n');
+      if (/\bpaths-ignore:/.test(pushBlock))
+        problems.push(
+          'the push trigger uses paths-ignore beside paths, which GitHub does not allow for one event: the ' +
+            'filter must be one list with a ! negation',
+        );
+      const negations = pushBlock.match(/^\s*-\s*'?!/gm) ?? [];
+      if (negations.length !== 1)
+        problems.push(
+          `${negations.length} negation(s) in the push filter; exactly one is expected, so that "the record ` +
+            'alone is skipped" cannot quietly become "these five files are skipped"',
+        );
+      if (!pushBlock.includes(`'!${RECORD_FILE}'`))
+        problems.push(
+          `the push filter does not exclude ${RECORD_FILE}, so a record-only commit pays for a run nobody wants`,
+        );
+      if (!/apps\/api\/\*\*/.test(pushBlock))
+        problems.push(
+          'apps/api/** is not in the push filter, so a commit touching a test beside the record would not run the gate',
+        );
+    }
+  }
+  if (problems.length) {
+    failed = 1;
+    console.log('\nThe API gate\u2019s push filter does not exclude the record and nothing else:');
+    for (const problem of problems) console.log(`  ${problem}`);
   }
 }
 

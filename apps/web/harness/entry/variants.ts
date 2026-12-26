@@ -272,8 +272,14 @@ if (COMPLIANCE_VARIANT === 'real-credentials') {
 // an ACTIVE licence and a green tick over a state that never happened. Measured 26 Dec 2026.
 // `?query=` still stays a search term on every other page, and on /settings it was already the state
 // selector (settings-loading), so nothing new is claimed there.
-export const LICENCE_VARIANT =
-  ['about', 'settings'].includes(params.get('page') ?? '') ? (params.get('query') ?? '') : '';
+export const LICENCE_VARIANT = (() => {
+  const page = params.get('page') ?? '';
+  const asked = params.get('query') ?? '';
+  // THE NAME HAS TO START WITH THE PAGE. A variant called about-grace asked for on /settings is not
+  // answered there - it would be a fixture reporting on a subject it was not asked about - and the check
+  // in harness/check-fixture-subjects.mjs fails if one ever leaks.
+  return asked.startsWith(`${page}-`) ? asked : '';
+})();
 
 type LicenceBody = {
   status: string;
@@ -299,26 +305,34 @@ const LICENCE_BASE: LicenceBody = {
   device_mismatch_deadline: null,
 };
 
-export const LICENCE_VARIANTS: Record<string, LicenceBody> = {
-  'about-readonly': {
+// ONE BODY, TWO NAMES, AND THE NAME IS THE PAGE. The licence states were reachable only from /about, and
+// the settings card - which reads the same endpoint and draws the same two banners and day counts - could
+// not be put into any of them: `?page=settings&query=about-grace` rendered an ACTIVE licence with a green
+// badge, which is a capture of a state that never happened. Widening the guard so `about-grace` answered
+// both pages fixed the frame and broke the naming: a fixture called about-* that answers /settings is a
+// fixture whose name and subject disagree, which is the class this file's check exists for.
+// So each state is declared once and named per page, and LICENCE_VARIANT only answers a variant whose
+// name starts with the page it is on. A request that names another page is ignored rather than served.
+const LICENCE_STATES: Record<string, LicenceBody> = {
+  readonly: {
     ...LICENCE_BASE,
     status: 'read_only',
     valid_until: '2026-12-15T00:00:00+02:00',
     days_left: 0,
   },
-  'about-expiring': {
+  expiring: {
     ...LICENCE_BASE,
     valid_until: '2026-12-31T00:00:00+02:00',
     days_left: 12,
   },
-  'about-grace': {
+  grace: {
     ...LICENCE_BASE,
     status: 'grace',
     valid_until: '2026-12-15T00:00:00+02:00',
     days_left: 0,
     grace_until: '2026-12-29T00:00:00+02:00',
   },
-  'about-mismatch': {
+  mismatch: {
     ...LICENCE_BASE,
     device_mismatch: true,
     device_mismatch_deadline: '2027-01-05T00:00:00+02:00',
@@ -328,11 +342,27 @@ export const LICENCE_VARIANTS: Record<string, LicenceBody> = {
   // and `DIAGNOSTIC_HWID_UNAVAILABLE` is the diagnostic it sends with it (no OS keyring, a VM, a locked
   // down till). The card draws a line between "could not read the code" and "a code that is not there";
   // this is the second half of that line, and until it had a frame only the first half was proved.
-  'about-no-hwid': {
+  'no-hwid': {
     ...LICENCE_BASE,
     hwid: null,
     diagnostic: 'hwid_unavailable',
   },
+};
+
+// EXPLICIT KEYS, ONE PER PAGE AND STATE, because the check that proves a fixture answers the page it
+// names reads these names out of this file. A computed key would be invisible to it, and a fixture no
+// check can see is a fixture nobody is measuring.
+export const LICENCE_VARIANTS: Record<string, LicenceBody> = {
+  'about-readonly': LICENCE_STATES.readonly!,
+  'about-expiring': LICENCE_STATES.expiring!,
+  'about-grace': LICENCE_STATES.grace!,
+  'about-mismatch': LICENCE_STATES.mismatch!,
+  'about-no-hwid': LICENCE_STATES['no-hwid']!,
+  'settings-readonly': LICENCE_STATES.readonly!,
+  'settings-expiring': LICENCE_STATES.expiring!,
+  'settings-grace': LICENCE_STATES.grace!,
+  'settings-mismatch': LICENCE_STATES.mismatch!,
+  'settings-no-hwid': LICENCE_STATES['no-hwid']!,
 };
 
 export const SETTINGS_VARIANT = params.get('query');

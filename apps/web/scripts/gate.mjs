@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 112 gates in this array, 58 of them named by a workflow step, 54 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
+ * 113 gates in this array, 58 of them named by a workflow step, 55 named by no workflow at all; and 7 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:populations, check:upgrade-path, lint, test, typecheck).
  *
  *   - wired from this array: check:api-contract, check:api-tests, check:api-types, check:body-attr, check:cause-arms, check:coarse-frames, check:colour, check:conflict-markers, check:contrast, check:contrast-stability, check:copy-register, check:design, check:direction, check:enum-in-dom, check:fields, check:fixture-money, check:fixtures-shadowed, check:format, check:frames-provenance, check:i18n, check:icons, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:manifest, check:migration-immutability, check:migration-versions, check:models-match-migrations, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:painted, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:printed-equals-compared, check:rawkeys, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:statehierarchy, check:states, check:states-import, check:sweep-verdict, check:tables, check:text, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:web-tests, check:weights, check:x-scroll.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -486,6 +486,14 @@ const GATES = [
   // clippedText passes it and a viewport test passes it. Population: every control in the viewport, sampled
   // from the frame's own decoded PNG against a 6px ring outside its rect.
   'check:painted',
+  // A FIXTURE MUST ANSWER THE PAGE ITS NAME CLAIMS, AND NO OTHER. Two of these in one night: check-tabs
+  // measured a page's own tablist and reported the shell's strip clean, and the licence fixtures were
+  // guarded on page=about, so ?page=settings&query=about-grace rendered an ACTIVE licence with a green
+  // badge - a capture of a state that never happened. Population: every variant whose name starts with a
+  // harness page, compared on its own page and on every other page in {about, settings, home}. It reads
+  // the rendered text, so renaming a fixture cannot satisfy it: a name that claims a page the fixture does
+  // not change fails, and a fixture that answers a page it does not name fails.
+  'check:fixture-subjects',
   // AN ELEMENT THAT SCROLLS SIDEWAYS HIDES WHAT IS PAST ITS EDGE. Population: every element whose computed
   // `overflow-x` is `auto` or `scroll`, over the route tree check:target-size derives from plus --state. It
   // found a cart row whose delete controls sit 132px off the edge of a 508px column at 1024. THE EXEMPTION
@@ -667,6 +675,7 @@ const POPULATION = {
   'check:target-size': /(\d+) page-width rows measured/,
   'check:migration-immutability': /migrations: (\d+) file\(s\) at HEAD/,
   'check:painted': /of (\d+) sampled over (\d+) page\/width row\(s\)/,
+  'check:fixture-subjects': /(\d+) variant\(s\) read from harness\/entry\/variants\.ts/,
   // TWO SWEEPS, TWO SENTENCES. A state sweep counts states rendered; a page sweep counts pages and says how
   // much of the state registry it did NOT render, which is the honest denominator for a sweep that only ever
   // opens resting pages. The count that decides MEASURED NOTHING is the one the run actually measured.

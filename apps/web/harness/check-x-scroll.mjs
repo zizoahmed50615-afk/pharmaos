@@ -41,7 +41,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { measuredOn } from './measured-on.mjs';
-import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
+import { requireProductFace } from './font-guard.mjs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -414,7 +414,6 @@ const measure = async (url, width) => {
       return r.result.result.value;
     };
     faceLine = await requireProductFace(evaluate, 'x-scroll');
-    faceLineRaw = await evaluate(FACE_EXPR);
     faceChecked = true;
   }
   const ev = await send('Runtime.evaluate', { expression: EXPR, returnByValue: true }, S);
@@ -422,7 +421,6 @@ const measure = async (url, width) => {
 };
 let faceChecked = false;
 let faceLine = '';
-let faceLineRaw = '';
 
 /* ---------------------------------------------------------------- self-test */
 if (argv.includes('--self-test')) {
@@ -667,6 +665,6 @@ const overall = hides > 0 ? 'FAIL' : 'PASS';
 // they rendered different faces; a row that says "clean" without saying what it was set in invites the
 // same argument again.
 console.log(
-  `${overall}  ${hides} scroller(s) hiding content, ${intended} meant to scroll, ${fits} fitting, of ${measured} measured over ${rows.length} page/width row(s) - ${faceSentence(JSON.parse(faceLineRaw || 'null'))}`,
+  `${overall}  ${hides} scroller(s) hiding content, ${intended} meant to scroll, ${fits} fitting, of ${measured} measured over ${rows.length} page/width row(s) - ${faceLine}`,
 );
 process.exit(overall === 'PASS' ? 0 : 1);

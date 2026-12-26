@@ -26,7 +26,7 @@
 //
 // Usage: node harness/check-painted.mjs [--widths 390,1440] [--pages home,pos,...] [--self-test]
 
-import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
+import { requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';

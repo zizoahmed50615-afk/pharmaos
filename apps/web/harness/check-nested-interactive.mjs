@@ -16,7 +16,7 @@
  *
  * Usage: node harness/check-nested-interactive.mjs [--widths 390,1440] [--pages home,pos,...] [--plant]
  */
-import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
+import { requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { measuredOn } from './measured-on.mjs';

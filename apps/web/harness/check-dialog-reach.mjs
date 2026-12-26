@@ -62,7 +62,7 @@
  * a row and refuses with NOT RUN, exit 2, naming the comparison that refused. A bundle from different source is not
  * a verdict about this tree.
  */
-import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
+import { requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

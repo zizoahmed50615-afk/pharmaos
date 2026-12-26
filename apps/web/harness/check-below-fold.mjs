@@ -28,7 +28,7 @@
 //
 // Usage: node harness/check-below-fold.mjs [--widths 320,390,1440] [--pages home] [--self-test]
 
-import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
+import { requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 

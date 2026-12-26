@@ -177,6 +177,24 @@ window.addEventListener('unhandledrejection', (e) => {
   return text === null ? `<<MISSING DICTIONARY KEY: ${key}>>` : text;
 };
 
+// THE DESKTOP BRIDGE, AS A FIXTURE. /settings ends with a support scope whose card renders nothing
+// unless window.pharmaos.exportDiagnostics exists - and only the Electron preload installs it. So in
+// every capture that scope was a heading and a hint with no control under them, and the card's own
+// states (idle, busy, saved, the two refusals) had no frame at all: a screen nobody has seen is a
+// screen nobody has reviewed. `?bridge=diagnostics` installs the same shape the preload installs:
+//   &result=saved|failed|owner_session_required   what the export answers
+//   &hold=1                                       never answers, so the busy state stays on screen
+if (params.get('bridge') === 'diagnostics') {
+  const answer = params.get('result') ?? 'saved';
+  const hold = params.get('hold') === '1';
+  (window as unknown as { pharmaos?: { exportDiagnostics: () => Promise<string> } }).pharmaos = {
+    exportDiagnostics: async () => {
+      if (hold) await new Promise((r) => setTimeout(r, 120_000));
+      return answer;
+    },
+  };
+}
+
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // The stub's own response helper: the same three lines the file writes at every call site, defined
   // once here because a lane's branches reach it from two scopes. Behaviour is unchanged - it is

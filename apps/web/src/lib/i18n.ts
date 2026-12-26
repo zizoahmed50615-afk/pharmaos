@@ -1242,7 +1242,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'shell.backup_key_warning':
       'مفتاح الاستعادة غير محفوظ خارج هذا الجهاز. سيظهر هذا التنبيه مرة أخرى بعد 7 أيام.',
     'shell.backup_key_fix': 'احفظ مفتاح الاستعادة',
-    'shell.backup_key_hide': 'إخفاء 7 أيام',
+    'shell.backup_key_hide': 'إخفاء لمدة 7 أيام',
     'shell.timezone_mismatch':
       'تنبيه: المنطقة الزمنية للجهاز ({device}) مختلفة عن منطقة الصيدلية ({market})، وسيُطبع وقت الفواتير بمنطقة الجهاز.',
     'shell.retry': 'إعادة المحاولة',

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ACK_DAYS, ackIsFresh } from './backup-key-notice';
 
 /**
- * The dismissal says «إخفاء 7 أيام», so the store has to mean it.
+ * The dismissal says «إخفاء لمدة 7 أيام», so the store has to mean it.
  *
  * Before this, the flag was the string `1` and it never expired: a security notice
  * was hidden forever on the device that hid it, by a control whose label claimed a

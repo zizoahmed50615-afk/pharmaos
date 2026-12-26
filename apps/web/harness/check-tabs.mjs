@@ -116,6 +116,13 @@ const MEASURE_SHELL = `(() => {
   if (!active) return JSON.stringify({ ok: false, why: 'no tab carries aria-current="page"' });
   const l = list.getBoundingClientRect();
   const a = active.getBoundingClientRect();
+  // A HIDDEN STRIP IS NOT A PASS. The class list hides it below md and leaves the element in the DOM with a
+  // 0x0 box, and
+  // "0 >= 0 - 0.5" reads as inside: measured on 26 Dec, the 390 row printed "1 tab(s); active inside
+  // (active at 0-0 in a strip at 0 width 0)". A box with no width has no inside.
+  if (l.width === 0 || l.height === 0) {
+    return JSON.stringify({ ok: false, why: 'the strip is on the page but hidden at this width' });
+  }
   const inside = a.left >= l.left - 0.5 && a.right <= l.right + 0.5;
   return JSON.stringify({
     ok: true,
@@ -223,6 +230,73 @@ const checkOverflow = async (width) => {
   }
 };
 
+// THE PHONE'S SURFACE FOR THE SAME MODEL, because the strip is hidden below md and the model must not go
+// with it. Measured on 26 Dec at 390: the phone's only navigation control was the route menu, which holds no
+// visible tab, no close and no + (docs/design-contract.md line 2a). This row fails if a phone has open screens
+// it cannot reach: the sheet must exist behind a control in the shell, list every open screen, mark the one
+// you are on, offer a close on each and the +, and put every target at the touch floor.
+const PHONE_MEASURE = `(() => {
+  const toggle = document.querySelector('[data-open-screens]');
+  if (!toggle) return JSON.stringify({ ok: false, why: 'no open-screens control in the shell' });
+  toggle.click();
+  return JSON.stringify({ ok: true, clicked: true });
+})()`;
+
+const PHONE_READ = `(() => {
+  const sheet = document.querySelector('[data-mobile-tab-sheet]');
+  if (!sheet) return JSON.stringify({ ok: false, why: 'the control opened nothing' });
+  const screens = [...sheet.querySelectorAll('[data-mobile-tab]')];
+  const closes = [...sheet.querySelectorAll('[data-mobile-tab-close]')];
+  const plus = sheet.querySelector('[data-mobile-tab-new]');
+  const short = [...screens, ...closes, ...(plus ? [plus] : [])]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.height < 44 || r.width < 44).length;
+  return JSON.stringify({
+    ok: true,
+    screens: screens.length,
+    current: screens.filter((e) => e.getAttribute('aria-current') === 'page').length,
+    closes: closes.length,
+    plus: !!plus,
+    plusDisabled: plus ? plus.disabled : null,
+    short,
+  });
+})()`;
+
+async function measurePhone(width) {
+  const opened = JSON.parse(await evaluate(PHONE_MEASURE));
+  if (!opened.ok) {
+    console.log(`${width}px phone: NOT MEASURED - ${opened.why}`);
+    return false;
+  }
+  await sleep(400);
+  const read = JSON.parse(await evaluate(PHONE_READ));
+  // CLOSE IT AGAIN BEFORE ANY OTHER SUBJECT IS MEASURED. The first version left the sheet open, and the
+  // page-tablist walk that follows then measured the sheet instead of the page: at 320 and 390 every arrow
+  // row read "focused tab is the active tab: false" on a page whose tabs had been correct a minute earlier.
+  // A measurement that changes the screen it is measuring has to put the screen back.
+  await evaluate(
+    `(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 'escaped'; })()`,
+  );
+  await sleep(400);
+  rows += 1;
+  const problems = [];
+  if (!read.ok) problems.push(read.why);
+  else {
+    if (read.screens < 1) problems.push('the sheet lists no open screen');
+    if (read.current !== 1)
+      problems.push(`${read.current} screen(s) marked current, expected exactly one`);
+    if (read.closes !== read.screens)
+      problems.push(`${read.closes} close(s) for ${read.screens} screen(s)`);
+    if (!read.plus) problems.push('no + on the sheet');
+    if (read.short > 0) problems.push(`${read.short} target(s) under 44px`);
+  }
+  if (problems.length) failures += 1;
+  console.log(
+    `${width}px phone: ${read.ok ? `${read.screens} screen(s), ${read.current} current, ${read.closes} close(s), + ${read.plus ? (read.plusDisabled ? 'disabled' : 'enabled') : 'missing'}` : 'unreadable'} - ${problems.length ? 'FAIL: ' + problems.join('; ') : 'ok'}`,
+  );
+  return true;
+}
+
 let rows = 0;
 let unmeasured = 0;
 let failures = 0;
@@ -236,12 +310,22 @@ for (const width of WIDTHS) {
   });
   await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}` });
   await sleep(1800);
+  // THE PHONE'S MODEL FIRST AT PHONE WIDTHS: below md there is no strip, so this is the subject.
+  const phoneMeasured = width < 768 ? await measurePhone(width) : false;
+
   // THE SHELL'S STRIP FIRST, because it is the subject this gate is named for.
   const shellStrip = JSON.parse(await evaluate(MEASURE_SHELL));
   if (!shellStrip.ok) {
-    console.log(
-      `${width}px shell strip: NOT MEASURED - ${shellStrip.why} (hidden below md by design)`,
-    );
+    // A WIDTH WHERE THE PHONE SURFACE WAS MEASURED IS COVERED, not a gap: the strip is hidden below md by
+    // decision (design-contract line 2a) and the sheet carries the same properties there.
+    if (phoneMeasured) {
+      console.log(
+        `${width}px shell strip: not applicable - ${shellStrip.why}; the phone sheet was measured`,
+      );
+    } else {
+      console.log(`${width}px shell strip: NOT MEASURED - ${shellStrip.why}`);
+      unmeasured += 1;
+    }
   } else {
     rows += 1;
     if (!shellStrip.inside) failures += 1;
@@ -261,9 +345,15 @@ for (const width of WIDTHS) {
     // failure the row never saw. A gate that reports a behaviour it did not observe is how the wrong
     // thing gets fixed. Unmeasured rows are counted apart and the run exits 78, the product's
     // not-measured code, so nobody can read this as green.
+    // THE PAGE HAVING NO TABS OF ITS OWN IS A FACT ABOUT THE PAGE, NOT A GAP IN THE RUN - as long as this
+    // width measured the shell strip or the phone sheet, which is what the gate is actually for.
+    if (shellStrip.ok || phoneMeasured) {
+      console.log(`${width}px page tabs: none on this page (${first.why})`);
+      continue;
+    }
     unmeasured += 1;
     console.log(
-      `${width}px: NOT MEASURED - ${first.why} (the strip is hidden below the md breakpoint)`,
+      `${width}px: NOT MEASURED - ${first.why}, and neither a shell strip nor a phone sheet`,
     );
     continue;
   }
@@ -403,7 +493,10 @@ if (unmeasured > 0 && failures === 0) {
   process.exit(78);
 }
 if (failures > 0) {
-  console.log('FAIL: the active tab left the tablist during a focus move');
+  console.log(
+    'FAIL: a tab row failed - the shell strip, the phone sheet or the page tabs; each row above says which ' +
+      'property and on which subject, and the summary cannot say more than the rows it is summarising',
+  );
   process.exit(1);
 }
 console.log('tab-strip gate OK');

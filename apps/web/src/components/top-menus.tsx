@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 
 import { useQuery } from '@tanstack/react-query';
 
+import { MobileTabSheet } from '@/components/mobile-tab-sheet';
 import { selectTab } from '@/components/tab-bar';
 import { getUnreadCount } from '@/lib/api';
 import { UnreadBadge, unreadNameSuffix, unreadStateOf } from './unread-badge';
@@ -194,6 +195,11 @@ export function TopMenus({
   // Narrow screens get one collapsible list instead of a crowded bar (plan
   // item 7, edge case under 768px).
   const [mobileOpen, setMobileOpen] = useState(false);
+  // THE OPEN SCREENS ARE A DIFFERENT QUESTION FROM THE ROUTES. The hamburger lists where you can go; this
+  // lists what you already have open, which is the one thing the strip provides and the phone did not.
+  // Measured at 390 on 26 Dec: the menu held no visible tab, no close and no + (docs/design-contract.md
+  // line 2a), so this control is reachable from the shell itself rather than only from inside the menu.
+  const [tabsOpen, setTabsOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
   // The drawer's «الشاشات المفتوحة» group reads the SAME store the strip reads: one
@@ -708,6 +714,29 @@ export function TopMenus({
         )}
         <button
           type="button"
+          aria-haspopup="dialog"
+          aria-expanded={tabsOpen}
+          data-open-screens=""
+          onClick={() => setTabsOpen(true)}
+          aria-label={`${t('shell.open_screens')} (${tabs.length})`}
+          className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-sm text-[var(--text)] hover:bg-surface md:hidden"
+        >
+          <svg aria-hidden viewBox="0 0 16 16" width={16} height={16}>
+            <path
+              d="M2 3.5h9M2 8h12M2 12.5h9"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className="text-xs tabular-nums" data-open-screens-count="">
+            {tabs.length}
+          </span>
+          <span className="sr-only">{t('shell.open_screens')}</span>
+        </button>
+        <button
+          type="button"
           aria-haspopup="true"
           aria-expanded={mobileOpen}
           data-top-menus-toggle=""
@@ -726,6 +755,7 @@ export function TopMenus({
           </svg>
           <span className="sr-only">{t('menu.all')}</span>
         </button>
+        <MobileTabSheet open={tabsOpen} onClose={() => setTabsOpen(false)} />
         {mobileOpen && (
           <div
             data-top-menus-mobile=""
@@ -782,7 +812,9 @@ export function TopMenus({
                                 tone === '--tab-tone-none' ? 'var(--text-muted)' : `var(${tone})`,
                             }}
                           />
-                          <span className="min-w-0 flex-1 truncate">{tabLabel(tab, tabNames[tab.href] ?? null)}</span>
+                          <span className="min-w-0 flex-1 truncate">
+                            {tabLabel(tab, tabNames[tab.href] ?? null)}
+                          </span>
                           {tab.dirty && (
                             <span className="shrink-0 text-2xs text-[var(--warning-ink)]">
                               {t('shell.tab_dirty')}

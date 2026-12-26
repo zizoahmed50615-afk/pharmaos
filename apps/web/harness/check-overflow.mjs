@@ -24,17 +24,88 @@
 // usage: node check-overflow.mjs <cookieHeader> <url> <width> [<url> <width> ...]
 // env: REPO, CHROME, WEB_PORT, SETTLE_MS
 import { execSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 
-const [cookieHeader, ...rest] = process.argv.slice(2);
+import { requireProductFace } from './font-guard.mjs';
+
+// THE MODE FLAG IS NOT A COOKIE. The first version destructured the arguments and then looked for
+// --harness inside what was left, so the flag was eaten as the cookie header and the mode never ran -
+// measured here: "usage: node check-overflow.mjs <cookieHeader> ...", exit 2, on a command that had the
+// flag in it. The flag is read before the destructuring and the positional list is empty in that mode.
+const ARGS = process.argv.slice(2);
+const HARNESS_MODE = ARGS.includes('--harness');
+const cookieHeader = HARNESS_MODE ? '-' : ARGS[0];
+const rest = HARNESS_MODE ? [] : ARGS.slice(1);
 const REPO = process.env.REPO ?? process.cwd();
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
 const targets = [];
 for (let i = 0; i + 1 < rest.length; i += 2)
   targets.push({ url: rest[i], width: Number(rest[i + 1]) });
 const PLANT_ONLY = rest.includes('--plant');
-if (!targets.length && !PLANT_ONLY) {
-  console.error('usage: node check-overflow.mjs <cookieHeader> <url> <width> [...] | --plant');
+// --harness builds its own targets from the page book below, so it is a mode and not a missing argument.
+if (!targets.length && !PLANT_ONLY && !HARNESS_MODE) {
+  console.error(
+    'usage: node check-overflow.mjs <cookieHeader> <url> <width> [...] | --plant | --harness [--widths 390,1440]',
+  );
   process.exit(2);
+}
+
+// HARNESS MODE: THE SAME MEASUREMENT, ON THE PAGE THE OTHER RENDERED GATES MEASURE.
+//
+// This gate was written against the live app - a cookie header, a URL, a width - and the register runs it
+// with no arguments, so its row could only ever print a usage line and exit 2. On 26 Dec 2026 that made the
+// register refuse a pass over a row it could not run, which is the correct refusal in the wrong place: the
+// check guards exactly the defect class the night was about (a fact that leaves its box and cannot be
+// scrolled to), so it has to measure, not abstain.
+//
+// The subject is the harness page, the same bundle every other rendered gate reads, at the register's own
+// widths. The page list is the page book's, so a route added to the product appears here without anyone
+// remembering to add it, and a print-only page is excluded by the same rule the other sweeps use.
+const HARNESS = HARNESS_MODE;
+const widthArg = (() => {
+  const i = process.argv.indexOf('--widths');
+  return i === -1 ? '390,1440' : process.argv[i + 1];
+})();
+if (HARNESS) {
+  const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
+  if (!existsSync(`${OUT}/page.html`)) {
+    console.error(
+      `NOT RUN  no harness bundle at ${OUT}/page.html - run harness/render.mjs first. A missing bundle is not a page that keeps its facts inside its box`,
+    );
+    process.exit(78);
+  }
+  const book = JSON.parse(
+    readFileSync(new URL('./target-size-pages.json', import.meta.url), 'utf8'),
+  );
+  const printOnly = new Set(book.print_only ?? []);
+  const pages = [
+    ...new Set([
+      ...Object.values(book.mapping).filter((v) => typeof v === 'string'),
+      ...(book.harness_only ?? []),
+    ]),
+  ].filter((p) => !printOnly.has(p));
+  const widths = String(widthArg)
+    .split(',')
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  if (!pages.length || !widths.length) {
+    console.error(
+      `NOT RUN  the harness page book gave ${pages.length} page(s) and --widths gave ${widths.length} width(s); nothing to measure`,
+    );
+    process.exit(78);
+  }
+  for (const page of pages) {
+    for (const width of widths) {
+      targets.push({
+        url: `file://${OUT}/page.html?theme=light&page=${page}`,
+        width,
+        page,
+      });
+    }
+  }
+  console.log(
+    `overflow harness plan: ${pages.length} page(s) x ${widths.length} width(s) = ${targets.length} arm(s), on the bundle at ${OUT}`,
+  );
 }
 let commit;
 try {
@@ -222,14 +293,23 @@ const MEASURE = `(async () => {
   const rows = [...document.querySelectorAll('tbody tr')];
   const lastRow = rows.length ? rows[rows.length - 1] : [...document.querySelectorAll('main li, main article, [data-row]')].pop() ?? null;
   let bottom = null;
+  // A ZERO-RECT "ROW" IS NOT A ROW. The fallback selector picks the last main li/article/[data-row], and on
+  // a page with no list it can pick an element that is not on screen at all - a zero-height, zero-width box.
+  // The first harness run charged that as "NOT VISIBLE" on cashier @1440, which is a sentence about a
+  // subject that is not there. hasSubject says whether there was a row to look at; the caller reports an arm
+  // with no subject as NOT APPLICABLE rather than as a lost fact.
   if (lastRow) {
     const before = lastRow.getBoundingClientRect();
+    if (before.width === 0 && before.height === 0) {
+      return JSON.stringify({ facts: facts.length, findings: out, bottom: { hasSubject: false }, doc: { w: docW, viewportW: window.innerWidth, h: docH } });
+    }
     const sc = scrollableAncestor(lastRow, 'y');
     if (sc) sc.scrollTop = sc.scrollHeight;
     else window.scrollTo(0, document.documentElement.scrollHeight);
     await new Promise((r) => setTimeout(r, 350));
     const after = lastRow.getBoundingClientRect();
     bottom = {
+      hasSubject: true,
       rowBottomBefore: Math.round(before.bottom + window.scrollY),
       docH,
       pastBy: Math.round(before.bottom + window.scrollY) - docH,
@@ -246,6 +326,7 @@ if (PLANT_ONLY) {
   // The plant is defined above the measurement so a reader meets the assertion before the tool.
   process.exit(await runPlant());
 }
+let faceLine = '';
 for (const t of targets) {
   const profile = `/tmp/chrome-of-${t.width}`;
   execSync(`rm -rf ${profile}`);
@@ -305,7 +386,11 @@ for (const t of targets) {
   const sendS = (method, params = {}) => send(method, params, sid);
   await sendS('Page.enable');
   await sendS('Network.enable');
-  await sendS('Network.setExtraHTTPHeaders', { headers: { Cookie: cookieHeader } });
+  // A HARNESS ARM CARRIES NO SESSION. '-' means "no cookie", which is the honest value for a file:// page
+  // rather than a placeholder that would be sent as a header.
+  if (cookieHeader && cookieHeader !== '-') {
+    await sendS('Network.setExtraHTTPHeaders', { headers: { Cookie: cookieHeader } });
+  }
   await sendS('Emulation.setDeviceMetricsOverride', {
     width: t.width,
     height: 900,
@@ -314,6 +399,19 @@ for (const t of targets) {
   });
   await sendS('Page.navigate', { url: t.url });
   await new Promise((r) => setTimeout(r, Number(process.env.SETTLE_MS ?? '5000')));
+  // THE FACE BEFORE THE FACTS. A box that keeps its text inside it in one face can lose it in another, so a
+  // geometry verdict without a face is a number about an unknown machine - the same class as a verdict that
+  // changes with the clock. This refuses (exit 78) rather than judging a fallback.
+  if (!faceLine) {
+    faceLine = await requireProductFace(async (expression) => {
+      const r = await sendS('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      return r?.result?.result?.value;
+    }, 'overflow');
+  }
   // A THEME IS A STATE, NOT A DECORATION: the same box can pass in one theme and fail in another if
   // a border, a focus ring or a scrollbar changes the geometry, so the arm is named in the output.
   if (process.env.THEME) {
@@ -346,7 +444,7 @@ for (const t of targets) {
   console.log(
     `  ${t.url} @${t.width}${themeLabel} [${commit}]: ${data.facts} facts - ${bad.length} lost (${by('outside').length} outside, ${by('clipped').length} clipped, ${by('past-doc').length} past-doc), ${by('reachable').length} reachable by scroll, ${by('sr-only').length} screen-reader-only; doc ${data.doc.w}x${data.doc.h} in ${data.doc.viewportW}px`,
   );
-  if (data.bottom) {
+  if (data.bottom?.hasSubject) {
     const b = data.bottom;
     console.log(
       `     last row ends ${b.rowBottomBefore}px, document ${b.docH}px (${b.pastBy > 0 ? '+' + b.pastBy + 'px past' : 'inside'}), scroller ${b.scroller ? b.scroller.tag + ' ' + b.scroller.clientH + '/' + b.scroller.scrollH + ' ' + b.scroller.overflowY : 'none'}, after scrolling to the end the row is ${b.visibleAfterScroll ? 'VISIBLE' : 'NOT VISIBLE'} (top ${b.afterScroll.top}, bottom ${b.afterScroll.bottom} in ${b.afterScroll.viewportH}px)`,
@@ -356,7 +454,12 @@ for (const t of targets) {
     console.log(
       `     ${f.verdict.toUpperCase()} ${f.tag} "${f.label}" ${f.w}x${f.h} at ${f.left}..${f.right}, ends ${f.bottom}px`,
     );
-  if (bad.length || (data.bottom && !data.bottom.visibleAfterScroll)) failed += 1;
+  if (data.bottom && data.bottom.hasSubject === false) {
+    console.log(
+      '     NOT APPLICABLE no row on this page to look at the bottom of; the arm measured the boxes above and says nothing about a list end',
+    );
+  }
+  if (bad.length || (data.bottom?.hasSubject && !data.bottom.visibleAfterScroll)) failed += 1;
   ws.close();
   chrome.kill();
 }
@@ -365,5 +468,5 @@ if (failed) {
   process.exit(1);
 }
 console.log(
-  'PASS every fact stays inside its box, and the last row is visible at the bottom of the scroll',
+  `PASS every fact stays inside its box, and the last row is visible at the bottom of the scroll - ${faceLine}`,
 );

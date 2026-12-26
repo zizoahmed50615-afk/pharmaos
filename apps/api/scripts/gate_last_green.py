@@ -169,8 +169,12 @@ def freshness(repo: Path, *, now: dt.datetime | None = None) -> tuple[bool, str]
     stamped = recorded_at(repo)
     if stamped is None:
         return False, f"cannot date {RECORD_REL}: it has no commit in this history."
-    current = now or dt.datetime.now(dt.UTC)
-    age = current - stamped.astimezone(dt.UTC)
+    # dt.timezone.utc EXISTS ONLY FROM PYTHON 3.11, and this file is stdlib-only on purpose so it can run anywhere
+    # the register runs. On an older interpreter the freshness arm crashed with AttributeError instead of
+    # answering - measured on the lane box, whose python3 is older than the runner's 3.12. timezone.utc is
+    # the same value and it has been there since 3.2.
+    current = now or dt.datetime.now(dt.timezone.utc)
+    age = current - stamped.astimezone(dt.timezone.utc)
     hours = age.total_seconds() / 3600
     if hours > FRESH_HOURS:
         return False, (

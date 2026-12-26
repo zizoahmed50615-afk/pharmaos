@@ -66,6 +66,9 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
+      # The contract row asks this variable first, then .venv, then python3. Set here so the row measures
+      # instead of reporting NOT RUN on a runner where python3 exists but cannot import the app.
+      PHARMAOS_PYTHON: python3
     steps:
       # IS THIS RUN STILL RELEVANT? The API gate has asked this since 25 Dec 2026 and this workflow needs it
       # MORE, not less: this IS the register, and a cancelled register run is the one that would have told
@@ -146,6 +149,22 @@ jobs:
       # page, and this job had never built it - the loop's job above renders it in its own step, and the
       # fix there was the same one. Same step, same HARNESS_BUILD_ONLY=1, so there is one way to render a
       # bundle and not two.
+      # THE CONTRACT ROW NEEDS AN INTERPRETER THAT CAN IMPORT THE API. Without one check:api-contract is
+      # NOT RUN, and on 26 Dec 2026 that was one of three rows that made the register refuse a pass over a
+      # chain with zero red rows. A row that could run and does not is the same object as a gate that
+      # cannot fail, so the interpreter is installed here rather than the row being declared out.
+      - uses: actions/setup-python@v6
+        if: steps.relevance.outputs.current == 'true'
+        with:
+          python-version: '3.12'
+      - name: The interpreter that can import the API, for the contract row
+        if: steps.relevance.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api
+          python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
+
       - name: Render the harness bundle the rendered gates measure
         if: steps.relevance.outputs.current == 'true'
         shell: bash
@@ -227,6 +246,9 @@ jobs:
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
+      # The contract row asks this variable first, then .venv, then python3. Set here so the row measures
+      # instead of reporting NOT RUN on a runner where python3 exists but cannot import the app.
+      PHARMAOS_PYTHON: python3
     steps:
       # IS THIS RUN STILL RELEVANT? The API gate has asked this since 25 Dec 2026 and this workflow needs it
       # MORE, not less: this IS the register, and a cancelled register run is the one that would have told
@@ -307,6 +329,22 @@ jobs:
       # page, and this job had never built it - the loop's job above renders it in its own step, and the
       # fix there was the same one. Same step, same HARNESS_BUILD_ONLY=1, so there is one way to render a
       # bundle and not two.
+      # THE CONTRACT ROW NEEDS AN INTERPRETER THAT CAN IMPORT THE API. Without one check:api-contract is
+      # NOT RUN, and on 26 Dec 2026 that was one of three rows that made the register refuse a pass over a
+      # chain with zero red rows. A row that could run and does not is the same object as a gate that
+      # cannot fail, so the interpreter is installed here rather than the row being declared out.
+      - uses: actions/setup-python@v6
+        if: steps.relevance.outputs.current == 'true'
+        with:
+          python-version: '3.12'
+      - name: The interpreter that can import the API, for the contract row
+        if: steps.relevance.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api
+          python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
+
       - name: Render the harness bundle the rendered gates measure
         if: steps.relevance.outputs.current == 'true'
         shell: bash

@@ -2072,7 +2072,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.software_license.st_read_only': 'منتهٍ. وضع القراءة فقط',
     'settings.software_license.st_unlicensed': 'غير مفعّل',
     'settings.software_license.expiring_soon':
-      'ينتهي الترخيص قريبًا. تواصل مع المطور للتجديد قبل انتهاء فترة السماح.',
+      'ينتهي الترخيص قريبًا. تواصل مع المطور للتجديد قبل انتهاء الصلاحية.',
     'settings.software_license.grace_banner':
       'انتهت صلاحية الترخيص، وأنت الآن في فترة السماح. جدّد الآن لتفادي وضع القراءة فقط.',
     'settings.software_license.grace_days_left': 'متبقي من فترة السماح',
@@ -6948,7 +6948,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.software_license.st_read_only': 'Expired — read-only mode',
     'settings.software_license.st_unlicensed': 'Not activated',
     'settings.software_license.expiring_soon':
-      'License expiring soon — contact the developer to renew before the grace period ends',
+      'License expiring soon — contact the developer to renew before it expires',
     'settings.software_license.grace_banner':
       'The licence has expired and you are in the grace period. Renew now to avoid read-only mode.',
     'settings.software_license.grace_days_left': 'Grace remaining',

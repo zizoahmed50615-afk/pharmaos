@@ -612,11 +612,15 @@ export default function CashierPage() {
                   page, one line with the two that matter, and the rest is one press away. Nothing is
                   removed; it stops displacing what outranks it. */}
                   <div className="border-t border-border pt-3">
+                    {/* THE ROW IS THE PRESS, SO THE ROW IS THE TARGET. check:target-size measured this
+                        disclosure at 1230x27.2 at 1440 and at 390 - the only press target under the floor on
+                        the whole shell - because `py-1` around a 12px line is 27px. It carries min-h-11 now,
+                        which is the same floor every other control in this shell meets. */}
                     <button
                       type="button"
                       aria-expanded={contextOpen}
                       onClick={() => setContextOpen((v) => !v)}
-                      className="flex w-full flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1 py-1 text-start text-xs text-ink-muted hover:bg-surface hover:text-ink"
+                      className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] px-1 py-1 text-start text-xs text-ink-muted hover:bg-surface hover:text-ink"
                     >
                       {/* THE WHOLE ROW IS THE CONTROL, so it has to look like one. The phrase was
                       underlined and the figures were not, which made most of a button read as text

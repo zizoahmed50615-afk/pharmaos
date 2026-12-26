@@ -140,7 +140,7 @@ import {
   DdiCheckResultFixture,
   OVERSELL_ROWS,
   oversellPayload,
-  ABOUT_VARIANT,
+  LICENCE_VARIANT,
   LICENCE_VARIANTS,
   RX_DETAIL,
   RX_CONTROLLED_ROWS,
@@ -2513,13 +2513,13 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // THE ABOUT SCREEN'S FOUR LICENCE ANSWERS. /about is the one screen whose whole job is identity, and its
   // licence states cannot be expressed by one fixture. The shapes are `runtime.public_view`'s own fields,
   // the ones `LicenseStatusData` sends and the settings card already reads, so a frame shot here is a
-  // frame of a body the API really produces. Page-guarded by ABOUT_VARIANT.
+  // frame of a body the API really produces. Page-guarded by LICENCE_VARIANT.
   // THE CODE'S OWN READ ANSWERS FOR THE SAME DEVICE. /about reads the hwid from this route now, and the
   // harness must not answer a code the variant says this device has not got: `about-no-hwid` is the
   // 'this device has no code' state, and a blanket fixture would print a code inside it - a frame that
   // contradicts the state it is named after, and the exact conflation the split exists to remove.
-  if (path === '/api/v1/license/device' && ABOUT_VARIANT) {
-    const deviceVariant = LICENCE_VARIANTS[ABOUT_VARIANT];
+  if (path === '/api/v1/license/device' && LICENCE_VARIANT) {
+    const deviceVariant = LICENCE_VARIANTS[LICENCE_VARIANT];
     if (deviceVariant) {
       return new Response(JSON.stringify({ success: true, data: { hwid: deviceVariant.hwid } }), {
         status: 200,
@@ -2527,8 +2527,8 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       });
     }
   }
-  if (path === '/api/v1/license/status' && ABOUT_VARIANT) {
-    const licenceVariant = LICENCE_VARIANTS[ABOUT_VARIANT];
+  if (path === '/api/v1/license/status' && LICENCE_VARIANT) {
+    const licenceVariant = LICENCE_VARIANTS[LICENCE_VARIANT];
     if (licenceVariant) {
       (window as unknown as { __requests: unknown[] }).__requests ??= [];
       (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });

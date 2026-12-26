@@ -265,8 +265,15 @@ if (COMPLIANCE_VARIANT === 'real-credentials') {
 // is the fourth - a licence running on a machine it was not issued for, which the API has always sent and
 // no screen said. `unlicensed` is deliberately absent: an unlicensed device never reaches /about, because
 // the shell re-gates on any status outside active/grace/read_only and renders its own recovery card.
-export const ABOUT_VARIANT =
-  (params.get('page') ?? '') === 'about' ? (params.get('query') ?? '') : '';
+// THE NAME IS THE SUBJECT: this used to be ABOUT_VARIANT and it now answers two pages, because the
+// licence states are not /about's private business. /settings carries the same licence card - status,
+// valid-until, days left, the grace banner, the expiring-soon banner - and none of those states had a
+// frame on that page: the fixture was bolted to /about, so `?page=settings&query=about-grace` rendered
+// an ACTIVE licence and a green tick over a state that never happened. Measured 26 Dec 2026.
+// `?query=` still stays a search term on every other page, and on /settings it was already the state
+// selector (settings-loading), so nothing new is claimed there.
+export const LICENCE_VARIANT =
+  ['about', 'settings'].includes(params.get('page') ?? '') ? (params.get('query') ?? '') : '';
 
 type LicenceBody = {
   status: string;

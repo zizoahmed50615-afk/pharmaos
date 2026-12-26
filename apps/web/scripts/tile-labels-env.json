@@ -1,7 +1,11 @@
 {
   "chromium": "Google Chrome 159.0.8154.58",
-  "bundledFonts": null,
-  "bundledFiles": 0,
-  "declaredFamily": "'Segoe UI', Tahoma, 'Noto Naskh Arabic', Arial, sans-serif",
-  "installedFamily": ["Noto Naskh Arabic", "Arial", "sans-serif"]
+  "bundledFonts": "9f833bdc7002f8a0",
+  "bundledFiles": 1,
+  "declaredFamily": "'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif",
+  "installedFamily": [
+    "Noto Naskh Arabic",
+    "Arial",
+    "sans-serif"
+  ]
 }

@@ -21,6 +21,13 @@
 // last row again inside the viewport. That is the check whose absence let 111px of the last card go
 // missing at 390 and 1,671px at 320 while every element read ok against its own container.
 //
+// WHAT IT DOES NOT JUDGE, AND SAYS SO. A fact inside a CLOSED <details> is off screen until someone
+// opens it, so the gate does not charge the page for it - but a choice nobody can see is a claim
+// nobody can check. Every run prints the number, per page and width, and harness/overflow-excluded.
+// baseline.json records how many each arm may skip: an arm that starts skipping more than it
+// recorded fails, so a page cannot quietly hand facts to a disclosure to get them out of the gate.
+// An OPEN disclosure is on screen and its facts are judged like any other.
+//
 // usage: node check-overflow.mjs <cookieHeader> <url> <width> [<url> <width> ...]
 // env: REPO, CHROME, WEB_PORT, SETTLE_MS
 import { execSync } from 'node:child_process';
@@ -252,8 +259,18 @@ const MEASURE = `(async () => {
     }
     return null;
   };
+  // A CLOSED DISCLOSURE HIDES ITS CONTENT, SO THERE ARE NO PIXELS TO JUDGE. A <details> that is not open
+  // still LAYS OUT its children in Chrome, and their boxes can extend past the document - so the first
+  // harness run charged the licence page at 390 with a fact "past-doc" that sits inside a closed disclosure
+  // the reader has not opened. The same rule the other rendered gates use applies here: not on screen, not
+  // judged, and counted so the exclusion is visible rather than silent.
+  let hiddenByDisclosure = 0;
   const facts = [...document.querySelectorAll('td,th,button,a,input,select,textarea,label,p,span,li,h1,h2,h3,dd,dt')]
     .filter((el) => {
+      if (el.closest('details:not([open])')) {
+        hiddenByDisclosure += 1;
+        return false;
+      }
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return false;
       const cs = getComputedStyle(el);
@@ -293,8 +310,14 @@ const MEASURE = `(async () => {
     if (verdict !== 'ok') out.push({ ...rec, verdict, beyondRight, beyondLeft, parentOverflowX: pcs.overflowX, scrollX: !!scrollX, scrollY: !!scrollY });
   }
   // THE BOTTOM OF THE LIST, TESTED BY GOING THERE.
-  const rows = [...document.querySelectorAll('tbody tr')];
-  const lastRow = rows.length ? rows[rows.length - 1] : [...document.querySelectorAll('main li, main article, [data-row]')].pop() ?? null;
+  // THE LAST ROW THE READER CAN SEE, not the last row in the DOM: a closed disclosure lays its children out
+  // and they can sit past the document, which is how the licence page at 390 got charged for a row inside a
+  // disclosure nobody had opened.
+  const visibleRow = (el) => !el.closest('details:not([open])');
+  const rows = [...document.querySelectorAll('tbody tr')].filter(visibleRow);
+  const lastRow = rows.length
+    ? rows[rows.length - 1]
+    : ([...document.querySelectorAll('main li, main article, [data-row]')].filter(visibleRow).pop() ?? null);
   let bottom = null;
   // A ZERO-RECT "ROW" IS NOT A ROW. The fallback selector picks the last main li/article/[data-row], and on
   // a page with no list it can pick an element that is not on screen at all - a zero-height, zero-width box.
@@ -303,8 +326,18 @@ const MEASURE = `(async () => {
   // with no subject as NOT APPLICABLE rather than as a lost fact.
   if (lastRow) {
     const before = lastRow.getBoundingClientRect();
+    // SCROLL THE WHOLE CHAIN, NOT THE NEAREST ANCESTOR. On a page inside a page - a 222px pane inside a
+    // 5520px document - scrolling only the nearest scroller cannot bring a row at 5668 into a 900px
+    // viewport, and the first harness run charged four arms for that: design and designStage at 390 and
+    // 1440. Every scrollable ancestor is scrolled to its end here, innermost first, and the document last.
+    // THE BROWSER KNOWS THE CHAIN. Setting scrollTop on each ancestor in turn overshot - the outer document
+    // scrolled past the row the inner pane had just brought into view, and design/designStage then measured a
+    // row at -4101px, which is a fact about my loop and not about the page. scrollIntoView walks the whole
+    // chain itself, which is what a person's scroll does, so the question becomes "can the last row be
+    // reached by scrolling?" rather than "can my loop place it?".
+    lastRow.scrollIntoView({ block: 'end', inline: 'nearest' });
     if (before.width === 0 && before.height === 0) {
-      return JSON.stringify({ facts: facts.length, findings: out, bottom: { hasSubject: false }, doc: { w: docW, viewportW: window.innerWidth, h: docH } });
+      return JSON.stringify({ facts: facts.length, hiddenByDisclosure, findings: out, bottom: { hasSubject: false }, doc: { w: docW, viewportW: window.innerWidth, h: docH } });
     }
     const sc = scrollableAncestor(lastRow, 'y');
     if (sc) sc.scrollTop = sc.scrollHeight;
@@ -321,10 +354,20 @@ const MEASURE = `(async () => {
       visibleAfterScroll: after.bottom <= window.innerHeight + 1 && after.bottom > 0,
     };
   }
-  return JSON.stringify({ facts: facts.length, findings: out, bottom, doc: { w: docW, viewportW: window.innerWidth, h: docH } });
+  return JSON.stringify({ facts: facts.length, hiddenByDisclosure, findings: out, bottom, doc: { w: docW, viewportW: window.innerWidth, h: docH } });
 })()`;
 
 let failed = 0;
+// the exclusion is a number in the output, not a note in a report
+const excluded = [];
+const measuredArms = [];
+const pageOf = (url) => {
+  try {
+    return new URL(url).searchParams.get('page') ?? url;
+  } catch {
+    return url;
+  }
+};
 if (PLANT_ONLY) {
   // The plant is defined above the measurement so a reader meets the assertion before the tool.
   process.exit(await runPlant());
@@ -448,7 +491,7 @@ for (const t of targets) {
   const bad = [...by('outside'), ...by('clipped'), ...by('past-doc')];
   const themeLabel = process.env.THEME ? ' ' + process.env.THEME : '';
   console.log(
-    `  ${t.url} @${t.width}${themeLabel} [${commit}]: ${data.facts} facts - ${bad.length} lost (${by('outside').length} outside, ${by('clipped').length} clipped, ${by('past-doc').length} past-doc), ${by('reachable').length} reachable by scroll, ${by('sr-only').length} screen-reader-only; doc ${data.doc.w}x${data.doc.h} in ${data.doc.viewportW}px`,
+    `  ${t.url} @${t.width}${themeLabel} [${commit}]: ${data.facts} facts - ${bad.length} lost (${by('outside').length} outside, ${by('clipped').length} clipped, ${by('past-doc').length} past-doc), ${by('reachable').length} reachable by scroll, ${by('sr-only').length} screen-reader-only, ${data.hiddenByDisclosure ?? 0} inside a closed disclosure and not judged; doc ${data.doc.w}x${data.doc.h} in ${data.doc.viewportW}px`,
   );
   if (data.bottom?.hasSubject) {
     const b = data.bottom;
@@ -465,9 +508,66 @@ for (const t of targets) {
       '     NOT APPLICABLE no row on this page to look at the bottom of; the arm measured the boxes above and says nothing about a list end',
     );
   }
+  measuredArms.push(`${pageOf(t.url)}@${t.width}${themeLabel}`);
+  if (data.hiddenByDisclosure)
+    excluded.push({
+      arm: `${pageOf(t.url)}@${t.width}${themeLabel}`,
+      page: pageOf(t.url),
+      width: t.width,
+      count: data.hiddenByDisclosure,
+    });
   if (bad.length || (data.bottom?.hasSubject && !data.bottom.visibleAfterScroll)) failed += 1;
   ws.close();
   chrome.kill();
+}
+const excludedTotal = excluded.reduce((n, e) => n + e.count, 0);
+console.log(
+  `excluded from judging: ${excludedTotal} fact(s) inside closed disclosures` +
+    (excluded.length
+      ? ` - ${excluded.map((e) => `${e.arm} ${e.count}`).join(', ')}`
+      : ' - no page closed a disclosure over a fact this run (printed every run so a change is visible)') +
+    '. A closed <details> is off screen until someone opens it, so its facts are not a charge against the page; an OPEN one is on screen and judged',
+);
+const BASELINE = new URL('./overflow-excluded.baseline.json', import.meta.url);
+let exclusionBaseline = null;
+try {
+  exclusionBaseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
+} catch {
+  exclusionBaseline = null;
+}
+if (!exclusionBaseline) {
+  console.log(
+    `FAIL no exclusion baseline at harness/overflow-excluded.baseline.json - how many facts an arm may skip is a number someone recorded, not one that appears on its own`,
+  );
+  failed += 1;
+} else {
+  const arms = exclusionBaseline.arms ?? {};
+  for (const e of excluded) {
+    const recorded = arms[e.arm];
+    if (recorded === undefined) {
+      console.log(
+        `FAIL ${e.arm} skips ${e.count} fact(s) inside closed disclosures and the baseline does not name this arm - a page cannot start handing facts to a disclosure to get them out of the gate`,
+      );
+      failed += 1;
+    } else if (e.count > recorded) {
+      console.log(
+        `FAIL ${e.arm} skips ${e.count} fact(s) inside closed disclosures, baseline ${recorded} - the exclusion grew; a disclosure may not swallow more facts than it did when the number was recorded`,
+      );
+      failed += 1;
+    } else if (e.count < recorded) {
+      console.log(
+        `  ${e.arm} skips ${e.count} fact(s), baseline ${recorded} - it fell; re-take the baseline in the same commit`,
+      );
+    }
+  }
+  for (const [arm, recorded] of Object.entries(arms)) {
+    // only an arm this run actually measured can be said to have fallen; an unmeasured arm is not a fact
+    if (recorded > 0 && measuredArms.includes(arm) && !excluded.some((e) => e.arm === arm)) {
+      console.log(
+        `  ${arm} skipped ${recorded} fact(s) before, 0 now - it fell; re-take the baseline in the same commit`,
+      );
+    }
+  }
 }
 if (failed) {
   console.log(`FAIL ${failed} arm(s) lose a fact`);

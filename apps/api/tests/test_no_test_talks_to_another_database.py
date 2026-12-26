@@ -75,12 +75,31 @@ def test_no_test_module_opens_a_settings_built_connection() -> None:
 
 
 def test_the_product_engine_points_at_the_database_under_test() -> None:
-    """The runtime arm: what the suite reaches through get_engine() is the QA database."""
+    """The runtime arm: what the suite reaches through get_engine() is the QA database.
+
+    THE EXPECTED PORT IS THE DATABASE UNDER TEST'S OWN PORT, not the PHARMAOS_QA_PORT variable.
+    That variable is OPTIONAL by design - conftest says so in as many words ("the port the guard
+    demands: PHARMAOS_QA_PORT when set, else 55444") and gate-api.sh runs its cluster on 55444
+    with the variable unset - so reading it with os.environ[...] made this test a KeyError in the
+    gate image and nothing else. Measured on API gate run 51894197372, chunk 114:
+    KeyError: 'PHARMAOS_QA_PORT', 206 of 208 chunks green.
+
+    The property the test is reaching for is "the engine points at the database this suite
+    measures", and TEST_DATABASE_URL IS that database - conftest refuses to run without it and
+    pins DATABASE_URL to it. Comparing against it measures the property directly, needs no
+    duplicated default, and cannot drift from the guard's own idea of the port.
+    """
     import os
 
     from pharmaos_api.config import get_settings
 
-    expected = int(os.environ["PHARMAOS_QA_PORT"])
+    test_url = os.environ.get("TEST_DATABASE_URL", "").strip()
+    assert test_url, (
+        "TEST_DATABASE_URL is unset, so there is no database under test to compare the product's "
+        "engine against; conftest refuses a run without it, so this is a broken invocation rather "
+        "than a passing test"
+    )
+    expected = urlsplit(test_url).port or 5432
     url = get_settings().resolved_database_url
     port = urlsplit(url).port or 5432
     assert port == expected, (

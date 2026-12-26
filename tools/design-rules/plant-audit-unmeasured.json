@@ -88,7 +88,6 @@
     "check:sweep-verdict",
     "check:tables",
     "check:tabs",
-    "check:target-size",
     "check:text",
     "check:text-guards",
     "check:theme-tokens",

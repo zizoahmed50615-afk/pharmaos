@@ -61,7 +61,7 @@
     "check:permission-strings": "node ../../tools/design-rules/check-permission-strings.mjs",
     "check:text": "node harness/check-page-text.mjs",
     "check:bidi": "node harness/check-bidi.mjs --widths 1440,390",
-    "check:target-size": "node harness/check-target-size.mjs",
+    "check:target-size": "node harness/check-target-size.mjs --widths 390,768,1024,1440 --pointers default,coarse",
     "check:lock-matches-manifest": "node ../../tools/design-rules/check-lock-matches-manifest.mjs",
     "check:migration-immutability": "node ../../tools/design-rules/check-migration-immutability.mjs",
     "check:upgrade-path": "bash -c 'cd ../.. && PYTHONPATH=apps/api/src ${PHARMAOS_PYTHON:-python3} apps/api/scripts/check-upgrade-path.py'",

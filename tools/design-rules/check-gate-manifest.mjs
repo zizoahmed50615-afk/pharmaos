@@ -1169,6 +1169,150 @@ if (staleDeclarations.length > 0) {
   console.log('The declaration is stale, so the reason in the file is now wrong.');
 }
 
+// A VERDICT SENTENCE AND A ZERO EXIT CODE ARE TWO CLAIMS, AND THEY MUST AGREE.
+//
+// Measured 2026-12-26: check:target-size printed "NOT MEASURED against the baseline ... 0 control(s) under the
+// floor here says nothing about the tip" and then exited 0, so the register counted the row green - 32 green
+// included a row whose own output said it had measured nothing. The sentence was right and the exit code was
+// the lie, and the register reads the exit code. A red gets fixed; a false green gets counted.
+//
+// The rule is about the gate's own verdict, not about a row inside a run: a per-row "NOT MEASURED - the probe
+// returned nothing" is a fact about that row, and the run may still end red or green for other reasons. What
+// this refuses is a line that STARTS with the verdict and is followed by a zero exit, because that is the
+// shape a reader greps for and the shape the register believes.
+const VERDICT_SENTENCE = /^(NOT MEASURED|NO VERDICT|BASELINE DISQUALIFIED)\b/;
+const VERDICT_ZERO_EXEMPT = {
+  // none: a gate that prints a verdict it did not reach and exits 0 is the defect, not a choice. If a case
+  // ever needs one, record it here with the reason, the way NOT_IN_RUNNER records an omission.
+};
+const stripVerdictLine = (line) =>
+  line
+    .trim()
+    .replace(/^[`'"()[\],+\s]+/, '')
+    .replace(/^\\n/, '')
+    .trim();
+
+const verdictZeroExits = [];
+const verdictRuleSample = (source) => {
+  const lines = source.split('\n');
+  const hits = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const at = lines[i].match(/process\.exit\((\d+)\)/);
+    if (!at || Number(at[1]) !== 0) continue;
+    for (let j = Math.max(0, i - 14); j < i; j += 1) {
+      const said = stripVerdictLine(lines[j]);
+      if (VERDICT_SENTENCE.test(said)) {
+        hits.push({ line: j + 1, said: said.slice(0, 120) });
+        break;
+      }
+    }
+  }
+  return hits;
+};
+{
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(rel);
+      else if (/^check-.*\.mjs$/.test(entry.name)) files.push(rel);
+    }
+  };
+  for (const dir of CHECK_DIRS) if (existsSync(join(ROOT, dir))) walk(dir);
+  for (const file of files.sort()) {
+    if (VERDICT_ZERO_EXEMPT[file]) continue;
+    for (const hit of verdictRuleSample(readFileSync(join(ROOT, file), 'utf8')))
+      verdictZeroExits.push(`${file}:${hit.line} "${hit.said}"`);
+  }
+
+  // THE RULE IS PROVEN ON A SAMPLE, EVERY RUN. A rule nobody has seen fire is a rule nobody has seen work:
+  // these two strings are the shape above and the shape it must accept, and if the detector stops catching
+  // the first or starts catching the second, the detector is broken rather than the tree.
+  const mustCatch = [
+    'if (narrowed) {',
+    '  console.log(',
+    '    `\\nNOT MEASURED against the baseline: this run covered 2 width(s)` +',
+    "      'and says nothing about the tip.',",
+    '  );',
+    '  process.exit(0);',
+    '}',
+  ].join('\n');
+  const mustPass = [
+    'if (narrowed) {',
+    '  console.log(',
+    '    `\\nNOT MEASURED against the baseline: this run covered 2 width(s)` +',
+    "      'and says nothing about the tip.',",
+    '  );',
+    '  process.exit(78);',
+    '}',
+  ].join('\n');
+  const caught = verdictRuleSample(mustCatch).length === 1;
+  const spared = verdictRuleSample(mustPass).length === 0;
+  if (!caught || !spared) {
+    failed = 1;
+    console.log(
+      `\nThe verdict-and-exit rule cannot tell a lie from an honest refusal (caught the exit-0 sample: ${caught}, ` +
+        `spared the exit-78 sample: ${spared}). A rule that cannot fail is not a rule.`,
+    );
+  }
+}
+if (verdictZeroExits.length > 0) {
+  failed = 1;
+  console.log('\nA gate prints a verdict it did not reach and then exits 0:');
+  for (const hit of verdictZeroExits) console.log(`  ${hit}`);
+  console.log(
+    'A NOT MEASURED or NO VERDICT sentence with a zero exit is counted green by the register, which reads the ' +
+      'exit code and not the sentence. Exit 78 is the code the register reads as NOT MEASURED.',
+  );
+}
+
+// THE POPULATION A GATE GRADES AGAINST MUST BE THE POPULATION IT MEASURES.
+//
+// Measured 2026-12-26: check:target-size ran from package.json as `node harness/check-target-size.mjs`, whose
+// default widths are 390,1440, while its baseline was recorded over 390,768,1024,1440 at two pointer modes. So
+// the ratchet that owns that baseline could never confirm it in CI, said so in a sentence, and exited 0. Two
+// copies of one fact - the command and the baseline's own record - and nothing read them against each other.
+const POPULATION_GATES = {
+  'check:target-size': { baseline: 'apps/web/harness/target-size.baseline.json' },
+};
+for (const [scriptName, spec] of Object.entries(POPULATION_GATES)) {
+  const command = JSON.parse(readFileSync(PKG, 'utf8')).scripts?.[scriptName];
+  const baselinePath = join(ROOT, spec.baseline);
+  if (!command || !existsSync(baselinePath)) {
+    failed = 1;
+    console.log(
+      `\n${scriptName} or its baseline is missing (${spec.baseline}), so the population it grades cannot be checked.`,
+    );
+    continue;
+  }
+  const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
+  const list = (flag) => {
+    const found = command.match(new RegExp(`${flag}\\s+(\\S+)`));
+    return found ? found[1].split(',').filter(Boolean) : null;
+  };
+  const wanted = [
+    ['--widths', baseline.widths ?? [], 'widths'],
+    ['--pointers', baseline.pointer_modes ?? [], 'pointer_modes'],
+  ];
+  for (const [flag, expected, label] of wanted) {
+    const measured = list(flag);
+    if (!expected.length) continue;
+    const same =
+      measured &&
+      measured.length === expected.length &&
+      measured.every((x) => expected.map(String).includes(String(x)));
+    if (!same) {
+      failed = 1;
+      console.log(
+        `\n${scriptName} does not measure the population its baseline records: ${flag} ` +
+          `${measured ? measured.join(',') : '(absent, so the gate uses its own default)'} against baseline ` +
+          `${label} ${expected.join(',')} in ${spec.baseline}. A ratchet that runs on a narrower population ` +
+          'than the one it grades cannot confirm or refute it, whatever it prints.',
+      );
+    }
+  }
+}
+
 if (!gateParses) failed = 1;
 
 // THE HEADER IS PART OF THE LIST. scripts/gate.mjs opens with a header that states how many gates the

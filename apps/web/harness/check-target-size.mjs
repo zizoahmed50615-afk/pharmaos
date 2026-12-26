@@ -1297,7 +1297,9 @@ if (baseline._read_me_first) {
       'here is called fixed and nothing is called a regression. Re-measure it with --write-baseline in one full run ' +
       'and write it in the same commit as the fixes.',
   );
-  process.exit(0);
+  // 78, NOT 0: the register reads the exit code, and this run reached no verdict. A zero here is the
+  // sentence and the code disagreeing, which is how a row that measured nothing gets counted green.
+  process.exit(78);
 }
 
 // A NARROWED RUN CANNOT CONFIRM OR REFUTE A BASELINE. The baseline is measured over a page set and a width
@@ -1315,12 +1317,15 @@ const sameWidths =
   (baselineWidths.length === WIDTHS.length && WIDTHS.every((w) => baselineWidths.includes(w)));
 if (!samePages || !sameWidths) {
   console.log(
-    `\nNOT MEASURED against the baseline: this run covered ${PAGES.length} page(s) at ${WIDTHS.length} width(s), ` +
+    `\nNOT MEASURED against the baseline: this run covered ${MEASURED_PAGES.length} page(s) ` +
+      `${MEASURED_PAGES.length === PAGES.length ? '' : `of a population of ${PAGES.length} `}at ${WIDTHS.length} width(s), ` +
       `the baseline was measured over ${baselinePages?.length ?? '?'} page(s) at ${baselineWidths?.length ?? '?'} width(s). ` +
       `A narrowed run cannot confirm or refute a baseline: ${offenders} control(s) under the floor here says ` +
       'nothing about the tip. Re-run with the default pages and widths to get a verdict.',
   );
-  process.exit(0);
+  // 78, NOT 0. This sentence is the whole point: the run did not grade the tip, so it is NOT MEASURED and
+  // the register must count it as such rather than as a green row with a caveat beside it.
+  process.exit(78);
 }
 
 // A RUN WITH A DIFFERENT POPULATION CANNOT CONFIRM OR REFUTE THE BASELINE. The baseline is measured over a
@@ -1335,13 +1340,15 @@ if (
   !sameSet(POINTER_MODES, baseline.pointer_modes)
 ) {
   console.log(
-    `\nNOT MEASURED against the baseline: this run covered ${PAGES.length} page(s) at ${WIDTHS.length} width(s) ` +
+    `\nNOT MEASURED against the baseline: this run covered ${MEASURED_PAGES.length} page(s) ` +
+      `${MEASURED_PAGES.length === PAGES.length ? '' : `of a population of ${PAGES.length} `}at ${WIDTHS.length} width(s) ` +
       `and ${POINTER_MODES.length} pointer mode(s); the baseline was measured over ${baseline.pages?.length ?? '?'} ` +
       `page(s) at ${baseline.widths?.length ?? '?'} width(s) and ${baseline.pointer_modes?.length ?? '?'} mode(s). ` +
       `${offenders} control(s) under the floor here says nothing about the tip. Re-run with the baseline's population ` +
       'to get a verdict.',
   );
-  process.exit(0);
+  // 78, NOT 0, for the same reason: a narrowed population is not a verdict about the baseline.
+  process.exit(78);
 }
 
 if (offenders > baseline.under_floor) {

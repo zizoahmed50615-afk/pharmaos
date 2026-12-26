@@ -28,9 +28,12 @@
 //
 // Usage: node harness/check-below-fold.mjs [--widths 320,390,1440] [--pages home] [--self-test]
 
+import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
+let faceChecked = false;
+let faceLine = '';
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
   const at = argv.indexOf(flag);
@@ -175,6 +178,18 @@ const measure = async (url, width, selector) => {
   );
   await send('Page.navigate', { url }, S);
   await wait(3000);
+  if (!faceChecked) {
+    const evaluate = async (expression) => {
+      const r = await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true, awaitPromise: true },
+        S,
+      );
+      return r.result.result.value;
+    };
+    faceLine = await requireProductFace(evaluate, 'below-fold');
+    faceChecked = true;
+  }
   const ev = await send('Runtime.evaluate', { expression: EXPR(selector), returnByValue: true }, S);
   return JSON.parse(ev.result.result.value || '{}');
 };
@@ -254,6 +269,6 @@ for (const fact of FACTS) {
 chrome.kill('SIGKILL');
 const overall = fail > 0 || missing > 0 ? 'FAIL' : stale > 0 ? 'STALE' : 'PASS';
 console.log(
-  `${overall}  ${pass} fact(s) inside the first viewport or declared, ${fail} undeclared or contradicting their own declaration, ${stale} stale declaration(s), ${missing} missing, of ${rows.length} fact/width row(s)`,
+  `${overall}  ${pass} fact(s) inside the first viewport or declared, ${fail} undeclared or contradicting their own declaration, ${stale} stale declaration(s), ${missing} missing, of ${rows.length} fact/width row(s) - ${faceLine}`,
 );
 process.exit(overall === 'PASS' ? 0 : overall === 'STALE' ? 3 : 1);

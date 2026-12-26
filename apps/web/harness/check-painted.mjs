@@ -26,11 +26,14 @@
 //
 // Usage: node harness/check-painted.mjs [--widths 390,1440] [--pages home,pos,...] [--self-test]
 
+import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { measuredOn } from './measured-on.mjs';
 
+let faceChecked = false;
+let faceLine = '';
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
   const at = argv.indexOf(flag);
@@ -339,6 +342,18 @@ const measure = async (url, width) => {
   );
   await send('Page.navigate', { url }, S);
   await wait(3200);
+  if (!faceChecked) {
+    const evaluate = async (expression) => {
+      const r = await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true, awaitPromise: true },
+        S,
+      );
+      return r.result.result.value;
+    };
+    faceLine = await requireProductFace(evaluate, 'painted');
+    faceChecked = true;
+  }
   const ev = await send('Runtime.evaluate', { expression: CONTROLS, returnByValue: true }, S);
   const data = JSON.parse(ev.result.result.value || '{}');
   const shot = await send(
@@ -476,6 +491,6 @@ if (sampled === 0) {
 }
 const overall = unpainted > 0 ? 'FAIL' : 'PASS';
 console.log(
-  `${overall}  ${unpainted} control(s) with a box and no pixels, ${painted} painted, of ${sampled} sampled over ${rows.length} page/width row(s)`,
+  `${overall}  ${unpainted} control(s) with a box and no pixels, ${painted} painted, of ${sampled} sampled over ${rows.length} page/width row(s) - ${faceLine}`,
 );
 process.exit(overall === 'PASS' ? 0 : 1);

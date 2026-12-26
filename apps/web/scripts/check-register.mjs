@@ -202,12 +202,21 @@ if (proveIdx !== -1) {
       where.get(name).push(label);
     }
   }
+  // A DECLARED ROW THAT THIS RUNNER EXCLUDES ON PURPOSE IS NOT A GAP. check:all contains `npm run
+  // check:register`, and the register cannot run itself - it excludes that row and prints "1 excluded as
+  // aggregates". The first version of this proof demanded every declared row and therefore refused a correct
+  // split: measured on run 51888848550, "73 declared, 36 in half a, 36 in half b, 0 in both, 1 in neither",
+  // IN NEITHER: check:register. The required set is the declared list MINUS the aggregates, and the count of
+  // exclusions is printed so the exclusion is visible rather than silent.
+  const excludedNames = steps.filter((s) => AGGREGATE_NAMES.has(s));
+  const required = steps.filter((s) => !AGGREGATE_NAMES.has(s));
   const both = [...where.entries()].filter(([, l]) => l.length > 1).map(([n]) => n);
-  const missing = steps.filter((s) => !where.has(s));
+  const missing = required.filter((s) => !where.has(s));
   const extra = [...where.keys()].filter((n) => !steps.includes(n));
   console.log(
-    `union proof: ${steps.length} declared, ${A.names.length} in half a, ${B.names.length} in half b, ` +
-      `${both.length} in both, ${missing.length} in neither, ${extra.length} not declared`,
+    `union proof: ${steps.length} declared, ${excludedNames.length} excluded as aggregates ` +
+      `(${excludedNames.join(', ') || 'none'}), ${required.length} required, ${A.names.length} in half a, ` +
+      `${B.names.length} in half b, ${both.length} in both, ${missing.length} in neither, ${extra.length} not declared`,
   );
   for (const n of both) console.error(`  IN BOTH: ${n} (${where.get(n).join(' and ')})`);
   for (const n of missing) console.error(`  IN NEITHER: ${n}`);

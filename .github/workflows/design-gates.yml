@@ -409,7 +409,15 @@ jobs:
         working-directory: apps/web
         run: |
           set -uo pipefail
-          pnpm check:populations -- --record "${REGISTER_RECORD:-}" || rc=$?
+          # NO MERGE, NO PATH TO PASS. When the union proof refuses it writes no record, and the first version
+          # then handed check:populations an EMPTY --record and the gate reported "cannot read the commit from
+          # git" - a true sentence about a wrong subject. With no record named it looks for its own default and
+          # says what it did not find.
+          if [ -n "${REGISTER_RECORD:-}" ]; then
+            pnpm check:populations -- --record "$REGISTER_RECORD" || rc=$?
+          else
+            pnpm check:populations || rc=$?
+          fi
           rc=${rc:-0}
           echo "check:populations exit ${rc}"
           dirty=$(git status --porcelain)

@@ -77,18 +77,35 @@ describe('pos quick strip', () => {
   // and the defect was that it applied to the wrong thing. So this asserts the two
   // facts separately - the picker is rendered unconditionally when a customer is
   // attached, and its wrapper is conditional on the customer rather than on the width.
-  it('quickbar.customer-is-named-below-lg: the card draws at every width when someone is attached', () => {
-    const at = page.indexOf('<CustomerPicker');
-    expect(at).toBeGreaterThan(-1);
-    const before = page.slice(Math.max(0, at - 600), at);
-    // The wrapper is conditional on the customer, not on the breakpoint.
-    expect(before).toContain("customer ? '' : 'hidden lg:block'");
-    // And the name is a hook the audit can count, not a substring of body text.
-    expect(page).toContain('data-pos-customer-name');
+  // THE CUSTOMER IS ONE SURFACE AT EVERY WIDTH, AND THESE TWO ASSERTIONS MOVED WITH IT.
+  //
+  // They used to require `<CustomerPicker>` behind a `hidden lg:block` wrapper - a desktop card with a
+  // hidden copy of the same picker, which at 390 was still the first match in the document and is exactly
+  // how a capture typed into an invisible field and measured the cart twice. The lane removed that copy
+  // and put one Drawer on the page (pos-customer-panel.tsx); these two tests kept asserting the surface
+  // that was gone, so the web suite failed in all three zones (UTC, Africa/Cairo, Pacific/Kiritimati) on
+  // every push after the merge. What they assert now is the property they were reaching for.
+  it('quickbar.customer-is-named-at-every-width: one surface, and the name is a hook', () => {
+    expect(page).toContain('<PosCustomerPanel');
+    expect(page).not.toContain('<CustomerPicker');
+    expect(page).not.toContain('hidden lg:block');
+    // The name is a hook the audit can count, not a substring of body text - and it lives on the one
+    // surface rather than on a second copy.
+    const panel = readFileSync(
+      fileURLToPath(new URL('./pos-customer-panel.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(panel).toContain('data-pos-customer-name');
   });
 
-  it('quickbar.customer-search-stays-lg: the search field is not the phone surface', () => {
-    const card = page.slice(page.indexOf("customer ? '' : 'hidden lg:block'"));
-    expect(card.indexOf('<CustomerPicker')).toBeGreaterThan(-1);
+  it('quickbar.customer-search-is-not-on-the-page: the field belongs to the surface', () => {
+    // A search input on the page would be a field the quick bar can reach without opening the surface -
+    // which is what the hidden copy was. The panel owns its own field, so the page carries none.
+    expect(page).not.toMatch(/data-exchange-search|placeholder=.*عميل/);
+    const panel = readFileSync(
+      fileURLToPath(new URL('./pos-customer-panel.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(panel).toContain('data-pos-customer-search');
   });
 });

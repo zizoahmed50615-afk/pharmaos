@@ -63,12 +63,30 @@ if (steps.length < 10) {
 // a script, so the population can be read before a 40-minute run rather than inferred from the tail of
 // one - and so a name mangled by the chain parse is visible as a name rather than as a silent red.
 if (process.argv.includes('--list')) {
-  console.log(`check register: ${steps.length} step(s) read from check:all`);
-  steps.forEach((s, i) =>
-    console.log(
-      `${String(i + 1).padStart(2)}. ${s}${s in (pkg.scripts ?? {}) ? '' : '   <-- NO SUCH SCRIPT'}`,
-    ),
+  // --list HONOURS --half, so what a half covers can be read rather than inferred. Rows keep their declared
+  // numbers, so half b prints 38 to 73 and not 1 to 36: a numbering that restarts makes two different rows
+  // look like the same row in two lists.
+  const halfAt = process.argv.indexOf('--half');
+  const wantHalf = halfAt === -1 ? null : process.argv[halfAt + 1];
+  if (wantHalf !== null && wantHalf !== 'a' && wantHalf !== 'b') {
+    console.error(`check register: --half takes a or b, not "${wantHalf}"`);
+    process.exit(2);
+  }
+  const cutAt = Math.ceil(steps.length / 2);
+  const listFrom = wantHalf === 'b' ? cutAt : 0;
+  const listTo = wantHalf === 'a' ? cutAt : steps.length;
+  console.log(
+    wantHalf
+      ? `check register: half ${wantHalf} of 2 - row(s) ${listFrom + 1}-${listTo} of ${steps.length} declared`
+      : `check register: ${steps.length} step(s) read from check:all`,
   );
+  steps
+    .slice(listFrom, listTo)
+    .forEach((s, i) =>
+      console.log(
+        `${String(listFrom + i + 1).padStart(2)}. ${s}${s in (pkg.scripts ?? {}) ? '' : '   <-- NO SUCH SCRIPT'}`,
+      ),
+    );
   process.exit(0);
 }
 const AGGREGATE_NAMES = new Set(['check:register', 'check:all']);
@@ -121,7 +139,102 @@ const arg = (name, fallback = null) => {
   return i === -1 ? fallback : process.argv[i + 1];
 };
 if (process.argv.includes('--list')) {
-  steps.forEach((s, i) => console.log(`${String(i + 1).padStart(3)}  ${s}`));
+  // --list HONOURS --half, so what a half covers can be read rather than inferred. The rows keep their
+  // declared numbers, so half b prints 38 to 73 and not 1 to 36: a numbering that restarts would make two
+  // different rows look like the same row in two lists.
+  const wantHalf = arg('--half', null);
+  const cutAt = Math.ceil(steps.length / 2);
+  const from = wantHalf === 'a' ? 0 : wantHalf === 'b' ? cutAt : 0;
+  const to = wantHalf === 'a' ? cutAt : steps.length;
+  if (wantHalf !== null && wantHalf !== 'a' && wantHalf !== 'b') {
+    console.error(`check register: --half takes a or b, not "${wantHalf}"`);
+    process.exit(2);
+  }
+  if (wantHalf) {
+    console.log(
+      `check register: half ${wantHalf} of 2 - row(s) ${from + 1}-${to} of ${steps.length} declared`,
+    );
+  }
+  steps.slice(from, to).forEach((s, i) => console.log(`${String(from + i + 1).padStart(3)}  ${s}`));
+  process.exit(0);
+}
+
+// THE SPLIT HAS TO PROVE ITS UNION. The register is now measured in halves on two jobs, and a half that
+// quietly covered a row the other also covered - or that skipped one - would report "every step ran" over
+// a set nobody ran. So the halves are a claim with a proof attached: this mode reads both records, refuses
+// a row that appears twice, refuses a declared row that appears in neither, and refuses a row that is not
+// in the declared list at all. `--merge-out` writes the one record check:populations reads, in declared
+// order, so the population rows of both halves are read the way a single run's would be.
+const proveIdx = process.argv.indexOf('--prove-union');
+if (proveIdx !== -1) {
+  const argAt = (i, label) => {
+    const v = process.argv[i];
+    if (!v || v.startsWith('--')) {
+      console.error(`check register: --prove-union needs two records, and ${label} is missing`);
+      process.exit(2);
+    }
+    return v;
+  };
+  const fileA = argAt(proveIdx + 1, 'the first');
+  const fileB = argAt(proveIdx + 2, 'the second');
+  const mergeIdx = process.argv.indexOf('--merge-out');
+  const mergeOut = mergeIdx === -1 ? null : argAt(mergeIdx + 1, '--merge-out');
+  const readHalf = (path, label) => {
+    if (!existsSync(path)) {
+      console.error(
+        `check register: NOT RUN - no record for ${label} at ${path}. A half that wrote nothing is not half a register, and the union of one half is not a union`,
+      );
+      process.exit(78);
+    }
+    const rec = JSON.parse(readFileSync(path, 'utf8'));
+    const list = Array.isArray(rec.steps) ? rec.steps : [];
+    return { rec, names: list.map((s) => s.step) };
+  };
+  const A = readHalf(fileA, 'half a');
+  const B = readHalf(fileB, 'half b');
+  const where = new Map();
+  for (const [label, half] of [
+    ['a', A],
+    ['b', B],
+  ]) {
+    for (const name of half.names) {
+      if (!where.has(name)) where.set(name, []);
+      where.get(name).push(label);
+    }
+  }
+  const both = [...where.entries()].filter(([, l]) => l.length > 1).map(([n]) => n);
+  const missing = steps.filter((s) => !where.has(s));
+  const extra = [...where.keys()].filter((n) => !steps.includes(n));
+  console.log(
+    `union proof: ${steps.length} declared, ${A.names.length} in half a, ${B.names.length} in half b, ` +
+      `${both.length} in both, ${missing.length} in neither, ${extra.length} not declared`,
+  );
+  for (const n of both) console.error(`  IN BOTH: ${n} (${where.get(n).join(' and ')})`);
+  for (const n of missing) console.error(`  IN NEITHER: ${n}`);
+  for (const n of extra) console.error(`  NOT DECLARED: ${n}`);
+  if (both.length || missing.length || extra.length) {
+    console.error(
+      '\nREFUSING the split: the two halves do not union to the declared list exactly. A split that cannot prove its union is a hiding place, not a fix.',
+    );
+    process.exit(1);
+  }
+  if (mergeOut) {
+    const byName = new Map([...A.rec.steps, ...B.rec.steps].map((s) => [s.step, s]));
+    const merged = {
+      commit: A.rec.commit ?? B.rec.commit ?? null,
+      started_at: A.rec.started_at ?? B.rec.started_at ?? null,
+      halves: { a: fileA, b: fileB },
+      declared: steps.length,
+      steps: steps.filter((n) => byName.has(n)).map((n) => byName.get(n)),
+      cut: B.rec.cut ?? null,
+      not_applicable: [...(A.rec.not_applicable ?? []), ...(B.rec.not_applicable ?? [])],
+      excluded: [...(A.rec.excluded ?? []), ...(B.rec.excluded ?? [])],
+    };
+    writeFileSync(mergeOut, `${JSON.stringify(merged, null, 2)}\n`);
+    console.log(
+      `merged record written to ${mergeOut}: ${merged.steps.length} row(s) in declared order`,
+    );
+  }
   process.exit(0);
 }
 
@@ -158,6 +271,43 @@ const start = from ? Math.max(0, steps.indexOf(from)) : 0;
 if (from && start === 0 && steps[0] !== from) {
   console.error(`check register: --from "${from}" is not a step in check:all`);
   process.exit(2);
+}
+
+// THE REGISTER IS MEASURED IN TWO HALVES, ON TWO JOBS, BECAUSE IT REACHED ITS CEILING. On 26 Dec 2026 run
+// 51882120655 reported "timed out after 25 minutes" after the register had already printed its aggregate:
+// the run survived by seconds, and the next thing that grows the chain loses its TAIL - which is where a
+// red sits unnoticed. The split is by declared position, not by convenience: half a is the first half of
+// check:all's own list and half b is the rest, so the halves cannot drift from the chain they came from.
+// The union is proved by --prove-union on the two records, not assumed.
+const half = arg('--half');
+let halfLabel = '';
+let end = steps.length;
+if (half !== null) {
+  if (half !== 'a' && half !== 'b') {
+    console.error(`check register: --half takes a or b, not "${half}"`);
+    process.exit(2);
+  }
+  const cut = Math.ceil(steps.length / 2);
+  const firstRow = half === 'a' ? 1 : cut + 1;
+  const lastRow = half === 'a' ? cut : steps.length;
+  if (half === 'b') {
+    // Half b runs the tail of the list, so it starts where half a stopped and the two never overlap.
+    end = steps.length;
+    if (start < cut) {
+      console.error(
+        `check register: half b starts at row ${cut + 1}, so --from "${from}" (row ${start + 1}) is not in it`,
+      );
+      process.exit(2);
+    }
+  } else {
+    end = cut;
+  }
+  if (start >= end) {
+    console.error(`check register: --from "${from}" is outside half ${half}`);
+    process.exit(2);
+  }
+  halfLabel = `half ${half} of 2 - row(s) ${firstRow}-${lastRow} of ${steps.length} declared`;
+  console.log(`check register: ${halfLabel}`);
 }
 
 const progress = existsSync(progressPath)
@@ -316,7 +466,7 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
   });
 }
 
-for (let i = start; i < steps.length; i += 1) {
+for (let i = start; i < end; i += 1) {
   const step = steps[i];
   if (AGGREGATES.has(step)) {
     // Said out loud rather than silently dropped: a step that did not run and was not named is the
@@ -528,7 +678,7 @@ const emittedRows = declaredRows.filter(
 );
 const silentRows = declaredRows.filter((g) => !emittedRows.includes(g));
 console.log(
-  `\nREGISTER (the whole chain)  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${(progress.not_applicable ?? []).length} not applicable, ${excluded} excluded as aggregates` +
+  `\nREGISTER (${halfLabel || 'the whole chain'})  ${declared} declared, ${progress.steps.length} ran, ${green} green, ${failed.length} failed, ${notMeasured.length} not measured, ${(progress.not_applicable ?? []).length} not applicable, ${excluded} excluded as aggregates` +
     (declaredRows.length
       ? `; population sentences ${emittedRows.length} of ${declaredRows.length} declared row(s) in this chain emitted`
       : ''),
@@ -568,5 +718,5 @@ if (start > 0) {
   process.exit(3);
 }
 console.log(
-  `\nPASS  ${progress.steps.length} step(s) ran, ${green} green, ${excluded} excluded as aggregates (${(progress.excluded ?? []).join(', ') || 'none'}), nothing left - the register is complete on ${sha}. Progress: ${progressPath}`,
+  `\nPASS  ${halfLabel ? `${halfLabel}: ` : ''}${progress.steps.length} step(s) ran, ${green} green, ${excluded} excluded as aggregates (${(progress.excluded ?? []).join(', ') || 'none'}), nothing left - the register is complete on ${sha}. Progress: ${progressPath}`,
 );

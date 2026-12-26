@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref == 'refs/heads/feat/enterprise-transformation' }}
 
 jobs:
-  register:
+  register-a:
     # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
     # check:populations reads the record that run writes - so inside a loop that runs gates, the first would
     # run the register again and the second would have nothing to read. Measured 23 Dec 2026: both were killed at that loop's
@@ -38,7 +38,18 @@ jobs:
     # kill" - a real question with a real failure mode (a killed run reported 140 PASS lines and no FAIL
     # while lint, the tests and the whole tail had not run at all) - so they get a job and a ceiling of
     # their own instead of being measured against a ceiling meant for a single gate.
-    name: The register's aggregates — does the whole register run in order without a kill
+    name: The register, half a — rows 1-37 of 73, the front of the chain
+    # WHAT THIS JOB WAS ALLOWED TO DO, FOR THE JOB THAT READS ITS RECORD. A run superseded by a newer push
+    # skips both halves on purpose; without this the aggregates job would then fail on missing artifacts and
+    # a skip we chose would look like a red. A half that FAILED still leaves current=true, so the aggregates
+    # job runs and the union proof reports what is actually there.
+    outputs:
+      current: ${{ steps.relevance.outputs.current }}
+    # SPLIT ON 26 DEC 2026, BECAUSE THE JOB HIT ITS CEILING. Run 51882120655 reported "timed out after 25
+    # minutes" AFTER the register had printed its aggregate: it survived by seconds, and the next thing that
+    # grows the chain loses its TAIL, which is where a red would sit unnoticed. The split is by declared
+    # position in check:all's own list, and the two halves' union is PROVED by check:register --prove-union in
+    # the aggregates job below - a row in both halves, or in neither, fails that job by name.
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     # They RUN the register, so the ceiling has to cover a whole register rather than a gate.
@@ -50,7 +61,7 @@ jobs:
     # that reads half its population.
     timeout-minutes: 30
     concurrency:
-      group: design-gates-register-${{ github.ref }}
+      group: design-gates-register-a-${{ github.ref }}
       cancel-in-progress: true
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -151,7 +162,7 @@ jobs:
       # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
       # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
       # refuses to leave that file in the checkout.
-      - name: check:register — the register, in order, with its progress file
+      - name: check:register — half a, rows 1-37 of 73, with its progress file
         if: steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         # The job's ceiling is the outer bound; this one names the step. Each GATE also has its own ceiling
@@ -160,7 +171,7 @@ jobs:
         timeout-minutes: 25
         run: |
           set -uo pipefail
-          pnpm check:register || rc=$?
+          pnpm check:register -- --half a --progress "$RUNNER_TEMP/register-a.json" || rc=$?
           rc=${rc:-0}
           echo "check:register exit ${rc}"
           dirty=$(git status --porcelain)
@@ -188,6 +199,263 @@ jobs:
         run: |
           set -uo pipefail
           pnpm check:populations || rc=$?
+          rc=${rc:-0}
+          echo "check:populations exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:populations wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"
+
+      # THE RECORD LEAVES THIS JOB. The aggregates job cannot see this machine's /tmp, so a split without an
+      # artifact is a split that reports nothing - the failure mode this job's own comment warns about.
+      - name: Hand the record to the aggregates job
+        if: always() && steps.relevance.outputs.current == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: register-a
+          path: ${{ runner.temp }}/register-a.json
+          if-no-files-found: error
+          retention-days: 3
+
+  register-b:
+    # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
+    # check:populations reads the record that run writes - so inside a loop that runs gates, the first would
+    # run the register again and the second would have nothing to read. Measured 23 Dec 2026: both were killed at that loop's
+    # 900-second ceiling and the step reported "NOT A GREEN RUN: 2 gate(s) abstained" with no defect
+    # behind either. They are the two gates that answer "does the whole register run, in order, without a
+    # kill" - a real question with a real failure mode (a killed run reported 140 PASS lines and no FAIL
+    # while lint, the tests and the whole tail had not run at all) - so they get a job and a ceiling of
+    # their own instead of being measured against a ceiling meant for a single gate.
+    name: The register, half b — rows 38-73, the tail the ceiling was eating
+    outputs:
+      current: ${{ steps.relevance.outputs.current }}
+    # SPLIT ON 26 DEC 2026, BECAUSE THE JOB HIT ITS CEILING. Run 51882120655 reported "timed out after 25
+    # minutes" AFTER the register had printed its aggregate: it survived by seconds, and the next thing that
+    # grows the chain loses its TAIL, which is where a red would sit unnoticed. The split is by declared
+    # position in check:all's own list, and the two halves' union is PROVED by check:register --prove-union in
+    # the aggregates job below - a row in both halves, or in neither, fails that job by name.
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    # They RUN the register, so the ceiling has to cover a whole register rather than a gate.
+    # MEASURED, NOT ROUND. The register's own log on run 51675181525 ran from 22:06:59 to 22:20:50 - 13m51s
+    # for check:register alone, with the three rendered sweeps at 219s, 179s and 222s inside it - plus about
+    # three minutes of checkout, install and harness render, and check:populations after it. That is ~17
+    # minutes of work; 30 gives it room to be slow on a cold runner and still refuses to sit for an hour and
+    # a half. A workflow that cannot tell "slow" from "stuck" is the same instrument failure as a counter
+    # that reads half its population.
+    timeout-minutes: 30
+    concurrency:
+      group: design-gates-register-b-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      # IS THIS RUN STILL RELEVANT? The API gate has asked this since 25 Dec 2026 and this workflow needs it
+      # MORE, not less: this IS the register, and a cancelled register run is the one that would have told
+      # you whether every other gate ran. Measured that night - the design gates for 585e4308, c7c84bbd,
+      # 972f1907 and deb0b067 were all cancelled by the next push, each after 3 to 25 minutes of work, and
+      # each cancellation looks exactly like a night on which nothing was measured.
+      #
+      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it
+      # ends deliberately, with a sentence naming both shas, and every work step below is skipped. A skip
+      # WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
+      # not look the same in a log. The tip: everything runs as before.
+      #
+      # THE PUSH TRIGGER IS NOT THE FLOOR. On a branch that is pushed continuously every push-triggered run
+      # will skip, and what guarantees a completed register verdict is the API gate's nightly plus the fact
+      # that a quiet branch gets a full run. cancel-in-progress is left exactly as it was: with the guard
+      # the setting stops mattering, and changing two things at once is how you lose the ability to say
+      # which one fixed it.
+      - name: Is this run still relevant?
+        id: relevance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          echo "this run would test ${GITHUB_SHA}"
+          echo "the branch tip is  ${tip}"
+          if [ "$tip" = "${GITHUB_SHA}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped register run is a fact about the tree, a cancelled one is a silence" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      # A gate that reads history needs history: check:migration-immutability compares each migration with
+      # the commit that created it and passes in a shallow clone because it finds nothing to compare.
+      # THE SECOND BELT UNDER THE SHIPPED FACE. The harness inlines public/fonts into the capture
+      # stylesheet, so its frames carry the product's own font whatever this machine has. This step is
+      # for everything that renders outside the harness - the real-route checks, the API's printed
+      # sheets - and for the case where the inlining silently stops working: with the face installed,
+      # fc-match resolves it, and harness/font-guard.mjs refuses to judge (exit 78) rather than measure a
+      # fallback. Before this, the same sha measured clean on the build box and red on the runner
+      # because one machine had Noto Naskh and the other did not.
+      - name: The Arabic face the product ships
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core
+          fc-match "Noto Naskh Arabic" | tee /tmp/face.txt
+          case "$(cat /tmp/face.txt)" in
+            *NotoNaskhArabic*) echo "face: Noto Naskh Arabic present" ;;
+            *)
+              echo "::error title=font::the declared face is not installed on this runner, so any rendered verdict here would be about a fallback"
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/checkout@v5
+        if: steps.relevance.outputs.current == 'true'
+        with:
+          fetch-depth: 0
+      - name: The release ref the trust-set gate reads, fetched by name
+        if: steps.relevance.outputs.current == 'true'
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      - uses: pnpm/action-setup@v4
+        if: steps.relevance.outputs.current == 'true'
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        if: steps.relevance.outputs.current == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.relevance.outputs.current == 'true'
+      # THE PAGE THE RENDERED GATES MEASURE HAS TO EXIST IN THIS JOB TOO. On the first run that got past
+      # the recursion (51462537422, 77aa2a84) the register reached step 27 and check:weights refused:
+      # "REFUSING a verdict - no bundle at /tmp/harness/dist/page.html". 33 gates in this chain read that
+      # page, and this job had never built it - the loop's job above renders it in its own step, and the
+      # fix there was the same one. Same step, same HARNESS_BUILD_ONLY=1, so there is one way to render a
+      # bundle and not two.
+      - name: Render the harness bundle the rendered gates measure
+        if: steps.relevance.outputs.current == 'true'
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
+      # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
+      # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
+      # refuses to leave that file in the checkout.
+      - name: check:register — half b, rows 38-73, with its progress file
+        if: steps.relevance.outputs.current == 'true'
+        working-directory: apps/web
+        # The job's ceiling is the outer bound; this one names the step. Each GATE also has its own ceiling
+        # inside the runner (GATE_TIMEOUT_SECONDS, 900 by default), so a hung gate reports as a named HUNG
+        # row and the register still runs the rest.
+        timeout-minutes: 25
+        run: |
+          set -uo pipefail
+          pnpm check:register -- --half b --progress "$RUNNER_TEMP/register-b.json" || rc=$?
+          rc=${rc:-0}
+          echo "check:register exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:register wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"
+      # check:populations is the other aggregate: it compares every declared population sentence against the
+      # record check:register has just written, and runs directly only the six declared rows that are not steps
+      # of check:all. It used to re-run all 21 declared rows - eight of them browser sweeps - immediately after
+      # the register had run 15 of the same rows, and that duplication is where this job's extra twelve minutes
+      # went on 25 Dec 2026 (run 51688362856: register 17m02s, then twelve minutes of the same sweeps again,
+      # printing nothing because that gate printed its rows after its loop). It must stay in THIS job: the
+      # record is a file under /tmp, and a separate job would read nothing and call it a pass. It comes second
+      # because check:register is the one whose interruption mode this job exists for.
+      # if: always(), BECAUSE TWO AGGREGATES ARE NOT A CHAIN. check:populations has never run in its
+      # life, in any job, because it sits behind check:register and that chain stops at the first red -
+      # measured 24 Dec 2026, four aggregate runs and four times skipped. An aggregate reachable only
+      # through a green aggregate is not a second aggregate. The job still fails if either failed:
+      # a failed step fails the job, and this step's own verdict is now always its own.
+      - name: check:populations — every declared sentence, read from the register's record
+        if: always() && steps.relevance.outputs.current == 'true'
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          pnpm check:populations || rc=$?
+          rc=${rc:-0}
+          echo "check:populations exit ${rc}"
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::check:populations wrote into the checkout: $dirty"
+            exit 1
+          fi
+          exit "$rc"
+
+      # THE RECORD LEAVES THIS JOB. The aggregates job cannot see this machine's /tmp, so a split without an
+      # artifact is a split that reports nothing - the failure mode this job's own comment warns about.
+      - name: Hand the record to the aggregates job
+        if: always() && steps.relevance.outputs.current == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: register-b
+          path: ${{ runner.temp }}/register-b.json
+          if-no-files-found: error
+          retention-days: 3
+
+  register-aggregates:
+    name: The register's aggregates — do the two halves union to the declared list
+    # IT RUNS WHATEVER THE HALVES DID, and that is deliberate: check:populations used to sit behind
+    # check:register in one chain and therefore never ran at all (24 Dec 2026, four runs, four skips). An
+    # aggregate reachable only through a green aggregate is not an aggregate. A half that failed, or was
+    # skipped as superseded, leaves no record - and then the union proof refuses with a sentence instead of
+    # reading absence as a pass.
+    if: always() && (needs.register-a.outputs.current == 'true' || needs.register-b.outputs.current == 'true')
+    needs: [register-a, register-b]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Collect both halves
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/halves
+      # THE PROOF, AND THEN THE ONE RECORD. --prove-union refuses a row in both halves, a declared row in
+      # neither, and a row that is not declared at all; only a clean proof writes the merged record, in
+      # declared order, to the path check:populations reads.
+      - name: Prove the union, then write the one record the population gate reads
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pharmaos-register
+          record="/tmp/pharmaos-register/progress-$(git rev-parse --short HEAD).json"
+          node scripts/check-register.mjs --prove-union \
+            "$RUNNER_TEMP/halves/register-a/register-a.json" \
+            "$RUNNER_TEMP/halves/register-b/register-b.json" \
+            --merge-out "$record"
+          echo "record: $record ($(wc -c < "$record") bytes)"
+          echo "REGISTER_RECORD=$record" >> "$GITHUB_ENV"
+      - name: check:populations — every declared sentence, read from the merged record
+        if: always()
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          pnpm check:populations -- --record "${REGISTER_RECORD:-}" || rc=$?
           rc=${rc:-0}
           echo "check:populations exit ${rc}"
           dirty=$(git status --porcelain)

@@ -721,12 +721,26 @@ export function TopMenus({
           aria-label={`${t('shell.open_screens')} (${tabs.length})`}
           className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-sm text-[var(--text)] hover:bg-surface md:hidden"
         >
+          {/* STACKED CARDS, NOT THREE LINES. The first version drew a lines glyph and it sat beside the
+              hamburger, which is also lines - two controls a person cannot tell apart at 390, measured on the
+              frame. A stack reads as "screens you have open", and it is the one glyph on this row that is not
+              already the menu. */}
           <svg aria-hidden viewBox="0 0 16 16" width={16} height={16}>
-            <path
-              d="M2 3.5h9M2 8h12M2 12.5h9"
+            <rect
+              x="2.5"
+              y="2.5"
+              width="11"
+              height="8"
+              rx="1.2"
               fill="none"
               stroke="currentColor"
-              strokeWidth="1.6"
+              strokeWidth="1.4"
+            />
+            <path
+              d="M4.5 12.5h7.5M6 14.5h4.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
               strokeLinecap="round"
             />
           </svg>

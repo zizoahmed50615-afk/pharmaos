@@ -1,5 +1,5 @@
-9ce0240a99a7fb8baaa90fefda04b9e8376bdf89
-# Recorded by the run that certified this commit: gate-image run 51899314173 on 2026-12-26, which ended
+47776fbe08900292d88f42d853a6dedd4b74c196
+# Recorded by the run that certified this commit: gate-image run 51925254076 on 2026-12-26, which ended
 # "api gate: COMPLETE - 208 of 208 chunks pass". The gate writes this file itself at the end of a full green
 # sweep, inside the container, and that write dies with the container (docker run --rm), so this file is the
 # same record rewritten from that run's log. The first line is the commit and nothing else; the notes below it
@@ -10,8 +10,8 @@
 # The one chunk measured outside the sweep is chunk 1 (tests/test_catalog_io.py): 45 of 45 passed in 106s. It
 # cannot run inside a batch because this harness caps a call at 119s and the chunk costs 106s on a fresh
 # database; it is measured, not excluded for a symptom.
-# This commit is the one that fixed chunk 114: tests/test_no_test_talks_to_another_database.py read
-# PHARMAOS_QA_PORT with os.environ[...], and that variable is optional by design - conftest defaults it to
-# 55444 and gate-api.sh runs its cluster on 55444 with it unset - so the test raised KeyError inside the image
-# and nothing else. It now compares the product engine's port against TEST_DATABASE_URL's, which is the
-# database under test, and the guard still refuses a session whose engine points anywhere else.
+# The paths between the previous record (9ce0240a) and this one, as the run printed them: design-gates.yml,
+# gate-api-last-green.txt, gate_last_green.py and apps/web/scripts/gate.mjs. The API surface itself did not
+# change in that range, which is why the push for 47776fbe did not trigger this gate on its own - gate-image.yml
+# only runs on a push that touches supabase/migrations, apps/api, Dockerfile.gate or the workflow itself - and
+# this run was dispatched, deliberately, because the freshness row compares the record with HEAD.

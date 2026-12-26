@@ -62,12 +62,15 @@
  * a row and refuses with NOT RUN, exit 2, naming the comparison that refused. A bundle from different source is not
  * a verdict about this tree.
  */
+import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkBundleFresh } from './bundle-fresh.mjs';
 import { dirname, join, relative, resolve } from 'node:path';
 
+let faceChecked = false;
+let faceLine = '';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, '..');
 const DIST = process.env.HARNESS_DIST || '/tmp/harness/dist';
@@ -281,6 +284,18 @@ const measure = async (url, width, session = S) => {
   );
   await send('Page.navigate', { url }, session);
   await wait(4200);
+  if (!faceChecked) {
+    const evaluate = async (expression) => {
+      const r = await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true, awaitPromise: true },
+        session,
+      );
+      return r.result.result.value;
+    };
+    faceLine = await requireProductFace(evaluate, 'dialog-reach');
+    faceChecked = true;
+  }
   const ev = await send('Runtime.evaluate', { expression: MEASURE, returnByValue: true }, session);
   return JSON.parse(ev.result.result.value || '{}');
 };
@@ -414,6 +429,6 @@ const rows = declared.length * WIDTHS.length;
 // gives "0 measured" and a log reader sees green while nothing was checked.
 const overall = fail > 0 ? 'FAIL' : pass === 0 ? 'NOT RUN' : 'PASS';
 console.log(
-  `${overall}  ${pass} passed, ${fail} failed, ${notRun} not run of ${rows} row(s) over ${declared.length} declared dialog(s) and ${WIDTHS.length} width(s), ${callSites} call sites`,
+  `${overall}  ${pass} passed, ${fail} failed, ${notRun} not run of ${rows} row(s) over ${declared.length} declared dialog(s) and ${WIDTHS.length} width(s), ${callSites} call sites - ${faceLine}`,
 );
 process.exit(overall === 'PASS' ? 0 : overall === 'FAIL' ? 1 : 2);

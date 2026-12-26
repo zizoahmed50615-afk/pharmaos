@@ -16,10 +16,13 @@
  *
  * Usage: node harness/check-nested-interactive.mjs [--widths 390,1440] [--pages home,pos,...] [--plant]
  */
+import { FACE_EXPR, faceSentence, requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { measuredOn } from './measured-on.mjs';
 
+let faceChecked = false;
+let faceLine = '';
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
   const at = argv.indexOf(flag);
@@ -188,6 +191,18 @@ const measure = async (url, width) => {
   );
   await send('Page.navigate', { url }, S);
   await sleep(2600);
+  if (!faceChecked) {
+    const evaluate = async (expression) => {
+      const r = await send(
+        'Runtime.evaluate',
+        { expression, returnByValue: true, awaitPromise: true },
+        S,
+      );
+      return r.result.result.value;
+    };
+    faceLine = await requireProductFace(evaluate, 'nested-interactive');
+    faceChecked = true;
+  }
   const ev = await send('Runtime.evaluate', { expression: EXPR, returnByValue: true }, S);
   return JSON.parse(ev.result.result.value || '{}');
 };
@@ -272,6 +287,6 @@ if (rows === 0) {
 }
 const verdict = findings > 0 ? 'FAIL' : 'PASS';
 console.log(
-  `${verdict}  ${findings} interactive element(s) nested inside another, of ${interactive} measured over ${rows} page/width row(s)`,
+  `${verdict}  ${findings} interactive element(s) nested inside another, of ${interactive} measured over ${rows} page/width row(s) - ${faceLine}`,
 );
 process.exit(findings > 0 ? 1 : 0);

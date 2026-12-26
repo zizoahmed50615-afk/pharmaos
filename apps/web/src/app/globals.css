@@ -22,6 +22,24 @@
  * PharmaOS Design System — fixed decisions from CLAUDE.md
  * (Pharmacy Professional Theme). RTL-first; numbers always tabular.
  */
+/* THE FACE THE PRODUCT SHIPS, NOT THE MACHINE'S FALLBACK.
+   The stack below named 'Noto Naskh Arabic' and nothing loaded it: the build box has the face
+   installed, ubuntu-latest does not, and a Windows till would have used Segoe UI. So the same screen
+   was rendered in three different faces - the frames the owner approved were the build box's, the
+   register's verdicts were DejaVu's, and the pharmacy's would have been Segoe's. A layout number
+   without a face is a number about an unknown machine, which is why check:x-scroll could report two
+   rows clean here and red on the runner on the same sha.
+   Self-hosted and pinned FIRST, so every machine measures the same metrics. One variable file covers
+   weights 400-700; OFL, so it can be redistributed - the licence text sits beside it at
+   public/fonts/OFL.txt. font-display: swap keeps first paint honest while the face loads. */
+@font-face {
+  font-family: 'Noto Naskh Arabic';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/NotoNaskhArabic-var.woff2') format('woff2-variations');
+}
+
 :root {
   /* The paper. A printer's page is white in either theme, and the receipt's print rule needs a
      name for that rather than a literal: a colour is the one value that has to be able to differ
@@ -222,7 +240,7 @@
      on every OS, which would make one lane's frames incomparable to another's; a named stack is a
      font a manifest can record. Segoe UI first (Windows 10/11 Arabic), Tahoma second (every Windows
      since XP), Noto Naskh for Linux lanes, Arial as a floor. */
-  --font-arabic: 'Segoe UI', Tahoma, 'Noto Naskh Arabic', Arial, sans-serif;
+  --font-arabic: 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
   /* ONE FACE FOR THE DIGITS AND THE LETTERS. The digits had their own face, and on the screens that
      did not apply it the same number was set in a second one - two numeral faces on one screen is the
      defect, and giving the digits a face of their own was never the fix for it. */

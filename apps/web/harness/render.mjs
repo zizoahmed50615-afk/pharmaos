@@ -422,7 +422,37 @@ if (SKIP_BUILD) {
       })
       .join('\n');
     const appCss = `${fontSheets}\n${built.css}`;
-    const stampedAppCss = stampAppStylesheet(appCss, SOURCE_FINGERPRINT);
+    // THE PRODUCT'S OWN FACE, INLINED THE WAY THE FONTSOURCE SHEETS ARE. globals.css points at
+    // /fonts/<file> in public/, which a file:// page cannot resolve - and a harness that falls back to
+    // the machine's font measures a different product from the one that ships. That is how check:x-scroll
+    // reported two rows clean on the build box and red on the runner for the same sha: the build box has
+    // Noto Naskh installed, the runner does not. Inlining makes the capture measure the shipped face.
+    const productFonts = [];
+    // The minifier drops the quotes, so the pattern has to accept `url(/fonts/x)` and `url('/fonts/x')`.
+    const withProductFonts = appCss.replace(/url\(['"]?\/fonts\/([^'")]+)['"]?\)/g, (match, name) => {
+      const file = `${appRoot}/public/fonts/${name}`;
+      if (!existsSync(file)) {
+        console.log(`fonts: globals.css names ${name} and public/fonts/${name} does not exist - left as a URL`);
+        return match;
+      }
+      productFonts.push(name);
+      return `url(data:font/woff2;base64,${readFileSync(file).toString('base64')})`;
+    });
+    if (productFonts.length) {
+      console.log(`fonts: inlined the product's own face(s): ${productFonts.join(', ')}`);
+    }
+    // A CAPTURE MUST NOT MEASURE A FACE THE PRODUCT DOES NOT SHIP. If the stylesheet still points at a
+    // /fonts/ URL after the inlining above, the page would render in the machine's fallback and every
+    // layout number from it would be a number about an unknown machine - which is exactly how the same
+    // x-scroll rows came out clean on the build box and red on the runner. Refusing here is cheaper than
+    // a verdict nobody can compare.
+    const stillExternal = [...withProductFonts.matchAll(/url\(['"]?\/fonts\/[^'")]+['"]?\)/g)].map((m) => m[0]);
+    if (stillExternal.length) {
+      throw new Error(
+        `harness stylesheet still points at ${stillExternal.join(', ')} - the capture would render in the machine's fallback face, not the product's`,
+      );
+    }
+    const stampedAppCss = stampAppStylesheet(withProductFonts, SOURCE_FINGERPRINT);
     writeFileSync(APP_CSS, stampedAppCss);
     const tokens = new Set(
       [...built.css.matchAll(/\.(-?[a-zA-Z][a-zA-Z0-9_:[.\]\-/\\]*)\s*\{/g)].map((m) => m[1]),

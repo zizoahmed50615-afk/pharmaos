@@ -267,7 +267,7 @@ const progressPath = resolve(arg('--progress', join(progressDir, `progress-${sha
 // and says so; this runner did not.
 const AGGREGATES = AGGREGATE_NAMES;
 const from = arg('--from');
-const start = from ? Math.max(0, steps.indexOf(from)) : 0;
+let start = from ? Math.max(0, steps.indexOf(from)) : 0;
 if (from && start === 0 && steps[0] !== from) {
   console.error(`check register: --from "${from}" is not a step in check:all`);
   process.exit(2);
@@ -291,13 +291,21 @@ if (half !== null) {
   const firstRow = half === 'a' ? 1 : cut + 1;
   const lastRow = half === 'a' ? cut : steps.length;
   if (half === 'b') {
-    // Half b runs the tail of the list, so it starts where half a stopped and the two never overlap.
+    // Half b runs the tail of the list, so it starts where half a stopped and the two never overlap. WITHOUT
+    // --from IT STARTS AT THE CUT: the first version left start at 0 and then refused itself - measured on
+    // run 51885585264, "half b starts at row 38, so --from "null" (row 1) is not in it", exit 2, no record
+    // written, and the aggregates job had nothing to prove a union over. A guard that fires on the absence
+    // of a flag is not a guard.
     end = steps.length;
-    if (start < cut) {
-      console.error(
-        `check register: half b starts at row ${cut + 1}, so --from "${from}" (row ${start + 1}) is not in it`,
-      );
-      process.exit(2);
+    if (from) {
+      if (start < cut) {
+        console.error(
+          `check register: half b starts at row ${cut + 1}, so --from "${from}" (row ${start + 1}) is not in it`,
+        );
+        process.exit(2);
+      }
+    } else {
+      start = cut;
     }
   } else {
     end = cut;

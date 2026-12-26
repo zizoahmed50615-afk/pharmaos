@@ -433,6 +433,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Collect both halves
         uses: actions/download-artifact@v4
+        # A MISSING HALF IS NOT THIS STEP'S VERDICT. The union proof is what decides, and it says which half is
+        # absent and what that means; a download step that fails first would report a transport error where
+        # the honest sentence is "a half that wrote nothing is not half a register".
+        continue-on-error: true
         with:
           path: ${{ runner.temp }}/halves
       # THE PROOF, AND THEN THE ONE RECORD. --prove-union refuses a row in both halves, a declared row in

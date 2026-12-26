@@ -180,36 +180,11 @@ jobs:
             exit 1
           fi
           exit "$rc"
-      # check:populations is the other aggregate: it compares every declared population sentence against the
-      # record check:register has just written, and runs directly only the six declared rows that are not steps
-      # of check:all. It used to re-run all 21 declared rows - eight of them browser sweeps - immediately after
-      # the register had run 15 of the same rows, and that duplication is where this job's extra twelve minutes
-      # went on 25 Dec 2026 (run 51688362856: register 17m02s, then twelve minutes of the same sweeps again,
-      # printing nothing because that gate printed its rows after its loop). It must stay in THIS job: the
-      # record is a file under /tmp, and a separate job would read nothing and call it a pass. It comes second
-      # because check:register is the one whose interruption mode this job exists for.
-      # if: always(), BECAUSE TWO AGGREGATES ARE NOT A CHAIN. check:populations has never run in its
-      # life, in any job, because it sits behind check:register and that chain stops at the first red -
-      # measured 24 Dec 2026, four aggregate runs and four times skipped. An aggregate reachable only
-      # through a green aggregate is not a second aggregate. The job still fails if either failed:
-      # a failed step fails the job, and this step's own verdict is now always its own.
-      - name: check:populations — every declared sentence, read from the register's record
-        if: always() && steps.relevance.outputs.current == 'true'
-        working-directory: apps/web
-        run: |
-          set -uo pipefail
-          pnpm check:populations || rc=$?
-          rc=${rc:-0}
-          echo "check:populations exit ${rc}"
-          dirty=$(git status --porcelain)
-          if [ -n "$dirty" ]; then
-            echo "::error title=tree-dirty::check:populations wrote into the checkout: $dirty"
-            exit 1
-          fi
-          exit "$rc"
-
-      # THE RECORD LEAVES THIS JOB. The aggregates job cannot see this machine's /tmp, so a split without an
-      # artifact is a split that reports nothing - the failure mode this job's own comment warns about.
+      # check:populations IS NOT IN THIS JOB, ON PURPOSE. It reads the one record for the whole chain, and a
+      # half has only its own rows: run here it exits 78 "no register record at /tmp/pharmaos-register/
+      # progress-<sha>.json", which is exactly what happened on run 51887461254 - half a ran 36 of 36 green and
+      # the job still failed on a gate that could not have answered from a half. It lives in the aggregates
+      # job, against the merged record.
       - name: Hand the record to the aggregates job
         if: always() && steps.relevance.outputs.current == 'true'
         uses: actions/upload-artifact@v4
@@ -366,36 +341,11 @@ jobs:
             exit 1
           fi
           exit "$rc"
-      # check:populations is the other aggregate: it compares every declared population sentence against the
-      # record check:register has just written, and runs directly only the six declared rows that are not steps
-      # of check:all. It used to re-run all 21 declared rows - eight of them browser sweeps - immediately after
-      # the register had run 15 of the same rows, and that duplication is where this job's extra twelve minutes
-      # went on 25 Dec 2026 (run 51688362856: register 17m02s, then twelve minutes of the same sweeps again,
-      # printing nothing because that gate printed its rows after its loop). It must stay in THIS job: the
-      # record is a file under /tmp, and a separate job would read nothing and call it a pass. It comes second
-      # because check:register is the one whose interruption mode this job exists for.
-      # if: always(), BECAUSE TWO AGGREGATES ARE NOT A CHAIN. check:populations has never run in its
-      # life, in any job, because it sits behind check:register and that chain stops at the first red -
-      # measured 24 Dec 2026, four aggregate runs and four times skipped. An aggregate reachable only
-      # through a green aggregate is not a second aggregate. The job still fails if either failed:
-      # a failed step fails the job, and this step's own verdict is now always its own.
-      - name: check:populations — every declared sentence, read from the register's record
-        if: always() && steps.relevance.outputs.current == 'true'
-        working-directory: apps/web
-        run: |
-          set -uo pipefail
-          pnpm check:populations || rc=$?
-          rc=${rc:-0}
-          echo "check:populations exit ${rc}"
-          dirty=$(git status --porcelain)
-          if [ -n "$dirty" ]; then
-            echo "::error title=tree-dirty::check:populations wrote into the checkout: $dirty"
-            exit 1
-          fi
-          exit "$rc"
-
-      # THE RECORD LEAVES THIS JOB. The aggregates job cannot see this machine's /tmp, so a split without an
-      # artifact is a split that reports nothing - the failure mode this job's own comment warns about.
+      # check:populations IS NOT IN THIS JOB, ON PURPOSE. It reads the one record for the whole chain, and a
+      # half has only its own rows: run here it exits 78 "no register record at /tmp/pharmaos-register/
+      # progress-<sha>.json", which is exactly what happened on run 51887461254 - half a ran 36 of 36 green and
+      # the job still failed on a gate that could not have answered from a half. It lives in the aggregates
+      # job, against the merged record.
       - name: Hand the record to the aggregates job
         if: always() && steps.relevance.outputs.current == 'true'
         uses: actions/upload-artifact@v4

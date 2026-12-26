@@ -1,7 +1,6 @@
 {
-  "unaddressed": 11,
+  "unaddressed": 10,
   "pages": [
-    "card",
     "customers",
     "design",
     "designGrid",
@@ -13,6 +12,6 @@
     "opening",
     "receipt"
   ],
-  "measured_at": "a62efa18",
+  "measured_at": "3c85b1a3",
   "why": "Harness pages that declare no state anywhere: a screen with no addressable state cannot be shot, scored or proven, so a sweep that counts screens without counting addressable screens reads better than it is. The number may only fall."
 }

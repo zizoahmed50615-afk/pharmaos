@@ -1,0 +1,151 @@
+name: Clock boundary
+
+# THE DATE ROLLOVER, EXERCISED ON A SCHEDULE INSTEAD OF BY HAND.
+#
+# The clock class has bitten this product more than once: a figure that resolves its day from the
+# host's clock instead of the pharmacy's, an audit window that bound a date against a timestamptz
+# column, a receipt that printed the server's day. The suite now carries a three-zone guard (ci.yml
+# runs the web suite under UTC, Africa/Cairo and Pacific/Kiritimati) and the API tests resolve the
+# day through timeutil.pharmacy_today. What none of that does is run at the moment a day actually
+# rolls over: a green run at 14:00 says nothing about the hour where "today" and "yesterday" are
+# both true depending on who you ask.
+#
+# 23:55 UTC IS FIVE MINUTES BEFORE THE UTC DAY ROLLS. The pharmacy's own zone (Africa/Cairo, UTC+2)
+# rolled at 22:00 UTC, two hours earlier, so this run also sees a device whose local day is already
+# the next one while UTC is still the old one - the exact disagreement the class is made of.
+#
+# FAILS LOUDLY RATHER THAN PASSING SILENTLY, three ways:
+#   1. it refuses to run at any other hour, so a late or mis-scheduled fire is a red, not a pass;
+#   2. it refuses a run that collected nothing or left anything unexecuted;
+#   3. the `did-it-fire` job below reads this workflow's own last run and fails when it is older
+#      than 26 hours - because a scheduled workflow that never fires produces no run at all, and
+#      nothing inside a run can notice its own absence.
+on:
+  schedule:
+    - cron: '55 23 * * *' # 23:55 UTC daily: five minutes before the UTC day rolls
+  workflow_dispatch:
+
+concurrency:
+  group: clock-boundary
+  cancel-in-progress: false
+
+jobs:
+  boundary:
+    name: The clock-sensitive subset, five minutes before the UTC day rolls
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      # THE SUBJECT IS THE HOUR. A run that fires at 09:00 tests the same code as one at 23:55 and
+      # proves nothing about the rollover, so it says so and stops rather than leaving a green tick
+      # that a reader would take as a boundary verdict.
+      - name: This run is at the boundary, or it is not a boundary run
+        run: |
+          set -euo pipefail
+          hour=$(date -u +%H)
+          minute=$(date -u +%M)
+          echo "UTC now ${hour}:${minute}"
+          echo "the pharmacy's day (Africa/Cairo) is $(TZ=Africa/Cairo date +%Y-%m-%d\ %H:%M)" | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$hour" in
+            23|00) echo "BOUNDARY  this run is inside the rollover window" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "::error title=clock boundary::this run started at ${hour}:${minute} UTC, outside the 23:55-00:59 window, so it is not a boundary measurement"
+              exit 1
+              ;;
+          esac
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: The API and the test tools the suite needs
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api pytest pytest-asyncio pytest-timeout
+
+      # THE SUITE REFUSES TO RUN WITHOUT A DATABASE (apps/api/tests/conftest.py, no default), and the
+      # clock tests read rows that carry a timestamp, so a database is part of the subject here.
+      - name: The PostgreSQL the suite will not run without
+        env:
+          PYTHON: python
+        run: |
+          set -euo pipefail
+          bash tools/preflight/qa-cluster.sh start
+          bash tools/preflight/qa-cluster.sh migrate
+
+      # THE SUBSET IS NAMED BY ITS SUBJECT, NOT BY A RATCHET FILE. Every file below is one whose
+      # question is "which day, or which clock, does this figure resolve to": the boundary test
+      # itself, the audit window, the one-clock rule, the device-timezone pair, the receipt's local
+      # time, the piastre day, and the gate that keeps a naive today out of the tree.
+      - name: The clock-sensitive subset
+        run: |
+          set -uo pipefail
+          export TEST_DATABASE_URL="postgresql://postgres@localhost:55432/pharmaos_qa_x"
+          export PHARMAOS_QA_PORT=55432
+          export PHARMAOS_ENV=test
+          export PHARMAOS_DATA_DIR=/tmp/qa-data
+          export PYTHONPATH=apps/api/src
+          files=(
+            apps/api/tests/test_the_pharmacy_day_at_the_boundary.py
+            apps/api/tests/test_the_audit_window_is_the_pharmacy_day.py
+            apps/api/tests/test_one_clock.py
+            apps/api/tests/test_pharmacy_clock_one_answer.py
+            apps/api/tests/test_business_date.py
+            apps/api/tests/test_adversary_clock.py
+            apps/api/tests/test_device_timezone_refusal.py
+            apps/api/tests/test_device_timezone_resolves_without_system_tzdb.py
+            apps/api/tests/test_receipt_local_time.py
+            apps/api/tests/test_piastre_day_m12.py
+            apps/api/tests/test_no_naive_today.py
+            apps/api/tests/test_day_report_ereceipt_state.py
+          )
+          python -m pytest -q "${files[@]}" 2>&1 | tee /tmp/clock.txt
+          status=${PIPESTATUS[0]}
+          # THE SUITE LINE IS THE VERDICT, AND IT IS IN THE RUN'S OWN RECORD. A count in a log needs a
+          # token to read; the annotation is in the API, so the run says what it measured.
+          line=$(grep -E '^SUITE: collected' /tmp/clock.txt | tail -1)
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+          collected=$(printf '%s' "$line" | sed -nE 's/.*collected ([0-9]+).*/\1/p')
+          unexecuted=$(printf '%s' "$line" | sed -nE 's/.*NOT EXECUTED ([0-9]+).*/\1/p')
+          if [ -z "${collected:-}" ] || [ "${collected:-0}" -eq 0 ]; then
+            echo "::error title=clock boundary::the subset collected no tests at all - a boundary run that measures nothing is not a pass"
+            exit 1
+          fi
+          if [ "${unexecuted:-0}" -ne 0 ]; then
+            echo "::error title=clock boundary::${unexecuted} test(s) were collected and never executed"
+            exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=clock boundary::the clock subset failed at ${collected} collected - see the failing test above"
+            exit 1
+          fi
+          echo "::notice title=clock boundary::${collected} test(s) passed inside the rollover window"
+
+  # A SCHEDULED WORKFLOW THAT NEVER FIRES PRODUCES NO RUN, so no step inside it can report the
+  # absence. This job asks the API instead: the last run of this workflow has to be younger than 26
+  # hours, or the schedule is broken and the register is relying on a gate that is not running.
+  did-it-fire:
+    name: The boundary run actually fired within the last day
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'schedule'
+    steps:
+      - name: Read this workflow's last run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id=$(gh api "repos/${{ github.repository }}/actions/workflows/clock-boundary.yml" --jq .id)
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/${id}/runs?per_page=1" \
+            --jq '.workflow_runs[0] | "\(.created_at) \(.conclusion // .status) \(.id)"')
+          echo "last run of this workflow: ${last}" | tee -a "$GITHUB_STEP_SUMMARY"
+          created=${last%% *}
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$created" +%s) ) / 3600 ))
+          echo "age: ${age_h}h"
+          if [ "$age_h" -ge 26 ]; then
+            echo "::error title=clock boundary::the boundary workflow has not run for ${age_h}h - the schedule is broken, and a broken schedule is a gate that is not running"
+            exit 1
+          fi
+          echo "::notice title=clock boundary::last run ${age_h}h old, inside the 26h window"

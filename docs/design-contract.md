@@ -51,6 +51,12 @@ _Owner, dated (Dec 14):_ dark mode accepted as part of the UI baseline; the char
 
 ## Craft rules
 
+**4a. The accent colour is one of ten named sets, and no other colour can be chosen.**
+Each set is a complete token set - the fill, the fill a primary button darkens to on hover, the ink that reads on the fill, the tint a badge sits on and the ink that reads on the tint - measured in both themes before it is offered. There is no wheel and no free picker: a picker lets a person paint white-on-pale in the drawer and a danger red that reads as a brand, and a set is measured once and then can only be chosen.
+_Owner, quoted (25 Dec, 17:24), after reversing his own 17:21 suggestion of a colour wheel:_ «الفكرة سيئة، ارجع في اقتراحي، اعمل مجموعة الوان، اعمل قائمة من 10 مجموعات الوان بدل ما المستخدم يختار الوان تخلي تجربة المستخدم سيئة.» `todo-01MAPWGVRF7PGKX47YF06JZ784`
+
+**THE TEN, AND WHAT HOLDS THEM.** `app/globals.css` carries ten `[data-accent='x']` blocks and ten `[data-theme='dark'][data-accent='x']` blocks; `lib/accent-sets.ts` names them; `lib/accent-sets.test.ts` reads the STYLESHEET back and measures it - 4.5:1 for the ink on all three fills and on the tint, 3:1 for the fill against the page it sits on, ten sets exactly, a block in both themes for each, and no block in the CSS that no screen can choose. The preference is stored per user (`user_preferences.accent`, constrained to the same ten) and the vocabulary is compared across the API's type, the database's constraint and the stylesheet, because a list in three places drifts in two of them. `check-settings-scope` counts the ten swatches and fails on any `input[type=color]`, so the wheel cannot come back as a control nobody notices.
+
 **5. At most three content weights.** One body weight, one emphasis, one display. A fourth weight is a defect, not a refinement.
 _Settled ruling._
 

@@ -14,29 +14,30 @@
  * its CSS, or a CSS block whose pairs fail, is a failing test rather than a colour nobody checked.
  */
 
+import { textForKeyIn } from '@/lib/i18n';
+
 export const ACCENT_COOKIE = 'pharmaos_accent';
 export const ACCENT_STORAGE_KEY = 'pharmaos.accent';
 
 export interface AccentSet {
   /** The value carried in `data-accent` and in the cookie. */
   id: string;
-  /** The name on the swatch, in the language the screen is in. */
-  nameAr: string;
-  nameEn: string;
+  /** The dictionary key the swatch's name comes from, in whichever language the card is in. */
+  nameKey: string;
 }
 
 /** Ten sets, and the first one is the product's own colour so a device that never chose looks unchanged. */
 export const ACCENT_SETS: readonly AccentSet[] = [
-  { id: 'blue', nameAr: 'أزرق', nameEn: 'Blue' },
-  { id: 'teal', nameAr: 'فيروزي', nameEn: 'Teal' },
-  { id: 'emerald', nameAr: 'أخضر', nameEn: 'Emerald' },
-  { id: 'olive', nameAr: 'زيتي', nameEn: 'Olive' },
-  { id: 'amber', nameAr: 'عسلي', nameEn: 'Amber' },
-  { id: 'orange', nameAr: 'برتقالي', nameEn: 'Orange' },
-  { id: 'rose', nameAr: 'وردي', nameEn: 'Rose' },
-  { id: 'violet', nameAr: 'بنفسجي', nameEn: 'Violet' },
-  { id: 'indigo', nameAr: 'نيلي', nameEn: 'Indigo' },
-  { id: 'slate', nameAr: 'رمادي', nameEn: 'Slate' },
+  { id: 'blue', nameKey: 'accent.blue' },
+  { id: 'teal', nameKey: 'accent.teal' },
+  { id: 'emerald', nameKey: 'accent.emerald' },
+  { id: 'olive', nameKey: 'accent.olive' },
+  { id: 'amber', nameKey: 'accent.amber' },
+  { id: 'orange', nameKey: 'accent.orange' },
+  { id: 'rose', nameKey: 'accent.rose' },
+  { id: 'violet', nameKey: 'accent.violet' },
+  { id: 'indigo', nameKey: 'accent.indigo' },
+  { id: 'slate', nameKey: 'accent.slate' },
 ] as const;
 
 export const DEFAULT_ACCENT: string = ACCENT_SETS[0]!.id;
@@ -49,7 +50,10 @@ export function parseAccent(raw: string | null | undefined): string {
 }
 
 export function accentName(set: AccentSet, language: 'ar' | 'en'): string {
-  return language === 'ar' ? set.nameAr : set.nameEn;
+  // THE DICTIONARY IS THE ONLY PLACE A NAME LIVES. It was two literals per set here, and the rtl-i18n
+  // guard counted them as ten hardcoded Arabic strings; the fallback is the id, which is legible and
+  // cannot be mistaken for a translation.
+  return textForKeyIn(set.nameKey, language) ?? set.id;
 }
 
 /**

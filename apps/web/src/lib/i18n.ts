@@ -2001,6 +2001,19 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.app.theme_hint':
       'تابع النظام يتغير مع إعداد الجهاز. الاختيار اليدوي يغلبه ويُحفظ هنا.',
     'settings.app.accent': 'لون البرنامج',
+    // THE TEN NAMES A PERSON PICKS BY. They were Arabic literals in lib/accent-sets.ts, which the
+    // rtl-i18n guard reported on 26 Dec 2026 as ten hardcoded Arabic strings - the names on the swatches
+    // were the one part of that card that never went through the dictionary.
+    'accent.blue': 'أزرق',
+    'accent.teal': 'فيروزي',
+    'accent.emerald': 'أخضر',
+    'accent.olive': 'زيتي',
+    'accent.amber': 'عسلي',
+    'accent.orange': 'برتقالي',
+    'accent.rose': 'وردي',
+    'accent.violet': 'بنفسجي',
+    'accent.indigo': 'نيلي',
+    'accent.slate': 'رمادي',
     'settings.app.accent_hint':
       'عشر مجموعات ألوان جاهزة، كل واحدة مقيسة على الفاتح والداكن. اختر المجموعة التي تريحك؛ لا اختيار للون واحد.',
     'settings.tax_profile': 'الملف الضريبي (ض.ق.م)',
@@ -6866,6 +6879,16 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'settings.app.theme_hint':
       'Following the system changes with the device. A manual choice overrides it and is kept here.',
     'settings.app.accent': 'Accent colour',
+    'accent.blue': 'Blue',
+    'accent.teal': 'Teal',
+    'accent.emerald': 'Emerald',
+    'accent.olive': 'Olive',
+    'accent.amber': 'Amber',
+    'accent.orange': 'Orange',
+    'accent.rose': 'Rose',
+    'accent.violet': 'Violet',
+    'accent.indigo': 'Indigo',
+    'accent.slate': 'Slate',
     'settings.app.accent_hint':
       'Ten ready colour sets, each measured on light and dark. Pick the one that reads best for you - there is nothing to mix.',
     'settings.tax_profile': 'Tax profile (VAT)',
@@ -9738,6 +9761,16 @@ export function roleTextFor(code: string): string | null {
  * the key ships and nobody sees it fail. A caller gets null here and decides what to say instead -
  * the same contract errorTextForCode gives the error path.
  */
+/**
+ * THE SAME LOOKUP IN A NAMED LANGUAGE, for a caller that is rendering a specific one rather than the
+ * current locale - the accent swatches ask for the name in the language the card is in, which is not
+ * always the locale the dictionary would answer for.
+ */
+export function textForKeyIn(key: string, locale: 'ar' | 'en'): string | null {
+  const text = dictionaries[locale][key];
+  return text === undefined ? null : text;
+}
+
 export function textForKey(key: string): string | null {
   const text = dictionaries[getLocale()][key] ?? dictionaries[i18nConfig.defaultLocale][key];
   return text === undefined ? null : text;

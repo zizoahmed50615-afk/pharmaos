@@ -18,7 +18,14 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { ACCENT_SETS, DEFAULT_ACCENT, accentCookie, parseAccent, readAccent } from './accent-sets';
+import {
+  ACCENT_SETS,
+  DEFAULT_ACCENT,
+  accentCookie,
+  accentName,
+  parseAccent,
+  readAccent,
+} from './accent-sets';
 
 const CSS = readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
 
@@ -104,7 +111,7 @@ describe('the ten accent sets', () => {
     expect(inCss).toEqual(inTs);
   });
 
-  it.each(ACCENT_SETS.map((s) => [s.id, s.nameEn] as const))(
+  it.each(ACCENT_SETS.map((s) => [s.id, accentName(s, 'en')] as const))(
     'carries 4.5:1 for text and 3:1 for the fill in both themes: %s (%s)',
     (id) => {
       const failures: string[] = [];

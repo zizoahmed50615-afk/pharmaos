@@ -132,7 +132,7 @@
     "check:announced-errors": "node ../../tools/design-rules/check-announced-errors.mjs",
     "check:hidden-overlay": "node ../../tools/design-rules/check-hidden-overlay.mjs",
     "check:printed-equals-compared": "node ../../tools/design-rules/check-printed-equals-compared.mjs",
-    "check:overflow": "node harness/check-overflow.mjs",
+    "check:overflow": "node harness/check-overflow.mjs --harness",
     "check:error-chrome": "node ../../tools/design-rules/check-error-chrome.mjs",
     "check:cash-movements": "node harness/check-cash-movements.mjs",
     "check:api-gate-fresh": "node ../../tools/design-rules/check-api-gate-fresh.mjs",

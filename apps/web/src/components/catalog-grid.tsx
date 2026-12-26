@@ -959,7 +959,13 @@ export function CatalogGrid({
         // A SHEET KEEPS ITS HEADINGS WHILE THE ROWS MOVE. The header row is sticky to the sheet's own
         // scroller, and the scroller had no height - so nothing ever scrolled inside it and the heading
         // could not pin anywhere. It is a pane at every width now, with the filter row riding under it.
-        className="group relative max-h-[calc(100dvh_-_15rem)] overflow-auto rounded-md border border-border lg:max-h-[calc(100vh_-_17rem)]"
+        // THE LAST ROW'S EDGE HAS ROOM TO LAND. The sheet is a bordered scroll pane, and with the border and
+        // border-collapse the final row's bottom edge came to rest 1px past the pane's content box at 390 -
+        // measured by check:overflow's harness arm at two viewport heights (819..901 in 900px, 1319..1401 in
+        // 1400px), so it was not the height but the box. Two pixels of padding under the last row put the whole
+        // row inside the pane; the padding is inside the scroller, so it scrolls with the content and cannot
+        // hide anything.
+        className="group relative max-h-[calc(100dvh_-_15rem)] overflow-auto rounded-md border border-border pb-0.5 lg:max-h-[calc(100vh_-_17rem)]"
         data-hscroll="intended"
         data-catalog-scroller=""
         data-pointer={pointerKind}

@@ -41,7 +41,10 @@ const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome';
 const targets = [];
 for (let i = 0; i + 1 < rest.length; i += 2)
   targets.push({ url: rest[i], width: Number(rest[i + 1]) });
-const PLANT_ONLY = rest.includes('--plant');
+// THE PLANT FLAG IS READ FROM THE RAW ARGUMENTS, like the harness flag: in harness mode the positional list is
+// empty by construction, so looking for --plant inside it would have made `--harness --plant` a no-op - and the
+// plant is how this gate is proved to be able to fail, so a no-op there is the worst of the two.
+const PLANT_ONLY = ARGS.includes('--plant');
 // --harness builds its own targets from the page book below, so it is a mode and not a missing argument.
 if (!targets.length && !PLANT_ONLY && !HARNESS_MODE) {
   console.error(

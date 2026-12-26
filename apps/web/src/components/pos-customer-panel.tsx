@@ -32,7 +32,7 @@
 import * as React from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
-import { Badge, Button, Drawer, Input, Label, Ltr } from '@pharmaos/ui';
+import { Badge, Button, Checkbox, Drawer, Input, Label, Ltr } from '@pharmaos/ui';
 
 import {
   ApiRequestError,
@@ -180,17 +180,17 @@ export function PosCustomerPanel({
             <span className="text-xs text-ink-muted" data-pos-customer-balance="">
               {t('pos.customer_balance')}: <Ltr>{formatMoney(customer.balance, currency)}</Ltr>
             </span>
+            {/* THE BOX IS THE PRIMITIVE'S NOW. It was the last raw <input type="checkbox"> in the web tree
+                outside the recorded count, which meant this control's box, size, focus ring and accent were
+                the browser's and no token reached them. The row is still the press area, and the data hook
+                the harness and the tests read is unchanged. */}
             {onAccountAllowed(customer, canCredit) ? (
-              <label className="flex min-h-[var(--control-h-md)] items-center gap-2 text-sm text-ink">
-                <input
-                  type="checkbox"
-                  data-pos-on-account=""
-                  checked={onAccount}
-                  onChange={(e) => onOnAccountChange(e.target.checked)}
-                  className="h-5 w-5 accent-[var(--primary-600)]"
-                />
-                <span>{t('pos.customer_on_account')}</span>
-              </label>
+              <Checkbox
+                label={t('pos.customer_on_account')}
+                data-pos-on-account=""
+                checked={onAccount}
+                onChange={(e) => onOnAccountChange(e.target.checked)}
+              />
             ) : null}
             <Button
               size="sm"
@@ -361,7 +361,9 @@ export function PosCustomerPanel({
                         type="button"
                         data-pos-customer-result=""
                         className={`flex w-full flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] px-3 py-2 text-start text-sm ${
-                          index === highlight ? 'bg-primary-50 text-primary-700' : 'hover:bg-surface-2'
+                          index === highlight
+                            ? 'bg-primary-50 text-primary-700'
+                            : 'hover:bg-surface-2'
                         }`}
                         onMouseEnter={() => setHighlight(index)}
                         onClick={() => pick(row)}
@@ -374,7 +376,8 @@ export function PosCustomerPanel({
                           {t('customers.points')}: <Ltr>{String(row.loyalty_points)}</Ltr>
                         </span>
                         <span className="text-xs text-ink-muted">
-                          {t('pos.customer_balance')}: <Ltr>{formatMoney(row.balance, currency)}</Ltr>
+                          {t('pos.customer_balance')}:{' '}
+                          <Ltr>{formatMoney(row.balance, currency)}</Ltr>
                         </span>
                       </button>
                     </li>

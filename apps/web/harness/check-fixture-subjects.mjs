@@ -44,10 +44,21 @@ if (!existsSync(`${DIST}/page.html`)) {
 // The same rule the other bundle gates use: a stale bundle is COULD-NOT-RUN, not a verdict.
 if (!process.argv.includes('--allow-stale')) {
   const build = JSON.parse(readFileSync(`${DIST}/build.json`, 'utf8'));
-  const head = execSync('git rev-parse HEAD', {
-    cwd: new URL('..', import.meta.url),
-    encoding: 'utf8',
-  }).trim();
+  // A SHELL-OUT WITH NO NOT RUN BRANCH IS A PASS ON A MACHINE THAT HAS NO GIT. check:gate-subjects named
+  // exactly that on this gate: execSync throwing would have killed the run with a stack trace, and a gate
+  // that dies has not measured. The failure to answer is a refusal, said in words.
+  let head = '';
+  try {
+    head = execSync('git rev-parse HEAD', {
+      cwd: new URL('..', import.meta.url),
+      encoding: 'utf8',
+    }).trim();
+  } catch {
+    console.error(
+      `NOT MEASURED  fixture subjects: git could not name the commit this tree is on (no git on this machine, or this is not a checkout), so the bundle's provenance cannot be compared with the source. Nothing was measured, so this is not a pass.`,
+    );
+    process.exit(78);
+  }
   if (build.sourceCommit && build.sourceCommit !== head) {
     console.error(
       `NOT MEASURED  fixture subjects: the bundle at ${DIST} was built from ${build.sourceCommit.slice(0, 8)} and this tree is ${head.slice(0, 8)}. Nothing was measured, so this is not a pass - re-run render.mjs, or pass --allow-stale to measure the older bundle on purpose.`,

@@ -90,6 +90,27 @@ jobs:
           fi
       # A gate that reads history needs history: check:migration-immutability compares each migration with
       # the commit that created it and passes in a shallow clone because it finds nothing to compare.
+      # THE SECOND BELT UNDER THE SHIPPED FACE. The harness inlines public/fonts into the capture
+      # stylesheet, so its frames carry the product's own font whatever this machine has. This step is
+      # for everything that renders outside the harness - the real-route checks, the API's printed
+      # sheets - and for the case where the inlining silently stops working: with the face installed,
+      # fc-match resolves it, and harness/font-guard.mjs refuses to judge (exit 78) rather than measure a
+      # fallback. Before this, the same sha measured clean on the build box and red on the runner
+      # because one machine had Noto Naskh and the other did not.
+      - name: The Arabic face the product ships
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core
+          fc-match "Noto Naskh Arabic" | tee /tmp/face.txt
+          case "$(cat /tmp/face.txt)" in
+            *NotoNaskhArabic*) echo "face: Noto Naskh Arabic present" ;;
+            *)
+              echo "::error title=font::the declared face is not installed on this runner, so any rendered verdict here would be about a fallback"
+              exit 1
+              ;;
+          esac
+
       - uses: actions/checkout@v5
         if: steps.relevance.outputs.current == 'true'
         with:

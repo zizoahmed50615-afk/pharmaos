@@ -30,6 +30,7 @@
 // Defaults: every page the shell entry can render, at both widths. ICON_CHECK_PLANT=1
 // appends one pair that declares leading and paints trailing, so the gate can be
 // seen going red for the reason it exists.
+import { requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 import { ledger } from './not-measured.mjs';
@@ -40,6 +41,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { ICON_ORDER_EXPR } from './probes.mjs';
 import { measuredOn } from './measured-on.mjs';
 
+let faceChecked = false;
+let faceLine = '';
 const RATCHET_FILE = 'harness/icon-order.ratchet.json';
 
 const argv = process.argv.slice(2);
@@ -140,6 +143,20 @@ async function measure(page, W, H, state = { suffix: '', name: 'default' }) {
     mobile: false,
   });
   await sleep(1800);
+  // THE FACE COMES BEFORE ANY TEXT IS JUDGED. Both gates here decide a verdict from what a glyph looks
+  // like, and a glyph from a fallback face is a different glyph.
+  if (!faceChecked) {
+    const faceEvaluate = async (expression) => {
+      const r = await send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      return r?.result?.value ?? r?.result?.result?.value ?? '';
+    };
+    faceLine = await requireProductFace(faceEvaluate, 'icons');
+    faceChecked = true;
+  }
 
   // A negative control, so the check can be proved to fire: ICON_CHECK_PLANT=1
   // appends one pair that declares its icon leading and paints it trailing. A
@@ -345,7 +362,7 @@ if (update) {
 }
 
 console.log(
-  `pairs checked ${totalPairs}, pairs with no declared side ${totalUndeclared}, rows excluded by declaration ${excludedRows}, floors waived by declaration ${floorWaivedRows}`,
+  `pairs checked ${totalPairs}, pairs with no declared side ${totalUndeclared}, rows excluded by declaration ${excludedRows}, floors waived by declaration ${floorWaivedRows} - ${faceLine}`,
 );
 unmeasured.print();
 if (emptyRows > 0 || chromeOnlyRows > 0) {

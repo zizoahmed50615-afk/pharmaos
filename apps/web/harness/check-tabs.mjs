@@ -14,11 +14,14 @@
 // here means something.
 //
 // Usage: node harness/check-tabs.mjs [--widths 320,390,1024] [--page reports] [--plant]
+import { requireProductFace } from './font-guard.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 import { assertFreshBundle } from './bundle-fresh.mjs';
 
+let faceChecked = false;
+let faceLine = '';
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
 // A NUMBER FROM A STALE BUNDLE IS A MEASUREMENT OF SOMETHING OTHER THAN THE PRODUCT. The reports lane
@@ -310,6 +313,12 @@ for (const width of WIDTHS) {
   });
   await send('Page.navigate', { url: `file://${OUT}/page.html?theme=light&page=${PAGE}` });
   await sleep(1800);
+  // THE FACE COMES BEFORE THE STRIP IS MEASURED: a tab's label is text, and a label set in a fallback is a
+  // different width from the one the product ships.
+  if (!faceChecked) {
+    faceLine = await requireProductFace(evaluate, 'tabs');
+    faceChecked = true;
+  }
   // THE PHONE'S MODEL FIRST AT PHONE WIDTHS: below md there is no strip, so this is the subject.
   const phoneMeasured = width < 768 ? await measurePhone(width) : false;
 
@@ -499,4 +508,4 @@ if (failures > 0) {
   );
   process.exit(1);
 }
-console.log('tab-strip gate OK');
+console.log(`tab-strip gate OK - ${faceLine}`);

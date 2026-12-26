@@ -16,12 +16,15 @@
 // surface ever carries text, this needs a screenshot-based check instead.
 //
 // Usage: node harness/check-contrast-rendered.mjs [--pages pos,home] [--widths 1440,390]
+import { requireProductFace } from './font-guard.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 import { measuredOn } from './measured-on.mjs';
 
+let faceChecked = false;
+let faceLine = '';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 // THE VERDICT IS A FUNCTION OF THE SETS, AND IT IS PROVEN BOTH WAYS. The three states have to be told
@@ -315,6 +318,20 @@ async function measure(page, W, H, state) {
   // repeated itself, and it is written here with the measurement that chose it.
   const firstWait = settle || (state.suffix ? 6000 : 1800);
   await sleep(firstWait);
+  // THE FACE COMES BEFORE ANY TEXT IS JUDGED. Both gates here decide a verdict from what a glyph looks
+  // like, and a glyph from a fallback face is a different glyph.
+  if (!faceChecked) {
+    const faceEvaluate = async (expression) => {
+      const r = await send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      return r?.result?.value ?? r?.result?.result?.value ?? '';
+    };
+    faceLine = await requireProductFace(faceEvaluate, 'contrast-rendered');
+    faceChecked = true;
+  }
 
   // A SLEEP IS A GUESS ABOUT WHEN SOMETHING IS DONE; TWO AGREEMENTS ARE A MEASUREMENT OF IT. The fixed
   // settle produced five different failing sets over five runs of one tree on 25 Dec 2026, and the race
@@ -525,7 +542,7 @@ const distinct = [...new Set(signatures)];
 const verdict = classifyVerdict(signatures);
 
 if (verdict === 'green') {
-  console.log(`\nPASS  every page-state-width row measured clean over ${REPEAT} run(s)`);
+  console.log(`\nPASS  every page-state-width row measured clean over ${REPEAT} run(s) - ${faceLine}`);
 } else if (verdict === 'red') {
   console.log(
     `\nFAIL  ${runs[0].failures} page-state-width row(s) refused, the same set in all ${REPEAT} run(s):`,
@@ -583,7 +600,7 @@ if (RECORD) {
     )}\n`,
     'utf8',
   );
-  console.log(`recorded ${verdict} to ${RECORD}`);
+  console.log(`recorded ${verdict} to ${RECORD} - ${faceLine}`);
 }
 
 // 0 green, 1 red, 75 UNSTABLE. 78 stays what it already is (no bundle, abstained) and 69 NOT APPLICABLE;

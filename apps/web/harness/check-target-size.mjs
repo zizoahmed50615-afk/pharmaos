@@ -43,12 +43,15 @@
 // sha it was measured at, and the gate compares against it: MORE than the baseline fails and names the new
 // offenders, FEWER fails as a stale baseline that must be lowered in the same commit, and equal passes.
 // A baseline with no sha is refused, because a number without provenance is how a defect becomes a policy.
+import { requireProductFace } from './font-guard.mjs';
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 
 import { emulateForPage } from './print-only.mjs';
 
+let faceChecked = false;
+let faceLine = '';
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 const gitValue = (args) => {
   try {
@@ -841,6 +844,26 @@ const openPage = async (page, width, pointer = 'default') => {
   // openPage rather than as "this page was not measured". The caller turns a null into a NOT-MEASURED row, so
   // the check reports what it could not see instead of dying with a stack trace.
   if (typeof result?.result?.value !== 'string') return null;
+  // THE FACE COMES BEFORE THE WIDTH SWEEP, AND ONLY ONCE THE PAGE HAS PROVED IT ANSWERED. The first attempt
+  // at this sat right after the navigation wait and ran before the page had painted: the guard correctly
+  // refused and the gate could not run at all. Here the probe above has already returned a string, which is
+  // the page saying it is up.
+  if (!faceChecked) {
+    const evaluate = async (expression) => {
+      // THIS GATE'S send() RESOLVES WITH THE CDP result, NOT THE WHOLE MESSAGE, so the value is at
+      // result.value here and at result.result.value in the gates that keep the envelope. Both are read
+      // rather than one being assumed - the first version assumed the envelope and the guard refused a
+      // page that had answered perfectly.
+      const r = await send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      return r?.result?.value ?? r?.result?.result?.value ?? '';
+    };
+    faceLine = await requireProductFace(evaluate, 'target-size');
+    faceChecked = true;
+  }
   try {
     return JSON.parse(result.result.value);
   } catch {
@@ -1130,7 +1153,7 @@ for (const pointer of POINTER_MODES) {
 
 chrome.kill();
 console.log(
-  `\n${measuredRows} page-width rows measured, ${unmeasured} not measured, ${offenders} control(s) under the floor`,
+  `\n${measuredRows} page-width rows measured, ${unmeasured} not measured, ${offenders} control(s) under the floor - ${faceLine}`,
 );
 if (refusedModes.length) {
   console.log(

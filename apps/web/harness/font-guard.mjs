@@ -16,16 +16,17 @@
 export const PRODUCT_FACE = 'Noto Naskh Arabic';
 
 /** Evaluated inside the page: is the product's face present, and what is the body actually set in? */
-export const FACE_EXPR = `(async () => {
-  try { await document.fonts.ready; } catch {}
+export const FACE_EXPR = `(() => {
+  // SYNCHRONOUS ON PURPOSE. The first version awaited document.fonts.ready, and in a gate that evaluates
+  // through a session where that promise never settles the answer was nothing at all - the guard then
+  // refused a page that was perfectly fine. document.fonts.check() already answers for a face the document
+  // has loaded, and the body's computed family says whether it is the one in use.
   const family = getComputedStyle(document.body).fontFamily;
   const first = (family.split(',')[0] || '').trim().replace(/^["']|["']$/g, '');
   return JSON.stringify({
     face: ${JSON.stringify(PRODUCT_FACE)},
-    // AVAILABLE IS NOT USED. The first version of this asked document.fonts.check() alone, and a page
-    // whose body was set in DejaVu Sans passed it because the face was merely present in the document -
-    // a gate reporting on a subject it was not asked about, which is the defect it exists for. The body
-    // has to BE in the product's face, and the face has to be a loaded webfont.
+    // AVAILABLE IS NOT USED. Asking document.fonts.check() alone passed a page whose body was set in
+    // DejaVu Sans, because the face was merely present in the document.
     loaded: document.fonts.check('16px "Noto Naskh Arabic"') && first === ${JSON.stringify(PRODUCT_FACE)},
     first,
     count: document.fonts.size,

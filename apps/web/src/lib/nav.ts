@@ -34,6 +34,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: '/purchases', labelKey: 'nav.purchases', permission: 'purchases.view', ready: true },
   { href: '/customers', labelKey: 'nav.customers', permission: 'customers.view', ready: true },
   {
+    // The two privacy screens (plan 4.1). A destination of its own rather than a tab of the customer
+    // page: an access request and an erasure are acts about a person that the pharmacy has to be
+    // able to answer on their own, and a pharmacist who is told "the screen is inside the customer
+    // file" is being told the right is a detail of the customer record.
+    href: '/privacy',
+    labelKey: 'nav.privacy',
+    permission: 'privacy.view',
+    ready: true,
+  },
+  {
     href: '/receivables',
     labelKey: 'nav.receivables',
     permission: 'receivables.view',

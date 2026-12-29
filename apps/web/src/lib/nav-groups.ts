@@ -143,6 +143,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       // The person's own screen, and its mark is the text size itself: it is not the pharmacy's
       // settings gear and not a second list of people.
       { href: '/my-settings', icon: 'text_size' },
+      // Privacy sits with the pharmacy's own configuration, not with the customer list: the person
+      // being asked about is chosen on the screen, and the right belongs to the pharmacy.
+      { href: '/privacy', icon: 'eye_off' },
       { href: '/settings', icon: 'settings' },
       { href: '/settings/branches', icon: 'branches' },
       { href: '/setup', icon: 'setup' },

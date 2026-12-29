@@ -23,6 +23,31 @@ export type DynamicKeySource = {
 };
 
 export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
+  // The privacy screens resolve an API value to a sentence through three exhaustive switches
+  // (`fieldKey`, `purposeKey`, `channelKey`), so the call site carries no literal - and the switch
+  // is the point: the API can send a channel this build has no words for, and a template would have
+  // printed `privacy.channel.fax` in the middle of an Arabic sentence. Each switch names every
+  // value it knows and answers a real sentence for the rest.
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'fieldKey(field.field)',
+    namespace: 'privacy.field',
+  },
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'purposeKey(consent.purpose)',
+    namespace: 'privacy.purpose',
+  },
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'channelKey(value)',
+    namespace: 'privacy.channel',
+  },
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'channelKey(request.channel)',
+    namespace: 'privacy.channel',
+  },
   // The setup screen's action paragraph. The key is chosen by `SETUP_ACTION_COPY`, a
   // `Record<ReadinessAction, string>` total over the API's own union, so the call site carries no
   // literal - and that is the point: when the server grew `repair_database`, this line printed the

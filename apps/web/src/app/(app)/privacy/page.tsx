@@ -1,0 +1,509 @@
+'use client';
+
+/**
+ * Part 4, the two screens: «حق الوصول والتصدير» and «المحو وتاريخه» (plan 4.1).
+ *
+ * NINE PRIVACY ROUTES EXISTED AND NO SCREEN CONSUMED ONE OF THEM. This is the screen, and its shape
+ * is the part's argument rather than a form:
+ *
+ *  1. A person is chosen first. Both screens are about one person, and the API is addressed by
+ *     `subject_id` - so the picker is the first thing, not a field buried in a dialog.
+ *  2. THE ERASURE SCREEN IS BUILT AROUND THE PREVIEW, NOT AROUND A CONFIRM DIALOG (plan 4.3). The
+ *     preview is read when the tab opens and it is what the button is drawn from: the fields that
+ *     will be cleared, the records that will be kept with their end date, and the allergy warning
+ *     that survives as a warning with nobody's name on it. A pharmacist who only learns that after
+ *     pressing has already promised the person in front of them that everything goes.
+ *  3. The preview also REFUSES what the erasure would refuse - an already-erased person, a person
+ *     this caller cannot reach, a person shared between branches that needs the owner - so the
+ *     button is never shown for an action the API will refuse.
+ *  4. The access screen hands over a file. `subjectAccessExportUrl` is a plain URL because the API
+ *     answers a document, not the JSON envelope: a pharmacist prints it and gives it to the person.
+ */
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Input,
+  PageHeader,
+  Select,
+  Spinner,
+} from '@pharmaos/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import { QueryError } from '@/components/query-error';
+import { RequirePermission } from '@/components/require-permission';
+import {
+  type CustomerSummary,
+  eraseSubject,
+  getErasureHistory,
+  getErasurePreview,
+  getRetentionStatus,
+  listCustomers,
+  listPrivacyNotices,
+  listSubjectConsents,
+  subjectAccessExportUrl,
+} from '@/lib/api';
+import { formatDate } from '@/lib/format';
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { toast } from '@/lib/toast-store';
+
+// A KEY IS A LITERAL, ALWAYS. A template like `privacy.channel.${value}` is a key no author can see
+// fail: the API can send a channel this build has no words for, and the screen would print
+// `privacy.channel.fax` in the middle of an Arabic sentence. Each resolver below names every value
+// it knows and answers a real sentence for the rest.
+function fieldKey(field: string): string {
+  switch (field) {
+    case 'full_name':
+      return 'privacy.field.full_name';
+    case 'phone':
+      return 'privacy.field.phone';
+    case 'address_line':
+      return 'privacy.field.address_line';
+    case 'national_id':
+      return 'privacy.field.national_id';
+    case 'insurance_number':
+      return 'privacy.field.insurance_number';
+    case 'notes':
+      return 'privacy.field.notes';
+    default:
+      return 'privacy.field.other';
+  }
+}
+
+function purposeKey(purpose: string): string {
+  switch (purpose) {
+    case 'processing':
+      return 'privacy.purpose.processing';
+    case 'marketing':
+      return 'privacy.purpose.marketing';
+    default:
+      return 'privacy.purpose.other';
+  }
+}
+
+function channelKey(channel: string): string {
+  switch (channel) {
+    case 'in_person':
+      return 'privacy.channel.in_person';
+    case 'phone':
+      return 'privacy.channel.phone';
+    case 'written':
+      return 'privacy.channel.written';
+    case 'email':
+      return 'privacy.channel.email';
+    case 'app':
+      return 'privacy.channel.app';
+    default:
+      return 'privacy.channel.other';
+  }
+}
+
+type Tab = 'access' | 'erasure';
+
+const CHANNELS = ['in_person', 'phone', 'written', 'email', 'app'] as const;
+
+export default function PrivacyPage() {
+  return (
+    <RequirePermission permission={['privacy.view', 'privacy.erase']}>
+      <PrivacyScreens />
+    </RequirePermission>
+  );
+}
+
+function PrivacyScreens() {
+  const [term, setTerm] = useState('');
+  const [subject, setSubject] = useState<CustomerSummary | null>(null);
+  const [tab, setTab] = useState<Tab>('access');
+
+  const search = useQuery({
+    queryKey: ['privacy-customers', term],
+    queryFn: () => listCustomers({ search: term }),
+    enabled: term.trim().length >= 2,
+  });
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title={t('privacy.title')} description={t('privacy.subtitle')} />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('privacy.person')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <Input
+            aria-label={t('privacy.search_label')}
+            placeholder={t('privacy.search_placeholder')}
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+          />
+          {search.isPending && term.trim().length >= 2 ? <Spinner /> : null}
+          {search.isError ? <QueryError error={search.error} onRetry={() => void search.refetch()} /> : null}
+          {search.data && search.data.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {search.data.map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-sm text-ink">
+                    {person.name}
+                    {person.phone ? (
+                      <span className="ms-2 text-ink-muted" dir="ltr">
+                        {person.phone}
+                      </span>
+                    ) : null}
+                  </span>
+                  <Button
+                    variant={subject?.id === person.id ? 'primary' : 'outline'}
+                    onClick={() => setSubject(person)}
+                  >
+                    {subject?.id === person.id ? t('privacy.chosen') : t('privacy.choose')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {term.trim().length >= 2 && search.data && search.data.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('privacy.no_person')}</p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {subject === null ? (
+        <EmptyState
+          title={t('privacy.pick_first_title')}
+          description={t('privacy.pick_first_body')}
+        />
+      ) : (
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            <Button
+              variant={tab === 'access' ? 'primary' : 'outline'}
+              onClick={() => setTab('access')}
+            >
+              {t('privacy.tab_access')}
+            </Button>
+            <Button
+              variant={tab === 'erasure' ? 'primary' : 'outline'}
+              onClick={() => setTab('erasure')}
+            >
+              {t('privacy.tab_erasure')}
+            </Button>
+          </div>
+          {tab === 'access' ? (
+            <AccessScreen subject={subject} />
+          ) : (
+            <ErasureScreen subject={subject} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------- screen one: access -------------------------------
+
+function AccessScreen({ subject }: { subject: CustomerSummary }) {
+  const consents = useQuery({
+    queryKey: ['privacy-consents', subject.id],
+    queryFn: () => listSubjectConsents(subject.id),
+  });
+  const notices = useQuery({ queryKey: ['privacy-notices'], queryFn: listPrivacyNotices });
+  const retention = useQuery({ queryKey: ['privacy-retention'], queryFn: getRetentionStatus });
+
+  const currentNotice = notices.data && notices.data.length > 0 ? notices.data[0] : null;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('privacy.access_title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-ink-muted">{t('privacy.access_body')}</p>
+          <div className="flex flex-wrap gap-2">
+            {/* A LINK, NOT A BUTTON: the API answers a document, so the browser must navigate to
+                it. A Button with an onClick that fetched the file would have to buffer a person's
+                whole record in memory and invent a filename. */}
+            <a
+              className="inline-flex h-9 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-ink"
+              href={subjectAccessExportUrl(subject.id, 'csv')}
+              download
+            >
+              {t('privacy.export_csv')}
+            </a>
+            <a
+              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-ink"
+              href={subjectAccessExportUrl(subject.id, 'json')}
+              download
+            >
+              {t('privacy.export_json')}
+            </a>
+          </div>
+          <p className="text-xs text-ink-muted">{t('privacy.export_recorded')}</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('privacy.consents_title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {currentNotice ? (
+            <p className="text-sm text-ink-muted">
+              {t('privacy.notice_current', {
+                version: String(currentNotice.version),
+                date: formatDate(currentNotice.effective_from),
+              })}
+            </p>
+          ) : null}
+          {consents.isError ? <QueryError error={consents.error} onRetry={() => void consents.refetch()} /> : null}
+          {consents.data && consents.data.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('privacy.no_consents')}</p>
+          ) : null}
+          {consents.data && consents.data.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {consents.data.map((consent) => (
+                <li key={consent.id} className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-sm text-ink">
+                    {t(purposeKey(consent.purpose))} · v{consent.notice_version}
+                  </span>
+                  <Badge tone={consent.live ? 'success' : 'neutral'}>
+                    {consent.live ? t('privacy.consent_live') : t('privacy.consent_withdrawn')}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('privacy.retention_title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {retention.isError ? <QueryError error={retention.error} onRetry={() => void retention.refetch()} /> : null}
+          {retention.data ? (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-start text-ink-muted">
+                  <th className="py-1 text-start">{t('privacy.retention_class')}</th>
+                  <th className="py-1 text-start">{t('privacy.retention_period')}</th>
+                  <th className="py-1 text-start">{t('privacy.retention_basis')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {retention.data.rules.map((rule) => (
+                  <tr key={rule.code} className="border-t border-border">
+                    <td className="py-1 text-ink">{rule.data_class}</td>
+                    <td className="py-1 text-ink">
+                      {rule.retention_days === null
+                        ? t('privacy.period_open')
+                        : t('privacy.period_days', { days: String(rule.retention_days) })}
+                    </td>
+                    <td className="py-1 text-ink-muted">
+                      {rule.basis ?? rule.legal_question ?? t('privacy.period_open')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ------------------------------- screen two: erasure -------------------------------
+
+function ErasureScreen({ subject }: { subject: CustomerSummary }) {
+  const qc = useQueryClient();
+  const [channel, setChannel] = useState<(typeof CHANNELS)[number]>('in_person');
+  const [reference, setReference] = useState('');
+  const [note, setNote] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+
+  const preview = useQuery({
+    queryKey: ['privacy-preview', subject.id],
+    queryFn: () => getErasurePreview(subject.id),
+    retry: false,
+  });
+  const history = useQuery({
+    queryKey: ['privacy-history', subject.id],
+    queryFn: () => getErasureHistory(subject.id),
+  });
+
+  const erase = useMutation({
+    mutationFn: () =>
+      eraseSubject(subject.id, {
+        channel,
+        reference: reference.trim() || null,
+        note: note.trim() || null,
+      }),
+    onSuccess: () => {
+      toast.success(t('privacy.erased_toast'));
+      setConfirmed(false);
+      void qc.invalidateQueries({ queryKey: ['privacy-preview', subject.id] });
+      void qc.invalidateQueries({ queryKey: ['privacy-history', subject.id] });
+    },
+  });
+
+  // THE PREVIEW REFUSES WHAT THE ERASURE WOULD REFUSE. Rendering the button anyway would offer an
+  // action the API answers 403/409 to, which teaches the person pressing it the wrong thing about
+  // their authority (and about whether the person was erased at all).
+  const refusal = preview.isError ? preview.error : null;
+  const ready = preview.data !== undefined && preview.data.already_erased === false;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('privacy.preview_title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {preview.isPending ? <Spinner /> : null}
+          {refusal ? <QueryError error={refusal} onRetry={() => void preview.refetch()} /> : null}
+          {preview.data ? (
+            <>
+              <div>
+                <h3 className="text-sm font-semibold text-ink">{t('privacy.will_scrub')}</h3>
+                <ul className="mt-1 space-y-1 text-sm">
+                  {preview.data.will_scrub.map((field) => (
+                    <li key={field.field} className="text-ink">
+                      {t(fieldKey(field.field))}
+                      <span className="ms-2 text-ink-muted">
+                        {field.present ? t('privacy.field.present') : t('privacy.field.absent')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-ink">{t('privacy.will_keep')}</h3>
+                <ul className="mt-1 space-y-1 text-sm">
+                  {preview.data.will_keep.map((row) => (
+                    <li key={row.code} className="text-ink">
+                      {row.data_class}
+                      <span className="ms-2 text-ink-muted">
+                        {row.retention_until
+                          ? t('privacy.kept_until', {
+                              date: formatDate(row.retention_until),
+                              rows: String(row.rows ?? 0),
+                            })
+                          : t('privacy.kept_open_question')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {preview.data.clinical_flags.kept_as_warning > 0 ? (
+                <p className="rounded border border-border bg-surface-2 p-3 text-sm text-ink">
+                  {t('privacy.warning_stays', {
+                    count: String(preview.data.clinical_flags.kept_as_warning),
+                    marker:
+                      preview.data.clinical_flags.marker.allergy ??
+                      preview.data.clinical_flags.marker.condition ??
+                      '',
+                  })}
+                </p>
+              ) : null}
+
+              {preview.data.legal_question ? (
+                <p className="text-xs text-ink-muted">{preview.data.legal_question}</p>
+              ) : null}
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {ready ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('privacy.erase_title')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <label className="block text-sm text-ink" htmlFor="privacy-channel">
+              {t('privacy.channel.label')}
+            </label>
+            <Select
+              id="privacy-channel"
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as (typeof CHANNELS)[number])}
+            >
+              {CHANNELS.map((value) => (
+                <option key={value} value={value}>
+                  {t(channelKey(value))}
+                </option>
+              ))}
+            </Select>
+            <Input
+              aria-label={t('privacy.reference_label')}
+              placeholder={t('privacy.reference_label')}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+            <Input
+              aria-label={t('privacy.note_label')}
+              placeholder={t('privacy.note_label')}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+            <label className="flex items-start gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              <span>{t('privacy.confirm_read')}</span>
+            </label>
+            <Button
+              variant="danger"
+              disabled={!confirmed || erase.isPending}
+              onClick={() => erase.mutate()}
+            >
+              {erase.isPending ? t('privacy.erasing') : t('privacy.erase_button')}
+            </Button>
+            {erase.isError ? (
+              <p className="text-sm text-danger">{formatApiErrorMessage(erase.error)}</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('privacy.history_title')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {history.isError ? <QueryError error={history.error} onRetry={() => void history.refetch()} /> : null}
+          {history.data && history.data.requests.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('privacy.no_history')}</p>
+          ) : null}
+          {history.data && history.data.requests.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {history.data.requests.map((request) => (
+                <li key={request.id} className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-sm text-ink">
+                    {formatDate(request.received_at)} · {t(channelKey(request.channel))}
+                  </span>
+                  <Badge tone={request.status === 'completed' ? 'success' : 'neutral'}>
+                    {request.status === 'completed'
+                      ? t('privacy.request_completed')
+                      : t('privacy.request_pending')}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

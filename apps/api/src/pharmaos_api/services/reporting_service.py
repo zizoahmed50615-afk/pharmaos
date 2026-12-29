@@ -357,6 +357,32 @@ async def sales_report(
             }
         )
 
+    # 3b) SETTLEMENTS: days that changed after they were announced (plan ٣.٤/٣.٥).
+    # A cancellation performed after its drawer was counted takes its invoice out of this
+    # report - the invoice is no longer `completed` - so without this block the period would
+    # simply read smaller than the number printed at that day's close, with nothing to explain
+    # it. Each settlement is a numbered document on the day it moves; `as_announced` is what
+    # the day said when it closed, `settlements_total` is what moved it, and the difference is
+    # the live figure above.
+    settlement_rows = (await session.execute(text(f"""
+                SELECT {bucket_created} AS bucket,
+                       COUNT(*)                     AS n,
+                       COALESCE(-SUM(c.total), 0)     AS total,
+                       COALESCE(-SUM(c.tax_amount), 0) AS tax
+                FROM invoice_cancellations c
+                WHERE c.branch_id = :b AND NOT c.is_deleted
+                  AND c.settlement_number IS NOT NULL
+                  AND c.business_day >= :f AND c.business_day <= :t
+                GROUP BY bucket
+                ORDER BY bucket
+                """).bindparams(**p))).all()  # noqa: S608 (gran is whitelisted)
+    settlements_by_bucket = {
+        r[0].isoformat(): (int(r[1]), _q2(Decimal(str(r[2]))), _q2(Decimal(str(r[3]))))
+        for r in settlement_rows
+    }
+    settlements_total = sum((v[1] for v in settlements_by_bucket.values()), _ZERO)
+    settlements_count = sum((v[0] for v in settlements_by_bucket.values()), 0)
+
     # 4) Time trend, bucketed by the requested granularity. `granularity` is
     # validated against a whitelist (_validate) and the bucket expression is a
     # constant fragment built from it — no request value is ever interpolated.
@@ -370,10 +396,32 @@ async def sales_report(
                 GROUP BY bucket
                 ORDER BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (gran is whitelisted)
-    trend = [
-        {"bucket": r[0].isoformat(), "count": int(r[1]), "total": str(_q2(r[2]))}
+    trend_by_bucket = {
+        r[0].isoformat(): {"count": int(r[1]), "total": _q2(Decimal(str(r[2])))}
         for r in trend_rows
-    ]
+    }
+    # A day whose every invoice was cancelled afterwards has no row in the query above and a
+    # settlement row below: it must still appear, or the change it carries is invisible.
+    for bucket_key in settlements_by_bucket:
+        trend_by_bucket.setdefault(bucket_key, {"count": 0, "total": _ZERO})
+    trend = []
+    for bucket_key in sorted(trend_by_bucket):
+        row = trend_by_bucket[bucket_key]
+        settled_n, settled_total, settled_tax = settlements_by_bucket.get(
+            bucket_key, (0, _ZERO, _ZERO)
+        )
+        trend.append(
+            {
+                "bucket": bucket_key,
+                "count": row["count"],
+                "total": str(_q2(row["total"])),
+                "settlements_count": settled_n,
+                "settlements_total": str(settled_total),
+                "settlements_tax": str(settled_tax),
+                # What the bucket said when it closed: the live figure plus what moved it.
+                "total_as_announced": str(_q2(row["total"] - settled_total)),
+            }
+        )
 
     # 5) Top items by revenue over the range (join items -> invoices for the filter).
     top_items: list[dict[str, object]] = []
@@ -422,6 +470,12 @@ async def sales_report(
             "refunds_debt_relief": str(_q2(relief_total)),
             "refunds_exchange_applied": str(_q2(exchange_total)),
             "net_sales": str(_q2(net)),
+            # THE DAYS THAT CHANGED AFTER THEY CLOSED (plan ٣.٤/٣.٥). Negative totals: a
+            # cancellation removes from the day it belonged to, and it does so through a
+            # numbered document rather than by making the figure smaller on its own.
+            "settlements_total": str(_q2(settlements_total)),
+            "settlements_count": settlements_count,
+            "gross_sales_as_announced": str(_q2(gross - settlements_total)),
             "invoice_count": invoice_count,
             "refund_count": refund_count,
             "avg_invoice": str(avg_invoice),

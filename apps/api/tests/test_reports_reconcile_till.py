@@ -357,6 +357,21 @@ NOT_STATED: dict[str, str] = {
     ),
 }
 NOT_COMPARABLE: dict[str, str] = {
+    # PLAN ٣.١ / ٣.٣ / ٣.٤ / ٣.٧ additions, classified the day they appeared.
+    # `settlements` is the day's named change, and `total_sales_as_announced` is the figure that
+    # change moves: both are compared in
+    # tests/test_a_cancellation_after_the_close_is_a_settlement.py, against the sales report's
+    # settlements_total / gross_sales_as_announced.
+    "settlements": "sales_report.summary.settlements_total (cancellation settlement test)",
+    "total_sales_as_announced": (
+        "sales_report.summary.gross_sales_as_announced (cancellation settlement test)"
+    ),
+    "expenses_reversed_after_close": (
+        "no report states it yet; it is the part of total_expenses written after the close"
+    ),
+    "vat_by_rate": "the rates separated; the sum is vat_on_sales/vat_on_returns (tax tests)",
+    "standard_vat_rate": "a setting, not a figure",
+    "medicine_vat_rate": "a setting, not a figure",
     # Not money, or a different unit of the same word.
     "date": "the day itself",
     "ereceipt_state": "a state, not a figure",

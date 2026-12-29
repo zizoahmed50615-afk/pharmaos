@@ -76,6 +76,10 @@ CASH_MOVEMENT = "cash_movement"
 # supplier's statement quotes it. The ledger row is written in raw SQL (services/pilot_import.py),
 # which is why this kind is allocated by the caller and passed into the insert.
 SUPPLIER_PAYMENT = "supplier_payment"
+# A settlement is the document that names how a day that was already announced changed (plan
+# ٣.٤/٣.٥). It is a document for the same reason the others are: the owner quotes its number when
+# the accountant asks why yesterday's total is not the one printed at the close.
+SETTLEMENT = "settlement"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -89,6 +93,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     EXPENSE: ("EXP", "expenses", "expense_number"),
     CASH_MOVEMENT: ("CM", "cash_movements", "movement_number"),
     SUPPLIER_PAYMENT: ("SP", "supplier_ledger_entries", "entry_number"),
+    SETTLEMENT: ("CXL", "invoice_cancellations", "settlement_number"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

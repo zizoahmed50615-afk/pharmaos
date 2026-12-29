@@ -35,6 +35,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
+from pharmaos_api.services import tax_service
 
 _CSV_HEADERS = {
     "sales_register.csv": [
@@ -57,6 +58,34 @@ _CSV_HEADERS = {
         "vat",
         "total",
     ],
+    "returns_register.csv": [
+        "return_number",
+        "return_date",
+        "original_invoice_number",
+        "refund_method",
+        "currency",
+        "subtotal",
+        "vat",
+        "total",
+    ],
+    "vat_by_rate.csv": [
+        "rate",
+        "rate_class",
+        "sales_net",
+        "sales_vat",
+        "returns_net",
+        "returns_vat",
+        "net_vat",
+    ],
+    "settlements_register.csv": [
+        "settlement_number",
+        "business_day",
+        "invoice_number",
+        "reason",
+        "subtotal",
+        "vat",
+        "total",
+    ],
     "vat_summary.csv": ["line", "amount", "currency"],
 }
 
@@ -68,8 +97,11 @@ Generated / وقت الإنشاء: {generated_at}
 
 Files / الملفات
   sales_register.csv      كل فاتورة بيع مكتملة في الفترة: الصافي، الضريبة، الإجمالي.
+  returns_register.csv    كل إشعار دائن (مرتجع) في الفترة: بند المرتجعات، لا رقم صافٍ.
   purchases_register.csv  أوامر الشراء المستلمة في الفترة، بنفس التفصيل.
-  vat_summary.csv         ضريبة المخرجات، ضريبة المدخلات، والصافي.
+  vat_by_rate.csv         الضريبة لكل نسبة على حدة، والنسبة مسماة من إعدادات الفرع.
+  settlements_register.csv  مستندات تسوية: كل تغيير في يوم أُعلن بعد إغلاقه، برقمه.
+  vat_summary.csv         ضريبة المخرجات، ضريبة المرتجعات، ضريبة المدخلات، والصافي.
   manifest.json           بصمة SHA-256 لكل ملف وعدد سطوره، والإجماليات.
 
 كل ملف بصمته في manifest.json. لو أي ملف اتغيّر بعد التصدير، البصمة مش هتطابق.
@@ -111,16 +143,39 @@ async def build_bundle(
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown branch.")
     branch_name, currency = str(branch[0]), str(branch[1])
 
+    # THE PERIOD IS THE BUSINESS DAY (plan ٣.٢). This register used to filter on
+    # `created_at::date`, so a sale rung up at 00:30 of yesterday's shift landed on today
+    # here and on yesterday in every report the owner reads - the same invoice on two
+    # days. `business_day` is the day recorded on the document when it was issued, and it
+    # is the only day this bundle knows.
     sales = (
         await session.execute(
             text("""
-                SELECT invoice_number, created_at::date AS invoice_date, status,
+                SELECT invoice_number, business_day AS invoice_date, status,
                        currency_code, subtotal, discount_amount, tax_amount, total
                 FROM invoices
                 WHERE branch_id = :b AND NOT is_deleted
                   AND status = 'completed'
-                  AND created_at::date BETWEEN :f AND :t
+                  AND business_day BETWEEN :f AND :t
                 ORDER BY invoice_date, invoice_number
+                """),
+            {"b": branch_id, "f": date_from, "t": date_to},
+        )
+    ).all()
+
+    # RETURNS ARE THEIR OWN REGISTER, NOT A SUBTRACTION (plan ٣.٣). The bundle knew only
+    # invoices, so a month with a credit note exported the sale and the return not at all,
+    # and the VAT on the return was reported nowhere the inspector could see it.
+    returns = (
+        await session.execute(
+            text("""
+                SELECT r.return_number, r.business_day AS return_date, i.invoice_number,
+                       r.refund_method, r.currency_code, r.subtotal, r.tax_amount, r.total
+                FROM returns r
+                JOIN invoices i ON i.id = r.original_invoice_id
+                WHERE r.branch_id = :b AND NOT r.is_deleted
+                  AND r.business_day BETWEEN :f AND :t
+                ORDER BY return_date, r.return_number
                 """),
             {"b": branch_id, "f": date_from, "t": date_to},
         )
@@ -142,9 +197,38 @@ async def build_bundle(
         )
     ).all()
 
-    output_vat = sum((row[6] for row in sales), Decimal("0"))
-    input_vat = sum((row[6] for row in purchases), Decimal("0"))
-    net_vat = output_vat - input_vat
+    # A DAY THAT CHANGED AFTER IT CLOSED SAYS SO HERE (plan ٣.٤/٣.٥). A cancellation issued
+    # after its drawer was counted is a numbered settlement on the day it cancels; without
+    # this register the period's VAT would simply be smaller than the one that was filed.
+    settlements = (
+        await session.execute(
+            text("""
+                SELECT c.settlement_number, c.business_day, i.invoice_number,
+                       c.reason, c.subtotal, c.tax_amount, c.total
+                FROM invoice_cancellations c
+                JOIN invoices i ON i.id = c.invoice_id
+                WHERE c.branch_id = :b AND NOT c.is_deleted
+                  AND c.settlement_number IS NOT NULL
+                  AND c.business_day BETWEEN :f AND :t
+                ORDER BY c.business_day, c.settlement_number
+                """),
+            {"b": branch_id, "f": date_from, "t": date_to},
+        )
+    ).all()
+
+    # ONE TAX FUNCTION (plan ٣.١): the same call the Z report makes for one day and the
+    # receipt makes for one invoice, asked here for the period.
+    vat = await tax_service.vat_totals(
+        session, branch_id=branch_id, date_from=date_from, date_to=date_to, with_purchases=True
+    )
+    output_vat = vat.sales_vat
+    returns_vat = vat.returns_vat
+    net_output_vat = vat.net_vat
+    input_vat = vat.input_vat
+    # Both negative: a settlement is a reduction of the day it names (see cashier_service).
+    settlements_vat = -sum((Decimal(str(row[5])) for row in settlements), Decimal("0.00"))
+    settlements_total = -sum((Decimal(str(row[6])) for row in settlements), Decimal("0.00"))
+    net_vat = net_output_vat - input_vat
 
     files: dict[str, bytes] = {
         "sales_register.csv": _csv_bytes(
@@ -163,6 +247,22 @@ async def build_bundle(
             ],
             _CSV_HEADERS["sales_register.csv"],
         ),
+        "returns_register.csv": _csv_bytes(
+            [
+                [
+                    str(row[0]),
+                    str(row[1]),
+                    str(row[2]),
+                    str(row[3]),
+                    str(row[4]),
+                    _money(row[5]),
+                    _money(row[6]),
+                    _money(row[7]),
+                ]
+                for row in returns
+            ],
+            _CSV_HEADERS["returns_register.csv"],
+        ),
         "purchases_register.csv": _csv_bytes(
             [
                 [
@@ -179,12 +279,50 @@ async def build_bundle(
             ],
             _CSV_HEADERS["purchases_register.csv"],
         ),
+        # THE RATES, SEPARATED (plan ٣.٩): a line per rate, each named from the branch's own
+        # tax profile, so an inspector reading two rates sees two numbers instead of a total
+        # that adds a 14% line to an exempt one.
+        "vat_by_rate.csv": _csv_bytes(
+            [
+                [
+                    _money(bucket.rate),
+                    vat.rate_class(bucket.rate),
+                    _money(bucket.sales_net),
+                    _money(bucket.sales_vat),
+                    _money(bucket.returns_net),
+                    _money(bucket.returns_vat),
+                    _money(bucket.net_vat),
+                ]
+                for bucket in vat.by_rate
+            ],
+            _CSV_HEADERS["vat_by_rate.csv"],
+        ),
+        "settlements_register.csv": _csv_bytes(
+            [
+                [
+                    str(row[0]),
+                    str(row[1]),
+                    str(row[2]),
+                    str(row[3]),
+                    _money(row[4]),
+                    _money(row[5]),
+                    _money(row[6]),
+                ]
+                for row in settlements
+            ],
+            _CSV_HEADERS["settlements_register.csv"],
+        ),
         "vat_summary.csv": _csv_bytes(
             [
                 ["output_vat", _money(output_vat), currency],
+                ["returns_vat", _money(returns_vat), currency],
+                ["net_output_vat", _money(net_output_vat), currency],
                 ["input_vat", _money(input_vat), currency],
                 ["net_vat", _money(net_vat), currency],
+                ["settlements_vat", _money(settlements_vat), currency],
+                ["settlements_total", _money(settlements_total), currency],
                 ["invoices", str(len(sales)), currency],
+                ["returns", str(len(returns)), currency],
                 ["purchase_orders", str(len(purchases)), currency],
             ],
             _CSV_HEADERS["vat_summary.csv"],
@@ -198,13 +336,34 @@ async def build_bundle(
         "branch": {"id": str(branch_id), "name": branch_name, "currency": currency},
         "period": {"from": date_from.isoformat(), "to": date_to.isoformat()},
         "generated_at": generated_at,
+        "rates": {
+            "standard": _money(vat.standard_rate) if vat.standard_rate is not None else None,
+            "medicine": _money(vat.medicine_rate) if vat.medicine_rate is not None else None,
+        },
         "totals": {
             "output_vat": _money(output_vat),
+            "returns_vat": _money(returns_vat),
+            "net_output_vat": _money(net_output_vat),
             "input_vat": _money(input_vat),
             "net_vat": _money(net_vat),
+            "settlements_vat": _money(settlements_vat),
+            "settlements_total": _money(settlements_total),
             "invoices": len(sales),
+            "returns": len(returns),
             "purchase_orders": len(purchases),
         },
+        "vat_by_rate": [
+            {
+                "rate": _money(bucket.rate),
+                "rate_class": vat.rate_class(bucket.rate),
+                "sales_net": _money(bucket.sales_net),
+                "sales_vat": _money(bucket.sales_vat),
+                "returns_net": _money(bucket.returns_net),
+                "returns_vat": _money(bucket.returns_vat),
+                "net_vat": _money(bucket.net_vat),
+            }
+            for bucket in vat.by_rate
+        ],
         "files": [
             {
                 "name": name,

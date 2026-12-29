@@ -175,6 +175,18 @@ class CashSessionRowData(BaseModel):
     cashier_full_name: str
 
 
+class VatByRateData(BaseModel):
+    """One VAT rate's share of the day: sales and returns kept apart (plan ٣.٩)."""
+
+    rate: str
+    rate_class: str
+    sales_net: str
+    sales_vat: str
+    returns_net: str
+    returns_vat: str
+    net_vat: str
+
+
 class DayReportData(BaseModel):
     """The branch's end-of-day totals. Every money line is a string; every count an int."""
 
@@ -240,6 +252,17 @@ class DayReportData(BaseModel):
     vat_on_sales: str
     vat_on_returns: str
     vat_net: str
+    #: The rates, separated (plan ٣.٩). A total per rate, each labelled from the branch's own
+    #: tax profile; declared here for the same reason as the three figures above - the response
+    #: model is what reaches the screen, and a field it does not name is a field the Z drops.
+    vat_by_rate: list[VatByRateData] = []
+    standard_vat_rate: str | None = None
+    medicine_vat_rate: str | None = None
+    #: What moved this day after its close, and what it said when it closed (plan ٣.٤/٣.٥).
+    settlements: CountTotalData
+    total_sales_as_announced: str
+    #: The expense reversals written after the day's last drawer was counted (plan ٣.٧).
+    expenses_reversed_after_close: CountTotalData
     total_sales: str
 
 

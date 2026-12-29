@@ -35,7 +35,7 @@ from pharmaos_api.models import (
 )
 from pharmaos_api.printing.capabilities import resolve_printer
 from pharmaos_api.printing.escpos import ReceiptData, ReceiptLine, build_receipt
-from pharmaos_api.services import config_service
+from pharmaos_api.services import config_service, tax_service
 from pharmaos_api.services.compliance import ereceipt_service
 from pharmaos_api.timeutil import receipt_datetime_display
 from pharmaos_api.validation_text import normalize_tax_registration_no
@@ -467,10 +467,7 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
 
     # Re-aggregate FEFO slices: one printed line per (medication, packaging).
     aggregated: dict[tuple[uuid.UUID, uuid.UUID], ReceiptLineOut] = {}
-    tax_by_rate: dict[Decimal, Decimal] = {}
     for item, medication, packaging in rows:
-        rate = item.tax_rate
-        tax_by_rate[rate] = tax_by_rate.get(rate, Decimal("0")) + item.tax_amount
         key = (item.medication_id, item.packaging_id)
         existing = aggregated.get(key)
         if existing is None:
@@ -551,7 +548,19 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         eta_uuid=eta_uuid,
         ereceipt_state=ereceipt_state,
         lines=list(aggregated.values()),
-        tax_breakdown=sorted(tax_by_rate.items()),
+        # THE PAPER'S TAX BREAKDOWN COMES FROM THE ONE TAX FUNCTION (plan ٣.١). It used to
+        # be summed here from the loaded lines while the Z report summed a header column and
+        # the bundle summed a third scope - three computations of one number. `vat_totals`
+        # reads the same per-line snapshot this loop walks, so the paper, the Z and the
+        # bundle are one answer; a 0% line still prints as its own row, as it did before.
+        tax_breakdown=[
+            (bucket.rate, bucket.sales_vat)
+            for bucket in (
+                await tax_service.vat_totals(
+                    session, branch_id=invoice.branch_id, invoice_id=invoice.id
+                )
+            ).by_rate
+        ],
         payment_lines=await load_payment_lines(session, invoice.id),
     )
 

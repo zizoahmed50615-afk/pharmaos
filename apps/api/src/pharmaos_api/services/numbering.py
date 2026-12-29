@@ -72,6 +72,10 @@ EXPENSE = "expense"
 # A drawer movement is money that went into or out of a till outside a sale, and the owner asks
 # "which movement?" when the count and the report disagree. Like the expense, it had no number.
 CASH_MOVEMENT = "cash_movement"
+# A payment to a distributor is the third document row 5.2 names: money left the pharmacy and the
+# supplier's statement quotes it. The ledger row is written in raw SQL (services/pilot_import.py),
+# which is why this kind is allocated by the caller and passed into the insert.
+SUPPLIER_PAYMENT = "supplier_payment"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -84,6 +88,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     PURCHASE_RECEIPT: ("RCP", "purchase_receipts", "receipt_number"),
     EXPENSE: ("EXP", "expenses", "expense_number"),
     CASH_MOVEMENT: ("CM", "cash_movements", "movement_number"),
+    SUPPLIER_PAYMENT: ("SP", "supplier_ledger_entries", "entry_number"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

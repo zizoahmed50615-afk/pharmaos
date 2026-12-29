@@ -475,3 +475,53 @@ async def test_the_link_constraint_is_what_refuses_an_unlinked_supplier_payment(
         " drawer movement and its supplier ledger row can now drift apart"
     )
     assert "supplier_ledger_entry_id" in definition
+
+
+# --- 5.2: a supplier payment carries a document number ------------------------------------
+
+
+async def test_a_supplier_payment_carries_a_number_the_distributor_can_quote(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """SP-YYYYMMDD-NNNN on the ledger row, allocated from the one numbering rule.
+
+    The payment carried a day, an amount, a method and a note; the distributor's statement quotes a
+    number, and until 20261229001000 there was none to read back to them.
+    """
+    import re
+
+    env = await _env(client, db_session, branch)
+    supplier = await _supplier_owed(db_session, branch.id)
+    paid = await _pay(client, env, branch.id, supplier.id, "40.00")
+    assert paid.status_code == 200, paid.text
+
+    numbers = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT entry_number FROM supplier_ledger_entries"
+                    " WHERE branch_id = :b AND supplier_id = :s AND entry_type = 'supplier_payment'"
+                ).bindparams(b=branch.id, s=supplier.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(numbers) == 1
+    assert numbers[0] is not None, "the payment was written with no document number"
+    assert re.match(r"^SP-\d{8}-\d{4}$", numbers[0]), numbers[0]
+    # The payable is NOT a document and carries no number: its document is the receipt.
+    payable = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT entry_number FROM supplier_ledger_entries"
+                    " WHERE branch_id = :b AND supplier_id = :s"
+                    " AND entry_type <> 'supplier_payment'"
+                ).bindparams(b=branch.id, s=supplier.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert payable and all(n is None for n in payable)

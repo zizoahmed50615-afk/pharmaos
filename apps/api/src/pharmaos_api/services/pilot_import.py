@@ -1630,14 +1630,25 @@ async def post_supplier_payment(
         raise ValueError("a payment must be positive; it is stored as a negative entry")
     if method not in ("cash", "bank", "cheque"):
         raise ValueError("a supplier payment needs a method: cash, bank or cheque")
+    # THE PAYMENT'S DOCUMENT NUMBER (20261229001000), allocated here because this row is written in
+    # raw SQL and no ORM insert_numbered path can wrap it. Same rule, same counter: SP-YYYYMMDD-NNNN
+    # per branch and per local day.
+    from pharmaos_api.services import numbering
+
+    entry_number = await numbering.next_number(
+        session,  # type: ignore[arg-type]
+        branch_id=branch_id,  # type: ignore[arg-type]
+        doc_type=numbering.SUPPLIER_PAYMENT,
+    )
     row = await session.execute(  # type: ignore[attr-defined]
         text(
             "INSERT INTO supplier_ledger_entries"
             " (branch_id, supplier_id, entry_type, amount, method, note, reference,"
-            "  business_day, created_by, idempotency_key, idempotency_fingerprint)"
-            " VALUES (:b, :s, 'supplier_payment', :a, :m, :note, :ref, :d, :u, :k, :fp)"
+            "  business_day, created_by, idempotency_key, idempotency_fingerprint, entry_number)"
+            " VALUES (:b, :s, 'supplier_payment', :a, :m, :note, :ref, :d, :u, :k, :fp, :num)"
             " RETURNING id"
         ).bindparams(
+            num=entry_number,
             b=branch_id,
             s=supplier_id,
             a=-abs(amount),

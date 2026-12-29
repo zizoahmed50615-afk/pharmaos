@@ -15,6 +15,7 @@ Notes:
 import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -257,6 +258,23 @@ async def pay_supplier(
                 "movement_id": str(prior.movement_id) if prior.movement_id else None,
             }
 
+    # A CHEQUE IS NOT MONEY YET (20261229001500). It is recorded here and nowhere in the ledger: the
+    # payable stays exactly where it was, the statement carries it as a cheque under collection, and
+    # the money only moves on the day clear_cheque runs. The old path wrote a supplier_payment row
+    # the moment the paper changed hands, so a post-dated cheque settled a debt nobody had paid.
+    if method == "cheque":
+        return await _record_cheque(
+            session,
+            actor=actor,
+            branch_id=branch_id,
+            supplier_id=supplier_id,
+            amount=value,
+            cheque_number=reference,
+            note=note,
+            idempotency_key=idempotency_key,
+            idempotency_fingerprint=idem_fingerprint,
+        )
+
     drawer = None
     if method == "cash":
         drawer = await cashier_service.drawer_for_supplier_payment(
@@ -482,15 +500,352 @@ async def statement(
         else:
             buckets["over_90"] += remaining
 
+    # BOTH NUMBERS, FROM THEIR OWN SOURCES (20261229001500). The balance is the ledger's sum and the
+    # cheques are the cheque table's; the third figure is computed here and stored nowhere, so it
+    # cannot drift from the two it is made of. A cheque that has been out for a month moves neither
+    # of the first two - it sits in this list, as itself.
+    under_collection = await cheques_under_collection(session, supplier_id=supplier_id)
+
     return {
         "supplier_id": str(supplier_id),
         "date_from": date_from.isoformat() if date_from else None,
         "date_to": date_to.isoformat() if date_to else None,
         "ageing": {k: str(v) for k, v in buckets.items()},
+        "cheques_under_collection": under_collection["cheques"],
+        "cheques_under_collection_total": under_collection["cheques_under_collection_total"],
+        "balance_once_cheques_clear": under_collection["balance_once_cleared"],
+        "balance_basis": (
+            "the ledger's sum; a cheque under collection is not money and does not move it"
+        ),
         "ageing_basis": "payments applied to the oldest open payable first; buckets by due date",
         "lines": lines,
         # The last running balance IS the balance: one figure computed once, not a second sum that
         # could disagree with the column the owner just read.
         "balance": str(running),
         "entry_count": len(lines),
+    }
+
+
+# --------------------------------------------------------------------------------------------------
+# CHEQUES UNDER COLLECTION (Part 5, row 5.10, third part; migration 20261229001500)
+# --------------------------------------------------------------------------------------------------
+#
+# The state lives in supplier_cheques and the money lives in supplier_ledger_entries. A cheque in
+# hand writes no ledger row at all, so the payable is the ledger's sum and nothing else; clearing
+# writes the payment row and links it; a bounce before clearing writes nothing (nothing was taken
+# off), and a bounce after clearing writes a reversing row and keeps both.
+
+CHEQUE_UNDER_COLLECTION = "under_collection"
+CHEQUE_CLEARED = "cleared"
+CHEQUE_BOUNCED = "bounced"
+
+
+async def _balance_of(session: AsyncSession, supplier_id: uuid.UUID) -> Decimal:
+    """The supplier's balance, as the ledger computes it - one sum, no second source.
+
+    Decimal(str(...)) rather than the driver's value straight through: the sum arrives untyped, and
+    returning it unchanged is the no-any-return the typing ratchet named here.
+    """
+    from sqlalchemy import text
+
+    total = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0) FROM supplier_ledger_entries"
+                " WHERE supplier_id = :s AND NOT is_deleted"
+            ).bindparams(s=supplier_id)
+        )
+    ).scalar_one()
+    return Decimal(str(total))
+
+
+async def _record_cheque(
+    session: AsyncSession,
+    *,
+    actor: User,
+    branch_id: uuid.UUID,
+    supplier_id: uuid.UUID,
+    amount: Decimal,
+    cheque_number: str,
+    note: str,
+    idempotency_key: str | None,
+    idempotency_fingerprint: str | None,
+) -> dict[str, object]:
+    """Record a cheque the pharmacy holds. The payable does not move."""
+    from sqlalchemy import text
+
+    number = (cheque_number or "").strip()
+    if not number:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message="A cheque payment needs the cheque's own number: send it as the reference.",
+        )
+
+    if idempotency_key is not None:
+        prior = (
+            await session.execute(
+                text(
+                    "SELECT id, status, idempotency_fingerprint FROM supplier_cheques"
+                    " WHERE branch_id = :b AND created_by = :u AND idempotency_key = :k LIMIT 1"
+                ).bindparams(b=branch_id, u=actor.id, k=idempotency_key)
+            )
+        ).first()
+        if prior is not None:
+            if prior.idempotency_fingerprint != idempotency_fingerprint:
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    409,
+                    message=(
+                        "This retry key was used for a different cheque. Start a new one rather "
+                        "than retrying this."
+                    ),
+                )
+            return {
+                "supplier_id": str(supplier_id),
+                "balance": str(await _balance_of(session, supplier_id)),
+                "cheque_id": str(prior.id),
+                "cheque_status": prior.status,
+                "ledger_entry_id": None,
+                "cash_session_id": None,
+                "movement_id": None,
+            }
+
+    # The paper is the key: two rows for one cheque would be counted twice, once now and once when
+    # it clears. uq_supplier_cheques_number holds the same rule from the other side.
+    already = (
+        await session.execute(
+            text(
+                "SELECT id FROM supplier_cheques"
+                " WHERE branch_id = :b AND supplier_id = :s AND cheque_number = :n"
+            ).bindparams(b=branch_id, s=supplier_id, n=number)
+        )
+    ).first()
+    if already is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message="This cheque is already on the supplier's record, and one cheque is one row.",
+        )
+
+    row = (
+        await session.execute(
+            text(
+                "INSERT INTO supplier_cheques"
+                " (branch_id, supplier_id, cheque_number, amount, note, idempotency_key,"
+                "  idempotency_fingerprint, created_by, updated_by)"
+                " VALUES (:b, :s, :n, :a, :note, :k, :f, :u, :u)"
+                " RETURNING id, status"
+            ).bindparams(
+                b=branch_id,
+                s=supplier_id,
+                n=number,
+                a=amount,
+                note=note.strip() or None,
+                k=idempotency_key,
+                f=idempotency_fingerprint,
+                u=actor.id,
+            )
+        )
+    ).one()
+    return {
+        "supplier_id": str(supplier_id),
+        # The figure the owner reads is the SAME sum it was before the cheque arrived, and it is
+        # reported as such: a cheque that moved the balance would be the defect this row removes.
+        "balance": str(await _balance_of(session, supplier_id)),
+        "cheque_id": str(row.id),
+        "cheque_status": row.status,
+        "ledger_entry_id": None,
+        "cash_session_id": None,
+        "movement_id": None,
+    }
+
+
+class _ChequeRow(NamedTuple):
+    """The six fields the two transitions read, named rather than reached for on a Row.
+
+    A bare `object` return made every `row.amount` an attribute on an object, which is what the
+    typing ratchet named on this row's first run. The fields are listed once, here.
+    """
+
+    id: uuid.UUID
+    branch_id: uuid.UUID
+    supplier_id: uuid.UUID
+    cheque_number: str
+    amount: Decimal
+    status: str
+
+
+async def _cheque_for_update(session: AsyncSession, cheque_id: uuid.UUID) -> _ChequeRow:
+    from sqlalchemy import text
+
+    row = (
+        await session.execute(
+            text(
+                "SELECT id, branch_id, supplier_id, cheque_number, amount, status"
+                " FROM supplier_cheques WHERE id = :c FOR UPDATE"
+            ).bindparams(c=cheque_id)
+        )
+    ).first()
+    if row is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="No such cheque on this branch.")
+    return _ChequeRow(
+        id=row.id,
+        branch_id=row.branch_id,
+        supplier_id=row.supplier_id,
+        cheque_number=row.cheque_number,
+        amount=row.amount,
+        status=row.status,
+    )
+
+
+async def clear_cheque(
+    session: AsyncSession, *, actor: User, cheque_id: uuid.UUID
+) -> dict[str, object]:
+    """The bank paid it: the payment row is written now, and the payable falls now.
+
+    The date on the ledger row is the day it cleared, which is what the statement should show, and
+    the cheque keeps the link to it for ever: one cleared cheque, exactly one payment row.
+    """
+    from sqlalchemy import text
+
+    from pharmaos_api.services import pilot_import
+
+    row = await _cheque_for_update(session, cheque_id)
+    if row.status == CHEQUE_CLEARED:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 409, message="This cheque has already cleared.")
+    if row.status == CHEQUE_BOUNCED:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message="This cheque came back unpaid; there is nothing to clear.",
+        )
+
+    entry_id = await pilot_import.post_supplier_payment(
+        session,
+        actor=actor,
+        branch_id=row.branch_id,
+        supplier_id=row.supplier_id,
+        amount=Decimal(str(row.amount)),
+        method="cheque",
+        note=f"cheque {row.cheque_number} cleared",
+        reference=row.cheque_number,
+    )
+    await session.execute(
+        text(
+            "UPDATE supplier_cheques"
+            " SET status = :cleared, ledger_entry_id = :e, cleared_at = NOW(), cleared_by = :u,"
+            "     updated_by = :u"
+            " WHERE id = :c"
+        ).bindparams(cleared=CHEQUE_CLEARED, e=entry_id, u=actor.id, c=cheque_id)
+    )
+    return {
+        "cheque_id": str(cheque_id),
+        "status": CHEQUE_CLEARED,
+        "ledger_entry_id": str(entry_id),
+        "balance": str(await _balance_of(session, row.supplier_id)),
+    }
+
+
+async def bounce_cheque(
+    session: AsyncSession, *, actor: User, cheque_id: uuid.UUID, reason: str
+) -> dict[str, object]:
+    """The bank sent it back. A correction is a second row, never an erasure.
+
+    Uncollected: nothing was ever taken off the payable, so nothing is put back, and the cheque
+    leaves the under-collection list with a time and a reason on it. Cleared: the payment that
+    clearing wrote stays on the record and a reversing row of its own kind is written beside it, so
+    the statement says the money left and came back rather than pretending it never left.
+    """
+    from sqlalchemy import text
+
+    row = await _cheque_for_update(session, cheque_id)
+    if row.status == CHEQUE_BOUNCED:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED, 409, message="This cheque is already marked bounced."
+        )
+
+    bounce_entry_id: uuid.UUID | None = None
+    if row.status == CHEQUE_CLEARED:
+        bounce_entry_id = (
+            await session.execute(
+                text(
+                    "INSERT INTO supplier_ledger_entries"
+                    " (branch_id, supplier_id, entry_type, amount, method, note, business_day,"
+                    "  created_by, updated_by)"
+                    " VALUES (:b, :s, 'supplier_payment_reversal', :a, 'cheque', :note,"
+                    "         CURRENT_DATE, :u, :u)"
+                    " RETURNING id"
+                ).bindparams(
+                    b=row.branch_id,
+                    s=row.supplier_id,
+                    a=Decimal(str(row.amount)),
+                    note=f"cheque {row.cheque_number} came back unpaid",
+                    u=actor.id,
+                )
+            )
+        ).scalar_one()
+
+    await session.execute(
+        text(
+            "UPDATE supplier_cheques"
+            " SET status = :bounced, bounce_entry_id = :rev, bounced_at = NOW(), bounced_by = :u,"
+            "     bounce_reason = :r, updated_by = :u"
+            " WHERE id = :c"
+        ).bindparams(
+            bounced=CHEQUE_BOUNCED,
+            rev=bounce_entry_id,
+            u=actor.id,
+            r=(reason or "").strip()[:200] or None,
+            c=cheque_id,
+        )
+    )
+    return {
+        "cheque_id": str(cheque_id),
+        "status": CHEQUE_BOUNCED,
+        "reversal_entry_id": str(bounce_entry_id) if bounce_entry_id else None,
+        "balance": str(await _balance_of(session, row.supplier_id)),
+    }
+
+
+async def cheques_under_collection(
+    session: AsyncSession, *, supplier_id: uuid.UUID
+) -> dict[str, object]:
+    """The cheques this supplier's money is still waiting on, and what the balance becomes.
+
+    Read by the statement, which shows the ledger's balance, this list, and the figure that follows
+    from both. The list is a query over the cheque table and the balance is the ledger's sum, so
+    neither is derived from the other; the third number is the only computed one and it is not
+    stored anywhere, which is why it cannot drift.
+    """
+    from sqlalchemy import text
+
+    rows = (
+        await session.execute(
+            text(
+                "SELECT id, cheque_number, bank_name, due_date, amount, note, created_at"
+                " FROM supplier_cheques"
+                " WHERE supplier_id = :s AND status = 'under_collection'"
+                " ORDER BY due_date NULLS LAST, created_at"
+            ).bindparams(s=supplier_id)
+        )
+    ).all()
+    total = sum((Decimal(str(row.amount)) for row in rows), Decimal("0"))
+    balance = await _balance_of(session, supplier_id)
+    return {
+        "cheques": [
+            {
+                "cheque_id": str(row.id),
+                "cheque_number": row.cheque_number,
+                "bank_name": row.bank_name,
+                "due_date": row.due_date.isoformat() if row.due_date else None,
+                "amount": str(row.amount),
+                "note": row.note,
+                "recorded_at": row.created_at.isoformat(),
+            }
+            for row in rows
+        ],
+        "cheques_under_collection_total": str(total),
+        "balance": str(balance),
+        "balance_once_cleared": str(balance - total),
     }

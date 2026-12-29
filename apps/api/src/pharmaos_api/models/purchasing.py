@@ -5,6 +5,7 @@ import uuid
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -311,4 +312,70 @@ class PurchaseReceiptKey(MandatoryColumnsMixin, Base):
     #: produced a document: the retry then answers with the order, as it always did.
     purchase_receipt_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("purchase_receipts.id"), nullable=True
+    )
+
+
+class SupplierCheque(Base):
+    """A cheque received from a distributor, and whether it has cleared (20261229001500).
+
+    Part 5, row 5.10. The state lives here and the money lives in supplier_ledger_entries, which is
+    why this table is NOT a ledger mirror: `ledger_entry_id` is written when the cheque clears and
+    `bounce_entry_id` when a cleared cheque comes back. Neither is ever cleared to NULL - the
+    database's own trigger refuses it - because a correction here is a second row, never an erasure.
+
+    No is_deleted column, on purpose: a cheque is a record. `status` moves forward only
+    (under_collection -> cleared | bounced, cleared -> bounced) and the row is never deleted.
+    """
+
+    __tablename__ = "supplier_cheques"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    supplier_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("suppliers.id"), nullable=False
+    )
+    cheque_number: Mapped[str] = mapped_column(String(40), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    bank_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # The date on the paper, when it was recorded. NULL is "nobody wrote it down", not "due today".
+    due_date: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("'under_collection'")
+    )
+    # The payment row the clearing wrote, and the reversal row a bounce after clearing wrote.
+    ledger_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("supplier_ledger_entries.id"), nullable=True
+    )
+    bounce_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("supplier_ledger_entries.id"), nullable=True
+    )
+    cleared_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cleared_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    bounced_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    bounced_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    bounce_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    idempotency_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    sync_version: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )

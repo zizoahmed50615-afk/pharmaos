@@ -138,9 +138,17 @@ class SupplierPaymentRecordedData(BaseModel):
     balance: str
     #: Which ledger row this payment is, and - when it was cash - which drawer it left. Both are
     #: returned so the caller can prove the two halves exist instead of trusting that they do.
-    ledger_entry_id: str
+    #:
+    #: NULL WHEN THE PAYMENT WAS A CHEQUE (20261229001500): a cheque in hand writes no ledger row,
+    #: so there is no row to name and the balance it returns is deliberately the unchanged one. The
+    #: cheque's own id and state are what the caller proves instead. Typed nullable rather than
+    #: defaulted, because a caller that receives null must be able to see that it is null - the
+    #: response model dropped this key's null and FastAPI refused the whole response before.
+    ledger_entry_id: str | None
     cash_session_id: str | None
     movement_id: str | None
+    cheque_id: str | None = None
+    cheque_status: str | None = None
 
 
 class SettlementData(BaseModel):
@@ -480,6 +488,59 @@ async def record_supplier_payment(
     )
     await session.flush()
     return success_envelope(paid)
+
+
+class ChequeActionOut(BaseModel):
+    success: Literal[True]
+    data: dict[str, object]
+
+
+class ChequeBounceIn(BaseModel):
+    reason: str = Field(default="", max_length=200)
+
+
+@router.post("/purchases/cheques/{cheque_id}/clear", response_model=ChequeActionOut)
+async def clear_supplier_cheque(
+    cheque_id: uuid.UUID,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    """The bank paid the cheque: the payment row is written now and the payable falls now.
+
+    Part 5, row 5.10 (20261229001500). No drawer is touched - a cheque is not cash in the till - so
+    this asks for the purchases permission and not the cash-movement one; asking for the drawer
+    permission here would be a key for a door that is not in this room.
+    """
+    enforce_csrf(request)
+    from pharmaos_api.services import supplier_service
+
+    return success_envelope(
+        await supplier_service.clear_cheque(session, actor=actor, cheque_id=cheque_id)
+    )
+
+
+@router.post("/purchases/cheques/{cheque_id}/bounce", response_model=ChequeActionOut)
+async def bounce_supplier_cheque(
+    cheque_id: uuid.UUID,
+    body: ChequeBounceIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _manage,
+) -> dict[str, object]:
+    """The bank sent the cheque back. Nothing is erased: an uncleared cheque simply leaves the
+    under-collection list, and a cleared one gets a reversing row beside the payment it reverses.
+    """
+    enforce_csrf(request)
+    from pharmaos_api.services import supplier_service
+
+    return success_envelope(
+        await supplier_service.bounce_cheque(
+            session, actor=actor, cheque_id=cheque_id, reason=body.reason
+        )
+    )
 
 
 class SupplierCashWithoutADrawerOut(BaseModel):

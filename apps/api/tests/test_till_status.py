@@ -52,7 +52,7 @@ REEXPORTED_FIXTURES = (branch, gateway, pki)
 
 
 @pytest.fixture(autouse=True)
-async def _clean_tills() -> AsyncIterator[None]:
+async def _clean_tills(gateway: Settings) -> AsyncIterator[None]:
     """tills is device configuration on a SHARED test database."""
 
     async def _clear() -> None:
@@ -68,6 +68,10 @@ async def _clean_tills() -> AsyncIterator[None]:
             # closed default instead of the thing it names.
             await installation_state.set_values(session, {"till_lan_access": "enabled"})
             await session.commit()
+        # THE MIRROR TOO, so the row and the file agree. A row without a mirror is the
+        # "derived artefact has come loose" case, and the first apply would write a
+        # recovered_from_missing_state audit row that has nothing to do with the test.
+        till_gateway_service.write_lan_state_file(True, gateway)
 
     await _clear()
     yield

@@ -83,8 +83,16 @@ DAMAGE = {
 
 
 @pytest.fixture(autouse=True)
-async def _clean_device_state() -> AsyncIterator[None]:
-    """The switch is device configuration on a SHARED test database."""
+async def _clean_device_state(gateway: Settings) -> AsyncIterator[None]:
+    """The switch is device configuration on a SHARED test database.
+
+    A CONFIGURED DEVICE IS THE STARTING POINT, because that is what these tests are
+    about: the first-install default is OFF, and a test that wants admission has to
+    begin from a device an administrator has set up. The tests that mean "never
+    configured" say so themselves with _reset_switch. The mirror is written with the
+    row so the two agree - a row without a mirror is the "artefact came loose" case and
+    would add a recovery audit row that has nothing to do with the test.
+    """
 
     async def _clear() -> None:
         async with get_session_factory()() as session:
@@ -92,7 +100,9 @@ async def _clean_device_state() -> AsyncIterator[None]:
             await clear_tills(session)
             await session.execute(text("DELETE FROM till_printers"))
             await clear_lan_access(session)
+            await installation_state.set_values(session, {"till_lan_access": "enabled"})
             await session.commit()
+        till_gateway_service.write_lan_state_file(True, gateway)
 
     await _clear()
     yield

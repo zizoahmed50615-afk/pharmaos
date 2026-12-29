@@ -4428,6 +4428,12 @@ export interface ProfitLossSummary {
   gross_profit: string;
   gross_margin_percent: number | null;
   expenses_total: string;
+  /** What left the shelf without selling (5.12), at the batch's cost. Always present. */
+  stock_loss: string;
+  /** No zero line: absent when no session in the range had a drawer difference. */
+  cash_differences?: string;
+  /** How many sessions were counted with a difference; always present. */
+  cash_difference_sessions: number;
   operating_profit: string;
   invoice_count: number;
   refund_count: number;

@@ -15,6 +15,14 @@
 --   cash_sessions            the drawer. Nothing stopped a DELETE of a closed shift, and a
 --                            closed shift is the Z report that was printed and signed.
 --
+-- AND A SIXTH, FOUND BY WRITING THE DESIGN RATHER THAN BY RUNNING THE PLAN. `cash_movements`
+-- (20261209000100) carries neither trigger either. The plan did not count it because nothing in
+-- the application updates or deletes a movement today - but "nothing edits it" is not a guard, it
+-- is an absence of accidents. A drawer movement is a signed money row: `direction = 'out'` writes
+-- a negative amount, and SUM is the drawer's movement total. One UPDATE turns a safe drop into a
+-- deposit, and one DELETE makes cash that left the drawer disappear from every reconciliation.
+-- It joins the same two arrays below, and the down file refuses on it like the rest.
+--
 -- `expenses` already had both triggers (20261226000600). The plan counted it among the five
 -- because the PRIVILEGE half was missing there too: 20261212000300 granted `app_user` DELETE
 -- on every table and only six ledgers got it revoked. So the fifth gap is a grant, not a
@@ -112,7 +120,8 @@ BEGIN
         'returns',
         'return_items',
         'cash_sessions',
-        'expenses'
+        'expenses',
+        'cash_movements'
     ]
     LOOP
         IF EXISTS (SELECT 1 FROM information_schema.tables
@@ -148,7 +157,8 @@ BEGIN
         'returns',
         'return_items',
         'cash_sessions',
-        'expenses'
+        'expenses',
+        'cash_movements'
     ]
     LOOP
         IF EXISTS (SELECT 1 FROM information_schema.tables

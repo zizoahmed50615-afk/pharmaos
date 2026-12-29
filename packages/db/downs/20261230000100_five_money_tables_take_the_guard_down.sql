@@ -30,7 +30,8 @@ BEGIN
         RETURN;
     END IF;
     FOREACH t IN ARRAY ARRAY[
-        'supplier_ledger_entries', 'returns', 'return_items', 'cash_sessions', 'expenses'
+        'supplier_ledger_entries', 'returns', 'return_items', 'cash_sessions', 'expenses',
+        'cash_movements'
     ]
     LOOP
         IF EXISTS (SELECT 1 FROM information_schema.tables
@@ -62,6 +63,8 @@ DROP TRIGGER IF EXISTS trg_return_items_no_update ON return_items;
 DROP TRIGGER IF EXISTS trg_return_items_no_delete ON return_items;
 DROP TRIGGER IF EXISTS trg_cash_sessions_no_update ON cash_sessions;
 DROP TRIGGER IF EXISTS trg_cash_sessions_no_delete ON cash_sessions;
+DROP TRIGGER IF EXISTS trg_cash_movements_no_update ON cash_movements;
+DROP TRIGGER IF EXISTS trg_cash_movements_no_delete ON cash_movements;
 
 -- The privileges go back to what 20261212000300 granted, so the rolled-back tree is the tree
 -- that migration described: DELETE everywhere, minus the six ledgers it revoked.
@@ -70,8 +73,8 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
         RETURN;
     END IF;
-    GRANT DELETE ON supplier_ledger_entries, returns, return_items, cash_sessions, expenses
-        TO app_user;
+    GRANT DELETE ON supplier_ledger_entries, returns, return_items, cash_sessions, expenses,
+        cash_movements TO app_user;
     GRANT UPDATE ON return_items, supplier_ledger_entries TO app_user;
 END;
 $$;

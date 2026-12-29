@@ -150,6 +150,14 @@ class ProfitLossSummaryData(BaseModel):
     gross_profit: str
     gross_margin_percent: float | None
     expenses_total: str
+    # WHAT LEFT THE SHELF WITHOUT SELLING (5.12), at the batch's cost. Always present: a month
+    # with no loss says 0.00, because that is a figure the owner reads, not a missing one.
+    stock_loss: str
+    # NO ZERO LINE (5.4/5.5): a month with no drawer difference carries neither key, so nobody is
+    # shown 0.00 beside the profit and left to wonder what it means. `cash_difference_sessions`
+    # is always there and says how many sessions were counted at all.
+    cash_differences: str | None = None
+    cash_difference_sessions: int
     operating_profit: str
     invoice_count: int
     refund_count: int

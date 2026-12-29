@@ -256,6 +256,9 @@ export function profitLossReport({
   const cogsSold = sum(rows, (r) => r.cogs);
   const cogsReturned = sum(rows, (r) => r.cogsReturned);
   const expenses = sum(rows, (r) => r.expenses);
+  // Nothing in the harness leaves the shelf by expiring; the figure exists so the
+  // summary carries the key the handler always sends.
+  const stockLoss = 0;
   const netRevenue = round2(subtotal - refunds);
   const netCogs = round2(cogsSold - cogsReturned);
   const grossProfit = round2(netRevenue - netCogs);
@@ -308,7 +311,12 @@ export function profitLossReport({
       gross_profit: money(grossProfit),
       gross_margin_percent: netRevenue ? round2((grossProfit / netRevenue) * 100) : null,
       expenses_total: money(expenses),
-      operating_profit: money(grossProfit - expenses),
+      // What left the shelf without selling (5.12), and the drawer differences: both are
+      // subtracted from operating profit, so the fixture has to carry them or the screen's
+      // own arithmetic stops adding up.
+      stock_loss: money(stockLoss),
+      cash_difference_sessions: 0,
+      operating_profit: money(grossProfit - expenses - stockLoss),
       invoice_count: invoiceCount,
       refund_count: refundCount,
     },

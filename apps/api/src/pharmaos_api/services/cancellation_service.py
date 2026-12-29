@@ -35,6 +35,7 @@ import uuid
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy import text as _text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
@@ -57,6 +58,7 @@ from pharmaos_api.services import (
     customer_service,
     event_log,
     inventory_service,
+    numbering,
     payment_service,
 )
 from pharmaos_api.timeutil import pharmacy_today
@@ -215,21 +217,20 @@ async def _reverse_tenders(
     cash_total = sum((t.amount for t in tenders if t.method == "cash"), Decimal("0.00"))
     drawer: CashSession | None = None
     if cash_total > 0:
-        # Cash leaves the drawer it went into. When that drawer has already been counted and
-        # closed, the money comes out of the one that is open now — and when none is, the
-        # cancellation is refused rather than recorded without a place for the cash to leave.
+        # CASH LEAVES THE DRAWER THAT TOOK IT, WHICH IS THE DOCUMENT'S DAY (plan ٣.٤/٣.٥).
+        # This used to resolve the OPEN drawer, so a cancellation the morning after the count
+        # took the cash out of a shift that never sold the item, while the shift that did was
+        # already closed and reported nothing. The reversal now belongs to the invoice's own
+        # session whether that session is open or closed - the same place a post-close refund
+        # already lands (`cashier_service.post_close_refunds` names it on the closed drawer
+        # rather than moving it). A sale rung up outside any drawer has no session, and the
+        # reversal carries none either: money that was never in a drawer cannot leave one.
         if invoice.cash_session_id is not None:
-            candidate = (
+            drawer = (
                 await session.execute(
                     select(CashSession).where(CashSession.id == invoice.cash_session_id)
                 )
             ).scalar_one_or_none()
-            if candidate is not None and candidate.status == "open":
-                drawer = candidate
-        if drawer is None:
-            drawer = await cashier_service.resolve_sale_drawer(
-                session, branch_id=invoice.branch_id, cashier_id=actor.id
-            )
 
     reversed_rows: list[dict[str, object]] = []
     for tender in tenders:
@@ -378,19 +379,66 @@ async def cancel_invoice(
     # so the cancellation record is its own append-only row and the invoice says only that the sale
     # no longer stands. `cancelled -> completed` is refused by the database (20261212000400).
     invoice.status = "cancelled"
-    cancellation = InvoiceCancellation(
-        branch_id=invoice.branch_id,
-        invoice_id=invoice.id,
-        reason=cleaned,
-        total=invoice.total,
-        currency_code=invoice.currency_code,
-        cancelled_by=actor.id,
-        approved_by=approver.id,
-        created_by=actor.id,
-    )
-    session.add(cancellation)
-    from sqlalchemy import text as _text
 
+    # A DAY THAT WAS ALREADY ANNOUNCED IS NOT REWRITTEN IN SILENCE (plan ٣.٤/٣.٥). The invoice
+    # leaves every report the moment its status changes, so the day it belonged to would simply
+    # read smaller than the number printed at its close. When that day is closed, the cancellation
+    # is also a SETTLEMENT: numbered `CXL-...`, dated to the day it changes, carrying the amounts
+    # it moved, and listed by every report that prints that day. While the day is still open
+    # nothing has been announced yet, so nothing needs a document and `settlement_number` stays
+    # NULL - a settlement of a number nobody has read is paperwork, not a record.
+    day_closed = await cashier_service.document_day_is_closed(
+        session,
+        branch_id=invoice.branch_id,
+        day=invoice.business_day,
+        cash_session_id=invoice.cash_session_id,
+    )
+    cost_amount = Decimal(
+        str(
+            (
+                await session.execute(
+                    _text(
+                        "SELECT COALESCE(SUM(qty_smallest * unit_cost), 0) FROM invoice_items"
+                        " WHERE invoice_id = :i AND NOT is_deleted"
+                    ),
+                    {"i": invoice.id},
+                )
+            ).scalar_one()
+        )
+    )
+
+    def _cancellation_row(settlement_number: str | None) -> InvoiceCancellation:
+        return InvoiceCancellation(
+            branch_id=invoice.branch_id,
+            invoice_id=invoice.id,
+            reason=cleaned,
+            total=invoice.total,
+            currency_code=invoice.currency_code,
+            cancelled_by=actor.id,
+            approved_by=approver.id,
+            created_by=actor.id,
+            settlement_number=settlement_number,
+            business_day=invoice.business_day if settlement_number else None,
+            subtotal=invoice.subtotal if settlement_number else None,
+            tax_amount=invoice.tax_amount if settlement_number else None,
+            cost_amount=cost_amount if settlement_number else None,
+        )
+
+    if day_closed:
+        cancellation = await numbering.insert_numbered(
+            session,
+            branch_id=invoice.branch_id,
+            doc_type=numbering.SETTLEMENT,
+            constraint="uq_invoice_cancellations_settlement_number",
+            allocate=lambda: numbering.next_number(
+                session, branch_id=invoice.branch_id, doc_type=numbering.SETTLEMENT
+            ),
+            build=_cancellation_row,
+            conflict_message="Settlement number collision — retry the cancellation.",
+        )
+    else:
+        cancellation = _cancellation_row(None)
+        session.add(cancellation)
     await session.flush()
 
     if receipt is not None:
@@ -422,6 +470,10 @@ async def cancel_invoice(
             "seller_id": str(invoice.created_by) if invoice.created_by else None,
             "approved_by": str(approver.id),
             "approved_by_username": approver.username,
+            "settlement_number": cancellation.settlement_number,
+            "settled_business_day": (
+                cancellation.business_day.isoformat() if cancellation.business_day else None
+            ),
             "stock_restored": restored,
             "payments_reversed": reversed_tenders,
             "loyalty_points_reversed": loyalty_earned_reversed,
@@ -447,4 +499,10 @@ async def cancel_invoice(
         "loyalty_points_restored": loyalty_redeemed_restored,
         "total": str(invoice.total),
         "currency_code": invoice.currency_code,
+        # The document that names the change, when the day it belongs to had already been
+        # announced. NULL means the cancellation happened while the day was still open.
+        "settlement_number": cancellation.settlement_number,
+        "settled_business_day": (
+            cancellation.business_day.isoformat() if cancellation.business_day else None
+        ),
     }

@@ -1056,3 +1056,17 @@ class InvoiceCancellation(MandatoryColumnsMixin, Base):
     approved_by: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
+    # THE SETTLEMENT (20261230000200, plan ٣.٤/٣.٥). A cancellation performed after its day's
+    # drawer was counted also settles that day's announced total, and this is the document that
+    # names the difference: its number, the business day it moves, and the amounts it moved,
+    # frozen here for the same reason `total` is. NULL on a cancellation performed while the day
+    # was still open — nothing had been announced, so nothing needed a document.
+    settlement_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    business_day: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
+    subtotal: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    tax_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True, server_default=text("0")
+    )
+    cost_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(14, 2), nullable=True, server_default=text("0")
+    )

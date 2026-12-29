@@ -312,9 +312,38 @@ async def test_a_voided_credit_note_is_left_out_and_stated(
     barcode = await _make_med(db_session, branch.id)
     invoice = await _sale(db_session, seller, branch, barcode, strips=6)
     kept = await _return_one(db_session, actor=seller, invoice=invoice)
-    voided = await _return_one(db_session, actor=seller, invoice=invoice)
+    voided = kept
+    # A VOIDED CREDIT NOTE IS NOW WRITTEN, NOT MADE BY AN UPDATE (plan ٣.٦). `returns` is a money
+    # table and carries the family's update guard, so a row cannot be flipped to is_deleted after
+    # the fact - which is the hole the guard closes: a note that disappears takes its VAT and its
+    # refund with it. The state itself is real (builds before the guard left such rows), so it is
+    # reproduced the way it can still arise: an INSERT that carries the flag.
+    copy_id = (
+        await db_session.execute(
+            text("""
+                INSERT INTO returns
+                SELECT (jsonb_populate_record(NULL::returns, to_jsonb(r) || jsonb_build_object(
+                           'id', gen_random_uuid(),
+                           'return_number', r.return_number || '-V',
+                           'idempotency_key', NULL,
+                           'is_deleted', TRUE))).*
+                FROM returns r WHERE r.id = :id
+                RETURNING id
+                """),
+            {"id": voided.id},
+        )
+    ).scalar_one()
+    # The header's subtotal is checked against its lines, so the copy carries them too - the
+    # same note, flagged as voided, which is the row an older build would have left behind.
     await db_session.execute(
-        text("UPDATE returns SET is_deleted = TRUE WHERE id = :id"), {"id": voided.id}
+        text("""
+            INSERT INTO return_items
+            SELECT (jsonb_populate_record(NULL::return_items, to_jsonb(ri) || jsonb_build_object(
+                       'id', gen_random_uuid(),
+                       'return_id', CAST(:new_id AS uuid)))).*
+            FROM return_items ri WHERE ri.return_id = :id
+            """),
+        {"new_id": copy_id, "id": voided.id},
     )
     await db_session.commit()
 
@@ -323,9 +352,11 @@ async def test_a_voided_credit_note_is_left_out_and_stated(
         db_session, branch_id=branch.id, date_from=today, date_to=today
     )
 
+    # ONE live note and one voided copy of it: the guard (plan ٣.٦) leaves no way to flip a live
+    # note to is_deleted after the fact, so the voided row is inserted with the flag set.
     assert report["summary"]["return_count"] == 1
     assert report["figures"]["return_value"]["value"] == "30.00"
     excluded = report["excluded"]
     assert excluded["voided_count"] == 1
     assert excluded["voided_value"] == str(voided.total)
-    assert str(kept.id) != str(voided.id)
+    assert str(kept.id) != str(copy_id)

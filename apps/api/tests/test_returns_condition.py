@@ -829,16 +829,18 @@ async def test_a_restocked_line_names_its_lot_and_a_line_with_no_batch_says_so(
     assert line["lot"] == batch.batch_number
     assert line["expiry"] == batch.expiry_date.isoformat()
 
-    # And a line that came from no batch keeps that fact rather than inventing an empty lot.
-    await db_session.execute(
-        text("UPDATE return_items SET batch_id = NULL WHERE return_id = :r"), {"r": credit.id}
-    )
-    await db_session.commit()
-    after = await return_service.get_return(db_session, credit.id)
-    bare = after["items"][0]
-    assert bare["batch_id"] is None
-    assert bare["lot"] is None
-    assert bare["expiry"] is None
+    # And the lot a line names can no longer be rewritten to fabricate the unbatched case
+    # (plan ٣.٦): which lot a unit went back into is part of the money trail, and a return line
+    # that could be re-pointed at another lot is a return line whose cost can be re-pointed too.
+    # The real unbatched case - a slice from an oversold sale - is written by the product at
+    # insert time; what the guard removes is the ability to reach it afterwards by UPDATE.
+    with pytest.raises(DBAPIError) as refused:
+        async with db_session.begin_nested():
+            await db_session.execute(
+                text("UPDATE return_items SET batch_id = NULL WHERE return_id = :r"),
+                {"r": credit.id},
+            )
+    assert "append-only" in str(refused.value)
 
 
 async def test_a_write_off_exactly_at_the_damaged_count_succeeds(

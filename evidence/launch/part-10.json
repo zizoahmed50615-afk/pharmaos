@@ -1,0 +1,27 @@
+{
+  "part": "10",
+  "measured_at": "",
+  "kind": "test-run",
+  "command": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q",
+  "git_sha": "d3c7431ffd1fd4bf3f75be862083e6ad469c8add",
+  "pytest_version": "pytest 9.1.1",
+  "junit": "part-10.junit.xml",
+  "junit_sha256": "36da54c7ef66ebfa5d55db9cd4a24712fdaac029ff02f44bab93a362b4b495c4",
+  "passed": [
+    "test_a_hand_edited_evidence_file_stops_matching_its_run",
+    "test_a_missing_measurement_is_not_measured_and_never_green",
+    "test_a_named_test_missing_from_a_run_is_red_not_measured",
+    "test_a_run_that_failed_is_red_not_green",
+    "test_an_assertion_that_does_not_hold_is_red",
+    "test_an_empty_population_refuses_to_answer",
+    "test_an_unreadable_measurement_is_not_a_pass",
+    "test_green_everywhere_is_the_only_way_to_launch",
+    "test_the_conditions_are_read_from_the_plan_itself",
+    "test_the_interaction_check_is_printed_as_not_a_gate_with_its_reason",
+    "test_the_owner_stopped_runner_is_blocked_and_quoted_not_green",
+    "test_the_producer_refuses_a_part_with_no_proofs",
+    "test_the_same_binding_accepts_a_real_measurement"
+  ],
+  "failed": [],
+  "source": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q — 13 passed, 0 failed, no timestamp (git d3c7431ffd1f)"
+}

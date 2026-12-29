@@ -1,0 +1,247 @@
+"""The launch gate's own instrument test: it must never answer green over nothing.
+
+Every test here is one arm of the rule that makes Part 10 worth building. The failure this file
+guards against is the one the tree kept producing tonight: an instrument that measured nothing
+and exited 0. So each arm pairs the refusal with the acceptance, because a gate that answers
+«لا تطلق» to everything and a gate that answers «أطلق» to everything both pass a one-armed test.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import launch_gate as gate  # noqa: E402
+
+PLAN = """# خطة
+
+## ٧. الجزء ٣: رقم واحد للمال
+
+**شرط الخروج:** رقم الضريبة من Z ومن الحزمة ومن الإيصال هو الرقم نفسه.
+
+## ٩. الجزء ٥: المستند لكل قرش
+
+**شرط الخروج:** كل قرش له مستند.
+
+## ١٤. الجزء ١٠: بوابة الإطلاق
+
+**شرط الخروج:** ملف إطلاق واحد فيه شرط خروج كل جزء ونتيجته ودليله.
+"""
+
+
+def _plan(tmp_path: Path) -> Path:
+    path = tmp_path / "plan.md"
+    path.write_text(PLAN, encoding="utf-8")
+    return path
+
+
+def _measurement(directory: Path, name: str, payload: dict[str, object]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / name).write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+
+def _gate(monkeypatch: pytest.MonkeyPatch, requires: list[str]) -> None:
+    monkeypatch.setattr(
+        gate, "BINDINGS", {"3": {"file": "part-3.json", "requires": requires}}, raising=True
+    )
+    monkeypatch.setattr(gate, "NOT_GATES", {}, raising=True)
+    monkeypatch.setattr(gate, "BLOCKED_BY_RUNNER", {}, raising=True)
+
+
+def test_the_conditions_are_read_from_the_plan_itself(tmp_path: Path) -> None:
+    conditions = gate.read_conditions(_plan(tmp_path))
+    assert [c.part for c in conditions] == ["3", "5", "10"]
+    assert "رقم الضريبة" in conditions[0].text
+
+
+def test_a_missing_measurement_is_not_measured_and_never_green(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gate(monkeypatch, ["test_a"])
+    result = gate.evaluate(evidence_dir=tmp_path / "none", plan=_plan(tmp_path))
+    row = result["rows"][0]
+    assert row["verdict"] == gate.NOT_MEASURED, row
+    assert result["decision"] == "لا تطلق"
+    assert "not measured" in result["reason"]
+
+
+def test_the_same_binding_accepts_a_real_measurement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other arm: the refusal above is not a gate that refuses everything."""
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {"passed": ["test_a"], "source": "pytest — run 1", "measured_at": "2026-12-30T01:00"},
+    )
+    result = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))
+    assert result["rows"][0]["verdict"] == gate.GREEN, result["rows"][0]
+    assert result["rows"][0]["evidence"] == "pytest — run 1"
+
+
+def test_a_named_test_missing_from_a_run_is_red_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run happened and the proof is not in it - a different fact from no run at all."""
+    _gate(monkeypatch, ["test_a", "test_b"])
+    evidence = tmp_path / "evidence"
+    _measurement(evidence, "part-3.json", {"passed": ["test_a"], "source": "pytest — run 1"})
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED, row
+    assert "test_b" in row["detail"]
+
+
+def test_an_assertion_that_does_not_hold_is_red(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {
+            "passed": ["test_a"],
+            "source": "pytest — run 1",
+            "assertions": {"input_vat": {"expected": "140.00", "actual": "0.00"}},
+        },
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED
+    assert "input_vat" in row["detail"]
+
+
+def test_an_empty_population_refuses_to_answer(tmp_path: Path) -> None:
+    empty = tmp_path / "empty.md"
+    empty.write_text("# خطة بلا شروط\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as refused:
+        gate.evaluate(evidence_dir=tmp_path, plan=empty)
+    assert "empty population" in str(refused.value)
+
+
+def test_an_unreadable_measurement_is_not_a_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    (evidence / "part-3.json").write_text("{not json", encoding="utf-8")
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.NOT_MEASURED
+
+
+def test_the_owner_stopped_runner_is_blocked_and_quoted_not_green(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gate, "BLOCKED_BY_RUNNER", {"3": "٠.٣"}, raising=True)
+    result = gate.evaluate(evidence_dir=tmp_path, plan=_plan(tmp_path))
+    row = result["rows"][0]
+    assert row["verdict"] == gate.BLOCKED_BY_OWNER
+    assert gate.RUNNER_ORDER in row["detail"], "the owner's order must be quoted, not paraphrased"
+    assert result["decision"] == "لا تطلق", "a stopped runner is not a launch"
+
+
+def test_the_interaction_check_is_printed_as_not_a_gate_with_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gate, "NOT_GATES", {"3": "قرار ٢.٩: عدد غير متحقق"}, raising=True)
+    row = gate.evaluate(evidence_dir=tmp_path, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.NOT_A_GATE
+    assert "٢.٩" in row["detail"]
+
+
+def test_green_everywhere_is_the_only_way_to_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """And the decision is derived: nothing in the code can type «أطلق»."""
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    for name in ("part-3.json",):
+        _measurement(evidence, name, {"passed": ["test_a"], "source": "run"})
+    monkeypatch.setattr(
+        gate,
+        "BINDINGS",
+        {
+            "3": {"file": "part-3.json", "requires": ["test_a"]},
+            "5": {"file": "part-5.json", "requires": ["test_a"]},
+            "10": {"file": "part-10.json", "requires": ["test_a"]},
+        },
+        raising=True,
+    )
+    _measurement(evidence, "part-5.json", {"passed": ["test_a"], "source": "run"})
+    _measurement(evidence, "part-10.json", {"passed": ["test_a"], "source": "run"})
+    assert gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["decision"] == "أطلق"
+
+    # One part with nothing measured is enough to stop it.
+    (evidence / "part-5.json").unlink()
+    result = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))
+    assert result["decision"] == "لا تطلق"
+    assert result["counts"][gate.NOT_MEASURED] == 1
+
+
+def test_a_hand_edited_evidence_file_stops_matching_its_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The arm that stops the gate being decoration: evidence must match a run, not a claim.
+
+    The producer writes pytest's junit beside the evidence and records its sha256. Here the
+    junit is written, the evidence is honest, the gate is green - and then the junit is edited,
+    which is exactly what someone hand-writing a passing file would leave behind.
+    """
+    import hashlib
+
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    junit = evidence / "part-3.junit.xml"
+    junit.write_text('<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_a"/></testsuite>')
+    (evidence / "part-3.json").write_text(
+        json.dumps(
+            {
+                "passed": ["test_a"],
+                "source": "run",
+                "junit": junit.name,
+                "junit_sha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]["verdict"] == (
+        gate.GREEN
+    )
+
+    junit.write_text('<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_b"/></testsuite>')
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED, row
+    assert "sha256" in row["detail"]
+
+
+def test_a_run_that_failed_is_red_not_green(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {"passed": ["test_a"], "failed": ["test_c"], "source": "run"},
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED
+    assert "test_c" in row["detail"]
+
+
+def test_the_producer_refuses_a_part_with_no_proofs(tmp_path: Path) -> None:
+    """No proofs is not an empty evidence file: it is a refusal."""
+    import record_launch_evidence as producer
+
+    with pytest.raises(SystemExit) as refused:
+        producer.record("99", evidence_dir=tmp_path)
+    assert "no proofs" in str(refused.value)
+    assert list(tmp_path.iterdir()) == []

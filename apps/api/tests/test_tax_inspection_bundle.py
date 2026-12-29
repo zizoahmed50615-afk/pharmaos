@@ -111,11 +111,16 @@ async def test_the_bundle_carries_the_periods_vat_and_proves_its_own_files(
     assert filename.startswith("tax-bundle_") and filename.endswith(".zip")
 
     members = _members(payload)
+    # RETURNS ARE THEIR OWN REGISTER AND THE RATES ARE SEPARATED (plan ٣.٣ / ٣.٩), and a day
+    # that changed after its close says so in a register of its own (plan ٣.٤/٣.٥).
     assert set(members) == {
         "README.txt",
         "manifest.json",
         "purchases_register.csv",
+        "returns_register.csv",
         "sales_register.csv",
+        "settlements_register.csv",
+        "vat_by_rate.csv",
         "vat_summary.csv",
     }
 
@@ -127,7 +132,7 @@ async def test_the_bundle_carries_the_periods_vat_and_proves_its_own_files(
             text("""
                 SELECT COALESCE(SUM(tax_amount), 0) FROM invoices
                 WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'
-                  AND created_at::date = CURRENT_DATE
+                  AND business_day = CURRENT_DATE
                 """),
             {"b": branch.id},
         )

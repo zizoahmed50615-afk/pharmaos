@@ -256,8 +256,19 @@ async def create_purchase_order(
     lines: list[PurchaseLineIn],
     expected_date: dt.date | None = None,
     notes: str | None = None,
+    tax_amount: Decimal | None = None,
 ) -> tuple[PurchaseOrder, list[PurchaseItem]]:
-    """Create a DRAFT purchase order with its lines; amounts computed server-side."""
+    """Create a DRAFT purchase order with its lines; amounts computed server-side.
+
+    INPUT VAT IS CAPTURED, NOT COMPUTED (plan ٣.٨ / ٥.٧, the same work stated twice). This
+    function wrote `tax_amount = Decimal("0")` on every order, so the tax bundle declared zero
+    input VAT for a year of purchases - the largest number in the inspection file was the one
+    nobody had entered. The number is now typed in from the distributor's invoice at entry,
+    stored as given, and shown; the product takes no position on whether it is deductible,
+    because that is the pharmacy's tax position and its accountant's call, not a rule this tree
+    can encode. `subtotal` stays the cost basis (purchase_price is net of it), and the order's
+    `total` is what the distributor billed, which is also the debt the ledger posts.
+    """
     if not lines:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="At least one line is required.")
 
@@ -293,6 +304,13 @@ async def create_purchase_order(
         # batches (batches are the smallest-unit ledger — CLAUDE.md).
         await catalog_service.smallest_unit_factor(session, line.medication_id, pkg.level)
 
+    # The distributor's invoice tax, as typed. Absent means zero: an order entered before this
+    # field existed carries none, and defaulting to zero is the honest reading of "nobody wrote
+    # one down" - the defect was that the code could not be told otherwise.
+    tax = Decimal(tax_amount or 0).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if tax < 0:
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Tax cannot be negative.")
+
     # unit_cost keeps 4 dp; money TOTALS round once, per line, to the cent.
     subtotal = sum(
         (
@@ -315,8 +333,9 @@ async def create_purchase_order(
             expected_date=expected_date,
             currency_code=branch.currency_code,
             subtotal=subtotal,
-            tax_amount=Decimal("0"),
-            total=subtotal,
+            tax_amount=tax,
+            # WHAT THE DISTRIBUTOR BILLED, tax included - the payable the ledger posts.
+            total=(subtotal + tax).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
             notes=notes,
             created_by=actor.id,
             updated_by=actor.id,

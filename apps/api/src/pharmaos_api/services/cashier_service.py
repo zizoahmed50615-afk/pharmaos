@@ -49,7 +49,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, CashMovement, CashSession, Till, User
-from pharmaos_api.services import anchor_log_service, audit_service, idempotency, numbering
+from pharmaos_api.services import (
+    anchor_log_service,
+    audit_service,
+    idempotency,
+    numbering,
+    tax_service,
+)
 from pharmaos_api.timeutil import pharmacy_today
 
 _ZERO = Decimal("0.00")
@@ -912,6 +918,48 @@ async def close_session(
     return cash_session
 
 
+async def document_day_is_closed(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    day: dt.date,
+    cash_session_id: uuid.UUID | None = None,
+) -> bool:
+    """Was this day already counted and closed — i.e. was its total announced?
+
+    The question a later correction has to ask before it touches a number somebody has
+    already read. Two shapes, one answer:
+
+    * the document knows its drawer — the drawer's own status decides, open or closed;
+    * it does not (a sale rung up outside any session) — the day is closed when the branch
+      had drawers that day and every one of them is closed. A day with no drawer at all was
+      never announced by a count, so nothing is being rewritten.
+
+    Used by cancellation_service to decide whether a cancellation is a settlement (plan
+    ٣.٤/٣.٥) and by expense_service for the period lock on an expense (plan ٣.٧).
+    """
+    if cash_session_id is not None:
+        status = (
+            await session.execute(
+                select(CashSession.status).where(CashSession.id == cash_session_id)
+            )
+        ).scalar_one_or_none()
+        if status is not None:
+            return bool(status == "closed")
+    counts = (
+        await session.execute(
+            text("""
+                SELECT COUNT(*) FILTER (WHERE status = 'open'), COUNT(*)
+                FROM cash_sessions
+                WHERE branch_id = :b AND business_day = :d AND NOT is_deleted
+                """),
+            {"b": branch_id, "d": day},
+        )
+    ).one()
+    open_count, total = int(counts[0]), int(counts[1])
+    return total > 0 and open_count == 0
+
+
 async def list_sessions(
     session: AsyncSession,
     *,
@@ -1180,30 +1228,65 @@ async def day_report(
                   AND m.reason_code = 'supplier_payment'
                 """).bindparams(b=branch_id, d=day))).one()
 
+    # AN EXPENSE REVERSED AFTER THE DAY CLOSED IS NAMED, not folded into the day's total
+    # (plan ٣.٧). The reversal keeps the day it corrects - the ledger's pairing rule forces that,
+    # and it is what makes the branch total net to zero - so the day's expense figure moves. What
+    # must not happen is that it moves with nothing to read: this counts the reversals written
+    # after the last drawer of that day was counted, which is exactly the set that changed an
+    # announced number.
+    late_reversal_row = (
+        await session.execute(
+            text("""
+                SELECT COUNT(*), COALESCE(SUM(e.amount), 0)
+                FROM expenses e
+                WHERE e.branch_id = :b AND NOT e.is_deleted
+                  AND e.expense_date = :d AND e.amount < 0
+                  AND e.created_at > COALESCE((
+                        SELECT MAX(cs.closed_at) FROM cash_sessions cs
+                        WHERE cs.branch_id = :b AND cs.business_day = :d
+                          AND NOT cs.is_deleted AND cs.status = 'closed'
+                      ), 'infinity'::timestamptz)
+                """),
+            {"b": branch_id, "d": day},
+        )
+    ).one()
+    late_reversal_count = int(late_reversal_row[0])
+    late_reversal_total = _q2(Decimal(late_reversal_row[1]))
+
     cash_exp_n, cash_exp = _expense_bucket("cash")
     card_exp_n, card_exp = _expense_bucket("card")
     bank_exp_n, bank_exp = _expense_bucket("bank_transfer")
     total_expenses = _q2(cash_exp + card_exp + bank_exp)
 
-    vat_row = (
+    # THE DAY'S VAT, FROM THE ONE TAX FUNCTION (plan ٣.١). It used to be summed here,
+    # summed again in the inspection bundle with a different scope, and printed a third
+    # time by the receipt. `vat_totals` reads the per-line snapshot, keeps returns as
+    # their own component (plan ٣.٣) and carries the rate breakdown (plan ٣.٩), so the Z,
+    # the bundle and the paper cannot answer the same question three ways.
+    vat = await tax_service.vat_totals(session, branch_id=branch_id, date_from=day, date_to=day)
+    vat_sales = _q2(vat.sales_vat)
+    vat_returns = _q2(vat.returns_vat)
+    # THE DAY CHANGED AFTER IT WAS ANNOUNCED (plan ٣.٤/٣.٥). An invoice cancelled after its
+    # drawer closed leaves this day's sales, and its cancellation is a numbered settlement
+    # document on this day naming exactly that difference. The day therefore reports three
+    # figures: what is true now, the settlements that moved it, and what was announced at
+    # the close - a number that changed silently is a number nobody can trust again.
+    settlement_row = (
         await session.execute(
-            text(
-                "SELECT COALESCE(SUM(tax_amount), 0) FROM invoices"
-                " WHERE branch_id = :b AND NOT is_deleted AND status = 'completed'"
-                "   AND business_day = :d"
-            ).bindparams(b=branch_id, d=day)
+            text("""
+                SELECT COUNT(*), COALESCE(-SUM(total), 0)
+                FROM invoice_cancellations
+                WHERE branch_id = :b AND NOT is_deleted AND business_day = :d
+                  AND settlement_number IS NOT NULL
+                """),
+            {"b": branch_id, "d": day},
         )
-    ).scalar_one()
-    vat_ret_row = (
-        await session.execute(
-            text(
-                "SELECT COALESCE(SUM(tax_amount), 0) FROM returns"
-                " WHERE branch_id = :b AND NOT is_deleted AND business_day = :d"
-            ).bindparams(b=branch_id, d=day)
-        )
-    ).scalar_one()
-    vat_sales = Decimal(str(vat_row))
-    vat_returns = Decimal(str(vat_ret_row))
+    ).one()
+    settlement_count = int(settlement_row[0])
+    # NEGATIVE: the cancellation takes the invoice out of the day, so the document that names the
+    # change names a reduction. `invoice_cancellations.total` stays what it always was - the amount
+    # that was undone - and the sign is the report's, not the record's.
+    settlements_total = _q2(Decimal(settlement_row[1]))
 
     # E-RECEIPT STATE OF THE DAY, in the header where the branch and the date already
     # are. One vocabulary with the sale screen (receipt_service's states), and one
@@ -1270,6 +1353,11 @@ async def day_report(
         "expenses_card": {"count": card_exp_n, "total": str(card_exp)},
         "expenses_bank_transfer": {"count": bank_exp_n, "total": str(bank_exp)},
         "total_expenses": str(total_expenses),
+        # Of which reversed after this day was closed: the part that moved an announced figure.
+        "expenses_reversed_after_close": {
+            "count": late_reversal_count,
+            "total": str(late_reversal_total),
+        },
         "drawer_cash_in": {"count": int(mv[0]), "total": str(_q2(Decimal(mv[1])))},
         "drawer_cash_out": {"count": int(mv[2]), "total": str(_q2(Decimal(mv[3])))},
         # Part of drawer_cash_out, printed beside it so the Z answers "where did the cash go".
@@ -1305,6 +1393,26 @@ async def day_report(
         "vat_on_sales": str(_q2(vat_sales)),
         "vat_on_returns": str(_q2(vat_returns)),
         "vat_net": str(_q2(vat_sales - vat_returns)),
+        # THE RATES, SEPARATED (plan ٣.٩): a total per rate, each labelled from the branch's
+        # own tax profile, so a pharmacist filing two rates can read each one instead of a
+        # single number that adds a 14% line to an exempt one.
+        "vat_by_rate": [
+            {
+                "rate": str(bucket.rate),
+                "rate_class": vat.rate_class(bucket.rate),
+                "sales_net": str(_q2(bucket.sales_net)),
+                "sales_vat": str(_q2(bucket.sales_vat)),
+                "returns_net": str(_q2(bucket.returns_net)),
+                "returns_vat": str(_q2(bucket.returns_vat)),
+                "net_vat": str(_q2(bucket.net_vat)),
+            }
+            for bucket in vat.by_rate
+        ],
+        "standard_vat_rate": str(vat.standard_rate) if vat.standard_rate is not None else None,
+        "medicine_vat_rate": str(vat.medicine_rate) if vat.medicine_rate is not None else None,
+        # What moved this day after it closed, and what it said when it closed.
+        "settlements": {"count": settlement_count, "total": str(settlements_total)},
+        "total_sales_as_announced": str(_q2(total_sales - settlements_total)),
         "total_sales": str(total_sales),
     }
 

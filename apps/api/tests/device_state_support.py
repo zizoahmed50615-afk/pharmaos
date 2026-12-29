@@ -10,12 +10,14 @@ point at those tills, and that is where three guards meet:
   the Z report it produced was filed against that counter — so the old "unlink
   the sessions first" reset is exactly the update the guard now refuses;
 * the money ledgers (invoices, payments, ledger entries) are append-only, so a
-  session that a sale or a drawer movement references cannot be deleted either.
+  session that a sale or a drawer movement references cannot be deleted either;
+* since plan ٣.٦ `cash_sessions` is one of those ledgers: no role deletes a drawer row,
+  referenced or not (20261230000100).
 
-So the reset removes what can be removed and retires what cannot: sessions
-nothing references are deleted, unreferenced tills are deleted, and a till still
-pinned by a closed session that carries money history is soft-deleted and given
-a parked address. Nothing here relaxes a guard — the guards are the point.
+So the reset removes what can be removed and retires what cannot: unreferenced
+tills are deleted, and every till still pinned by a session — closed or not — is
+soft-deleted and given a parked address. Nothing here relaxes a guard — the
+guards are the point.
 """
 
 from sqlalchemy import text
@@ -39,8 +41,11 @@ _NOT_REFERENCED = " AND ".join(
 )
 
 _CLEAR_STATEMENTS: tuple[str, ...] = (
-    # 1. drawer rows whose history is nothing but the session itself
-    f"DELETE FROM cash_sessions s WHERE s.till_id IS NOT NULL AND {_NOT_REFERENCED}",  # noqa: S608
+    # 1. THE DRAWER ROWS ARE NOT DELETED ANY MORE (plan ٣.٦, 20261230000100). `cash_sessions`
+    # is a money table and now carries the family's delete guard, so this reset - which ran as
+    # the owner, before the guard existed - is refused. That is the guard working, not a test
+    # to relax: a closed shift is the Z report that was printed, and nothing deletes it. What
+    # the till tests actually need is the ADDRESS, and step 2 does that.
     # 2. tills nothing points at any more
     "DELETE FROM tills t WHERE NOT EXISTS "
     "(SELECT 1 FROM cash_sessions s WHERE s.till_id = t.id)",

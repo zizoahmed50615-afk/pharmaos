@@ -165,6 +165,32 @@ async def _active_category_or_422(session: AsyncSession, category_id: uuid.UUID)
     return category
 
 
+async def _refuse_a_closed_day(
+    session: AsyncSession, *, branch_id: uuid.UUID, expense_date: dt.date
+) -> None:
+    """A closed day takes no new expense (plan ٣.٧).
+
+    The period lock, applied to the one table it was written for. A day whose drawers have been
+    counted and closed has a total somebody has read; adding a row to it afterwards rewrites that
+    total with no document behind the change. A correction of an expense that already sits in a
+    closed day is a REVERSING ENTRY (the ledger's own rule), and the replacement it posts belongs
+    to the open period - so this refuses the row, not the correction, and names the day to use.
+    """
+    closed = await cashier_service.document_day_is_closed(
+        session, branch_id=branch_id, day=expense_date
+    )
+    if closed:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message=(
+                f"{expense_date.isoformat()} is closed: its drawer was counted and its totals "
+                "were reported. A new expense cannot be posted into a closed day - date it in "
+                "the open period, or correct the closed day's own row with a reversing entry."
+            ),
+        )
+
+
 async def create_expense(
     session: AsyncSession,
     *,
@@ -185,6 +211,7 @@ async def create_expense(
     if branch is None or branch.is_deleted:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown branch.")
     await _active_category_or_422(session, expense_category_id)
+    await _refuse_a_closed_day(session, branch_id=branch_id, expense_date=expense_date)
 
     # F-05: an expense is money out; a retry must not book it twice.
     idem_fingerprint: str | None = None
@@ -456,6 +483,14 @@ async def update_expense(
     if "description" in changes:
         val = changes["description"]
         merged["description"] = str(val).strip() or None if val else None
+
+    # THE PERIOD LOCK ON THE EXPENSE (plan ٣.٧). The row in a closed day is corrected by the
+    # reversing pair below, never by an edit; the CORRECTED row it produces is a new expense, and
+    # a new expense may not be posted into a day that has already been announced. The refusal
+    # lands before the reversal is written, so a refused correction leaves no orphan entry.
+    await _refuse_a_closed_day(
+        session, branch_id=expense.branch_id, expense_date=merged["expense_date"]
+    )
 
     # The drawer only pays the DIFFERENCE. The reversal puts the old amount back, so
     # the cash actually leaving the drawer is what the correction adds - and when the

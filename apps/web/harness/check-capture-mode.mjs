@@ -36,10 +36,25 @@ mkdirSync(OUT_DIR, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function withTab(width, height, fn) {
+// CHROME TAKES LONGER THAN 18 SECONDS TO OPEN ITS DEVTOOLS PORT ON A COLD RUNNER, AND A GATE THAT NEVER
+// ATTACHED HAS NOT MEASURED ANYTHING. Measured 29 Dec 2026, run 52602372287: this gate is the first in its
+// job to spawn chrome, it waited 18s, threw "no chrome target", and the job reported a FAILED rendered gate -
+// while the eleven chrome gates after it in that same job passed on that same runner minutes later, and the
+// same job passed all fourteen on the same image fifteen minutes after that. So the failure is a cold-start
+// timing one and not a property of the page, the tree or the repository; it had never been seen because the
+// throw path had never been exercised on the old repo. The launch is now retried once on a fresh port, each
+// attempt waits 30s, chrome's own stderr is kept instead of discarded, and a launch that still cannot attach
+// exits 78 (EX_CONFIG) - "this gate could not measure here" is a different sentence from "the page moved",
+// and the workflow already reads 78 as NOT RUN rather than as a failed gate.
+const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
+const ATTACH_ATTEMPTS = 2;
+const ATTACH_POLLS = 150; // 150 x 200ms = 30s per attempt
+
+async function attach(width, height) {
   const PORT = 9200 + Math.floor(Math.random() * 120);
+  const said = [];
   const chrome = spawn(
-    process.env.CHROME ?? '/usr/bin/google-chrome-stable',
+    CHROME,
     [
       '--headless=new',
       '--no-sandbox',
@@ -49,10 +64,11 @@ async function withTab(width, height, fn) {
       `--window-size=${width},${height}`,
       `file://${OUT}/page.html?theme=light&page=${page}`,
     ],
-    { stdio: 'ignore' },
+    { stdio: ['ignore', 'ignore', 'pipe'] },
   );
+  chrome.stderr.on('data', (chunk) => said.push(String(chunk)));
   let ws;
-  for (let i = 0; i < 90; i += 1) {
+  for (let i = 0; i < ATTACH_POLLS; i += 1) {
     try {
       const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
@@ -67,8 +83,31 @@ async function withTab(width, height, fn) {
   }
   if (!ws) {
     chrome.kill();
-    throw new Error('no chrome target');
+    return { ws: null, chrome: null, said: said.join('').trim() };
   }
+  return { ws, chrome, said: '' };
+}
+
+async function withTab(width, height, fn) {
+  let attached = null;
+  for (let attempt = 1; attempt <= ATTACH_ATTEMPTS && !attached; attempt += 1) {
+    const tried = await attach(width, height);
+    if (tried.ws) {
+      attached = tried;
+      continue;
+    }
+    const why = tried.said ? tried.said.split('\n').slice(-3).join(' | ') : 'chrome said nothing';
+    console.error(
+      `capture-mode: attempt ${attempt} of ${ATTACH_ATTEMPTS} opened no DevTools target on ${CHROME} - ${why}`,
+    );
+  }
+  if (!attached) {
+    console.error(
+      `NOT RUN  capture-mode could not attach to a browser after ${ATTACH_ATTEMPTS} attempts (exit 78: the gate has nothing to measure in this environment, and that is not a finding about the page)`,
+    );
+    process.exit(78);
+  }
+  const { ws, chrome } = attached;
   let id = 0;
   const pending = new Map();
   const send = (method, params = {}) =>

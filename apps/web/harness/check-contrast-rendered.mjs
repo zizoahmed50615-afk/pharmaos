@@ -405,6 +405,14 @@ async function sweepOnce() {
   let totalUnverified = 0;
   let failures = 0;
   const failedRows = new Set();
+  // A ROW THAT COULD NOT ATTACH TO A BROWSER HAS NOT BEEN MEASURED, AND THAT IS NOT A FAILING ROW. Measured
+  // 29 Dec 2026, run 52602372287: run 1 of 5 recorded "reports/default at 390px: no chrome target" and the
+  // sweep reported UNSTABLE - "the same tree produced 2 different failing sets" - when runs 2, 3, 4 and 5
+  // each measured that same row and found 58 text nodes with none below 4.5:1. The instrument could not
+  // attach once and manufactured an instability verdict out of it. The attach failure is a cold-start
+  // timing one, not a property of the page, the tree or the repository: the same job passed all fourteen
+  // rendered gates on the same image fifteen minutes later.
+  const unmeasuredRows = new Set();
   let totalMeasured = 0;
   for (const page of PAGES) {
     const seen = new Map();
@@ -415,6 +423,10 @@ async function sweepOnce() {
         const where = `${page}/${state.name} at ${W}px`;
         if (data.error) {
           console.log(`${where}: ${data.error}`);
+          if (data.error === 'no chrome target') {
+            unmeasuredRows.add(where);
+            continue;
+          }
           failures += 1;
           failedRows.add(where);
           continue;
@@ -508,6 +520,7 @@ async function sweepOnce() {
     totalMeasured,
     totalUnverified,
     failedRows: [...failedRows].sort(),
+    unmeasuredRows: [...unmeasuredRows].sort(),
   };
 }
 
@@ -538,6 +551,49 @@ for (let i = 0; i < REPEAT; i += 1) {
         (run.failedRows.length ? ` - ${run.failedRows.join(', ')}` : ''),
     );
   }
+}
+
+const unmeasured = [...new Set(runs.flatMap((r) => r.unmeasuredRows ?? []))];
+if (unmeasured.length) {
+  // NOT RUN IS A STATE, NOT A PASS. An unmeasured row cannot make a sweep green, and it cannot make one
+  // UNSTABLE either: both would be sentences about a page the instrument never saw. The record says
+  // not_run, the register row prints the word back and answers NOT RUN, and the exit code is 78 (EX_CONFIG).
+  console.log(
+    `\nNOT RUN  ${unmeasured.length} page-state-width row(s) never attached to a browser over ${REPEAT} run(s); ` +
+      'this sweep measured the rest and cannot certify any of it as green:',
+  );
+  for (const row of unmeasured) console.log(`  ${row}`);
+  if (RECORD) {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(
+      RECORD,
+      `${JSON.stringify(
+        {
+          taken_at: new Date().toISOString(),
+          sha: (() => {
+            try {
+              return execFileSync('git', ['rev-parse', '--short=8', 'HEAD'], {
+                cwd: HERE,
+                encoding: 'utf8',
+                timeout: 10000,
+              }).trim();
+            } catch {
+              return 'unknown';
+            }
+          })(),
+          runs: REPEAT,
+          verdict: 'not_run',
+          unmeasured,
+          sets: [...new Set(runs.map((r) => r.failedRows.join(' | ')))],
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    );
+    console.log(`recorded not_run to ${RECORD}`);
+  }
+  process.exit(78);
 }
 
 const signatures = runs.map((r) => r.failedRows.join(' | '));

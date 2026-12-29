@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from pharmaos_api.models.base import Base, IdempotentMovementMixin, MandatoryColumnsMixin
+from pharmaos_api.timeutil import pharmacy_today
 
 
 class MedicationBatch(MandatoryColumnsMixin, Base):
@@ -70,6 +71,14 @@ class StockMovement(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     batch_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("medication_batches.id"), nullable=False
     )
+    #: THE DAY THIS MOVEMENT BELONGS TO (20261229001300), recorded at issue from the same rule a
+    #: sale and a cash session use, instead of being derived from created_at at read time. A value
+    #: derived at read time moves when the thing it derives from moves: created_at::date resolves
+    #: against whatever zone the connection carries, so correcting a pharmacy's zone would re-file
+    #: last month's write-offs and change a closed month's P&L.
+    business_day: Mapped[dt.date] = mapped_column(
+        Date, nullable=False, default=pharmacy_today, server_default=text("(now())::date")
+    )
     movement_type: Mapped[str] = mapped_column(String(30), nullable=False)
     quantity_delta: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
     reference_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
@@ -116,6 +125,11 @@ class CashSession(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     counted_cash: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     discrepancy: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     closing_notes: Mapped[str | None] = mapped_column(String, nullable=True)
+    #: THE SHEET AS IT WAS PRINTED AT CLOSE (20261229001400). The session's summary, stored when the
+    #: drawer closed, so a Z reprinted a month later is the document that was signed rather than a
+    #: live recomputation of the same shift. NULL while the drawer is open, and on sessions closed
+    #: before the column existed - those keep the frozen expected_cash they always had.
+    z_document: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class CashMovement(MandatoryColumnsMixin, IdempotentMovementMixin, Base):

@@ -562,6 +562,50 @@ async def profit_loss_report(
                 """).bindparams(b=branch_id, f=date_from, t=date_to))).all()  # noqa: S608
     expenses_by_bucket = {_bucket(r): Decimal(str(r[1])) for r in exp_rows}
 
+    # 5b) STOCK LOSS, AS ITS OWN LINE AND AT THE BATCH'S COST (5.12). A box that expires or is
+    # written off damaged leaves the shelf and returns nothing: before this it reduced no line of
+    # the P&L at all, so a month of expiry looked exactly like a month of good trading. Valued at
+    # the batch's own purchase_price - the cost that batch was received at - so the loss is what the
+    # pharmacy paid for it, not today's replacement price.
+    #
+    # THE DAY IS THE MOVEMENT'S OWN (20261229001300), recorded when it was written, not derived
+    # from created_at at read time: a derived day moves when the thing it derives from moves, so
+    # correcting a pharmacy's zone would re-file last month's write-offs and change a closed
+    # month's P&L. The column is written by the model's default (pharmacy_today, the same rule a
+    # sale uses) and backfilled once for the rows that predate it.
+    loss_row = (await session.execute(text("""
+                SELECT COALESCE(SUM(-sm.quantity_delta * mb.purchase_price), 0)
+                FROM stock_movements sm
+                JOIN medication_batches mb ON mb.id = sm.batch_id
+                WHERE sm.branch_id = :b AND NOT sm.is_deleted
+                  AND sm.movement_type = 'expiry_writeoff'
+                  AND sm.business_day >= :f AND sm.business_day <= :t
+                """).bindparams(b=branch_id, f=date_from, t=date_to))).scalar_one()
+    stock_loss = _q2(Decimal(str(loss_row)))
+
+    # 5c) THE DRAWER DIFFERENCES, AS THEIR OWN LINE (5.4/5.5). The frozen discrepancy on each closed
+    # session was never posted anywhere: staff_service summed it, alerts raised a critical
+    # alert, and
+    # no report carried the money - so a pharmacy could be short every month and no figure said so.
+    # Booked as an EXPENSE it would be indistinguishable from a purchase, and the first bad week
+    # would read as overspending; so it is its own line beside expenses_total, computed from the
+    # FROZEN discrepancy of closed sessions (never recomputed from live expected/counted values, or
+    # a session closed in March would report a different number in June). Signed convention, as
+    # agreed: a shortage is positive and an overage negative - «العجز موجب والزيادة سالبة».
+    diff_row = (await session.execute(text("""
+                SELECT COUNT(*), COALESCE(SUM(discrepancy), 0)
+                FROM cash_sessions
+                WHERE branch_id = :b AND NOT is_deleted AND status = 'closed'
+                  AND business_day >= :f AND business_day <= :t
+                """).bindparams(b=branch_id, f=date_from, t=date_to))).one()
+    cash_difference_count = int(diff_row[0])
+    # THE SIGN IS FLIPPED ON PURPOSE. cash_sessions.discrepancy is counted - expected, so a SHORT
+    # drawer is negative there; the agreed convention for this line is the opposite - «العجز موجب
+    # والزيادة سالبة», a shortage positive and an overage negative - because the owner reads it as a
+    # loss. Negating here keeps the stored figure as the drawer computed it and the report in the
+    # language the pharmacy agreed.
+    cash_differences = _q2(-Decimal(str(diff_row[1])))
+
     # 6) Sold-side per-item economics (top-N by profit happens in Python after
     #    returns are netted in — SQL-side LIMIT would miss high-profit items
     #    whose gross revenue is small). Per-line net revenue is
@@ -714,7 +758,7 @@ async def profit_loss_report(
     net_revenue = gross_sales_subtotal - refunds_subtotal
     net_cogs = cogs_sold - cogs_returned
     gross_profit = net_revenue - net_cogs
-    operating_profit = gross_profit - expenses_total
+    operating_profit = gross_profit - expenses_total - stock_loss - cash_differences
 
     invoice_count = sum(v[0] for v in sales_by_bucket.values())
     refund_count = sum(v[0] for v in refunds_by_bucket.values())
@@ -758,6 +802,12 @@ async def profit_loss_report(
             "gross_profit": str(_q2(gross_profit)),
             "gross_margin_percent": _margin_pct(gross_profit, net_revenue),
             "expenses_total": str(_q2(expenses_total)),
+            # WHAT LEFT THE SHELF WITHOUT SELLING (5.12): expiry and damage at the batch's cost.
+            "stock_loss": str(stock_loss),
+            # NO ZERO LINE (5.4/5.5): a month with no drawer difference carries no key at all, so a
+            # reader is never shown 0.00 beside the profit and left to wonder what it means.
+            **({"cash_differences": str(cash_differences)} if cash_difference_count else {}),
+            "cash_difference_sessions": cash_difference_count,
             "operating_profit": str(_q2(operating_profit)),
             "invoice_count": invoice_count,
             "refund_count": refund_count,

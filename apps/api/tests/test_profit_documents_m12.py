@@ -223,3 +223,121 @@ async def test_profit_reproduces_from_the_documents_across_a_price_change(
     assert costs[str(first.id)] == (Decimal("5.0000"), Decimal("5.0000")), costs
     assert costs[str(second.id)] == (Decimal("9.0000"), Decimal("9.0000")), costs
     print("\nPROFIT\n" + "\n".join(f"  {k:16} {v}" for k, v in shown.items() if k != "report"))
+
+
+# --- 5.12: stock loss is its own line in the P&L ------------------------------------------
+
+
+async def test_an_expired_box_reduces_profit_by_what_it_cost(
+    db_session: AsyncSession, seeded_user: dict, branch: Branch
+) -> None:
+    """A written-off box leaves the shelf and returns nothing - and the P&L says so.
+
+    Before 5.12 the loss reduced no line at all, so a month of expiry looked exactly like a month
+    of good trading. It is valued at the BATCH's cost - what the pharmacy paid for those units -
+    not at today's replacement price.
+    """
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    ids = await _make_pos_med(db_session)
+    batch_number = f"WO-{uuid.uuid4().hex[:6]}"
+    await inventory_service.receive_stock(
+        db_session,
+        actor=actor,
+        branch_id=branch.id,
+        medication_id=uuid.UUID(ids["med_id"]),
+        batch_number=batch_number,
+        expiry_date=pharmacy_today() + dt.timedelta(days=400),
+        quantity=Decimal("10"),
+        purchase_price=Decimal("7.50"),
+    )
+    batch_id = (
+        await db_session.execute(
+            text(
+                "SELECT id FROM medication_batches" " WHERE branch_id = :b AND batch_number = :n"
+            ).bindparams(b=branch.id, n=batch_number)
+        )
+    ).scalar_one()
+
+    before = await reporting_service.profit_loss_report(
+        db_session, branch_id=branch.id, date_from=pharmacy_today(), date_to=pharmacy_today()
+    )
+    # The lot is made past its date first: the expired write-off refuses a lot that has not reached
+    # it, and that refusal is the guard working. Both causes are `expiry_writeoff` movements and the
+    # P&L line covers both.
+    await db_session.execute(
+        text("UPDATE medication_batches SET expiry_date = CURRENT_DATE - 1 WHERE id = :id"),
+        {"id": batch_id},
+    )
+    await db_session.commit()
+    await inventory_service.write_off_expired(
+        db_session,
+        actor=actor,
+        batch_id=batch_id,
+        quantity=Decimal("4"),
+        reason="انتهاء الصلاحية",
+    )
+    after = await reporting_service.profit_loss_report(
+        db_session, branch_id=branch.id, date_from=pharmacy_today(), date_to=pharmacy_today()
+    )
+
+    # 4 units at the batch's 7.50 = 30.00, and it lands on the line the owner reads.
+    assert _d(after["summary"]["stock_loss"]) - _d(before["summary"]["stock_loss"]) == Decimal(
+        "30.00"
+    )
+    # And it REDUCES the profit rather than sitting beside it: the same 30.00 out of operating
+    # profit, all else equal.
+    assert _d(before["summary"]["operating_profit"]) - _d(
+        after["summary"]["operating_profit"]
+    ) == Decimal("30.00")
+
+
+# --- 5.4/5.5: the drawer differences are their own line, signed ---------------------------
+
+
+async def test_the_drawer_differences_are_one_signed_line_and_no_line_when_zero(
+    db_session: AsyncSession, seeded_user: dict, branch: Branch
+) -> None:
+    """One session short, one over, one exactly zero - and the line is the signed sum.
+
+    The frozen discrepancy was never posted anywhere: staff_service summed it and alerts raised, and
+    no report carried the money. Booked as an expense it would be indistinguishable from a purchase,
+    so it is its own line - and a month with no difference carries NO line rather than a 0.00 one.
+    """
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    today = pharmacy_today()
+
+    before = await reporting_service.profit_loss_report(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    assert "cash_differences" not in before["summary"], "a zero month printed a line"
+
+    async def _closed_session(counted: Decimal) -> None:
+        opened = await cashier_service.open_session(
+            db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("100.00")
+        )
+        # A SHORT DRAWER NEEDS A WRITTEN REASON to close at all - the product's own rule, and the
+        # reason the difference is a recorded fact rather than a silent one.
+        await cashier_service.close_session(
+            db_session,
+            actor=actor,
+            cash_session=opened,
+            counted_cash=counted,
+            notes="فرق في العد",
+        )
+
+    await _closed_session(Decimal("95.00"))  # 5.00 short  -> +5.00
+    await _closed_session(Decimal("103.00"))  # 3.00 over   -> -3.00
+    await _closed_session(Decimal("100.00"))  # exact       -> 0.00
+
+    after = await reporting_service.profit_loss_report(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    # THE SIGNED SUM, and it is the frozen discrepancy that produced it.
+    assert _d(after["summary"]["cash_differences"]) - _d(
+        before["summary"].get("cash_differences", "0")
+    ) == Decimal("2.00")
+    assert after["summary"]["cash_difference_sessions"] >= 3
+    # And it REDUCES the profit: the same 2.00 out of operating profit.
+    assert _d(before["summary"]["operating_profit"]) - _d(
+        after["summary"]["operating_profit"]
+    ) == Decimal("2.00")

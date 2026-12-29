@@ -609,7 +609,13 @@ async def session_report(
     return success_envelope(
         {
             "session": _session_json(row, closer),
-            "summary": _frozen_summary(row, await svc.session_summary(session, row)),
+            # THE STORED SHEET WINS (20261229001400). A closed session reports the document it
+            # printed; only a session that never stored one falls back to the live summary.
+            "summary": (
+                dict(row.z_document)
+                if row.z_document
+                else _frozen_summary(row, await svc.session_summary(session, row))
+            ),
             # Cash that left this drawer after it was counted, with the moment this report was
             # produced - the frozen figures stay frozen and the movement is visible beside them.
             "post_close": await svc.post_close_refunds(session, row, closer),

@@ -808,6 +808,12 @@ async def close_session(
     expected = Decimal(str(summary["expected_cash"]))
     counted = _q2(counted_cash)
     discrepancy = _q2(counted - expected)
+    # THE SHEET IS STORED HERE, AS IT WAS COMPUTED, THE MOMENT THE DRAWER CLOSES (20261229001400).
+    # session_summary is live by design - it is the drawer's running truth - so a Z printed a month
+    # later used to be a recomputation of the same shift with whatever had landed on it since. The
+    # frozen expected_cash and the post-close figure already told half of that story; this stores
+    # the whole document, so the paper and the row cannot disagree.
+    cash_session.z_document = dict(summary)
 
     # The owner's rule (accepted 2026-12-14 23:50): "shift close (cash
     # reconciliation, written reason for any difference)". A difference of any size

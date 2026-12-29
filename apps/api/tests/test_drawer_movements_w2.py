@@ -475,3 +475,50 @@ async def test_a_movement_carries_a_number_from_the_one_rule(
     # The sequence is the counter's: the second is one above the first.
     assert int(rows[1].rsplit("-", 1)[1]) == int(rows[0].rsplit("-", 1)[1]) + 1
     assert rows[0].split("-")[1] == pharmacy_today().strftime("%Y%m%d")
+
+
+# --- 5.11: a closed drawer reports the sheet it printed ------------------------------------
+
+
+async def test_a_closed_drawer_reports_the_sheet_it_printed(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """A Z reprinted a month later is the document that was signed, not a live recomputation.
+
+    expected_cash was already frozen at close, but the payment counts and the cash totals were
+    recomputed on every read - so a sheet opened later was the same shift seen through whatever had
+    landed on it since.
+    """
+    env = await _env(client, db_session, branch)
+    assert (await _move(client, env, "in", "50.00", "float_topup", "عهدة")).status_code == 200
+    await cashier_service.close_session(
+        db_session,
+        actor=env.seller,
+        cash_session=env.drawer,
+        counted_cash=Decimal("150.00"),
+    )
+
+    first = await client.get(f"/api/v1/cashier/sessions/{env.drawer.id}/report")
+    assert first.status_code == 200, first.text
+    printed = first.json()["data"]["summary"]
+    assert printed["cash_in_total"] == "50.00"
+
+    # Something lands on the closed session afterwards. The row is INSERTED, not updated: the
+    # ledger is append-only, which is why this is a movement and not an edit of one.
+    await db_session.execute(
+        text(
+            "INSERT INTO cash_movements"
+            " (branch_id, cash_session_id, direction, amount, reason_code, note)"
+            " VALUES (:b, :c, 'in', 25.00, 'other_in', 'عهدة بعد الإغلاق')"
+        ).bindparams(b=branch.id, c=env.drawer.id)
+    )
+    await db_session.commit()
+
+    again = await client.get(f"/api/v1/cashier/sessions/{env.drawer.id}/report")
+    assert again.status_code == 200, again.text
+    assert again.json()["data"]["summary"] == printed, "the reprint changed under the pharmacy"
+
+    # The control: the LIVE summary does move, so the assertion above is about the stored sheet and
+    # not about a movement that never landed.
+    live = await cashier_service.session_summary(db_session, env.drawer)
+    assert live["cash_in_total"] == "75.00"

@@ -38,7 +38,15 @@ from pharmaos_api.services import audit_service, idempotency
 from pharmaos_api.timeutil import pharmacy_today
 
 _CENTS = Decimal("0.01")
-_SIDES = {"customer", "supplier"}
+#: The two sides that name a party and post to that party's ledger.
+_PARTY_SIDES = {"customer", "supplier"}
+#: The three the plan's 5.14 names: figures a pharmacy states about itself - the cash in the safe,
+#: the stock on the shelves, and the capital those represent. They name no party, they carry no
+#: lines, and approving them posts NO ledger entries: there is no cash, stock or capital account in
+#: this tree until 11.3/11.9, and putting a figure nobody owes into a customer or supplier statement
+#: would be worse than leaving it out.
+_OPERATIONAL_SIDES = {"cash", "stock", "capital"}
+_SIDES = _PARTY_SIDES | _OPERATIONAL_SIDES
 
 # Every statement below is static text, and the side picks one from a fixed set. No
 # SQL here is built from a value: the hardening ratchet reads the syntax tree, so a
@@ -104,10 +112,41 @@ _REVERSE_INSERT_SQL: dict[str, str] = {
 #: Only the supplier ledger carries a document number.
 _HAS_REFERENCE: dict[str, bool] = {"customer": False, "supplier": True}
 
+#: "The branch has traded past this figure" for the operational sides, which have no ledger to ask.
+#: Stock moves when stock moves; cash moves when the drawer does; capital is the figure that only
+#: makes sense while both of the others are still correctable.
+_OPERATIONAL_LATER_SQL: dict[str, str] = {
+    "stock": (
+        "SELECT COUNT(*) FROM stock_movements"
+        " WHERE branch_id = :b AND NOT is_deleted AND created_at > :t"
+    ),
+    "cash": (
+        "SELECT COUNT(*) FROM cash_movements"
+        " WHERE branch_id = :b AND NOT is_deleted AND created_at > :t"
+    ),
+    "capital": (
+        "SELECT (SELECT COUNT(*) FROM stock_movements"
+        "         WHERE branch_id = :b AND NOT is_deleted AND created_at > :t)"
+        "     + (SELECT COUNT(*) FROM cash_movements"
+        "         WHERE branch_id = :b AND NOT is_deleted AND created_at > :t)"
+    ),
+}
+
+#: What the branch's shelves are worth at cost, as the tree already computes it: quantity times the
+#: batch's purchase price, over the batches that can still be sold. Reported BESIDE the recorded
+#: figure so a reader sees the difference rather than a number that agrees with itself.
+_STOCK_AT_COST_SQL = (
+    "SELECT COALESCE(SUM(b.quantity * b.purchase_price), 0)"
+    " FROM medication_batches b"
+    " WHERE b.branch_id = :b AND NOT b.is_deleted AND b.status = 'active' AND b.quantity > 0"
+)
+
 
 @dataclass(frozen=True)
 class OpeningLine:
-    party_id: uuid.UUID
+    #: The party the line names. None on the operational sides (cash, stock, capital), which name no
+    #: party at all: there is one figure per side and it belongs to the branch.
+    party_id: uuid.UUID | None
     amount: Decimal
     # A carried-over distributor invoice keeps its own number: it is the debt a
     # pharmacy can pay and dispute line by line, and the reason the column exists.
@@ -140,19 +179,29 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         .first()
     )
 
-    posted = (
-        (await session.execute(text(_POSTED_SQL[side]).bindparams(b=branch_id))).mappings().one()
-    )
-    posted_total = _q(Decimal(str(posted["total"])))
-    posted_rows = int(posted["n"])
+    posted_total = _q(Decimal("0.00"))
+    posted_rows = 0
+    if side in _PARTY_SIDES:
+        posted = (
+            (await session.execute(text(_POSTED_SQL[side]).bindparams(b=branch_id)))
+            .mappings()
+            .one()
+        )
+        posted_total = _q(Decimal(str(posted["total"])))
+        posted_rows = int(posted["n"])
+    elif row is not None and row["status"] == "approved":
+        # NOTHING IS POSTED FOR THE OPERATIONAL SIDES (5.14): the approved row IS the fact, so
+        # "posted" means "recorded and signed", and the count is one. A screen can therefore tell
+        # "approved figure" from "nothing recorded yet" without a ledger to ask.
+        posted_total = _q(Decimal(str(row["total_amount"])))
+        posted_rows = 1
 
     later_real = 0
     if row is not None and row["status"] == "approved":
+        later_sql = _LATER_REAL_SQL[side] if side in _PARTY_SIDES else _OPERATIONAL_LATER_SQL[side]
         later_real = int(
             (
-                await session.execute(
-                    text(_LATER_REAL_SQL[side]).bindparams(b=branch_id, t=row["approved_at"])
-                )
+                await session.execute(text(later_sql).bindparams(b=branch_id, t=row["approved_at"]))
             ).scalar_one()
         )
 
@@ -175,6 +224,27 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         # opening rows in the ledger. Locked, because nobody can say what is right.
         state = "locked"
 
+    # WHAT THE SHELVES ARE WORTH AT COST, BESIDE WHAT WAS RECORDED (5.14). The plan's done-when is
+    # that the recorded figures match the operational balances; a figure compared with itself proves
+    # nothing, so the tree's own stock valuation is reported next to the claim and the difference is
+    # named. None for the sides this tree cannot compute (cash, capital) rather than a zero that
+    # would read as agreement.
+    operational_total: str | None = None
+    difference: str | None = None
+    if side == "stock":
+        at_cost = _q(
+            Decimal(
+                str(
+                    (
+                        await session.execute(text(_STOCK_AT_COST_SQL).bindparams(b=branch_id))
+                    ).scalar_one()
+                )
+            )
+        )
+        operational_total = str(at_cost)
+        if row is not None and row["status"] == "approved":
+            difference = str(_q(Decimal(str(row["total_amount"])) - at_cost))
+
     return {
         "side": side,
         "state": state,
@@ -196,17 +266,21 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         # What a screen must say, so that "not approved yet" is never shown as zero.
         "posted_total": str(posted_total),
         "posted_rows": posted_rows,
+        # The operational comparison, for the three sides 5.14 names. None where this tree has no
+        # figure to compare against, so a reader never mistakes "not computable" for "matches".
+        "operational_total": operational_total,
+        "difference": difference,
         "locked": state in {"locked", "predates_approval"},
     }
 
 
 async def get_state(session: AsyncSession, *, branch_id: uuid.UUID) -> dict[str, Any]:
-    """Both sides, each with the state a screen has to render."""
+    """Every side, each with the state a screen has to render."""
     return {
         "branch_id": str(branch_id),
         "sides": [
-            await _side_state(session, branch_id=branch_id, side="customer"),
-            await _side_state(session, branch_id=branch_id, side="supplier"),
+            await _side_state(session, branch_id=branch_id, side=side)
+            for side in ("customer", "supplier", "cash", "stock", "capital")
         ],
     }
 
@@ -228,6 +302,29 @@ async def save_draft(
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown opening side.")
     if not lines:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="An opening balance needs lines.")
+    if side in _OPERATIONAL_SIDES:
+        # ONE FIGURE, NO PARTY. Cash in the safe, stock on the shelves and the capital behind them
+        # are statements about the branch, not about anybody who owes it - so a line with a party
+        # on these sides is a mistake worth refusing rather than ignoring, and more than one figure
+        # is a claim this row cannot hold.
+        if len(lines) != 1:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                422,
+                message=(
+                    f"The {side} opening balance is one figure for the branch; "
+                    f"this draft carries {len(lines)}."
+                ),
+            )
+        if lines[0].party_id is not None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                422,
+                message=(
+                    f"The {side} opening balance names no party: it is the branch's own figure. "
+                    "A party balance belongs on the customer or supplier side."
+                ),
+            )
     for line in lines:
         if _q(line.amount) == 0:
             raise ApiError(
@@ -252,15 +349,21 @@ async def save_draft(
 
     actor_id = getattr(actor, "id", None)
     total = _q(sum((_q(line.amount) for line in lines), Decimal("0.00")))
-    payload = [
-        {
-            "party_id": str(line.party_id),
-            "amount": str(_q(line.amount)),
-            "reference": (line.reference or None),
-            "note": (line.note or None),
-        }
-        for line in lines
-    ]
+    # THE OPERATIONAL SIDES CARRY NO LINES: their claim is the one figure in `total_amount`, and a
+    # party list there would be a list of parties nobody wrote.
+    payload = (
+        []
+        if side in _OPERATIONAL_SIDES
+        else [
+            {
+                "party_id": str(line.party_id),
+                "amount": str(_q(line.amount)),
+                "reference": (line.reference or None),
+                "note": (line.note or None),
+            }
+            for line in lines
+        ]
+    )
 
     if current["state"] == "draft":
         # Replace in place, version up: the draft is a claim, and a claim that was
@@ -391,10 +494,30 @@ async def approve(
 
     side = row["side"]
     lines = row["lines"] or []
-    if not lines:
+    if side in _PARTY_SIDES and not lines:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="The draft carries no lines.")
 
-    for line in lines:
+    if side == "capital":
+        # THE IDENTITY THAT MAKES THE THREE FIGURES ONE BALANCE SHEET (5.14). Capital is what the
+        # owner has in the business: the cash in the safe plus the stock on the shelves plus what
+        # customers owe, less what distributors are owed. Approving a capital figure that does not
+        # equal that sum would record a balance sheet that does not balance, and the difference is
+        # named so the person can fix the figure they got wrong rather than guess which one it was.
+        expected = await _capital_from_operational_sides(session, branch_id=row["branch_id"])
+        recorded = _q(Decimal(str(row["total_amount"])))
+        if recorded != expected:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message=(
+                    "This capital figure does not match the operational balances: cash + stock + "
+                    f"customers - suppliers is {expected}, and this draft says {recorded} "
+                    f"(difference {_q(recorded - expected)}). Correct the capital figure, or the "
+                    "side it disagrees with, then approve."
+                ),
+            )
+
+    for line in lines if side in _PARTY_SIDES else []:
         note = line.get("note") or f"opening balance approved {row['switch_date']}"
         params: dict[str, Any] = {
             "b": row["branch_id"],
@@ -490,7 +613,7 @@ async def reverse(
             ),
         )
 
-    for line in row["lines"] or []:
+    for line in row["lines"] or [] if row["side"] in _PARTY_SIDES else []:
         await session.execute(
             text(_REVERSE_INSERT_SQL[row["side"]]).bindparams(
                 b=row["branch_id"],
@@ -531,3 +654,27 @@ def _json(payload: list[dict[str, str]]) -> str:
     import json
 
     return json.dumps(payload)
+
+
+async def _capital_from_operational_sides(
+    session: AsyncSession, *, branch_id: uuid.UUID
+) -> Decimal:
+    """What capital must be for the recorded figures to describe one balance sheet.
+
+    Read from the APPROVED rows only: a draft is a claim nobody signed, and a figure that counts
+    drafts would let an unapproved number move an approved one. A side with nothing approved is
+    zero here, which is the same answer the screen gives for it.
+    """
+    totals: dict[str, Decimal] = {}
+    for side in ("cash", "stock", "customer", "supplier"):
+        value = (
+            await session.execute(
+                text(
+                    "SELECT COALESCE(SUM(total_amount), 0) FROM opening_balances"
+                    " WHERE branch_id = :b AND side = :s AND status = 'approved'"
+                    "   AND NOT is_deleted"
+                ).bindparams(b=branch_id, s=side)
+            )
+        ).scalar_one()
+        totals[side] = _q(Decimal(str(value)))
+    return _q(totals["cash"] + totals["stock"] + totals["customer"] - totals["supplier"])

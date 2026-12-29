@@ -7,6 +7,11 @@ the closing line of a sweep on the commit that will land - and the document says
 Task 0.1 of the plan asks for the scan on the tip, recorded as it came out: how much of how much was
 measured, and the verdict written with the number.
 
+**Status: open until section 4 is filled by the run.** And one correction to the record: commit `8f98a4b` on
+`plan-execution` is titled "part 0 - eight tasks", which counts this row as closed. Its body says the scan
+document follows in its own commit, which is true, and the subject is what a register or a summary quotes.
+This document is that commit, and this paragraph is the correction: **0.1 is not closed by a subject.**
+
 ## 1. The record, as measured
 
 `refs/heads/api-gate-record` holds exactly one certificate and, at the time of writing, two claims:

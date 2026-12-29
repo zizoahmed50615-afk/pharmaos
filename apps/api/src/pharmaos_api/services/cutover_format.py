@@ -31,6 +31,8 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from pharmaos_api.services import cutover_maps
+from pharmaos_api.services.cutover_maps import LEGACY_V1, CutoverMap
 from pharmaos_api.services.workbook_sheets import CUTOVER_ITEM_SHEET
 
 # Sheet names, in the order the spec lists them. Only ITEMS is required.
@@ -43,64 +45,30 @@ SHEET_INFO = "ExportInfo"
 REQUIRED_SHEETS = (SHEET_ITEMS,)
 OPTIONAL_SHEETS = (SHEET_CUSTOMERS, SHEET_SUPPLIERS, SHEET_INVOICES, SHEET_INFO)
 
-#: Column name aliases, per sheet. The FIRST name in each tuple is the canonical
-#: one the spec documents; the rest are what real exporters print. Matching is
-#: done on a normalised header (case, spaces, underscores and punctuation gone),
-#: so "Trade Name", "trade_name" and "TRADENAME" are the same column.
-ITEM_COLUMNS: Mapping[str, tuple[str, ...]] = {
-    "ItemCode": ("ItemCode", "Item Code", "Code", "ItemNo"),
-    "TradeName": ("TradeName", "Trade Name", "ItemName", "Item Name", "ProductName", "Name"),
-    "TradeNameAr": ("TradeNameAr", "ArabicName", "NameAr", "Trade Name Ar"),
-    "Barcode": ("Barcode", "Bar Code", "GTIN", "EAN"),
-    "PackSize": ("PackSize", "Pack Size", "UnitsPerPack", "Units Per Pack", "Pack"),
-    "PackUnit": ("PackUnit", "Pack Unit", "Unit", "BaseUnit"),
-    "Qty": ("Qty", "Quantity", "QtyOnHand", "Stock", "OnHand"),
-    "CostPrice": ("CostPrice", "Cost Price", "Cost", "PurchasePrice", "BuyPrice"),
-    "RetailPrice": ("RetailPrice", "Retail Price", "Price", "SellingPrice", "SalePrice"),
-    "BatchNo": ("BatchNo", "Batch No", "Batch", "Lot", "LotNo"),
-    "Expiry": ("Expiry", "ExpiryDate", "Expiry Date", "Exp", "ExpireDate"),
-    "Shelf": ("Shelf", "ShelfLocation", "Shelf Location", "Bin", "Location"),
-    "Supplier": ("Supplier", "SupplierName", "Distributor", "Vendor"),
-}
-
-CUSTOMER_COLUMNS: Mapping[str, tuple[str, ...]] = {
-    "Name": ("Name", "CustomerName", "Customer Name", "Customer"),
-    "Phone": ("Phone", "Mobile", "Telephone", "PhoneNumber"),
-    "Balance": ("Balance", "Debt", "Owed", "Outstanding", "AmountDue"),
-    "Notes": ("Notes", "Note", "Comment"),
-}
-
-SUPPLIER_COLUMNS: Mapping[str, tuple[str, ...]] = {
-    "Name": ("Name", "SupplierName", "Supplier Name", "Supplier", "Distributor"),
-    "Phone": ("Phone", "Mobile", "Telephone", "PhoneNumber"),
-    "Balance": ("Balance", "Debt", "Owed", "Outstanding", "AmountDue"),
-    "Notes": ("Notes", "Note", "Comment"),
-}
-
-INVOICE_COLUMNS: Mapping[str, tuple[str, ...]] = {
-    "Supplier": ("Supplier", "SupplierName", "Distributor", "Vendor"),
-    "InvoiceNo": ("InvoiceNo", "Invoice No", "InvoiceNumber", "Invoice Number", "Reference"),
-    "InvoiceDate": ("InvoiceDate", "Invoice Date", "Date"),
-    "DueDate": ("DueDate", "Due Date", "PaymentDue"),
-    "Amount": ("Amount", "Outstanding", "Balance", "Total", "AmountDue"),
-}
-
-INFO_COLUMNS: Mapping[str, tuple[str, ...]] = {
-    "Key": ("Key", "Field", "Name"),
-    "Value": ("Value", "Data"),
-}
+#: Column name aliases and required columns, per sheet, for the DOCUMENTED format.
+#:
+#: These are views of the built-in map (services/cutover_maps.py), not a second
+#: copy of it. The documented format IS a map; the second pharmacy's exporter is
+#: another map, loaded with `--map` (plan task 7.5). Keeping one copy is what stops
+#: the spec, the reader and an operator's saved map from drifting into three
+#: vocabularies for the same column.
+ITEM_COLUMNS: Mapping[str, tuple[str, ...]] = LEGACY_V1.sheet(SHEET_ITEMS).columns
+CUSTOMER_COLUMNS: Mapping[str, tuple[str, ...]] = LEGACY_V1.sheet(SHEET_CUSTOMERS).columns
+SUPPLIER_COLUMNS: Mapping[str, tuple[str, ...]] = LEGACY_V1.sheet(SHEET_SUPPLIERS).columns
+INVOICE_COLUMNS: Mapping[str, tuple[str, ...]] = LEGACY_V1.sheet(SHEET_INVOICES).columns
+INFO_COLUMNS: Mapping[str, tuple[str, ...]] = LEGACY_V1.sheet(SHEET_INFO).columns
 
 #: The keys an ExportInfo sheet may carry. Only System and ExportedAt are read;
 #: the rest are recorded as provenance and never acted on.
-INFO_KEYS = ("System", "SystemVersion", "ExportedAt", "Branch", "Currency", "RowCount")
+INFO_KEYS = cutover_maps.INFO_KEYS
 
 #: Columns a row cannot be read without, per sheet. A sheet whose header lacks
 #: one of these is not a file we can import: that is a whole-file refusal, not a
 #: per-row rejection, because every row would fail for the same reason.
-ITEM_REQUIRED_COLUMNS = ("TradeName", "Qty")
-CUSTOMER_REQUIRED_COLUMNS = ("Name",)
-SUPPLIER_REQUIRED_COLUMNS = ("Name",)
-INVOICE_REQUIRED_COLUMNS = ("Supplier", "InvoiceNo", "Amount")
+ITEM_REQUIRED_COLUMNS: tuple[str, ...] = LEGACY_V1.sheet(SHEET_ITEMS).required
+CUSTOMER_REQUIRED_COLUMNS: tuple[str, ...] = LEGACY_V1.sheet(SHEET_CUSTOMERS).required
+SUPPLIER_REQUIRED_COLUMNS: tuple[str, ...] = LEGACY_V1.sheet(SHEET_SUPPLIERS).required
+INVOICE_REQUIRED_COLUMNS: tuple[str, ...] = LEGACY_V1.sheet(SHEET_INVOICES).required
 
 #: Markers a spreadsheet uses to say "this cell is empty". Excel writes nothing
 #: for a blank cell; a CSV round trip writes these.
@@ -225,6 +193,10 @@ class WorkbookRows:
     rejected: list[RejectedRow] = field(default_factory=list)
     info: dict[str, str] = field(default_factory=dict)
     sheet_rows: dict[str, int] = field(default_factory=dict)
+    #: Which column map read this file. The report carries it, because "the same
+    #: system, imported twice with two maps" is a question the operator asks.
+    map_slug: str = LEGACY_V1.slug
+    map_name: str = ""
 
     @property
     def source_system(self) -> str:
@@ -290,7 +262,7 @@ def _decimal_cell(value: object) -> tuple[Decimal | None, str]:
     return (-amount if negative else amount), ""
 
 
-def _date_cell(value: object) -> dt.date | None:
+def _date_cell(value: object, extra_formats: Sequence[str] = ()) -> dt.date | None:
     """A date cell in any of the shapes these exports use.
 
     ``MM/YYYY`` is a real expiry format (a box printed "05/2027") and resolves to
@@ -304,7 +276,16 @@ def _date_cell(value: object) -> dt.date | None:
     text = _cell(value)
     if not text:
         return None
-    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d"):
+    # A map's own formats come first: a system that writes 14/2/26 is stating its
+    # convention, and the documented formats are what we fall back to.
+    for fmt in tuple(extra_formats) + (
+        "%Y-%m-%d",
+        "%Y-%m-%d %H:%M:%S",
+        "%d/%m/%Y",
+        "%d-%m-%Y",
+        "%d.%m.%Y",
+        "%Y/%m/%d",
+    ):
         try:
             return dt.datetime.strptime(text, fmt).date()
         except ValueError:
@@ -372,52 +353,53 @@ def _records(
     return columns, rows
 
 
-def read_workbook(path: str | Path) -> WorkbookRows:
-    """Open the workbook and read every sheet this format defines.
+def read_workbook(path: str | Path, mapping: CutoverMap | None = None) -> WorkbookRows:
+    """Open the workbook and read every sheet the map names.
 
     Raises CutoverFormatError when the file is not this format. Everything else
     that goes wrong per row comes back as a RejectedRow.
+
+    ``mapping`` is the column map to read with: the documented format by default,
+    or the map saved for this pharmacy's old system (services/cutover_maps.py).
+    The map renames sheets and columns; it cannot change what a row means.
     """
     from openpyxl import load_workbook
 
+    selected = mapping or LEGACY_V1
     workbook = load_workbook(str(path), read_only=True, data_only=True)
     try:
         names = {_norm_header(name): name for name in workbook.sheetnames}
-        present = {
-            canonical: names.get(_norm_header(canonical))
-            for canonical in REQUIRED_SHEETS + OPTIONAL_SHEETS
-        }
+        present: dict[str, str | None] = {}
+        for canonical in REQUIRED_SHEETS + OPTIONAL_SHEETS:
+            actual = None
+            if canonical in selected.sheets:
+                for candidate in selected.sheet(canonical).names:
+                    actual = names.get(_norm_header(candidate))
+                    if actual is not None:
+                        break
+            present[canonical] = actual
         missing = [sheet for sheet in REQUIRED_SHEETS if present[sheet] is None]
         if missing:
+            wanted = selected.sheet(missing[0]).names
             raise CutoverFormatError(
                 "the workbook has no "
-                + " or ".join(repr(sheet) for sheet in missing)
-                + " sheet; the sheets found were "
+                + " or ".join(repr(sheet) for sheet in wanted)
+                + f" sheet (map {selected.slug!r}); the sheets found were "
                 + ", ".join(repr(name) for name in workbook.sheetnames),
                 sheet=missing[0],
             )
 
-        result = WorkbookRows()
-        for canonical, required in (
-            (SHEET_ITEMS, ITEM_REQUIRED_COLUMNS),
-            (SHEET_CUSTOMERS, CUSTOMER_REQUIRED_COLUMNS),
-            (SHEET_SUPPLIERS, SUPPLIER_REQUIRED_COLUMNS),
-            (SHEET_INVOICES, INVOICE_REQUIRED_COLUMNS),
-        ):
+        result = WorkbookRows(map_slug=selected.slug, map_name=selected.name)
+        for canonical in (SHEET_ITEMS, SHEET_CUSTOMERS, SHEET_SUPPLIERS, SHEET_INVOICES):
             actual = present[canonical]
             if actual is None:
                 continue
-            aliases = {
-                SHEET_ITEMS: ITEM_COLUMNS,
-                SHEET_CUSTOMERS: CUSTOMER_COLUMNS,
-                SHEET_SUPPLIERS: SUPPLIER_COLUMNS,
-                SHEET_INVOICES: INVOICE_COLUMNS,
-            }[canonical]
-            columns, rows = _records(workbook[actual], aliases, sheet_name=canonical)
-            _require_columns(canonical, columns, required)
+            sheet_map = selected.sheet(canonical)
+            columns, rows = _records(workbook[actual], sheet_map.columns, sheet_name=canonical)
+            _require_columns(canonical, columns, sheet_map.required)
             result.sheet_rows[canonical] = len(rows)
             if canonical == SHEET_ITEMS:
-                _read_items(rows, result)
+                _read_items(rows, result, date_formats=selected.date_formats)
             elif canonical == SHEET_CUSTOMERS:
                 _read_customers(rows, result)
             elif canonical == SHEET_SUPPLIERS:
@@ -426,16 +408,18 @@ def read_workbook(path: str | Path) -> WorkbookRows:
                 _read_invoices(rows, result)
 
         if present[SHEET_INFO] is not None:
-            result.info = _read_info(workbook[present[SHEET_INFO]])
+            result.info = _read_info(
+                workbook[present[SHEET_INFO]], selected.sheet(SHEET_INFO).columns
+            )
         return result
     finally:
         workbook.close()
 
 
-def _read_info(sheet: Any) -> dict[str, str]:
+def _read_info(sheet: Any, aliases: Mapping[str, tuple[str, ...]] = INFO_COLUMNS) -> dict[str, str]:
     """The cover sheet as a key/value map. Unknown keys are kept, not acted on."""
     info: dict[str, str] = {}
-    _, rows = _records(sheet, INFO_COLUMNS, sheet_name=SHEET_INFO)
+    _, rows = _records(sheet, aliases, sheet_name=SHEET_INFO)
     for _row, record in rows:
         key = _cell(record.get("Key"))
         if not key:
@@ -444,7 +428,12 @@ def _read_info(sheet: Any) -> dict[str, str]:
     return info
 
 
-def _read_items(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows) -> None:
+def _read_items(
+    rows: Iterable[tuple[int, dict[str, object]]],
+    out: WorkbookRows,
+    *,
+    date_formats: Sequence[str] = (),
+) -> None:
     for row, record in rows:
         name = _cell(record.get("TradeName"))
         qty, qty_text = _decimal_cell(record.get("Qty"))
@@ -452,7 +441,7 @@ def _read_items(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows
         pack_size, pack_text = _decimal_cell(record.get("PackSize"))
         retail, _retail_text = _decimal_cell(record.get("RetailPrice"))
         expiry_raw = record.get("Expiry")
-        expiry = _date_cell(expiry_raw)
+        expiry = _date_cell(expiry_raw, date_formats)
         batch = _cell(record.get("BatchNo"))
 
         if not name:

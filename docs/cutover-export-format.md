@@ -6,7 +6,16 @@ run as `pharmaos-api import-cutover`) does with it.
 
 Status: **built and proved against a synthetic file; not yet validated against a
 real pharmacy export.** That is a known limit with a reason, not a blocker: see
-"Known limits" at the end and `DECISIONS.md`.
+"Known limits" at the end and `DECISIONS.md`, and "What a real export would prove"
+for what a real file would settle that no synthetic one can.
+
+Plan part 7 (الترحيل على ملف حقيقي) is closed as far as a machine can close it:
+the run is the three steps below, every rejected row carries its Excel row, the
+reconciliation is at the batch level (count, expiry, cost) and reads the shelf
+back, a new exporter is a saved map rather than code, prior periods land as
+opening balances with no invented sale, and a lot that arrived from the old system
+can be returned to its distributor. What remains open is the file itself, and it
+is written into the launch gate's list of what is not closed rather than hidden.
 
 ## Why a workbook and not JSON
 
@@ -194,6 +203,26 @@ name, sha256, counts, the opening snapshot the sign-off compares against - and t
 file fingerprint makes a second run of the same file a refusal, not a doubled
 shelf.
 
+## The run: plan, then execute, then read the report
+
+Three commands, in this order. The first one writes nothing, and the number the
+pharmacist checks against his own book is in it.
+
+```
+pharmaos-api import-cutover --file pharmacy-export.xlsx --switch-date 2026-12-16 \
+    --dry-run --report 01-plan.json          # what WOULD happen, row by row
+pharmaos-api import-cutover --file pharmacy-export.xlsx --switch-date 2026-12-16 \
+    --report 02-run.json                     # one transaction; the shelf changes
+pharmaos-api import-cutover --file x --list-maps
+```
+
+The plan and the run classify every row with the same function, so they cannot
+disagree about what a row means. The plan prints the file's own totals - stock at
+cost, what customers owe, what distributors are owed - because that is the figure
+the owner holds in his hand before anything is written. It also prints every lot
+it would create, bucketed by expiry month, so a pharmacist can see that the
+Augmentin in the file is the Augmentin on his shelf.
+
 ## The report
 
 `--report path.json` writes the run's own account of itself:
@@ -213,9 +242,103 @@ shelf.
   "rejected_rows": [{"sheet": "Items", "row": 5, "reason": "negative_quantity", …}],
   "pack_mismatches": [{"row": 3, "catalogue_pack_size": "20", "file_pack_size": "24", …}],
   "lots_already_on_shelf": [],
+  "column_map": {"slug": "legacy-v1", "name": "The documented export format (v1)"},
+  "reconciliation": {
+    "mode": "written",
+    "batches": {"file": 5, "shelf": 5},
+    "quantity": {"file": "25.000", "shelf": "25.000"},
+    "cost": {"file": "1104.50", "shelf": "1104.50"},
+    "difference": "0.00",
+    "matched": 5,
+    "mismatched": [],
+    "missing_from_shelf": [],
+    "matched_sample": [ {"row": 2, "batch_number": "AU-2401", "expiry": "2027-08-31", …} ],
+    "expiry_buckets": {"2025-12": {"file": 1, "shelf": 1}, "2027-08": {"file": 1, "shelf": 1}, …}
+  },
+  "history": {
+    "prior_periods": "stay in the old system; their totals land as opening balances",
+    "invoices_before": 0, "invoices_after": 0,
+    "invoices_created_by_this_run": 0, "opening_balances_only": true
+  },
   "notes": [ … ]
 }
 ```
+
+## Reconciliation is at the batch, not the item, level
+
+An item-level total is not a reconciliation. Three lots of one medicine at the
+wrong expiries, or one lot at double the cost and another at half, sum to the
+right quantity and the right money while the shelf is wrong - and the wrong expiry
+is what FEFO sells first.
+
+So the report names every lot the file carried, by batch number and expiry, with
+its quantity in the item's smallest unit and its unit cost, and reads each one
+back from `medication_batches`:
+
+- `batches.file` against `batches.shelf` - how many lots the file says, how many
+  the shelf holds;
+- `quantity` and `cost`, file against shelf, with the money `difference`;
+- `expiry_buckets` - how many lots per expiry month on each side;
+- `mismatched` - every lot where quantity or unit cost disagrees, with both
+  numbers and the Excel row it came from;
+- `missing_from_shelf` - every lot the file says and the shelf does not hold,
+  named by row. This is the worst outcome of a cutover, so it is a named row and
+  not a smaller total.
+
+A dry run has no shelf to read, so it says `"mode": "dry_run"`, gives the file's
+side and the expiry buckets, and states in its note that nothing was written. It
+does not print a shelf of zeroes that would read like a match.
+
+What the reconciliation cannot do is tell the pharmacy whether its own count is
+right: it compares the file with what PharmaOS now holds, and both come from the
+same file. That check is the pharmacist's, against his own shelf, and it is the
+reason the report is a document he signs.
+
+## Adding an exporter: a map, not code
+
+The reader knows how to read a workbook. The vocabulary of each old system is a
+**map**: a JSON file that names the sheets and the columns that system prints. The
+documented format above is one map (`legacy-v1`, built in); a second pharmacy's
+system is another, and adding it is a review of one data file, not a release.
+
+```
+pharmaos-api import-cutover --file their-export.xlsx --draft-map their-system
+```
+
+drafts a map from the file's own headers, saves it under
+`<data dir>/cutover-maps/drafts/`, and prints every header it could not place.
+A draft is deliberately not listed as a map: a half-mapped file would refuse the
+very file it was read from. When every header is named, the operator moves it to
+`<data dir>/cutover-maps/<slug>.json` and runs:
+
+```
+pharmaos-api import-cutover --file their-export.xlsx --map their-system --report run.json
+```
+
+The map carries, per sheet, the sheet names to look for (first match wins) and the
+header aliases per canonical column, plus any extra date formats the system writes.
+It cannot add a column the reader does not know, remove a column no row can be
+read without, or change what a row means: those are format decisions with a spec
+and a test behind them, and a JSON file that could change them would be a second
+importer. `--save-map <slug>` saves the map a run used, so the next pharmacy on
+the same system is one flag away.
+
+## Returning goods that arrived before the switch
+
+The first weeks after a switch are when expired stock goes back, and the stock
+that goes back is stock the old system received. A purchase return lowers the
+payable of the distributor who delivered the lot, so `purchase_return_service`
+refuses a lot that names no distributor - rightly, because a return moves money
+against a named party. The import therefore records the `Supplier` column on the
+lot it creates, and creates the distributor if the file names one that is not in
+the product yet; the report counts both under
+`items.lots_attributed_to_supplier`.
+
+The old invoice number travels on the credit note's `reason` (for example
+"return of a purchase made before the switch, old invoice INV-88213"). There is no
+dedicated `legacy_reference` column yet: the document carries it, the ledger line
+does not repeat it, and adding a first-class column is a change to the purchasing
+documents rather than to the cutover.
 
 ## Known limits
 
@@ -243,4 +366,62 @@ shelf.
    (`/catalog/workbook-imports`) imports catalogue only, with different
    guarantees; a cutover that also writes customer ledgers and supplier payables
    deserves its own permission and its own screen before a pharmacist can start it
-   from the app.
+   from the app. `/inventory/opening` exists (the draft-approve-reverse screen the
+   opening balances land in); `/inventory/switch` does not, and until it does a
+   cutover is run at the pharmacy by whoever is doing the installation.
+   **`/inventory/switch` is a Part 8 gap, not a Part 7 one:** it needs a cutover
+   permission, an upload route, and a report viewer, and it belongs to the switch
+   day rather than to the import machinery.
+5. **The old invoice number on a return is text, not a column.** Goods that arrived
+   before the switch go back to the distributor on a credit note whose `reason`
+   carries the old system's invoice number ("return of a purchase made before the
+   switch, old invoice INV-88213"). The document holds it and the payable moves
+   correctly, but `supplier_ledger_entries` does not repeat it, so a dispute that
+   reaches the ledger line alone has to be traced back through the document. A
+   first-class `legacy_reference` column is a change to the purchasing documents,
+   not to the cutover, and until it exists this is a limit of the return path and
+   not a promise.
+6. **No pharmacy has run this on its own export.** The next section says exactly
+   what that leaves unproven.
+
+## What a real export would prove that the synthetic file cannot
+
+The synthetic file is built to contain the awkward rows - a negative count, a
+quantity cell reading "12 pcs", a pack size that disagrees with the catalogue, a
+lot expired before the switch, a distributor whose declared balance disagrees with
+his invoices, an item with no barcode and one with no price. What it cannot
+contain is the thing that actually breaks an importer: a system nobody has seen.
+
+A real export would settle, and only a real export can:
+
+1. **The vocabulary.** Whether the sheets and headers of the systems Egyptian
+   pharmacies actually run (SQL Server Express, Access, Firebird front-ends) are
+   covered by the aliases, or need a map. The alias table is a prediction; a real
+   file is the answer. The map path above is what turns that answer into one data
+   file instead of a rewrite, but the first real file will still produce a list of
+   headers somebody has to name.
+2. **The export itself.** Whether the old system can produce one coherent workbook
+   at all, or hands over six reports with different row counts that must be
+   reconciled against each other before they are reconciled against PharmaOS.
+3. **The units.** Whether the quantity column is really in packs for that system,
+   and whether its pack size means what this format assumes. Every conversion in
+   the importer rests on that reading; on a real file it is checked against a
+   shelf.
+4. **The money.** Whether the declared balances are what the pharmacy believes
+   they are, on the day it signs. The synthetic file's totals are internally
+   consistent by construction; a real one is where a 5,970 that should be 5,970.50
+   appears, and where the sign-off has to be a person's decision.
+5. **The dates.** Whether expiry dates survive the export at all, in which format,
+   and whether the old system stored them as dates or as text. `MM/YYYY` resolving
+   to the last day of the month is a decision; whether that format occurs, and
+   whether the day-of-month the system wrote is meaningful, is a fact about their
+   file.
+6. **Volume and time.** A real shelf is 20,000-40,000 lots, not eight rows: whether
+   one transaction of that size commits in the window the pharmacy can be closed,
+   and whether the report is readable at that length, is measured only there.
+7. **The pharmacist.** Whether the rejection list is something a person can act on
+   in their own spreadsheet, which is the whole design of the row numbers, and
+   whether the reconciliation means anything to the person signing it.
+
+None of these is closed by a green synthetic run, and the launch gate says so in
+those words rather than treating a passing test as evidence about a customer.

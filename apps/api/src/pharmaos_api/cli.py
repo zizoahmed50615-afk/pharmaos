@@ -54,6 +54,7 @@ import sys
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import func, select, update
 
@@ -1193,6 +1194,51 @@ async def _import_reconcile(
         return 0
 
 
+def _cutover_maps_command(args: Any) -> int:
+    """--list-maps / --draft-map: the map commands that touch no database.
+
+    They are here rather than behind a second subcommand because a map is only
+    ever needed while standing in front of an export file, and an operator holding
+    one should not have to learn a second command name for it.
+    """
+    from pharmaos_api.services import cutover_maps
+
+    if args.list_maps:
+        for slug, name, origin in cutover_maps.available_maps():
+            print(f"{slug:<24} {origin:<10} {name}")
+        print(f"\nsaved maps live in {cutover_maps.maps_dir()}")
+        return 0
+
+    slug = str(args.draft_map).strip()
+    if not args.file:
+        print("--draft-map needs --file: the map is drafted from a real workbook's headers")
+        return 2
+    source = pathlib.Path(args.file)
+    if not source.is_file():  # noqa: ASYNC240 - blocking read is the CLI's job here
+        print(f"{args.file}: no such file")
+        return 2
+    try:
+        mapping, unmatched = cutover_maps.draft_from_workbook(
+            source, slug=slug, name=f"Draft from {source.name}"
+        )
+        saved = cutover_maps.save_map(mapping, draft=True)
+    except cutover_maps.CutoverMapError as exc:
+        print(f"{exc}")
+        return 3
+    print(f"drafted {slug!r} from {source.name} and saved it at {saved}")
+    print(
+        f"it is a draft, not a map: fill in the headers below, then move it to"
+        f" {cutover_maps.maps_dir() / (slug + '.json')} and pass --map {slug}"
+    )
+    if unmatched:
+        print("headers this draft could not place - name them in the map before importing:")
+        for sheet, headers in unmatched.items():
+            print(f"  {sheet}: {', '.join(headers)}")
+    else:
+        print("every header in the file matched a column the reader knows")
+    return 0
+
+
 async def _pharmacy_export(
     file_path: str,
     *,
@@ -1201,6 +1247,8 @@ async def _pharmacy_export(
     dry_run: bool,
     report_path: str | None,
     actor_username: str | None,
+    map_ref: str | None = None,
+    save_map_as: str | None = None,
 ) -> int:
     """Move a pharmacy's existing data in from the export we defined.
 
@@ -1217,7 +1265,39 @@ async def _pharmacy_export(
 
     from pharmaos_api.errors import ApiError, ErrorCode
     from pharmaos_api.models import Branch, User
-    from pharmaos_api.services import catalog_import_jobs, cutover_import
+    from pharmaos_api.services import catalog_import_jobs, cutover_import, cutover_maps
+
+    # Plan task 7.5: the old system's vocabulary is a saved map, not code. Without
+    # --map the documented format is used, which is what most exports are.
+    mapping = None
+    if map_ref:
+        try:
+            mapping = cutover_maps.load_map(map_ref)
+        except cutover_maps.CutoverMapError as exc:
+            print(f"{exc}")
+            return 3
+        print(
+            f"reading with map {mapping.slug!r} ({mapping.name})"
+            + (f" - {mapping.notes}" if mapping.notes else "")
+        )
+    if save_map_as:
+        if mapping is None:
+            print("--save-map needs --map: there is nothing to save but the built-in format")
+            return 3
+        try:
+            saved = cutover_maps.save_map(
+                cutover_maps.CutoverMap(
+                    slug=save_map_as,
+                    name=mapping.name,
+                    sheets=mapping.sheets,
+                    date_formats=mapping.date_formats,
+                    notes=mapping.notes,
+                )
+            )
+        except cutover_maps.CutoverMapError as exc:
+            print(f"{exc}")
+            return 3
+        print(f"saved this map as {save_map_as!r} at {saved}")
 
     source = pathlib.Path(file_path)
     # Reading the workbook is blocking file IO; in a CLI that is the point, and it
@@ -1227,7 +1307,7 @@ async def _pharmacy_export(
         return 2
     raw = source.read_bytes()  # noqa: ASYNC240
     try:
-        workbook = cutover_import.read_workbook(source)
+        workbook = cutover_import.read_workbook(source, mapping)
     except cutover_import.CutoverFormatError as exc:
         print(
             _json.dumps(
@@ -2024,6 +2104,38 @@ def build_parser() -> argparse.ArgumentParser:
     )
     c_export.add_argument("--report", default=None, help="Write the full JSON report to this path.")
     c_export.add_argument(
+        "--map",
+        default=None,
+        metavar="SLUG_OR_PATH",
+        help=(
+            "Column map for this pharmacy's old system: a built-in or saved slug, or a"
+            " path to a map .json. Default: the documented format (legacy-v1)."
+        ),
+    )
+    c_export.add_argument(
+        "--save-map",
+        default=None,
+        metavar="SLUG",
+        help=(
+            "Save the map used by this run under this slug in the data directory, so the"
+            " next pharmacy on the same system is one flag away."
+        ),
+    )
+    c_export.add_argument(
+        "--list-maps",
+        action="store_true",
+        help="Print every column map this installation can use, then exit.",
+    )
+    c_export.add_argument(
+        "--draft-map",
+        default=None,
+        metavar="SLUG",
+        help=(
+            "Read the workbook's headers and save a draft map under this slug, naming"
+            " every header it could not place. Nothing is imported."
+        ),
+    )
+    c_export.add_argument(
         "--actor",
         default=None,
         help="Username to record as the importer (default: the first user).",
@@ -2432,6 +2544,8 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901 (flat CLI dispatch
             )
         )
     if args.command == "import-cutover":
+        if args.list_maps or args.draft_map:
+            return _cutover_maps_command(args)
         return asyncio.run(
             _pharmacy_export(
                 args.file,
@@ -2440,6 +2554,8 @@ def _dispatch(args: argparse.Namespace) -> int:  # noqa: C901 (flat CLI dispatch
                 dry_run=args.dry_run,
                 report_path=args.report,
                 actor_username=args.actor,
+                map_ref=args.map,
+                save_map_as=args.save_map,
             )
         )
     if args.command == "catalog-import":

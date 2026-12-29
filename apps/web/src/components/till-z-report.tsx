@@ -129,6 +129,16 @@ export function TillZReport({
   // the sheet can say which instead of throwing. Same for the session table.
   const supplierPayments = report?.supplier_payments;
   const sessions = report?.sessions;
+  // A Z REPORT IS A FISCAL DOCUMENT AND IT IS REPRINTABLE, so the sheet must never print a figure it
+  // cannot stand behind. `sessions` is REQUIRED by the endpoint's own response model - both shapes
+  // declare it with no default (routers/cashier.py:186 DayReportData, :303 TillDayReportData) - so a
+  // payload that arrives without it is malformed, and `sessions?.length ?? 0` would turn "the server
+  // sent nothing" into "there were no sessions": a claim about the day's drawers this product cannot
+  // make. Refuse instead, and the shell's boundary says the response was not in the expected shape.
+  // The optional blocks above stay optional - that is the difference this line draws.
+  if (report !== undefined && !Array.isArray(report.sessions)) {
+    throw new Error('till-z: the report arrived without its sessions block');
+  }
   // A SPINNER WITH NO WORDS AND NO WAY OUT IS A HANG, NOT A LOADING STATE. The point card answered a
   // slow request with a bare spinner while the shift card beside it said what had failed and offered a
   // retry, so the one card that could still be waited on was the one that looked stuck. The sentence is

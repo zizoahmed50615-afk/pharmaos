@@ -1,53 +1,54 @@
 # The branches, what each one holds, and who writes it
 
-Part 1, task ١.٣ of `docs/erp-plan-v5.md`: the unique branches are archived, never deleted, and
-their names collected in one file. Nothing here is a branch decision to put to the owner; it is the
-inventory a reader needs before they push to the wrong one.
+Part 1, tasks ١.١ and ١.٣ of `docs/erp-plan-v5.md`: every branch's state in one table, the unique
+branches archived rather than deleted, and their names collected here. Nothing in this file is a
+branch decision to put to the owner.
 
-Measured with `git ls-remote --heads --tags origin` on 30 December 2026, 01:13 (Cairo). The two
-record branches move on every gate run and `main` moves when `plan-execution` lands on it, so a sha
-here is a reading, not a promise; `plan-execution`'s own head is not pinned because this file is
-committed on it, and a sha naming the commit before this one is a reader trap.
+Measured 30 December 2026, 01:28 (Cairo) with `git fetch origin '+refs/heads/*:refs/remotes/origin/*'`
+and `git rev-list --count` in both directions. **Nine heads**, not four: the lane branches below were
+created after the first version of this file, which is exactly why it now carries a timestamp and a
+measurement rather than a count in prose.
 
-| branch | head | what it holds | who writes it |
-| --- | --- | --- | --- |
-| `main` | `2cc4cc87` | The green baseline the plan's file:line numbers used to be read against before `plan-execution` overtook it. It receives `plan-execution` by fast-forward only, once every gate has completed green on the tip. | A person, at the end of a green gate run. Nothing else writes it. |
-| `plan-execution` | not pinned here - this file ships on it | The work: the plan's rows, one commit per row where the row separates, with the plan document itself in `docs/`. | The execution lane, by ordinary push after `git fsck --no-dangling` and the local gates. |
-| `api-gate-record` | `14a62d16` | Gate certificates: one record-only commit per API gate verdict, keyed by the sha the verdict is about. Not a code branch and never merged. | `design-gates.yml` and `gate-image.yml`, which force-push a record commit on top of the previous head. |
-| `contrast-record` | `7c4dab7a` | The contrast repeat verdicts, one record-only commit per sha. Not a code branch and never merged. | `contrast-stability.yml`, which force-pushes a record commit; the workflow's own comment explains that the verdict is keyed by the sha it is about and nothing is written to the branch under test. |
+| branch | head | kind | ahead of `plan-execution` | behind it | last commit |
+| --- | --- | --- | --- | --- | --- |
+| `main` | `2cc4cc8` | integration target: receives `plan-execution` by fast-forward only | 0 | 48 | 2026-12-29, "fix(gates): a browser that will not attach is not a failing page" |
+| `plan-execution` | `9fba6da` | **the work branch**, and the only one that lands on `main` | 0 | 0 | 2026-12-30, "docs: the branch inventory..." |
+| `part0-gates` | `ff44235` | lane branch: the gate plumbing (concurrency groups, register, verdict jobs) | 4 | 1 | 2026-12-30, "fix(register): the run-nowhere list names..." |
+| `part2-install-import` | `6e6c967` | lane branch: Part 2, install and import | 2 | 6 | 2026-12-30, "test(api): the staged pipeline's workbook..." |
+| `part3-one-number-for-money` | `d08305b` | lane branch: Part 3, one number for money | 2 | 0 | 2026-12-30, "feat(purchases): input VAT is captured at..." |
+| `part6-installer-machine` | `b307586` | lane branch: Part 6, the installer on another machine | 5 | 6 | 2026-12-30, "docs(ddi): the gate is not a build-time c..." |
+| `api-gate-record` | `7ec549d` | record branch, written by CI | 4 | 48 | 2026-12-29, "chore(gates): the API gate claims 9fba6da..." |
+| `contrast-record` | `3b0322d` | record branch, written by CI | 13 | 57 | 2026-12-29, "chore(gates): the contrast repeat verdict..." |
+| `release-record` | `04644e1` | record branch, written by CI | 3 | 6 | 2026-12-29, "chore(gates): the release record for 9fba..." |
 
-## Task ١.١: every branch, and whether it is merged, unique or abandoned
+No branch is abandoned and none is deleted. The lane branches are work in progress off
+`plan-execution`; each lands through the execution lane rather than being pushed to `plan-execution`
+by its own lane, because two lanes pushing one branch cancel each other's gate runs.
 
-Measured 30 December 2026, 01:16 (Cairo) with `git fetch origin '+refs/heads/*:refs/remotes/origin/*'`
-followed by `git rev-list --count` in both directions and `git merge-base --is-ancestor`. 65 commits
-are reachable from the four heads together.
+## The three record branches, and what a verdict is not
 
-| branch | state | unique commits | behind `main` | last commit |
-| --- | --- | --- | --- | --- |
-| `main` | merged into nothing, contains nothing unique of its own | 0 not in `plan-execution` | 0 | 2026-12-29, "fix(gates): a browser that will not attach is not a failing page" |
-| `plan-execution` | **unique commits, active**: `main` is its ancestor (`git merge-base --is-ancestor origin/main origin/plan-execution` says yes), so it is 42 ahead and 0 behind - a fast-forward, not a merge | 42 | 0 | 2026-12-30, "chore(gates): part 0 - eight tasks..." |
-| `api-gate-record` | **unique commits, not abandoned, never merged**: two gate certificates | 2 | 0 | 2026-12-29, "chore(gates): the API gate claims 8efdf95f before measuring" |
-| `contrast-record` | **unique commits and diverged, never merged**: twelve verdicts on a base `main` has since moved past | 12 | 9 | 2026-12-29, "chore(gates): the contrast repeat verdict for 2cc..." |
+`gate-verdicts/README.md` on `release-record` defines both refs' contents, and this file follows it
+rather than counting files:
 
-No branch is abandoned: every one of the four either carries work that is not in `main` or is the
-place a gate writes its verdict. Nothing is deleted. The only branch that is meant to land on `main`
-is `plan-execution`, and it lands by fast-forward.
+- `api-gate-record` is written by `gate-image.yml` through `apps/api/scripts/record_gate_verdict.py`.
+  At this reading it holds **one certificate** - `gate-verdicts/2cc4cc87595786a585ddbf8f4be14fa45556ac5c.green.txt`,
+  a full green sweep of the baseline commit - and **three claims**:
+  `gate-claims/8efdf95f...claim.txt`, `gate-claims/9fba6da0...claim.txt` and
+  `gate-claims/d4f08aa4...claim.txt`. A claim says a run is in flight. It is not a verdict, it is not
+  a certificate, and a reader who counts claims as verdicts reports three sweeps that never finished.
+- `contrast-record` holds the contrast repeat verdicts, one record-only commit per sha.
+- `release-record` is written by `release-record.yml` and holds `gate-verdicts/release-<sha>.md`: the
+  five design-register rows with the exit code of each row's own command. Three at this reading -
+  `release-8f98a4b6...`, `release-428bfb78...`, `release-9fba6da0...`.
 
-## Why the two record branches are kept rather than deleted
-
-They are not abandoned work. CI writes to them on every run, and a gate that cannot find its
-previous record reports NOT RUN rather than guessing - `contrast-stability.yml` carries the note that
-a reader who finds no record file in the tree has found a decision, not a missing verdict. Deleting
-either one would erase the only place a verdict for an older sha is written down.
-
-Both are force-pushed by design: the record is a chain of verdicts, and a verdict is appended as a
-record-only commit whose parent is the previous head. A merge into either would put a tree nobody
-measured underneath a verdict that says it was measured.
+All three are force-pushed by design: a record is a chain of verdicts, each a record-only commit whose
+parent is the previous head. A merge into any of them would put a tree nobody measured underneath a
+verdict that says it was measured. They are kept, never deleted, never merged.
 
 ## Tags
 
 There are none. `git ls-remote --tags origin` returns nothing, so nothing has died because a tag
-pointed at a closed repository - the failure mode the plan's task ١.٤ was written for does not exist
-here. The other half of that fact is worth writing down: the product has no release tag at all, so
-"which version is a pharmacy running" cannot be answered from the repository today. That is a gap,
-not a defect of this file, and it is not closed by inventing a tag for a tree nobody has shipped.
+pointed at a closed repository - the failure mode task ١.٤ was written for does not exist here. The
+other half of that fact is worth writing down: the product has no release tag at all, so "which
+version is a pharmacy running" cannot be answered from the repository today. That is a gap, not a
+defect of this file, and it is not closed by inventing a tag for a tree nobody has shipped.

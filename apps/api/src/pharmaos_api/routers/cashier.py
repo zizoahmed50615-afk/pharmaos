@@ -517,6 +517,27 @@ async def _own_or_manager(session: AsyncSession, actor: User, row: CashSession) 
     raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
 
 
+async def _own_or_viewer(session: AsyncSession, actor: User, row: CashSession) -> None:
+    """The drawer's own cashier, or someone allowed to see the branch's cash (5.15/5.16).
+
+    THE DECISION (plan 5.15, 2026-12-30): a cashier sees their own count and nothing else - not
+    another cashier's count and not the pharmacy's total. The count belongs to the person who
+    counted it, and showing it to a colleague makes that colleague a witness to mistakes that are
+    not theirs.
+
+    Ownership is therefore a permission of its own here, and `cashier.view_cash` is what grants
+    everything wider. Before this, the report route asked only for `cashier.view_cash` - which the
+    cashier role does NOT hold (packages/db/seeds/rbac_seed.sql:162-174) - so the one person the
+    drawer belongs to could not read it at all, while anyone holding the wider permission could read
+    every drawer in the branch.
+    """
+    if row.cashier_id == actor.id:
+        return
+    if await user_has_permission(session, actor, "cashier.view_cash"):
+        return
+    raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
+
+
 @router.post("/sessions/{session_id}/movements", response_model=MovementRecordedOut)
 async def record_movement(
     session_id: uuid.UUID,
@@ -624,10 +645,15 @@ def _frozen_summary(row, summary: dict[str, object]) -> dict[str, object]:
 async def session_report(
     session_id: uuid.UUID,
     session: AsyncSession = Depends(get_session, scope="function"),
-    _: None = _view,
+    actor: User = Depends(get_current_user),
 ) -> dict[str, object]:
-    """Z snapshot for one session: frozen numbers once closed, live while open."""
+    """Z snapshot for one session: frozen numbers once closed, live while open.
+
+    Readable by the drawer's own cashier (their count) and by anyone holding `cashier.view_cash`
+    (the branch's cash). Not by a colleague: see `_own_or_viewer`.
+    """
     row = await svc.get_session(session, session_id)
+    await _own_or_viewer(session, actor, row)
     closer = (await svc.closed_by_display(session, {row.closed_by})).get(row.closed_by)
     return success_envelope(
         {

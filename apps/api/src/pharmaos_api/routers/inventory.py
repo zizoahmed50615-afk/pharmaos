@@ -1363,13 +1363,17 @@ _opening_approve = Depends(require_permission("inventory.opening_approve"))
 
 
 class OpeningLineIn(BaseModel):
-    party_id: uuid.UUID
+    #: Null on the operational sides (cash, stock, capital): they name no party. The service refuses
+    #: a party there, so a client cannot silently file a branch figure against a customer.
+    party_id: uuid.UUID | None = None
     amount: Decimal
 
 
 class OpeningDraftIn(BaseModel):
     branch_id: uuid.UUID
-    side: Literal["customer", "supplier"]
+    #: 5.14: the two party sides plus the three the branch states about itself. The operational
+    #: sides carry ONE line and no party, and approving them posts no ledger entries.
+    side: Literal["customer", "supplier", "cash", "stock", "capital"]
     switch_date: dt.date
     currency_code: str = Field(min_length=3, max_length=3)
     note: str | None = Field(default=None, max_length=500)
@@ -1388,7 +1392,7 @@ class OpeningSideOut(BaseModel):
     approved yet" and "nothing recorded" must never be rendered as a zero balance.
     """
 
-    side: Literal["customer", "supplier"]
+    side: Literal["customer", "supplier", "cash", "stock", "capital"]
     state: Literal["none", "draft", "approved", "locked", "reversed", "predates_approval"]
     id: str | None
     version: int | None
@@ -1403,6 +1407,11 @@ class OpeningSideOut(BaseModel):
     reversal_reason: str | None
     posted_total: str
     posted_rows: int
+    #: The operational comparison for the sides 5.14 names: what the tree computes (stock at batch
+    #: cost) beside what was recorded, and the difference. Null where this tree has no figure to
+    #: compare against, so "not computable" is never read as "matches".
+    operational_total: str | None = None
+    difference: str | None = None
     locked: bool
 
 

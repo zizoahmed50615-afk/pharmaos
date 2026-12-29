@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Literal, overload
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +28,7 @@ from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import MedicationBatch, User
+from pharmaos_api.responses import CsvResponse
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import inventory_service as svc
 from pharmaos_api.services import (
@@ -34,6 +36,7 @@ from pharmaos_api.services import (
     pack_serial_service,
     receipt_price_service,
 )
+from pharmaos_api.services.csv_safe import csv_safe
 from pharmaos_api.services.financial_redaction import (
     FINANCIAL_PERMISSION,
     can_see_financial,
@@ -1442,6 +1445,52 @@ async def opening_state(
     'predates_approval' and 'none', because "not approved yet" and "nothing recorded"
     must never be shown as a zero balance."""
     return success_envelope(await opening_balance_service.get_state(session, branch_id=branch_id))
+
+
+@router.get("/inventory/opening/export", response_class=CsvResponse, response_model=None)
+async def opening_export(
+    branch_id: uuid.UUID = Query(),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
+) -> Response:
+    """Every side of the branch's opening balances as a CSV, one row per side (5.14).
+
+    THE ROW'S THIRD CLAUSE HAD NOTHING TO LAND IN. "The balances are recorded, their sum matches
+    the operational balances, AND THEY APPEAR IN THE EXPORT" - and there was no export: the opening
+    balances were readable one screen at a time, so an accountant taking the switch figures away
+    had to retype them. This is that export: the five sides, each with the state a reader has to
+    see (a draft is not a figure), the recorded total, what is actually posted, and - for stock -
+    what the shelves are worth at cost and the difference.
+
+    The state column is not decoration: a CSV of numbers that does not say which of them a person
+    signed is the same defect the screen avoids, in a file that travels further.
+    """
+    state = await opening_balance_service.get_state(session, branch_id=branch_id)
+    columns = (
+        "side",
+        "state",
+        "total_amount",
+        "posted_total",
+        "posted_rows",
+        "operational_total",
+        "difference",
+        "switch_date",
+        "approved_at",
+        "approved_by",
+        "locked",
+    )
+    rows = [",".join(columns)]
+    for side in state["sides"]:
+        rows.append(
+            ",".join(
+                csv_safe(str(side[column]) if side.get(column) is not None else "")
+                for column in columns
+            )
+        )
+    return CsvResponse(
+        content="\n".join(rows) + "\n",
+        headers={"Content-Disposition": 'attachment; filename="opening_balances.csv"'},
+    )
 
 
 @router.post("/inventory/opening/draft", response_model=OpeningSideEnvelope)

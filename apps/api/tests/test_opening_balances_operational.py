@@ -198,3 +198,34 @@ async def test_the_stock_side_reports_what_the_shelves_are_worth(
     assert (
         approved["difference"] is not None
     ), "the stock side reports no difference: the recorded figure is being compared with nothing"
+
+
+async def test_the_export_carries_every_side_with_its_state(
+    client, db_session: AsyncSession, branch: Branch, actor
+) -> None:
+    """5.14's third clause: the figures appear in an export, with the state that makes them honest.
+
+    There was no export at all before this - the opening balances were readable one screen at a
+    time - so "and they appear in the export" had nothing to land in.
+    """
+    from tests.test_opening_balances import _login, _scoped_manager  # the file's own helpers
+
+    await _draft(db_session, branch, actor, "cash", "1500.00")
+    await _approve(db_session, branch, actor, "cash")
+
+    headers = await _login(client, await _scoped_manager(db_session, branch))
+    response = await client.get(
+        "/api/v1/inventory/opening/export",
+        params={"branch_id": str(branch.id)},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/csv"), response.headers
+    lines = response.text.strip().splitlines()
+    header = lines[0].split(",")
+    assert header[:4] == ["side", "state", "total_amount", "posted_total"], header
+    by_side = {row.split(",")[0]: row.split(",") for row in lines[1:]}
+    assert set(by_side) == {"customer", "supplier", "cash", "stock", "capital"}, by_side
+    cash = dict(zip(header, by_side["cash"], strict=True))
+    assert cash["state"] == "approved", cash
+    assert cash["total_amount"] == "1500.00", cash

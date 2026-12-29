@@ -254,13 +254,26 @@ async def test_the_import_quarantines_nulls_barcodes_and_keeps_demo_stock_apart(
     ).scalar_one()
     assert fake == 0
 
-    # Demo quantities are not stock: no batch row was created for them.
+    # Demo quantities are not stock: no batch row was created for the medications THIS run
+    # created. Scoped to the two trade names in this file's own workbook, because the batch-number
+    # pattern alone is shared: tests/workbook_fixtures.py writes the same SAMPLE-B numbers through
+    # the pharmacy's import route, so a pattern-wide count measures whatever ran before this test
+    # on a shared database. The assertion is not weaker - it still fails if this import puts demo
+    # stock on a real medication, which is the defect it exists for.
     demo_batches = (
         await db_session.execute(
-            text("SELECT COUNT(*) FROM medication_batches WHERE batch_number LIKE 'SAMPLE-B%'")
+            text(
+                "SELECT COUNT(*) FROM medication_batches b"
+                " JOIN medications m ON m.id = b.medication_id"
+                " WHERE m.trade_name IN (:a, :c)"
+            ).bindparams(a=rows[0]["trade_name_en"], c=rows[2]["trade_name_en"])
         )
     ).scalar_one()
-    assert demo_batches == 0
+    assert demo_batches == 0, (
+        "the demo importer created a real batch for a medication it imported: "
+        f"{demo_batches} batch row(s) for {rows[0]['trade_name_en']!r} / "
+        f"{rows[2]['trade_name_en']!r}"
+    )
     demo_rows = (
         await db_session.execute(
             text("SELECT COUNT(*) FROM catalog_demo_stock WHERE batch_id = :b").bindparams(

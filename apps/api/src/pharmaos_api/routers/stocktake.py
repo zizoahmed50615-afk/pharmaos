@@ -20,6 +20,7 @@ from pharmaos_api.errors import success_envelope
 from pharmaos_api.models import User
 from pharmaos_api.responses import CsvResponse
 from pharmaos_api.security.csrf import enforce_csrf
+from pharmaos_api.services import idempotency
 from pharmaos_api.services import stocktake_service as svc
 
 router = APIRouter(prefix="/api/v1/stocktake", tags=["stocktake"])
@@ -293,9 +294,20 @@ async def approve_session(
     """Apply all counted diffs in ONE transaction (deadlock-safe, one retry);
     stale lines flag needs_recount instead of failing the session."""
     enforce_csrf(request)
+    # THE CLIENT'S RETRY KEY IS READ HERE, because a route that takes one and ignores it is worse
+    # than a route that takes none. Optional rather than required, for the reason
+    # services/idempotency.py gives: the desktop screens and the API tests approve without one.
+    idem_key = idempotency.read_key(
+        body_key=None, header_key=request.headers.get("idempotency-key")
+    )
     return success_envelope(
         await svc.approve(
-            session, actor=actor, branch_id=branch_id, session_id=session_id, reason=body.reason
+            session,
+            actor=actor,
+            branch_id=branch_id,
+            session_id=session_id,
+            reason=body.reason,
+            idempotency_key=idem_key,
         )
     )
 

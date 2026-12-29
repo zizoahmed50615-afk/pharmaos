@@ -917,3 +917,74 @@ async def test_a_lost_response_retry_does_not_apply_the_approval_twice(
     assert (  # noqa: S101
         after == before
     ), f"the retry wrote {after - before} more movement(s)"  # noqa: S101 - a test asserts
+
+
+async def test_a_retried_approval_with_the_same_key_answers_with_the_counts(
+    admin, branch, db_session: AsyncSession
+):
+    """THE KEY THE CLIENT SENDS IS ANSWERED, NOT DISCARDED.
+
+    Every mutating request from the app carries an Idempotency-Key and this route read none of it,
+    so a retry after a lost response got a 409 for an approval that had landed. With the key on the
+    session, the same attempt gets the same answer - including the three counts, which exist only at
+    the moment of approval and are stored on the row for exactly this reason. A DIFFERENT key is a
+    second approval being asked for, and still gets the 409.
+    """
+    client, csrf = admin
+    med = await _make_med(db_session, name="KeyedRetry")
+    batch = await _receive_batch(db_session, branch, med, "20")
+    bid = str(branch.id)
+    key = "stocktake-retry-0001"
+
+    sess = await _create_session(client, csrf, bid)
+    lines = await _lines(client, sess["id"], bid)
+    mine = next(ln for ln in lines if ln["batch_id"] == str(batch.id))
+    counted = await _count(client, csrf, mine["id"], "18", reason_code="miscount")
+    assert counted.status_code == 200, counted.text
+    sub = await client.post(
+        f"{ST}/sessions/{sess['id']}/submit",
+        params={"branch_id": bid},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert sub.status_code == 200, sub.text
+
+    first = await client.post(
+        f"{ST}/sessions/{sess['id']}/approve",
+        params={"branch_id": bid},
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": key},
+        json={"reason": "اعتماد الجرد اليومي"},
+    )
+    assert first.status_code == 200, first.text
+    approved = first.json()["data"]
+
+    movements = (
+        await db_session.execute(
+            text("SELECT count(*) FROM stock_movements WHERE reference_id = :r"), {"r": sess["id"]}
+        )
+    ).scalar_one()
+
+    again = await client.post(
+        f"{ST}/sessions/{sess['id']}/approve",
+        params={"branch_id": bid},
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": key},
+        json={"reason": "اعتماد الجرد اليومي"},
+    )
+    assert again.status_code == 200, again.text
+    replayed = again.json()["data"]
+    assert replayed["id"] == approved["id"]
+    assert replayed["applied"] == approved["applied"]
+    assert replayed["zero_diff_skipped"] == approved["zero_diff_skipped"]
+    assert replayed["controlled_rows"] == approved["controlled_rows"]
+    assert (
+        await db_session.execute(
+            text("SELECT count(*) FROM stock_movements WHERE reference_id = :r"), {"r": sess["id"]}
+        )
+    ).scalar_one() == movements
+
+    other = await client.post(
+        f"{ST}/sessions/{sess['id']}/approve",
+        params={"branch_id": bid},
+        headers={"X-CSRF-Token": csrf, "Idempotency-Key": "stocktake-retry-0002"},
+        json={"reason": "اعتماد الجرد اليومي"},
+    )
+    assert other.status_code == 409, other.text

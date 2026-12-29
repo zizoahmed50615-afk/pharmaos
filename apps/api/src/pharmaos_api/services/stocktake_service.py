@@ -50,7 +50,7 @@ from pharmaos_api.models import (
     StocktakeSettings,
     User,
 )
-from pharmaos_api.services import audit_service
+from pharmaos_api.services import audit_service, idempotency
 from pharmaos_api.services.csv_safe import csv_safe
 from pharmaos_api.services.inventory_service import _apply_batch_adjustment, get_batch
 
@@ -662,7 +662,13 @@ def _deadlock_sqlstate(exc: BaseException) -> str | None:
 
 
 async def approve(
-    session: AsyncSession, *, actor: User, branch_id: uuid.UUID, session_id: uuid.UUID, reason: str
+    session: AsyncSession,
+    *,
+    actor: User,
+    branch_id: uuid.UUID,
+    session_id: uuid.UUID,
+    reason: str,
+    idempotency_key: str | None = None,
 ) -> dict[str, object]:
     """Apply every counted diff in ONE transaction (deadlock-safe), then
     approve. Lines whose live quantity moved against the diff (sale after
@@ -702,6 +708,7 @@ async def approve(
                     branch_id=branch_id,
                     session_id=session_id,
                     reason=reason,
+                    idempotency_key=idempotency_key,
                 )
                 # The attempt session is a boundary of its own (this function opened
                 # it): nothing else will ever commit it. Without this the approval
@@ -729,10 +736,42 @@ async def approve(
 
 
 async def _approve_once(
-    session: AsyncSession, *, actor: User, branch_id: uuid.UUID, session_id: uuid.UUID, reason: str
+    session: AsyncSession,
+    *,
+    actor: User,
+    branch_id: uuid.UUID,
+    session_id: uuid.UUID,
+    reason: str,
+    idempotency_key: str | None = None,
 ) -> dict[str, object]:
+    """One approval attempt.
+
+    THE CLIENT'S RETRY KEY IS ANSWERED, NOT DISCARDED (2026-12-29). The route received an
+    Idempotency-Key on every request and read none of it, so a retry after a lost response was told
+    "the approval stands and no second stock movement was written" - true about the stock, false
+    about the outcome the caller needed. With the key on the row, the same attempt gets the same
+    answer, including the three counts the approval reported; a different key on an approved
+    session still gets the 409, because that is a second approval being asked for.
+    """
+    idem_fingerprint = (
+        idempotency.fingerprint({"action": "approve", "stocktake_session_id": str(session_id)})
+        if idempotency_key is not None
+        else None
+    )
     sess = await _load_session(session, branch_id, session_id)
     if sess.status == "approved":
+        # THE SAME ATTEMPT IS ANSWERED FROM THE DOCUMENT: same key, same session.
+        if (
+            idempotency_key is not None
+            and sess.idempotency_key == idempotency_key
+            and sess.idempotency_fingerprint == idem_fingerprint
+        ):
+            return {
+                **_session_dict(sess),
+                "applied": sess.applied_count,
+                "zero_diff_skipped": sess.zero_diff_skipped_count,
+                "controlled_rows": sess.controlled_rows_count,
+            }
         # A LOST RESPONSE IS NOT A FAILED APPROVAL. This answered 422 "Cannot approve from
         # approved", true about the state and false about the outcome: the approval HAD landed,
         # its stock had moved, and the retry told it the opposite. A 409 that names the approval and
@@ -876,6 +915,11 @@ async def _approve_once(
     sess.approved_by = actor.id
     sess.approved_at = dt.datetime.now(dt.UTC)
     sess.updated_by = actor.id
+    sess.idempotency_key = idempotency_key
+    sess.idempotency_fingerprint = idem_fingerprint
+    sess.applied_count = applied
+    sess.zero_diff_skipped_count = skipped_zero
+    sess.controlled_rows_count = len(controlled_rows)
     await audit_service.record(
         session,
         AuditAction.STOCKTAKE_APPROVED,

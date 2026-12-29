@@ -701,7 +701,7 @@ class Notification(MandatoryColumnsMixin, Base):
     )
 
 
-class StocktakeSession(MandatoryColumnsMixin, Base):
+class StocktakeSession(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     """One stocktake run (الجرد) — daily quick / weekly cycle / custom.
 
     Count is per BATCH: stocktake_lines snapshot the batch quantity under a
@@ -732,6 +732,17 @@ class StocktakeSession(MandatoryColumnsMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
     approved_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # THE APPROVAL'S OWN ANSWER, KEPT ON THE DOCUMENT (20261229000400). A retried approval is
+    # answered from the row rather than recomputed: how many diffs moved stock, how many counted
+    # lines matched and moved nothing, and how many controlled-substance rows it wrote exist only at
+    # the moment of approval, so a replay that recalculated them would answer a different question.
+    applied_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    zero_diff_skipped_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    controlled_rows_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
     lines_expected: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
     lines_counted: Mapped[int] = mapped_column(nullable=False, server_default=text("0"))
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)

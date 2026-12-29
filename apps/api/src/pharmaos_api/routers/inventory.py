@@ -1472,8 +1472,16 @@ async def opening_approve(
 ) -> dict[str, object]:
     """Turn the claim into a fact: the ledger entries post here, and nowhere else."""
     enforce_csrf(request)
+    # THE CLIENT'S RETRY KEY IS READ HERE. A route that takes a key and ignores it is worse than one
+    # that takes none: the header on the wire makes a reviewer stop looking for the guard. Optional
+    # rather than required, for the reason services/idempotency.py gives.
+    from pharmaos_api.services import idempotency as idem
+
+    idem_key = idem.read_key(body_key=None, header_key=request.headers.get("idempotency-key"))
     return success_envelope(
-        await opening_balance_service.approve(session, actor=actor, balance_id=balance_id)
+        await opening_balance_service.approve(
+            session, actor=actor, balance_id=balance_id, idempotency_key=idem_key
+        )
     )
 
 

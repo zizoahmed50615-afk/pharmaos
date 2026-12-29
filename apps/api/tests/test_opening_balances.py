@@ -463,3 +463,36 @@ async def test_a_retried_approval_says_it_stands_and_does_not_post_twice(
 
     after = await _ledger_sum(db_session, branch.id, "customer_ledger_entries")
     assert after == posted, f"the retry posted {after - posted} more"  # noqa: S101
+
+
+async def test_a_retried_approval_with_the_same_key_answers_with_the_document(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """THE KEY THE CLIENT SENDS IS ANSWERED, NOT DISCARDED.
+
+    The ledger posts once and a repeat is a named 409, so the money was safe; the answer was not.
+    The app sends an Idempotency-Key on every mutating request, and a client whose response was lost
+    retried into "there is nothing to retry" - an error for an operation that succeeded. Same key on
+    the same balance now returns the same document; a different key is a second approval and is
+    still refused.
+    """
+    party = await _customer(db_session)
+    draft = await _draft(db_session, actor, branch, party)
+    balance_id = uuid.UUID(draft["id"])
+    key = "opening-retry-0001"
+
+    first = await svc.approve(db_session, actor=actor, balance_id=balance_id, idempotency_key=key)
+    assert first["state"] == "approved"
+    posted_once = await _ledger_sum(db_session, branch.id, "customer_ledger_entries")
+
+    second = await svc.approve(db_session, actor=actor, balance_id=balance_id, idempotency_key=key)
+    assert second["state"] == "approved"
+    assert second["approved_by"] == first["approved_by"]
+    assert await _ledger_sum(db_session, branch.id, "customer_ledger_entries") == posted_once
+
+    with pytest.raises(ApiError) as exc:
+        await svc.approve(
+            db_session, actor=actor, balance_id=balance_id, idempotency_key="opening-retry-0002"
+        )
+    assert "There is nothing to retry." in exc.value.message
+    assert await _ledger_sum(db_session, branch.id, "customer_ledger_entries") == posted_once

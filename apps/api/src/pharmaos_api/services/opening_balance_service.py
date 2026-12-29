@@ -34,7 +34,7 @@ from pharmaos_api.audit import AuditAction
 from pharmaos_api.db import settle
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import User
-from pharmaos_api.services import audit_service
+from pharmaos_api.services import audit_service, idempotency
 from pharmaos_api.timeutil import pharmacy_today
 
 _CENTS = Decimal("0.01")
@@ -325,14 +325,28 @@ async def approve(
     actor: User,
     balance_id: uuid.UUID,
     commit: bool = True,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    """Turn the claim into a fact: post the ledger entries, in one transaction."""
+    """Turn the claim into a fact: post the ledger entries, in one transaction.
+
+    THE CLIENT'S RETRY KEY IS ANSWERED, NOT DISCARDED (2026-12-29). The route received an
+    Idempotency-Key on every request and read none of it, so a retry after a lost response was told
+    the approval "stands and ... there is nothing to retry" - true about the ledger, false about the
+    outcome the caller needed. With the key on the row, the same attempt gets the same document
+    back; a different key on an approved balance still gets the 409, because that is a second
+    approval being asked for.
+    """
+    idem_fingerprint = (
+        idempotency.fingerprint({"action": "approve", "opening_balance_id": str(balance_id)})
+        if idempotency_key is not None
+        else None
+    )
     row = (
         (
             await session.execute(
                 text(
                     "SELECT id, branch_id, side, status, total_amount, lines, switch_date,"
-                    " currency_code, created_by"
+                    " currency_code, created_by, idempotency_key, idempotency_fingerprint"
                     " FROM opening_balances WHERE id = :i AND NOT is_deleted FOR UPDATE"
                 ).bindparams(i=balance_id)
             )
@@ -343,6 +357,14 @@ async def approve(
     if row is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Opening balance not found.")
     if row["status"] == "approved":
+        # THE SAME ATTEMPT IS ANSWERED FROM THE DOCUMENT: same key, same balance, so this is the
+        # client retrying a request whose answer it never saw, and the document is the answer.
+        if (
+            idempotency_key is not None
+            and row["idempotency_key"] == idempotency_key
+            and row["idempotency_fingerprint"] == idem_fingerprint
+        ):
+            return await _side_state(session, branch_id=row["branch_id"], side=row["side"])
         # A LOST RESPONSE IS NOT A FAILED APPROVAL. "Only a draft can be approved" is true about
         # the state and silent about the outcome: the approval HAD landed and the ledger entries HAD
         # posted. This names the approval and says it stands, the same shape stocktake approval
@@ -392,9 +414,16 @@ async def approve(
         text(
             "UPDATE opening_balances"
             " SET status = 'approved', approved_by = :a, approved_at = NOW(),"
-            "     self_approved = :s, updated_by = :a, updated_at = NOW()"
+            "     self_approved = :s, idempotency_key = :k, idempotency_fingerprint = :f,"
+            "     updated_by = :a, updated_at = NOW()"
             " WHERE id = :i"
-        ).bindparams(a=actor.id, s=self_approved, i=balance_id)
+        ).bindparams(
+            a=actor.id,
+            s=self_approved,
+            i=balance_id,
+            k=idempotency_key,
+            f=idem_fingerprint,
+        )
     )
     await audit_service.record(
         session,

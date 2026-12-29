@@ -745,15 +745,69 @@ jobs:
           fi
           exit $status
 
-  # THE MOBILE APP HAD NO BUILD ANYWHERE IN THIS REPOSITORY. apps/mobile has been in the tree
-  # since the snapshot and nothing ever compiled it - the only APK that existed came from the
-  # old repository's ci.yml, whose mobile-android job was never ported. That is why "there is a
-  # build" and "there is a build of this product" were two different facts.
+  # THE ANDROID JOB IS NOT IN THIS FILE. It is .github/workflows/mobile-android.yml, its own workflow, so a
+  # red JS job cannot hide a build nobody sees. The paragraph that used to sit here described a job that was
+  # never added to this file - a comment about a job in a file without that job reads as wiring to anyone
+  # grepping for it, which is the same defect as a gate that is named in a document and run by nothing.
+  # What it recorded is kept where the job is: apps/mobile has been in the tree since the snapshot, nothing
+  # in the old repository's ci.yml was ever ported, and the hosted job installs from the root lockfile
+  # because this tree is one pnpm workspace.
+
+  # THE API GATE'S VERDICT, ASKED WHERE A MERGE CAN BE STOPPED BY IT.
   #
-  # Deliberately its own job with no `needs`: the JS job is red for reasons that have nothing to
-  # do with Android, and a build gate that waits behind an unrelated red is a build gate nobody
-  # sees. It answers one question - does this tree compile to an APK at all.
+  # The API gate is a 45-minute container sweep (gate-image.yml) and the only thing that can say whether the
+  # API's own tests pass on a tree. Until now nothing asked it before a merge: the register's row is red for
+  # the 45 minutes after a push and green afterwards, and a merge could land between the push and the sweep
+  # without either party noticing. This job is the question, asked of the commit a pull request would land.
   #
-  # Two things differ from the old repository's version of this job, both because our tree is
-  # one pnpm workspace rather than a per-app install: the install runs at the root against the
-  # root lockfile, and there is no apps/mobile/pnpm-lock.yaml to cache against.
+  # WHAT IT READS, AND WHY THAT IS THE HONEST SOURCE. apps/api/scripts/gate_last_green.py answers from the
+  # api-gate-record ref, where the gate's certificate is keyed by the sha it measured. Its four answers are
+  # used as they are: green (this commit is certified), carried (an ancestor is certified and this commit
+  # changes nothing the gate measures), pending (a run claimed this sha and has not produced a verdict - the
+  # merge waits), and red (nobody measured this tree). Only the first two pass.
+  #
+  # ON A PULL REQUEST ONLY. A push to the work branch is a probe, and requiring a certificate on every push
+  # would paint the branch red for the length of every sweep - a red everybody learns to ignore, which is the
+  # failure mode this repository has spent weeks removing. The merge is what must not pass unmeasured.
+  #
+  # THE WINDOWS HALF IS NOT HERE. The plan's version of this task also required the full suite on the owner's
+  # Windows runner; he ordered that runner stopped on 26 December until he says "بعد شهر", so this path runs
+  # on GitHub-hosted runners and the Windows requirement stays with suite-windows.yml, which now fails when
+  # the suite did not run.
+  api-gate-verdict:
+    # THE NAME IS A REQUIRED STATUS CHECK ON plan-execution, so it is matched by a person and by the
+    # branch protection rule; changing it here changes it there in the same breath.
+    name: API gate verdict (a completed certificate names this commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    steps:
+      # fetch-depth: 0 because the answer is a fact about history: "carried" compares this commit's apps/api
+      # with the certified ancestor's, and a shallow clone cannot tell "unchanged" from "not fetched".
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: The record ref, fetched by name
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin +refs/heads/api-gate-record:refs/heads/api-gate-record
+          echo "api-gate-record is $(git rev-parse --short=12 refs/heads/api-gate-record)"
+      - name: Is this commit certified by the API gate?
+        run: |
+          set -uo pipefail
+          python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1
+          status=$?
+          cat /tmp/verdict.txt
+          case "$status" in
+            0)
+              echo "the API gate's certificate covers this commit: the merge may proceed"
+              ;;
+            78)
+              echo "::error title=API gate::the gate is running for this commit and has not finished - the merge waits for a verdict, it does not land ahead of one"
+              exit 1
+              ;;
+            *)
+              echo "::error title=API gate::no completed certificate covers this commit - a merge here would land a tree the API gate never measured"
+              exit 1
+              ;;
+          esac

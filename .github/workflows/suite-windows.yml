@@ -12,6 +12,13 @@
 # will queue in front of it, and both of those matter more):
 #   gh workflow run suite-windows.yml --ref main
 #
+# THIS WORKFLOW RUNS THE SUITE, ALWAYS, AND A RUN THAT DOES NOT IS A FAILURE. It carried a `probe`
+# input that skipped the suite step and ran the initdb diagnostic instead, so a dispatch with
+# -f probe=true concluded SUCCESS without a single test: the run's name says "the real tests", and
+# nothing in it said which of the two things had happened. The probe is a measurement, not a suite
+# run, so it has its own workflow (initdb-probe.yml) and this one has one path: the suite runs, and
+# a guard step below fails the job when it did not.
+#
 # PRIMING IS THE SCRIPT'S DECISION NOW, NOT THE CALLER'S. This comment used to say the
 # wheelhouse persists on the self-hosted runner and that prime was only for a dependency
 # change, with "never pass it otherwise - the device is on a metered connection". Both
@@ -40,10 +47,6 @@ on:
     inputs:
       prime:
         description: 'Fill the QA wheelhouse from the network once (the only mode that downloads)'
-        type: boolean
-        default: false
-      probe:
-        description: 'Diagnostic: run tools/probe-initdb.py before the suite (initdb by hand, four arms, ACLs beside them)'
         type: boolean
         default: false
 
@@ -100,11 +103,11 @@ jobs:
           fetch-depth: 0
 
       # actions/setup-python is gone on purpose. On 15 Dec 2026 this runner could not
-    # download its archive twice in a row - three 100-second HttpClient timeouts on
+      # download its archive twice in a row - three 100-second HttpClient timeouts on
       # 1.53 MB - while actions/checkout's 492 KB arrived both times, so the suite
-    # never reached its first step. The runner already holds Python 3.12 in its tool
+      # never reached its first step. The runner already holds Python 3.12 in its tool
       # directory from earlier runs; this resolves that interpreter, proves it is 3.12
-    # and puts it first on PATH. It never falls back to whatever python is on PATH.
+      # and puts it first on PATH. It never falls back to whatever python is on PATH.
       - name: Resolve the runner's own Python 3.12
         shell: pwsh
         run: |
@@ -139,37 +142,15 @@ jobs:
           Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
 
       # tools/test-local.ps1 owns the whole thing and refuses to start unless the QA
-    # port is free and the scratch directory is under %TEMP%. It creates a cluster
+      # port is free and the scratch directory is under %TEMP%. It creates a cluster
       # on 55444, asserts the server's own data_directory is that cluster, applies
-    # every migration and the seeds, runs ruff / black --check / mypy, the API
+      # every migration and the seeds, runs ruff / black --check / mypy, the API
       # suite and the licence CLI suite, then stops and deletes the cluster. It never
-    # touches the installed product's cluster on 55433 or %ProgramData%.
-      # THE PROBE THAT ANSWERS WHERE A PYTEST-CREATED PARENT FAILS. Four arms on one machine:
-      # nothing pre-created, the same shape at C:\pgprobe with its parent pre-created, a parent made
-      # with os.mkdir, and a parent made with tempfile.mkdtemp - what pytest's tmp_path does. Plus
-      # icacls for each shape, side by side with the workflow's own pharmaos-qa directory, because a
-      # creator writes an ACL as well as a directory and that is the other candidate.
-      # It exits 0 whatever initdb does: a probe that fails the build when its subject fails cannot
-      # report a finding. Run it with -f probe=true, and read the SUMMARY line and the ACLs.
-      - name: initdb probe — five arms, one machine, the ACLs beside them
-        # `inputs.probe` IS A BOOLEAN, NOT A STRING. The first version compared it to 'true' and the
-        # step was silently SKIPPED - run 51508807250 dispatched with -f probe=true executed the suite
-        # and never ran the probe, and nothing in the log said so. A boolean input is truthy by itself;
-        # the prime step below gets away with a string comparison because the expression is interpolated
-        # into PowerShell text first.
-        if: ${{ inputs.probe }}
-        shell: pwsh
-        run: |
-          python tools\probe-initdb.py
-          if ($LASTEXITCODE -ne 0) { throw "the initdb probe exited $LASTEXITCODE" }
-
-      # A PROBE RUN IS NOT A SUITE RUN, and saying so in the workflow is what makes the probe's output
-      # readable: GitHub serves a run's log only when the run is COMPLETE, so a probe that sits in front of
-      # a forty-minute suite is a forty-minute wait for two minutes of measurement. With -f probe=true this
-      # step is skipped, the job ends when the probe does, and its arms are readable immediately. A dispatch
-      # without probe still runs the suite exactly as before.
+      # touches the installed product's cluster on 55433 or %ProgramData%.
+      # THE SUITE STEP HAS NO CONDITION. It had `if: ${{ !inputs.probe }}`, which is how a run of a
+      # workflow named "the real tests" could conclude success without running one. The only way past
+      # this step is the suite exiting 0, and the marker it writes is what the guard below reads.
       - name: Run the full suite against a scratch cluster
-        if: ${{ !inputs.probe }}
         shell: pwsh
         run: |
           # -NonInteractive: a cancelled job must not end at a prompt. See the note at the top of
@@ -182,3 +163,22 @@ jobs:
           }
           & pwsh @arguments
           if ($LASTEXITCODE -ne 0) { throw "the suite exited $LASTEXITCODE" }
+          # THE MARKER IS THE GUARD'S SUBJECT, AND IT IS WRITTEN ONLY AFTER THE SUITE EXITED 0.
+          # A file written at the start would say "the step began", which is the fact that was
+          # already readable in the log and is not the one anybody needs.
+          Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'suite-ran.txt') -Value ("the suite exited 0 on " + $env:GITHUB_SHA + " at " + (Get-Date -Format o))
+
+      # A JOB THAT DID NOT RUN THE SUITE MUST NOT CONCLUDE SUCCESS, and this is the step that says so
+      # rather than the shape of the YAML above. `always()` because the failure it catches is a suite
+      # step that was skipped, cancelled or never reached - in all three the job would otherwise end
+      # with whatever conclusion the remaining steps earned.
+      - name: The suite ran, or this is not a suite run
+        if: always()
+        shell: pwsh
+        run: |
+          $marker = Join-Path $env:RUNNER_TEMP 'suite-ran.txt'
+          if (Test-Path -LiteralPath $marker) {
+              Write-Host ("the suite ran: " + (Get-Content -LiteralPath $marker -Raw).Trim())
+              exit 0
+          }
+          throw ("THE SUITE DID NOT RUN on " + $env:GITHUB_SHA + ". This workflow's name says the real tests ran on the self-hosted Windows runner and this run cannot say that, so it fails instead of concluding success. The initdb diagnostic that used to skip the suite here is its own workflow: .github/workflows/initdb-probe.yml.")

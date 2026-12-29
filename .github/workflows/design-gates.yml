@@ -21,6 +21,13 @@ on:
     # measures nothing (2026-12-29).
     branches: [main, integration, feat/enterprise-transformation, plan-execution]
   workflow_dispatch:
+  # THE FLOOR, AND IT IS NOT A CONVENIENCE. A branch that is pushed every few minutes has no quiet
+  # moment for a push-triggered register to finish, so the nightly is what makes "the register has a
+  # completed verdict on some commit within a day" a fact rather than an aspiration. The API gate
+  # carries the same floor for the same reason (gate-image.yml, 02:30 Africa/Cairo); this one runs
+  # after it, so a nightly register is measured on a tree the API gate has already swept.
+  schedule:
+    - cron: '45 0 * * *' # 02:45 Africa/Cairo
 
 permissions:
   contents: read
@@ -31,8 +38,24 @@ permissions:
 # api-gate-fresh ancestor arm. What bounds the queue is tools/preflight/push-guard.sh, which refuses a
 # push that would cancel an in-flight design run; it is not this line's job to bound it by destroying
 # the run.
+# THE GROUP IS PER COMMIT, NOT PER BRANCH, AND THAT IS A MEASURED FIX RATHER THAN A PREFERENCE.
+#
+# Measured 29 Dec 2026 on plan-execution: the register run for 8efdf95f (52633529505) was created at
+# 23:06:25 and CANCELLED at 23:12:38 having created no job at all - its jobs list is empty. The push
+# that cancelled it was a8bcd4be, a real commit from another lane, at 23:12:36. Nothing shared a group
+# with anything: gate-image.yml's group is `gate-image-<ref>` (line 90) and this file's was
+# `design-gates-<ref>`, both with cancel-in-progress false. The cancellation came from a rule that is
+# not written in either file: GitHub keeps at most ONE PENDING run per concurrency group, and a new
+# run entering the group cancels the pending one. So on a branch pushed every few minutes, every
+# register run that had not yet started was destroyed by the next push - and the run still concluded
+# `cancelled`, which the release reads as "no verdict", while the run BEFORE it was in progress.
+#
+# Per-sha groups remove the queue the rule acts on: no two runs share a group, so no run can cancel
+# another. A run that is superseded before it starts now exits through its own relevance job in about
+# ten seconds instead of spending twenty minutes on a tree nobody is on - the work is already
+# conditional on being the tip, which is what makes this cheap.
 concurrency:
-  group: design-gates-${{ github.ref }}
+  group: design-gates-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -146,7 +169,10 @@ jobs:
     # whatever its ceiling, and a per-quarter table is one more thing to get wrong silently.
     timeout-minutes: 45
     concurrency:
-      group: design-gates-register-${{ matrix.quarter }}-${{ github.ref }}
+      # PER SHA AS WELL, one level down, for the reason the workflow group above records: a per-ref
+      # quarter group is a queue, and a queue of one is a queue GitHub cancels the oldest member of.
+      # Two commits in flight would have had their quarters destroy each other's pending run.
+      group: design-gates-register-${{ matrix.quarter }}-${{ github.sha }}
       # false for the same reason as the workflow group above: a superseded quarter must queue, not vanish.
       cancel-in-progress: false
     env:

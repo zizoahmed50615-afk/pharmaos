@@ -1,0 +1,255 @@
+# THE RELEASE RECORD: THE FIVE DESIGN-REGISTER ROWS THAT WERE "AVAILABLE", MEASURED AND WRITTEN BY THE RUN.
+#
+# Five rows of the design register had never been recorded with a verdict - check:money, check:receipt-print,
+# check:fixture-money, check:licence-activation and check:packaged-trust - and the register's answer for them
+# was the word "available". A row whose verdict is "available" is a row nobody has measured: the commands were
+# in a document, the register counted the gates, and the two facts never met. This workflow is the meeting.
+#
+# WHY IT IS NOT A JOB IN ci.yml. Its five rows take about a quarter of an hour, and a record that colours the
+# three payment gates would be read as one of them. The gate question - did this tree pass - is ci.yml,
+# queue-check.yml and the API gate; this file answers a different question - what did these five rows say on
+# this commit - and it answers it in a file keyed by the sha, on a ref, with the exit code of each row's own
+# command. A red row here is a red in the record, published with its log line, not a red about the tree.
+#
+# NOTHING IN THE RECORD IS TYPED BY A PERSON. The table is built from each command's exit code, the quoted
+# line under it is the tail of that command's own log, and the run ids of the other workflows are read from
+# the API for this sha at the moment the file is written. If a row never ran, the file says NOT RUN and names
+# it, which is the only honest way to say "the record is short".
+#
+#   gh workflow run release-record.yml --ref plan-execution
+name: Release record (the five register rows, recorded by the run)
+
+on:
+  push:
+    branches: [main, integration, feat/enterprise-transformation, plan-execution]
+  workflow_dispatch:
+
+permissions:
+  # The record is published to a ref by this workflow, so the token must be able to push it. Scoped to the
+  # push of one ref and nothing else: no contents are written to the branch the run is on.
+  contents: write
+
+concurrency:
+  group: release-record-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: The five rows, each with its own exit code, in one file keyed by the sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+      # check:licence-activation brings up its own cluster from these binaries, the same way the migrations
+      # job does. It is the row that needs Python, pytest and PostgreSQL, and it refuses rather than abstains
+      # when one is missing.
+      PG_HOME: /usr/lib/postgresql/17
+      PHARMAOS_PYTHON: python3
+      PHARMAOS_API_PYTHON: python3
+    steps:
+      # fetch-depth: 0 for the same reason every other workflow carries it: a gate that reads history in a
+      # shallow clone answers from no history and passes.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pnpm install --frozen-lockfile
+
+      # THE FACE THE PRODUCT DECLARES, on the machine that measures it. check:receipt-print renders the sale
+      # receipt and the credit note under print-media emulation; measured in a fallback face those widths are
+      # about a font the product does not name.
+      - name: The Arabic font the app declares
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-core
+          fc-match 'Noto Naskh Arabic'
+
+      # PostgreSQL 17 for the licence row, from the PGDG repository: ubuntu-latest ships 16 and the row's
+      # cluster is 17, which is what the product's migrations assume.
+      - name: PostgreSQL 17 binaries and the API's own dependencies
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo mv /tmp/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends postgresql-17
+          /usr/lib/postgresql/17/bin/postgres --version
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api
+          python -m pip install --quiet pytest pytest-asyncio pytest-timeout
+
+      # The two rows that read a rendered sheet cannot run before the sheet exists: the harness build writes
+      # /tmp/harness/dist/page.html and stops, which costs a build and no browser.
+      - name: Render the harness bundle the rendered rows read
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          HARNESS_BUILD_ONLY=1 HARNESS_ALLOW_BARE_FRAMES=1 HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run" node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
+      # COLLECT, DO NOT ABORT - the same shape as the design loops in ci.yml, and for the same reason: a
+      # record that stops at the first red is a record of one row. Each row writes its own exit code and its
+      # own log, and the writer below reads the files rather than anyone's memory of the run.
+      - name: The five rows, each with its own log and exit code
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/rows gate-verdicts
+          run_row () {
+            row="$1"; dir="$2"; shift 2
+            key="${row//:/-}"
+            echo "== $row (in $dir): $*"
+            ( cd "$dir" && "$@" ) > "/tmp/rows/${key}.log" 2>&1
+            code=$?
+            echo "$code" > "/tmp/rows/${key}.exit"
+            echo "   exit $code"
+            tail -3 "/tmp/rows/${key}.log" | sed 's/^/   /' || true
+            return 0
+          }
+          run_row check:money apps/web pnpm run check:money
+          run_row check:fixture-money apps/web pnpm run check:fixture-money
+          run_row check:receipt-print apps/web pnpm run check:receipt-print
+          run_row check:packaged-trust apps/web pnpm run check:packaged-trust
+          run_row check:licence-activation . node tools/design-rules/check-licence-activation.mjs
+          echo "== the five rows finished; the writer reads /tmp/rows"
+
+      # THE OTHER WORKFLOWS' RUNS FOR THIS SHA, READ FROM THE API AT THE MOMENT OF WRITING. A certificate that
+      # says "CI is green" from memory is the hand-written certificate this file exists to replace; these rows
+      # are whatever the API answered, including "in_progress", and the file says which.
+      - name: The runs this sha has, as the API reports them right now
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100" \
+            --jq '.workflow_runs[] | [.name, (.id|tostring), .status, (.conclusion // "no conclusion yet")] | @tsv' \
+            > /tmp/runs.tsv 2>/tmp/runs.err || true
+          echo "runs for ${GITHUB_SHA}:"
+          cat /tmp/runs.tsv 2>/dev/null || true
+
+      - name: Write the record from the logs, not from memory
+        if: always()
+        run: |
+          set -uo pipefail
+          sha="${GITHUB_SHA}"
+          out="gate-verdicts/release-${sha}.md"
+          rows=(check:money check:fixture-money check:receipt-print check:packaged-trust check:licence-activation)
+          {
+            echo "# The release record for \`${sha}\`"
+            echo
+            echo "Written by the [release-record run ${GITHUB_RUN_ID}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) at $(date -u +%Y-%m-%dT%H:%M:%SZ), on \`${GITHUB_REF_NAME}\`."
+            echo "No line here was typed by a person: every verdict is the exit code of that row's own command in this run,"
+            echo "and every quoted line is the tail of that command's own log."
+            echo
+            echo "## The five design-register rows that had no recorded verdict"
+            echo
+            echo "| row | exit | verdict |"
+            echo "| --- | ---: | ------- |"
+            bad=0
+            for row in "${rows[@]}"; do
+              key="${row//:/-}"
+              if [ -f "/tmp/rows/${key}.exit" ]; then
+                code="$(cat "/tmp/rows/${key}.exit")"
+                case "$code" in
+                  0) verdict="PASS" ;;
+                  1) verdict="FAIL" ;;
+                  78) verdict="NOT MEASURED in this environment" ;;
+                  69) verdict="NOT APPLICABLE in this environment" ;;
+                  *) verdict="EXIT ${code} - not a verdict this file knows" ;;
+                esac
+              else
+                code="-"
+                verdict="NOT RUN - the step never reached this row"
+              fi
+              [ "$code" = "0" ] || bad=$((bad + 1))
+              echo "| \`${row}\` | ${code} | ${verdict} |"
+            done
+            echo
+            echo "## What each row said, last lines of its own log"
+            echo
+            for row in "${rows[@]}"; do
+              key="${row//:/-}"
+              echo "### \`${row}\`"
+              echo
+              echo '```'
+              if [ -f "/tmp/rows/${key}.log" ]; then
+                tail -8 "/tmp/rows/${key}.log"
+              else
+                echo "no log: the step that runs this row never wrote one"
+              fi
+              echo '```'
+              echo
+            done
+            echo "## The workflows this sha has, as the API reported them while this file was written"
+            echo
+            echo "| workflow | run | status | conclusion |"
+            echo "| -------- | --- | ------ | ---------- |"
+            if [ -s /tmp/runs.tsv ]; then
+              while IFS=$'\t' read -r name id status conclusion; do
+                echo "| ${name} | [${id}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${id}) | ${status} | ${conclusion} |"
+              done < /tmp/runs.tsv
+            else
+              echo "| (none) | - | - | the API answered nothing for this sha |"
+            fi
+            echo
+            echo "## How to read this file"
+            echo
+            echo "A verdict here is about THIS commit and no other. A row that did not run is NOT RUN, never green."
+            echo "The record is published to the \`release-record\` ref as \`gate-verdicts/release-${sha}.md\`, keyed by the"
+            echo "sha it measures, so a later run cannot overwrite it with a verdict about a different tree."
+          } > "$out"
+          echo "wrote $out ($(wc -c < "$out") bytes)"
+          if [ "$bad" -gt 0 ]; then
+            echo "::error title=release record::${bad} of the five rows did not pass on this commit - the record says which"
+            exit 1
+          fi
+
+      - name: Upload the record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-record-${{ github.sha }}
+          path: gate-verdicts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # THE REF, AND ONLY THE REF. A record commit on top of the sha it certifies moves the tip away from the
+      # tree the record is about, which is the loop the API gate's certificate already escaped by writing to a
+      # ref keyed by sha. This builds on the ref's own tip so a second sha adds a file instead of replacing the
+      # first: the ref is an archive of records, not a slot for the newest one.
+      - name: Publish the record to the release-record ref
+        if: always()
+        run: |
+          set -euo pipefail
+          out="gate-verdicts/release-${GITHUB_SHA}.md"
+          if [ ! -f "$out" ]; then
+            echo "no record file was written, so there is nothing to publish"
+            exit 0
+          fi
+          git fetch --no-tags origin +refs/heads/release-record:refs/remotes/origin/release-record 2>/dev/null || true
+          parent="$(git rev-parse --verify -q refs/remotes/origin/release-record || git rev-parse HEAD)"
+          blob="$(git hash-object -w "$out")"
+          git read-tree "$parent"
+          git update-index --add --cacheinfo "100644,${blob},gate-verdicts/release-${GITHUB_SHA}.md"
+          tree="$(git write-tree)"
+          commit="$(git -c user.name='release-record[bot]' -c user.email='release-record@users.noreply.github.com' \
+            commit-tree "$tree" -p "$parent" -m "chore(gates): the release record for ${GITHUB_SHA:0:8}")"
+          git reset -q
+          git push --force origin "${commit}:refs/heads/release-record"
+          echo "published gate-verdicts/release-${GITHUB_SHA}.md to refs/heads/release-record"

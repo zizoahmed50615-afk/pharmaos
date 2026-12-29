@@ -163,7 +163,14 @@ jobs:
       - name: black, the catalogue build toolchain
         working-directory: apps/api
         run: python -m black --check --config pyproject.toml ../../tools/catalog-egypt
-      - name: pytest without a database
+      # THE NAME SAYS WHICH FILES, BECAUSE THE LIST IS NOT THE POPULATION. This step was called
+      # "pytest without a database", which reads as every database-free test in apps/api; it runs seven
+      # named paths and skips the ones not in the tree. A step whose name is wider than its content is a
+      # step that reports a suite it did not run - the same defect as a gate pointed at the wrong files.
+      # The wider population is the Windows suite's (suite-windows.yml), which needs a database; what
+      # this job can honestly claim is the list below, so that is what the name says, and the step prints
+      # how many of the named paths it actually ran.
+      - name: pytest, the database-free files this job names (this list, not the whole population)
         working-directory: apps/api
         run: |
           set -euo pipefail
@@ -188,6 +195,7 @@ jobs:
             echo "none of the database-free test paths exist" >&2
             exit 1
           fi
+          echo "named ${#candidates[@]} path(s), present ${#present[@]}, not in this tree ${#absent[@]}"
           python -m pytest --noconftest -q "${present[@]}"
       - name: pytest for the licence CLI
         # tools/license-cli, not tools: the tests live beside the package, and

@@ -77,7 +77,7 @@ fi
 
 CHANGED="$(git status --porcelain)"
 
-echo "== 1/9 ruff ratchet"
+echo "== 1/12 ruff ratchet"
 ( cd apps/api && "$PYTHON" ../../tools/lint-rules/check_ruff.py --ratchet ../../tools/lint-rules/ruff.ratchet.json )
 
 if echo "$CHANGED" | grep -qE "^.. (apps/web/|tools/|packages/|eslint\.config\.mjs)"; then
@@ -87,13 +87,13 @@ if echo "$CHANGED" | grep -qE "^.. (apps/web/|tools/|packages/|eslint\.config\.m
   # `Run pnpm lint` failed on the language most of this repository is written in. The instrument that
   # enforces the rule existed (eslint.config.mjs, and check:all runs `lint`); this chain had a hole the shape
   # of a language. The population is the repository's own lint script's, so there is one list and not two.
-  echo "== 2/9 web: eslint, tsc, i18n, copy register"
+  echo "== 2/12 web: eslint, tsc, i18n, copy register"
   npx --no-install eslint apps/web packages/ui/src packages/db packages/shared tools
   ( cd apps/web && npx --no-install tsc --noEmit )
   ( cd apps/web && node scripts/check-i18n.mjs )
   ( cd apps/web && node ../../tools/design-rules/check-copy-register.mjs )
 else
-  echo "== 2/9 web gates skipped: nothing under apps/web, tools or packages changed"
+  echo "== 2/12 web: eslint, tsc, i18n, copy register - SKIPPED, nothing under apps/web, tools or packages changed"
 fi
 
 # EVERY LANGUAGE WITH A LINTER GETS A STEP, AND A LANGUAGE WITH NO LINTER SAYS SO RATHER THAN PASSING.
@@ -104,7 +104,7 @@ fi
 # a syntax error without running it. 34 tracked scripts, about a second, and it can fail the land.
 # PowerShell (42 .ps1 files) has no analyzer here either; prettier formats it and nothing parses it, and
 # that gap is written down here rather than left to be discovered by a broken installer.
-echo "== 3/9 shell: every .sh parses, including the ones this batch adds"
+echo "== 3/12 shell: every .sh parses, including the ones this batch adds"
 # --others --exclude-standard, because a script this batch ADDS is untracked until the staging two steps
 # down, and `git ls-files` alone would read the tree as it was before the batch. That is the exact defect
 # the suite-manifest step below was moved for on 2026-12-25: a gate positioned before the thing it measures
@@ -124,7 +124,7 @@ echo "   $SHELL_COUNT script(s) parse"
 # on the next push. Its population is the owned list (tools/design-rules/prettier-owned.json), which is a
 # ratchet: only owned files must be formatted, and a NEW file is unowned until someone adds it - that is a
 # separate population gap, named here rather than fixed here.
-echo "== 4/9 format: every owned file is formatted"
+echo "== 4/12 format: every owned file is formatted"
 node tools/design-rules/check-format.mjs
 
 # AND THE PYTHON, WITH THE SAME COMMAND THE QUEUE CHECK RUNS. check-format.mjs reads YAML, Markdown,
@@ -133,7 +133,7 @@ node tools/design-rules/check-format.mjs
 # the queue check for a wrapping difference - which is exactly what happened on 30f375e5. The tool
 # that ships is black (queue-check.yml runs `python -m black --check src tests`), so it is the tool
 # this chain runs, and tests/test_the_formatter_is_one_formatter.py fails if the two ever diverge.
-echo "== 4b/8 format: the API is black-clean, the same command the queue check runs"
+echo "== 5/12 format: the API is black-clean, the same command the queue check runs"
 ( cd apps/api && "${PYTHON:-python3}" -m black --check src tests )
 
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
@@ -144,10 +144,10 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
     PHARMAOS_QA_PORT="$(printf '%s' "$TEST_DATABASE_URL" | sed -n 's#.*:\([0-9][0-9]*\)/.*#\1#p')"
     export PHARMAOS_QA_PORT
   fi
-  echo "== 5/9 lane handoff (database, port $PHARMAOS_QA_PORT)"
+  echo "== 6/12 lane handoff (database, port $PHARMAOS_QA_PORT)"
   bash tools/preflight/lane-handoff.sh
 else
-  echo "== 5/9 lane handoff (no TEST_DATABASE_URL: the touched tests will report NOT RUN)"
+  echo "== 6/12 lane handoff (no TEST_DATABASE_URL: the touched tests will report NOT RUN)"
   bash tools/preflight/lane-handoff.sh
 fi
 
@@ -156,7 +156,7 @@ fi
 # and does not migrate - and the only way past was to migrate by hand and land again. A chain that
 # has to be corrected by hand once per batch will be corrected wrongly one day, and the wrong
 # correction looks exactly like a green run.
-echo "== 5b/8 the batch's own migrations, then the cross-file invariant guards"
+echo "== 7/12 the batch's own migrations, then the cross-file invariant guards"
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   DERIVED_DB="$(printf '%s' "$TEST_DATABASE_URL" | sed -n 's#.*/\([^/?]*\)$#\1#p')"
   if [ -n "$DERIVED_DB" ]; then export PG_DB="$DERIVED_DB"; fi
@@ -173,7 +173,13 @@ fi
 # reason beside each line, so adding an invariant is adding a line rather than editing this chain.
 bash tools/preflight/run-invariant-guards.sh || exit 1
 
-echo "== 6/9 the suite files this batch touched"
+# THE STEP'S NAME NOW SAYS WHICH TESTS IT RUNS AND WHEN IT CANNOT. It was "6/9 the suite files this batch
+# touched", which read as "the batch's tests ran" while two conditions made it run nothing: no database,
+# or no Python test file in the batch. Both cases printed a line, and a name that claims a suite is wider
+# than a step that measured none of it. The step number, the denominator and the name are the same fact
+# here, so they are written once: the chain printed "N/9" for most of its steps and "N/8" for two, and a
+# reader counting the steps in the log got a different total from the one in the label.
+echo "== 8/12 the Python test files this batch touched (needs TEST_DATABASE_URL; NOT RUN without one)"
 # A DELETED TEST FILE HAS NO TESTS TO RUN. The list came from `git status`, so removing a test file put
 # its path in it and pytest answered "file or directory not found ... collected 0 items" - a red with no
 # subject, on the batch that was trying to delete a file. Filtered to what is still on disk.
@@ -182,6 +188,40 @@ if [ -n "$TOUCHED_TESTS" ] && [ -n "${TEST_DATABASE_URL:-}" ]; then
   ( cd apps/api && "$PYTHON" -m pytest $(echo "$TOUCHED_TESTS" | sed 's#^apps/api/##') -q )
 else
   echo "   no touched suite file to run (or no database): NOT RUN, and the commit says so"
+fi
+
+# THE ANALYZER THAT DECIDED WHICH TESTS TO RUN KNEW ONE LANGUAGE, AND THE OTHER SUITE HAD NO STEP AT ALL.
+# Step 8 selects the Python test files this batch touched; a batch that touched a `.test.tsx` ran nothing
+# here, and the note on batch d63df2d3 is what that costs - 23 tests executed by hand, and 11 act warnings
+# that only the person who ran them could see before the fix and none after. It is the same population
+# defect as a gate pointed at the wrong files: the instrument worked, and it was not looking at these.
+#
+# THE TWO SUITES ARE TWO COMMANDS AND NEITHER NEEDS A DATABASE. apps/web runs its files with vitest from
+# apps/web (node environment, `@/` alias); packages/ui runs its own from packages/ui (jsdom, its own config
+# and setup). So there is no environment in which this step has an excuse to be absent, which is why it
+# refuses rather than skips when a test file was touched and vitest is not installed: NOT RUN is not a pass.
+# The population is what the batch changed, in either suite, including a file this batch adds.
+echo "== 9/12 the UI test files this batch touched (vitest, no database needed)"
+UI_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^(apps/web|packages/ui)/.*\.test\.tsx?$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
+if [ -z "$UI_TESTS" ]; then
+  echo "   no touched UI test file: nothing to run, and the commit says so"
+else
+  WEB_TESTS="$(printf '%s\n' "$UI_TESTS" | grep -E '^apps/web/' | sed 's#^apps/web/##' || true)"
+  UI_PKG_TESTS="$(printf '%s\n' "$UI_TESTS" | grep -E '^packages/ui/' | sed 's#^packages/ui/##' || true)"
+  if [ -n "$WEB_TESTS" ]; then
+    echo "   apps/web: $(printf '%s\n' "$WEB_TESTS" | wc -l) touched file(s)"
+    ( cd apps/web && npx --no-install vitest run $WEB_TESTS ) || {
+      echo "land: an apps/web test file this batch touched is red, or vitest is not installed there (NOT RUN is not a pass)" >&2
+      exit 1
+    }
+  fi
+  if [ -n "$UI_PKG_TESTS" ]; then
+    echo "   packages/ui: $(printf '%s\n' "$UI_PKG_TESTS" | wc -l) touched file(s)"
+    ( cd packages/ui && npx --no-install vitest run $UI_PKG_TESTS ) || {
+      echo "land: a packages/ui test file this batch touched is red, or vitest is not installed there (NOT RUN is not a pass)" >&2
+      exit 1
+    }
+  fi
 fi
 
 # A NEW TEST FILE THAT NOBODY RUNS IS THE POPULATION DEFECT IN ITS PLAINEST FORM, and on 2026-12-24 it
@@ -200,7 +240,7 @@ fi
 # before the batch. The land went through. A gate positioned before the thing it measures is the same
 # defect as a counter that reads one array: it looked, it reported success, and it was looking at the
 # wrong moment. Staging first is what makes the check's population the batch.
-echo "== 7/9 stage, then check the suite manifest names every test file in the tree"
+echo "== 10/12 stage, then check the suite manifest names every test file in the tree"
 git add -A
 ( cd apps/api && "$PYTHON" scripts/check-suite-population.py )
 
@@ -210,20 +250,32 @@ git add -A
 # in under a minute. The set lives in tools/preflight/pre-push.sh so it is one command here and the same
 # command anywhere else. SKIP_CHEAP_GATES=1 is for a batch whose only content is a message amend.
 if [ "${SKIP_CHEAP_GATES:-0}" = "1" ]; then
-  echo "== 8/9 the cheap gate set: SKIPPED by SKIP_CHEAP_GATES=1"
+  echo "== 11/12 the cheap gate set: SKIPPED by SKIP_CHEAP_GATES=1"
 else
-  echo "== 8/9 the cheap gate set (tsc, i18n, copy, permissions, three-states, manifest, contract, black)"
+  echo "== 11/12 the cheap gate set (tsc, i18n, copy, permissions, three-states, manifest, contract, black)"
   PHARMAOS_PYTHON="$PYTHON" bash "$ROOT/tools/preflight/pre-push.sh" || {
     echo "FAIL  a cheap gate is red; fix them in ONE commit rather than pushing to find the next one"
     exit 1
   }
 fi
 
-echo "== 9/9 commit, push, confirm"
+echo "== 12/12 commit, push, confirm"
 git commit -q -F "$MSG"
 SHA="$(git rev-parse HEAD)"
+# THE BRANCH IS THE ONE THIS CHECKOUT IS ON, NOT A NAME FROM DECEMBER. This step pushed every batch to
+# feat/enterprise-transformation, which was the work branch when the line was written. The work branch is
+# plan-execution now, so a land from plan-execution pushed a branch nobody reads and left the tip it had
+# just measured unmoved - the same defect as a gate whose population is the wrong files: it looked like it
+# did its job. A detached checkout has no branch to push to and says so instead of guessing.
+BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+case "$BRANCH" in
+  '' | HEAD)
+    echo "land: this checkout is not on a branch, so there is no branch to push to" >&2
+    exit 2
+    ;;
+esac
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
-  git push -q https://github.com/zizoahmed50615-afk/pharmaos HEAD:refs/heads/feat/enterprise-transformation
+  git push -q https://github.com/zizoahmed50615-afk/pharmaos "HEAD:refs/heads/${BRANCH}"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
-  git ls-remote https://github.com/zizoahmed50615-afk/pharmaos refs/heads/feat/enterprise-transformation
-echo "landed $SHA"
+  git ls-remote https://github.com/zizoahmed50615-afk/pharmaos "refs/heads/${BRANCH}"
+echo "landed $SHA on $BRANCH"

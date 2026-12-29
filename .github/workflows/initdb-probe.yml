@@ -1,0 +1,48 @@
+# THE INITDB DIAGNOSTIC, IN ITS OWN WORKFLOW BECAUSE IT IS NOT A SUITE RUN.
+#
+# It lived as an input on suite-windows.yml: a dispatch with -f probe=true ran this probe and SKIPPED
+# the suite step, so the run concluded success without a single test and its name still said "the real
+# tests". A measurement and a gate are two different things, and a workflow that can be either is a
+# workflow whose green says nothing until a reader opens the log.
+#
+# So: this file runs the probe and nothing else, suite-windows.yml runs the suite and nothing else, and
+# neither can stand in for the other. The probe answers one question - can initdb create a cluster
+# inside a pytest temp directory on this machine, and what do the ACLs look like beside it - and it
+# exits 0 whatever initdb does, because a probe that fails the build when its subject fails cannot
+# report a finding. Read its SUMMARY line and the icacls output.
+#
+#   gh workflow run initdb-probe.yml --ref plan-execution
+name: initdb probe (five arms, one machine, the ACLs beside them)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: initdb-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    name: The initdb probe — five arms on one machine, with the ACLs beside them
+    # The same label resolution suite-windows.yml uses: windows-latest until the owner's runner is
+    # released back, then whatever PHARMAOS_RUNNER_LABELS names.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      # setup-python is back HERE, and only here. suite-windows.yml resolves the runner's own 3.12
+      # because a self-hosted box could not fetch the archive; a hosted runner for a public repository
+      # has no such link, and this workflow needs an interpreter and nothing else from the toolchain.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: The probe — five arms, the ACLs, and the SUMMARY line
+        shell: pwsh
+        run: |
+          python tools\probe-initdb.py
+          if ($LASTEXITCODE -ne 0) { throw "the probe script itself exited $LASTEXITCODE (its initdb arms are allowed to fail; the script is not)" }

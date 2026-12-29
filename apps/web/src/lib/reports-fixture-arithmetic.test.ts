@@ -126,7 +126,7 @@ describe('profit and loss', () => {
         2,
       );
       expect(num(summary.operating_profit)).toBeCloseTo(
-        num(summary.gross_profit) - num(summary.expenses_total),
+        num(summary.gross_profit) - num(summary.expenses_total) - num(summary.stock_loss),
         2,
       );
       expect(summary.gross_margin_percent).toBeCloseTo(

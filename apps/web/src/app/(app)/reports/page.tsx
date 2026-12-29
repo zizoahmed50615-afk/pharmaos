@@ -1014,7 +1014,7 @@ function ProfitReportBody({ data }: { data: ProfitLossReport }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 xl:grid-cols-4">
         <KpiCard
           label={moneyLabel(t('reports.pl_revenue'), currency)}
           value={formatAmount(summary.net_revenue)}
@@ -1036,6 +1036,22 @@ function ProfitReportBody({ data }: { data: ProfitLossReport }) {
           value={formatAmount(summary.expenses_total)}
           tone="danger"
         />
+        {/* Two figures the handler already computed and the model never declared, so nobody
+            could read them: what left the shelf without selling, and the drawer differences
+            that are subtracted from operating profit. Without them the screen shows a profit
+            the owner cannot explain from the lines above it. */}
+        <KpiCard
+          label={moneyLabel(t('reports.pl_stock_loss'), currency)}
+          value={formatAmount(summary.stock_loss)}
+          tone="danger"
+        />
+        {summary.cash_difference_sessions > 0 && summary.cash_differences !== undefined ? (
+          <KpiCard
+            label={moneyLabel(t('reports.pl_cash_difference'), currency)}
+            value={formatAmount(summary.cash_differences)}
+            tone="danger"
+          />
+        ) : null}
         <KpiCard
           label={moneyLabel(t('reports.pl_operating_profit'), currency)}
           value={formatAmount(summary.operating_profit)}

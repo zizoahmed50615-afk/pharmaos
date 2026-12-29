@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import (
     Branch,
+    CashSession,
     InvoiceItem,
     Medication,
     MedicationBarcode,
@@ -32,7 +33,13 @@ from pharmaos_api.models import (
     Supplier,
     User,
 )
-from pharmaos_api.services import expense_service, inventory_service, return_service, sales_service
+from pharmaos_api.services import (
+    cashier_service,
+    expense_service,
+    inventory_service,
+    return_service,
+    sales_service,
+)
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
 from tests.drawer_support import open_drawer
@@ -44,6 +51,10 @@ MONEY_COLUMN = {
     "return_items": "line_total",
     "cash_sessions": "opening_float",
     "expenses": "amount",
+    # A sixth, found by writing the ledger design: no application path edits a movement today,
+    # which is not the same as a guard. `direction = 'out'` writes a negative amount, so one
+    # UPDATE turns a safe drop into a deposit.
+    "cash_movements": "amount",
 }
 
 
@@ -161,7 +172,21 @@ async def _one_row_of_each(
     )
     await db_session.commit()
 
+    drawer = await db_session.get(CashSession, drawer_id)
+    assert drawer is not None
+    movement = await cashier_service.record_movement(
+        db_session,
+        actor=actor,
+        cash_session=drawer,
+        direction="in",
+        amount=Decimal("100.00"),
+        reason_code="float_topup",
+        note=None,
+    )
+    await db_session.commit()
+
     return {
+        "cash_movements": movement.id,
         "supplier_ledger_entries": ledger_id,
         "returns": credit.id,
         "return_items": return_item_id,

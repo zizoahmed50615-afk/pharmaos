@@ -7148,3 +7148,182 @@ export function analyticsExportUrl(opts: {
   });
   return `/api/v1/reports/analytics/${opts.report}/export?${params.toString()}`;
 }
+
+// ------------------------------- subject rights (PDPL) -------------------------------
+//
+// NINE ROUTES EXISTED AND NO SCREEN CONSUMED ONE OF THEM (plan 4.1). These are the calls the two
+// screens are built on, kept in one place so the screens hold no URL of their own.
+//
+// The ERASURE SCREEN IS BUILT AROUND `getErasurePreview`, not around a confirm dialog: 4.3's whole
+// value is that the person sees what survives - the invoices that stay, the allergy warning that
+// stays without a name - BEFORE the button is pressed. A preview that is read after the fact is a
+// receipt for something already done.
+
+export interface PrivacyRetentionRow {
+  code: string;
+  data_class: string;
+  description?: string;
+  retention_days: number | null;
+  basis: string | null;
+  legal_question: string | null;
+  enforced?: boolean;
+  enforced_by?: string | null;
+  due_now?: number;
+  last_run_at?: string | null;
+  last_purged?: number | null;
+  ends_at?: string | null;
+  /** On the erasure preview/event: how many rows of this class still point at the person. */
+  rows?: number;
+  retention_until?: string | null;
+}
+
+export interface ErasurePreview {
+  subject_token: string;
+  already_erased: boolean;
+  anonymised_at: string | null;
+  will_scrub: { field: string; present: boolean }[];
+  will_keep: PrivacyRetentionRow[];
+  accounts_closed: number;
+  clinical_flags: {
+    kept_as_warning: number;
+    detail_cleared: number;
+    marker: Record<string, string>;
+  };
+  legal_basis: string | null;
+  legal_question: string | null;
+  retention_until: string | null;
+  as_of: string;
+}
+
+export interface ErasureResult {
+  subject_id: string;
+  subject_token: string;
+  request_id: string;
+  event_id: string;
+  performed_at: string | null;
+  identifiers_scrubbed: Record<string, unknown>;
+  retained: PrivacyRetentionRow[];
+  legal_basis: string | null;
+  legal_question: string | null;
+  retention_until: string | null;
+}
+
+export interface ErasureHistory {
+  requests: {
+    id: string;
+    received_at: string;
+    channel: string;
+    reference: string | null;
+    note: string | null;
+    status: string;
+    completed_at: string | null;
+  }[];
+  events: {
+    id: string;
+    request_id: string;
+    subject_token: string;
+    performed_at: string;
+    performed_by: string | null;
+    identifiers_scrubbed: Record<string, unknown>;
+    retained: PrivacyRetentionRow[];
+    legal_basis: string | null;
+    legal_question: string | null;
+    retention_until: string | null;
+  }[];
+}
+
+export interface SubjectConsentRow {
+  id: string;
+  purpose: 'processing' | 'marketing';
+  notice_code: string;
+  notice_version: number;
+  granted_at: string;
+  granted_via: string;
+  recorded_by: string | null;
+  evidence_ref: string | null;
+  withdrawn_at: string | null;
+  withdrawal_reason: string | null;
+  live: boolean;
+}
+
+export interface PrivacyNotice {
+  code: string;
+  version: number;
+  summary: string;
+  body_ar: string;
+  body_en: string;
+  effective_from: string;
+}
+
+export function getErasurePreview(subjectId: string) {
+  return apiFetch<ErasurePreview>(`/api/v1/subjects/${subjectId}/erasure/preview`);
+}
+
+export function eraseSubject(
+  subjectId: string,
+  body: {
+    channel: 'in_person' | 'phone' | 'written' | 'email' | 'app';
+    reference?: string | null;
+    note?: string | null;
+  },
+) {
+  return apiFetch<ErasureResult>(`/api/v1/subjects/${subjectId}/erasure`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function getErasureHistory(subjectId: string) {
+  return apiFetch<ErasureHistory>(`/api/v1/subjects/${subjectId}/erasure`);
+}
+
+/**
+ * The access export leaves as a FILE, not as the JSON envelope: a pharmacist hands it to a person.
+ * `format=csv` is what the screen offers to print; `json` is what an automated request gets.
+ */
+export function subjectAccessExportUrl(subjectId: string, format: 'json' | 'csv' = 'csv') {
+  return `/api/v1/subjects/${subjectId}/access-export?format=${format}`;
+}
+
+export function listSubjectConsents(subjectId: string) {
+  return apiFetch<SubjectConsentRow[]>(`/api/v1/subjects/${subjectId}/consents`);
+}
+
+export function recordSubjectConsent(
+  subjectId: string,
+  body: {
+    purpose: 'processing' | 'marketing';
+    notice_code: string;
+    notice_version: number;
+    granted_via: 'counter' | 'phone' | 'written' | 'app';
+    evidence_ref?: string | null;
+  },
+) {
+  return apiFetch<Record<string, unknown>>(`/api/v1/subjects/${subjectId}/consents`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function withdrawSubjectConsent(
+  subjectId: string,
+  purpose: 'processing' | 'marketing',
+  reason: string,
+) {
+  return apiFetch<Record<string, unknown>>(
+    `/api/v1/subjects/${subjectId}/consents/${purpose}/withdraw`,
+    { method: 'POST', body: JSON.stringify({ reason }) },
+  );
+}
+
+export function listPrivacyNotices() {
+  return apiFetch<PrivacyNotice[]>('/api/v1/privacy/notices');
+}
+
+export function getRetentionStatus() {
+  return apiFetch<{ rules: PrivacyRetentionRow[]; as_of: string }>('/api/v1/privacy/retention');
+}
+
+export function runRetentionSweep() {
+  return apiFetch<Record<string, unknown>>('/api/v1/privacy/retention/run', { method: 'POST' });
+}

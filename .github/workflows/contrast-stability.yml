@@ -74,12 +74,23 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      # THE WORK BRANCH, NAMED, BECAUSE A SCHEDULE FIRES ON THE DEFAULT BRANCH. A nightly that measured
-      # main would record a verdict about a tree this release is not shipping, and its commit would land
-      # on main. The branch is pinned here and in the push below, so the run and the record agree.
+      # THE SHIPPING BRANCH, NAMED, BECAUSE A SCHEDULE FIRES ON THE DEFAULT BRANCH. A nightly that
+      # measured whatever the default branch happened to be would record a verdict about a tree nobody
+      # chose to measure.
+      #
+      # IT NAMED feat/enterprise-transformation UNTIL 29 DEC 2026, AND THAT BRANCH DOES NOT EXIST IN THIS
+      # REPOSITORY. The job died inside actions/checkout, at `git branch --list --remote
+      # origin/feat/enterprise-transformation`, before it ran a single sweep - which is also why
+      # contrast-record was never created here and why quarter d read check:contrast-stability NOT RUN
+      # rather than red. A trigger list naming a branch that does not exist is harmless; a checkout of
+      # one is this failure, and this was the only checkout in the workflows that did it.
+      #
+      # The branch that ships is main. The verdict still goes to contrast-record keyed by the sha it
+      # measured (see the push below), so the run and the record agree without a commit landing on a
+      # branch.
       - uses: actions/checkout@v5
         with:
-          ref: feat/enterprise-transformation
+          ref: main
           fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:

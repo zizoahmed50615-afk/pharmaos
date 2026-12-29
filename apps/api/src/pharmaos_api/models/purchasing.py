@@ -345,12 +345,16 @@ class SupplierCheque(Base):
         String(20), nullable=False, server_default=text("'under_collection'")
     )
     # The payment row the clearing wrote, and the reversal row a bounce after clearing wrote.
-    ledger_entry_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("supplier_ledger_entries.id"), nullable=True
-    )
-    bounce_entry_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("supplier_ledger_entries.id"), nullable=True
-    )
+    #
+    # NO ForeignKey() HERE, DELIBERATELY - the same rule models/operations.py:158 records for
+    # cash_movements.supplier_ledger_entry_id. supplier_ledger_entries has no mapped class (the
+    # ledger is written in raw SQL by supplier_service and pilot_import), so a ForeignKey() naming it
+    # cannot be resolved when SQLAlchemy builds its metadata and the whole mapper fails:
+    # NoReferencedTableError on 'supplier_cheques.ledger_entry_id'. The database still holds the
+    # reference - 20261229001500 declares both columns REFERENCES supplier_ledger_entries(id) - so
+    # the integrity is enforced where it belongs; only the ORM's copy of the relationship is absent.
+    ledger_entry_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    bounce_entry_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     cleared_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cleared_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True

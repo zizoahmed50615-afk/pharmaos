@@ -175,6 +175,44 @@ async def ensure_subject_in_scope(
         raise ApiError(ErrorCode.SUBJECT_NOT_FOUND, 404, message="Subject not found.")
 
 
+async def ensure_erasure_authority(
+    session: AsyncSession,
+    *,
+    subject_id: uuid.UUID,
+    allowed_branch_ids: frozenset[uuid.UUID] | None,
+) -> None:
+    """Erasing a person who belongs to more than one branch is not one branch's decision.
+
+    THE LINE THE ACCESS RULE DOES NOT DRAW (decided 30 Dec 2026, on review of plan 4.4). An access
+    export may answer from either branch of a shared person: it discloses, and it is answered by the
+    pharmacy as one legal entity. ERASURE IS THE OTHER DIRECTION. It is irreversible, and it removes
+    the record of a person the OTHER branch is still serving - so a manager who reaches one of the
+    person's branches is not thereby entitled to end them everywhere.
+
+    What it takes instead: a caller whose scope spans branches, which in this product is the owner
+    (`super_admin`, scope None). The refusal NAMES that, because "permission denied" sends a manager
+    to look for a checkbox that does not exist.
+    """
+    if allowed_branch_ids is None:
+        return  # the owner: the scope already spans every branch
+    branches = await subject_branch_ids(session, subject_id)
+    if len(branches) <= 1:
+        return
+    raise ApiError(
+        ErrorCode.ERASURE_NEEDS_CROSS_BRANCH_AUTHORITY,
+        403,
+        message=(
+            "This person is a customer of more than one branch, so erasing them needs an "
+            "authority that spans the branches (the owner)."
+        ),
+        details={
+            "branches": len(branches),
+            "required": "super_admin",
+            "reason": "a person shared between branches cannot be erased by one branch alone",
+        },
+    )
+
+
 async def subject_customer_ids(session: AsyncSession, subject_id: uuid.UUID) -> list[uuid.UUID]:
     """Every account row that belongs to this person, INCLUDING a soft-deleted one.
 
@@ -298,6 +336,9 @@ async def erase_subject(
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown request channel.")
     if allowed_branch_ids is not None:
         await ensure_subject_in_scope(
+            session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
+        )
+        await ensure_erasure_authority(
             session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
         )
     if subject.is_anonymised:
@@ -489,6 +530,11 @@ async def erasure_preview(
     """
     if allowed_branch_ids is not None:
         await ensure_subject_in_scope(
+            session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
+        )
+        # The preview refuses exactly as the erasure would: a screen that shows the button to
+        # somebody the button will refuse has taught them the wrong thing about their authority.
+        await ensure_erasure_authority(
             session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
         )
     today = pharmacy_today()

@@ -31,6 +31,7 @@ export const ERROR_CODES = {
   CONSENT_NOT_FOUND: 'E-PRV-004',
   NOTICE_VERSION_UNKNOWN: 'E-PRV-005',
   DEVICE_DISK_UNENCRYPTED: 'E-PRV-006', // القرص غير مشفّر: البيع متوقف والقراءة والتصدير يعملان
+  ERASURE_NEEDS_CROSS_BRANCH_AUTHORITY: 'E-PRV-007', // محو عميل يشترك بين فروع يحتاج صلاحية المالك
   USERNAME_TAKEN: 'E-USR-001',
   BARCODE_TAKEN: 'E-CAT-001',
   TRADE_NAME_TAKEN: 'E-CAT-002',

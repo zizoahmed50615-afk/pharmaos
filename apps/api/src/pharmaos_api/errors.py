@@ -91,6 +91,10 @@ class ErrorCode:
     # different instruction from every other refusal a till can answer with, and because reading,
     # exporting and backup keep working - the client must not treat this as "the device is dead".
     DEVICE_DISK_UNENCRYPTED = "E-PRV-006"
+    # Erasing a person who belongs to more than one branch (decided 30 Dec 2026). Irreversible, and
+    # it removes the other branch's record of somebody it still serves - so it needs an authority
+    # that spans the branches, and the refusal has to name that rather than say "not allowed".
+    ERASURE_NEEDS_CROSS_BRANCH_AUTHORITY = "E-PRV-007"
     USERNAME_TAKEN = "E-USR-001"
     BARCODE_TAKEN = "E-CAT-001"
     TRADE_NAME_TAKEN = "E-CAT-002"

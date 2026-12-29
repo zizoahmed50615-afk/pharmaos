@@ -196,6 +196,57 @@ async def test_a_manager_of_branch_a_cannot_erase_or_export_a_patient_of_branch_
     assert allowed.status_code == 200, allowed.text
 
 
+async def test_erasing_a_person_shared_between_branches_needs_the_owner(
+    client: httpx.AsyncClient, db_session: AsyncSession, actor: User
+) -> None:
+    """The line the access rule does not draw (decided 30 Dec 2026): an access export may answer
+    from either branch of a shared person, because it only discloses. An ERASURE is irreversible
+    and it removes the other branch's record of somebody it still serves, so a manager who reaches
+    one of the person's branches is not thereby entitled to end them everywhere - and the refusal
+    names the authority it needs instead of saying "not allowed"."""
+    branch_a = await scenario.new_branch(db_session)
+    branch_b = await scenario.new_branch(db_session)
+    shared = await _customer(db_session, actor, branch_ids=[branch_a.id, branch_b.id])
+    await db_session.commit()
+
+    manager_a = await scenario.user_with_role(db_session, "branch_manager", branch_a.id)
+    headers_a = await scenario.login(client, manager_a.username)
+
+    refused = await client.post(
+        f"/api/v1/subjects/{shared.subject_id}/erasure",
+        headers=headers_a,
+        json={"channel": "in_person"},
+    )
+    assert refused.status_code == 403, refused.text
+    body = refused.json()["error"]
+    assert body["code"] == "E-PRV-007"
+    assert body["details"]["required"] == "super_admin"
+    assert body["details"]["branches"] == 2
+
+    # The preview refuses the same way, so the screen never shows a button that will fail.
+    preview = await client.get(
+        f"/api/v1/subjects/{shared.subject_id}/erasure/preview", headers=headers_a
+    )
+    assert preview.status_code == 403
+    assert preview.json()["error"]["code"] == "E-PRV-007"
+
+    # The access answer is still theirs to make (the branch rule, unchanged).
+    export = await client.get(
+        f"/api/v1/subjects/{shared.subject_id}/access-export", headers=headers_a
+    )
+    assert export.status_code == 200, export.text
+
+    # The owner can erase them.
+    owner = await scenario.user_with_role(db_session, "super_admin", branch_a.id)
+    owner_headers = await scenario.login(client, owner.username)
+    erased = await client.post(
+        f"/api/v1/subjects/{shared.subject_id}/erasure",
+        headers=owner_headers,
+        json={"channel": "written"},
+    )
+    assert erased.status_code == 200, erased.text
+
+
 async def test_a_patient_with_no_branch_is_the_owners_alone(
     client: httpx.AsyncClient, db_session: AsyncSession, actor: User
 ) -> None:

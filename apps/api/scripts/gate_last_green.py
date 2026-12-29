@@ -699,6 +699,13 @@ if __name__ == "__main__":
         sys.exit(self_test())
     if "--freshness" in sys.argv:
         ok, sentence = freshness(root)
+        # THE FRESHNESS ARM HAS NO STATE, AND SAYING SO IS NOT A DETAIL. `state` was bound only in the
+        # else branch below, so the documented command - `python3 apps/api/scripts/gate_last_green.py
+        # --freshness`, the usage line in this file's own docstring - printed its sentence and then died
+        # with NameError: name 'state' is not defined, on the line that asks whether the state is
+        # 'pending'. The suite imports freshness() and never ran the command, so nothing caught it: a
+        # documented interface with no caller is an interface nobody has tried. Measured 30 Dec 2026.
+        state = None
     else:
         state, sentence = verdict(root)
         ok = state in ("green", "carried")

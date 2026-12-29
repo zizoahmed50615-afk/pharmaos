@@ -37,6 +37,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from gate_last_green import freshness  # noqa: E402 - the module the register also runs
 
+SCRIPT = REPO / "apps" / "api" / "scripts" / "gate_last_green.py"
 RECORD = REPO / "apps" / "api" / "scripts" / "gate-api-last-green.txt"
 # A full sha, lowercase, and nothing else. The record carries the reasoning under its first
 # line, so a reader that takes the whole file as a sha is reading prose as a commit.
@@ -377,3 +378,29 @@ def test_the_workflow_does_not_rerun_the_gate_on_a_record_only_commit() -> None:
         "GitHub forbids paths and paths-ignore on one event, and paths-ignore would skip whole "
         "directories rather than one record file"
     )
+
+
+def test_the_documented_freshness_command_answers_instead_of_crashing() -> None:
+    """THE COMMAND IN THE DOCSTRING HAD NO CALLER, AND IT HAD BEEN BROKEN SINCE IT WAS WRITTEN.
+
+    `--freshness` bound no `state`, so the dispatch under it raised NameError on the line that asks
+    whether the state is 'pending': the sentence printed and the traceback followed it. The suite
+    imports freshness() and never ran the command, which is how a documented interface stays
+    broken - a function with a test and a command with none are two different things. Measured
+    30 Dec 2026.
+
+    Both exit codes are correct answers here, 0 fresh and 1 stale. What this asserts is that the
+    command answers at all: one sentence, no traceback, and a sentence that is about a verdict.
+    """
+    completed = subprocess.run(  # noqa: S603 - a fixed path and a fixed argument
+        [sys.executable, str(SCRIPT), "--freshness"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert "Traceback" not in completed.stderr, completed.stderr
+    assert completed.returncode in (0, 1), (completed.returncode, completed.stderr)
+    printed = completed.stdout.strip()
+    assert printed, "the command printed nothing at all"
+    assert "verdict" in printed, printed

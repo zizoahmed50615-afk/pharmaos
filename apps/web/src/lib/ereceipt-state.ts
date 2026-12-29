@@ -245,6 +245,12 @@ const REASON_SENTENCE: Record<string, (params: Record<string, string | number>) 
   payload_build_failed: () => t('ereceipt.reason.payload_build_failed'),
   retryable_exhausted: (params) =>
     t('ereceipt.reason.retryable_exhausted', { attempts: params.attempts ?? 0 }),
+  // Added with the credit-note tax-system row (20261229000700): the API writes this code when a
+  // return credits a sale whose tax system the device never recorded. It was in SENTENCES on the
+  // API side and in both dictionaries, but had no line here - which is the blank cell this table
+  // exists to prevent, and the reason the e-receipt reason test named it on 2db013a.
+  sale_tax_system_unknown: (params) =>
+    t('ereceipt.reason.sale_tax_system_unknown', { system: params.system ?? '' }),
   unconfirmed: () => t('ereceipt.reason.unconfirmed'),
   unconfirmed_exhausted: (params) =>
     t('ereceipt.reason.unconfirmed_exhausted', { attempts: params.attempts ?? 0 }),

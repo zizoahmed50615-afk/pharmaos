@@ -602,6 +602,12 @@ class PurchaseOrderCreateIn(BaseModel):
     supplier_id: uuid.UUID
     expected_date: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
+    #: The tax the distributor's invoice carries, typed in at entry (plan ٣.٨ / ٥.٧). It is
+    #: RECORDED and shown, never derived: whether it is recoverable is the pharmacy's own tax
+    #: position, and a product that assumed either answer would be filing on its behalf.
+    #: Omitted means zero, which is what an order with no invoice yet honestly carries.
+    tax_amount: Decimal = Field(default=Decimal("0.00"), ge=0, le=Decimal("99999999.99"),
+                                decimal_places=2)
     lines: list[PurchaseLineIn] = Field(min_length=1)
 
 
@@ -767,6 +773,7 @@ async def create_order(
         supplier_id=body.supplier_id,
         expected_date=body.expected_date,
         notes=body.notes,
+        tax_amount=body.tax_amount,
         lines=[
             posvc.PurchaseLineIn(
                 medication_id=line.medication_id,

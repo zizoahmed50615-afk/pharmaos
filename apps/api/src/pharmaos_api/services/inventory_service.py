@@ -2025,6 +2025,39 @@ async def stock_truth_for(
     return {str(mid): found.get(str(mid), (Decimal(0), Decimal(0))) for mid in unique_ids}
 
 
+async def pricing_summary(session: AsyncSession) -> dict[str, int]:
+    """How many of the levels the till can sell carry a price it can actually charge.
+
+    THE PANEL'S OTHER BLIND SPOT. `catalog` asks whether the pharmacy has items and `stock` asks
+    whether any of them is on a shelf; neither asks whether the price on the level the till would
+    add to a line is above zero. An imported catalogue routinely arrives without prices - the
+    supplier file carries packs and names, not the pharmacy's own retail price - and a shelf of
+    zero-priced items rings up at zero, which is a sale that costs the pharmacy its stock and its
+    margin and looks like a normal sale on every report.
+
+    The level set is the one `search_pos_catalog` sells from: a packaging row that is sellable and
+    not deleted, on a medication that is active and not deleted. A price of exactly zero counts as
+    unpriced, and so does a negative one: both are "no price was ever set here", and the second is
+    a data error the same screen fixes.
+    """
+    row = (await session.execute(text("""
+                SELECT
+                  count(*) AS sellable_packaging,
+                  count(*) FILTER (WHERE p.selling_price > 0) AS priced_packaging
+                FROM medication_packaging p
+                JOIN medications m ON m.id = p.medication_id
+                WHERE NOT p.is_deleted AND p.is_sellable
+                  AND NOT m.is_deleted AND m.is_active
+                """))).one()
+    sellable = int(row.sellable_packaging)
+    priced = int(row.priced_packaging)
+    return {
+        "sellable_packaging": sellable,
+        "priced_packaging": priced,
+        "unpriced_packaging": sellable - priced,
+    }
+
+
 async def shelf_stock_summary(session: AsyncSession) -> dict[str, int]:
     """What this device could ring up today, asked in the till's own words.
 

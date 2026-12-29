@@ -356,6 +356,7 @@
     "test_rbac.py",
     "test_rbac_seed_parser.py",
     "test_readiness_pharmacy_identity.py",
+    "test_readiness_priced_catalog.py",
     "test_readiness_sees_stock.py",
     "test_readiness_users_and_roles.py",
     "test_receipt_control_bytes.py",
@@ -1139,6 +1140,9 @@
     ],
     [
       "test_readiness_users_and_roles.py"
+    ],
+    [
+      "test_readiness_priced_catalog.py"
     ]
   ],
   "meta": {

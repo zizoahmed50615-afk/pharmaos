@@ -56,6 +56,11 @@ CHECK_IDENTITY = "pharmacy_identity"
 #: finished on every other check and refuses the first customer. A one-person pharmacy is a real
 #: configuration, so this does NOT ask for a second user - it asks whether ANYONE can sell.
 CHECK_USERS = "users_and_roles"
+#: A SHELF OF ZERO-PRICED ITEMS RINGS UP AT ZERO. `catalog` asks whether the pharmacy has items and
+#: `stock` asks whether any is on a shelf; neither asks whether the level the till would sell from
+#: has a price above zero, and an imported catalogue routinely arrives without the pharmacy's own
+#: retail prices. A sale at zero costs the stock and the margin and looks normal on every report.
+CHECK_PRICES = "priced_catalog"
 CHECK_TILL = "till"
 CHECK_PRINTER = "printer"
 CHECK_PRINTER_TEST = "printer_test"
@@ -81,6 +86,7 @@ ACTION_CREATE_OWNER = "create_owner"
 ACTION_CREATE_BRANCH = "create_branch"
 ACTION_SET_IDENTITY = "set_pharmacy_identity"
 ACTION_MANAGE_USERS = "manage_users"
+ACTION_SET_PRICES = "set_prices"
 ACTION_CREATE_TILL = "create_till"
 ACTION_SET_PRINTER = "set_printer"
 ACTION_TEST_PRINT = "test_print"
@@ -346,6 +352,22 @@ async def _users_check(session: AsyncSession) -> dict[str, Any]:
     return _check(CHECK_USERS, VERIFIED, facts=facts)
 
 
+async def _price_check(session: AsyncSession) -> dict[str, Any]:
+    """Would every item the till can sell ring up at a price above zero?
+
+    Emptiness is not this check's business: a catalogue with nothing in it is `catalog`'s question
+    and a shelf with nothing on it is `stock`'s, and both block on their own. What this one adds is
+    the case the other two pass: items present, stock present, and no price on the level the till
+    would add to a line.
+    """
+    from pharmaos_api.services import inventory_service
+
+    facts = await inventory_service.pricing_summary(session)
+    if facts["unpriced_packaging"]:
+        return _check(CHECK_PRICES, PENDING, action=ACTION_SET_PRICES, facts=facts)
+    return _check(CHECK_PRICES, VERIFIED, facts=facts)
+
+
 async def _stock_check(session: AsyncSession) -> dict[str, Any]:
     """Can the till ring anything up today, by the till's own rule?
 
@@ -403,6 +425,7 @@ async def build(session: AsyncSession) -> dict[str, Any]:
         await _printer_test_check(session, bool(printer["facts"].get("configured"))),
         catalog,
         await _stock_check(session),
+        await _price_check(session),
         backup_key,
         await _tax_check(),
     ]

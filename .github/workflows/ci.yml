@@ -73,9 +73,28 @@ permissions:
 #   - main and integration never cancel: a run there is a record of what shipped, not a probe.
 # A run cancelled this way is superseded, not red, and its verdict is discarded rather than quoted -
 # the register document says so, because a number from a cancelled run is a number about nothing.
+#
+# CORRECTED ON 30 DEC 2026: THE GROUP IS PER COMMIT, AND THE REASONING ABOVE IS WHY. Both readings of
+# `cancel-in-progress` are wrong for this branch, because a concurrency group holds at most ONE PENDING
+# run and a new run entering the group CANCELS the pending one whether cancel-in-progress is true or
+# false. Measured on plan-execution: CI 52634697797 (1eb32ba8) came back completed/cancelled at
+# 23:15:54 when 8f98a4b was pushed, and CI 52634497753 (a8bcd4be) at 23:12:38 when 1eb32ba8 was pushed
+# - both were killed by the next commit, not by anything wrong with their trees. Three job-level groups
+# also carried cancel-in-progress: true on a per-ref key (lint, artifacts, migrations), which cancels an
+# in-progress job of the earlier run outright.
+#
+# The consequence was not cosmetic: a branch pushed every few minutes could never accumulate a
+# completed CI verdict on its tip, so main could not be fast-forwarded to a tip whose verdict could be
+# obtained. A group keyed by the ref is a queue, and GitHub empties a queue by cancelling it.
+#
+# So every group in this file is keyed by github.sha and none of them cancels: a run's verdict is about
+# its own commit, and a group that cannot hold two runs cannot destroy either one's verdict. Superseded
+# runs are not cancelled and do run to completion; on a public repository the minutes are free and the
+# verdicts are the point. The one behaviour this gives up is the deliberate cancellation of superseded
+# runs on feat/enterprise-transformation, and it is given up on purpose.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/feat/enterprise-transformation' }}
+  group: ci-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   # ---------------------------------------------------------------------------
   # Four jobs, all on ubuntu-latest, none of them needing the Windows machine.
@@ -104,8 +123,10 @@ jobs:
     # cancelled mid-loop on 22 Dec 2026 and reported no list at all - a ceiling that hides the result
     # is the same defect as a loop that stops at the first red.
     timeout-minutes: 60
+    # PER SHA, for the reason the workflow-level block records: a ref-keyed group cancels the pending
+    # run when the next push enters it, and a cancelled run is a verdict that never exists.
     concurrency:
-      group: ci-js-${{ github.ref }}
+      group: ci-js-${{ github.sha }}
       cancel-in-progress: false
     env:
       # The desktop build is tsc-only; the Electron binary is never executed here.
@@ -510,9 +531,12 @@ jobs:
     # observation ambiguous about which run counted. The push event covers integration already.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 10
+    # PER SHA AND NOT CANCELLING. This group was `ci-lint-<ref>` with cancel-in-progress TRUE, so a push
+    # cancelled the lint job of the commit already running: one of the three job groups that made a
+    # completed CI verdict on the tip unobtainable. Lint is cheap; a destroyed verdict is not.
     concurrency:
-      group: ci-lint-${{ github.ref }}
-      cancel-in-progress: true
+      group: ci-lint-${{ github.sha }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -604,9 +628,10 @@ jobs:
     # observation ambiguous about which run counted. The push event covers integration already.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 20
+    # PER SHA AND NOT CANCELLING, same measurement and same reason as the lint group above.
     concurrency:
-      group: ci-artifacts-${{ github.ref }}
-      cancel-in-progress: true
+      group: ci-artifacts-${{ github.sha }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -650,9 +675,10 @@ jobs:
     # observation ambiguous about which run counted. The push event covers integration already.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
     timeout-minutes: 20
+    # PER SHA AND NOT CANCELLING, same measurement and same reason as the lint group above.
     concurrency:
-      group: ci-migrations-${{ github.ref }}
-      cancel-in-progress: true
+      group: ci-migrations-${{ github.sha }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

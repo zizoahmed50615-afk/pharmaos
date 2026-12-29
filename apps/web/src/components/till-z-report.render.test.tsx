@@ -151,6 +151,37 @@ it('prints the supplier figure and a note without the breakdown when the breakdo
   expect(whole).not.toContain(t('cashier.supplier_payments_note_no_suppliers', { count: '3' }).slice(0, 12));
 });
 
+// AND THE THIRD ARM: a REQUIRED block that is malformed still fails loudly.
+//
+// The two arms above are about what the sheet does with a payload that is missing something it can
+// do without. This one is the other half of that decision: when something the sheet cannot compute
+// without is malformed, the sheet must NOT print a plausible figure. A fiscal document that quietly
+// prints 0.00 for a figure nobody sent is worse than a screen that refuses, because the paper is
+// filed as fact and the number is not.
+//
+// The error path is the shell's boundary - the same one that showed «تعذر عرض هذه الصفحة لأن رد
+// الخادم لم يكن بالشكل المتوقع» on 25 Dec. Here it is measured at the component: rendering throws
+// instead of producing a sheet.
+it('fails loudly when a required block is malformed instead of printing a plausible number', () => {
+  setI18nLocale('ar');
+  const malformed = { ...REPORT, sessions: null } as unknown as typeof REPORT;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['till-z', 'b1', TILL.id], malformed);
+  client.setQueryData(['till-z-seal', 's1'], { session: { id: 's1' }, summary: {}, audit_seal: SEAL });
+
+  expect(() =>
+    renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <TillZReport branchId="b1" tills={[TILL]} sessionTillId={TILL.id} currency="EGP" />
+      </QueryClientProvider>,
+    ),
+  ).toThrow();
+
+  // The control: the same render with the block present produces a sheet, so the throw above is the
+  // payload's doing and not a component that never renders.
+  expect(render().length).toBeGreaterThan(1000);
+});
+
 // Optional artifact for the manual visual check (Chrome at 80mm):
 // PHARMAOS_RENDER_OUT=<path> vitest run.
 afterAll(() => {

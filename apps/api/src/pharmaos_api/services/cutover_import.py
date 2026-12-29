@@ -156,6 +156,10 @@ class CutoverReport:
     #: what it said against what the shelf now holds (plan task 7.4).
     map_slug: str = ""
     map_name: str = ""
+    #: The import job this run belongs to. The switch-day sign-off is recorded
+    #: against it (`import-reconcile --job <id> --sign-off`), so the operator has to
+    #: be able to read the id off the run rather than hunt for it in the database.
+    import_job_id: str = ""
     reconciliation: dict[str, object] = field(default_factory=dict)
     history: dict[str, object] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
@@ -176,6 +180,7 @@ class CutoverReport:
             "rejected_rows": self.rejected,
             "pack_mismatches": self.pack_mismatches,
             "lots_already_on_shelf": self.lot_already_on_shelf,
+            "import_job_id": self.import_job_id,
             "column_map": {"slug": self.map_slug, "name": self.map_name},
             "reconciliation": self.reconciliation,
             "history": self.history,
@@ -619,6 +624,7 @@ async def apply_cutover(
         dry_run=dry_run,
         map_slug=workbook.map_slug,
         map_name=workbook.map_name,
+        import_job_id=str(import_job_id) if import_job_id else "",
         rejected=[row.as_dict() for row in plan.rejected],
         pack_mismatches=plan.pack_mismatches,
         lot_already_on_shelf=plan.lot_already_on_shelf,
@@ -1246,6 +1252,12 @@ def summarise(report: CutoverReport) -> str:
             f" (invoices {history.get('invoices_before', 0)} before,"
             f" {history.get('invoices_after', 0)} after); prior periods stay in the old"
             " system and land as opening balances"
+        )
+    if report.import_job_id:
+        lines.append(
+            f"  import job: {report.import_job_id} - the pharmacist's sign-off is"
+            f" recorded against it: import-reconcile --job {report.import_job_id}"
+            " --theirs <figures.json> --sign-off --actor <username>"
         )
     if report.rejected:
         lines.append(f"  {len(report.rejected)} row(s) not imported:")

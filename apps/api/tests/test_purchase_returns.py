@@ -277,3 +277,43 @@ async def test_a_cancelled_draft_leaves_no_trace_in_either_book(
     assert cancelled["status"] == "cancelled"
     assert await _batch_quantity(db_session, batch_id) == Decimal("10.000")
     assert await _payable(db_session, supplier_id) == Decimal("0.00")
+
+
+async def test_a_retried_post_with_the_same_key_answers_with_the_document(
+    db_session: AsyncSession, actor: User, branch: Branch, supplier_id: uuid.UUID
+) -> None:
+    """THE KEY THE CLIENT SENDS IS ANSWERED, NOT DISCARDED.
+
+    Every mutating request from the app carries an Idempotency-Key and this route read none of it,
+    so a retry after a lost response was told "posted already ... there is nothing to retry" - an
+    error for an operation that succeeded, and the next move after a failed post is to stage the
+    return again by hand. With the key on the row, the SAME attempt gets the same document back.
+    A DIFFERENT key on a posted return is a different attempt and is still refused.
+    """
+    _, batch_id = await _stock(db_session, actor, branch, "10", "5.00", supplier_id=supplier_id)
+    draft = await svc.create_draft(
+        db_session,
+        actor=actor,
+        branch_id=branch.id,
+        supplier_id=supplier_id,
+        lines=[svc.PurchaseReturnLine(batch_id=batch_id, quantity=Decimal("2"))],
+        return_date=pharmacy_today(),
+    )
+    return_id = uuid.UUID(draft["id"])
+    key = "retry-key-0001"
+
+    first = await svc.post(db_session, actor=actor, return_id=return_id, idempotency_key=key)
+    payable_once = await _payable(db_session, supplier_id)
+    assert await _batch_quantity(db_session, batch_id) == Decimal("8.000")
+
+    second = await svc.post(db_session, actor=actor, return_id=return_id, idempotency_key=key)
+    assert second["id"] == first["id"]
+    assert await _payable(db_session, supplier_id) == payable_once
+    assert await _batch_quantity(db_session, batch_id) == Decimal("8.000")
+
+    with pytest.raises(ApiError) as exc:
+        await svc.post(
+            db_session, actor=actor, return_id=return_id, idempotency_key="another-key-0002"
+        )
+    assert "was posted already" in exc.value.message
+    assert await _payable(db_session, supplier_id) == payable_once

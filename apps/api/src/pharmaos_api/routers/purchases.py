@@ -1025,7 +1025,15 @@ async def post_purchase_return(
 ) -> dict[str, object]:
     """The moment: the units leave the batch and the payable goes down by their cost."""
     enforce_csrf(request)
-    await prsvc.post(session, actor=actor, return_id=purchase_return_id)
+    # THE CLIENT'S RETRY KEY IS READ HERE, because a route that takes one and ignores it is worse
+    # than a route that takes none: a reviewer sees the header and stops looking for the guard.
+    # Optional rather than required, for the reason services/idempotency.py gives: the desktop
+    # screens and the API tests post without one, and a required key here would turn every one of
+    # them into a 400 on the day this landed.
+    idem_key = idempotency.read_key(
+        body_key=None, header_key=request.headers.get("idempotency-key")
+    )
+    await prsvc.post(session, actor=actor, return_id=purchase_return_id, idempotency_key=idem_key)
     return await _return_response(session, purchase_return_id, actor=actor)
 
 

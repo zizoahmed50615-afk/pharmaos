@@ -39,7 +39,7 @@ from pharmaos_api.audit import AuditAction
 from pharmaos_api.db import settle
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import StockMovement, User
-from pharmaos_api.services import audit_service, inventory_service
+from pharmaos_api.services import audit_service, idempotency, inventory_service
 from pharmaos_api.timeutil import pharmacy_today
 
 _MONEY = Decimal("0.01")
@@ -249,15 +249,35 @@ async def create_draft(
 
 
 async def post(
-    session: AsyncSession, *, actor: User, return_id: uuid.UUID, commit: bool = True
+    session: AsyncSession,
+    *,
+    actor: User,
+    return_id: uuid.UUID,
+    commit: bool = True,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    """The moment: the units leave the batch, and the payable goes down by their cost."""
+    """The moment: the units leave the batch, and the payable goes down by their cost.
+
+    THE CLIENT'S RETRY KEY IS ANSWERED, NOT DISCARDED (2026-12-29). The route received an
+    Idempotency-Key on every request and read none of it, so a client whose answer was lost retried
+    into a 409 that says "posted already ... there is nothing to retry". The money was safe - a
+    second post writes nothing - but the caller was told an operation that succeeded had failed,
+    and the next move after a failed post is to stage the return again by hand. With the key on the
+    row, the same attempt gets the same document back, and a DIFFERENT key on an already-posted
+    return still gets the 409, because that is a different attempt asking for a second posting.
+    """
+    idem_fingerprint = (
+        idempotency.fingerprint({"action": "post", "purchase_return_id": str(return_id)})
+        if idempotency_key is not None
+        else None
+    )
     header = (
         (
             await session.execute(
                 text(
                     "SELECT id, branch_id, supplier_id, status, currency_code, total_amount,"
-                    " posted_at FROM purchase_returns WHERE id = :i AND NOT is_deleted FOR UPDATE"
+                    " posted_at, idempotency_key, idempotency_fingerprint"
+                    " FROM purchase_returns WHERE id = :i AND NOT is_deleted FOR UPDATE"
                 ).bindparams(i=return_id)
             )
         )
@@ -267,6 +287,14 @@ async def post(
     if header is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Purchase return not found.")
     if header["status"] == "posted":
+        # THE SAME ATTEMPT IS ANSWERED FROM THE DOCUMENT. Same key, same return: this is the client
+        # retrying a request whose answer it never saw, and the document it asked for is the answer.
+        if (
+            idempotency_key is not None
+            and header["idempotency_key"] == idempotency_key
+            and header["idempotency_fingerprint"] == idem_fingerprint
+        ):
+            return await get(session, return_id=return_id)
         # A RETRIED POST IS THE SAME DOCUMENT, NOT A MISTAKE (the stocktake and opening shape). The
         # client whose answer was lost retries, and "only a draft can be posted" is true about the
         # state and silent about the outcome: the units DID leave the batch and the payable DID go
@@ -390,9 +418,16 @@ async def post(
         text(
             "UPDATE purchase_returns"
             " SET status = 'posted', posted_at = NOW(), posted_by = :u, total_amount = :t,"
+            "     idempotency_key = :k, idempotency_fingerprint = :f,"
             "     updated_by = :u, updated_at = NOW()"
             " WHERE id = :i"
-        ).bindparams(u=actor.id, t=total, i=return_id)
+        ).bindparams(
+            u=actor.id,
+            t=total,
+            i=return_id,
+            k=idempotency_key,
+            f=idem_fingerprint,
+        )
     )
     await audit_service.record(
         session,

@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import (
     Branch,
     EReceiptQueue,
+    Invoice,
     InvoiceItem,
     Medication,
     MedicationBarcode,
@@ -1059,6 +1060,142 @@ async def test_a_reprint_carries_the_identity_the_sale_was_issued_under(
     assert reprinted.pharmacy_name == issued.pharmacy_name
     assert reprinted.phone == issued.phone
     assert reprinted.address == issued.address
+
+
+async def _set_tax_system(db_session: AsyncSession, value: str) -> None:
+    """Move the branch's tax profile to another system, the way a re-enrolment would."""
+    await db_session.execute(text("UPDATE tax_profiles SET einvoice_system = :v"), {"v": value})
+    await db_session.commit()
+
+
+async def test_a_profile_changed_after_the_sale_still_files_the_credit_note(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """THE SALE'S OWN RECORD DECIDES, NOT TODAY'S PROFILE (20261229000700).
+
+    return_service used to resolve the branch profile at RETURN time and enqueue_for_return returned
+    silently when it was not the e-receipt system: a profile changed in between left a returned sale
+    valid at the authority with no credit note and nothing on the device saying why.
+    """
+    med_id, bc = await _make_med(db_session, price="114.00")
+    await _receive(db_session, actor, branch, med_id)
+    invoice = await _sell(db_session, actor, branch, bc, qty="2")
+    await ereceipt_service.drain(db_session, branch_id=branch.id, actor=actor)
+    await _judge_valid_pre_client(db_session, invoice.id)
+    assert invoice.einvoice_system == "eta_ereceipt"
+
+    # The branch leaves the e-receipt system AFTER the sale.
+    await _set_tax_system(db_session, "other_system")
+    try:
+        item = await _first_item(db_session, invoice.id)
+        note = await return_service.create_return(
+            db_session,
+            actor=actor,
+            original_invoice_id=invoice.id,
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=item.id, quantity=Decimal("1"), condition="sound"
+                )
+            ],
+        )
+        row = (
+            await db_session.execute(
+                select(EReceiptQueue).where(EReceiptQueue.return_id == note.id)
+            )
+        ).scalar_one_or_none()
+        assert row is not None, "the credit note was skipped because the profile moved"
+        assert row.document_type == "credit_note"
+    finally:
+        await _set_tax_system(db_session, "eta_ereceipt")
+
+
+async def _pre_column_invoice(
+    db_session: AsyncSession, invoice: Invoice
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """A sale that carries NO recorded tax system, written the way a pre-20261229000700 sale was.
+
+    It cannot be manufactured by UPDATE: invoices are append-only ("correct invoices by a reversing
+    entry, not by UPDATE"), which is a guard worth keeping rather than disabling for a test. So the
+    row is INSERTED, copied from a real sale with `einvoice_system` left out, and one of its lines
+    is copied with it so a return has something to return.
+    """
+    new_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO invoices (branch_id, invoice_number, business_day, currency_code,"
+                " subtotal, tax_amount, total, payment_method, cash_session_id, created_by)"
+                " SELECT branch_id, :num, business_day, currency_code, subtotal, tax_amount, total,"
+                " payment_method, cash_session_id, created_by FROM invoices WHERE id = :src"
+                " RETURNING id"
+            ).bindparams(num=f"PRE-{uuid.uuid4().hex[:8].upper()}", src=invoice.id)
+        )
+    ).scalar_one()
+    new_item = (
+        await db_session.execute(
+            text(
+                "INSERT INTO invoice_items (branch_id, invoice_id, medication_id, packaging_id,"
+                " batch_id, unbatched_quantity, quantity, qty_smallest, unit_price, line_total,"
+                " sold_name, line_no, unit_cost, tax_rate, tax_amount, created_by)"
+                " SELECT branch_id, :new, medication_id, packaging_id, batch_id,"
+                " unbatched_quantity,"
+                " quantity, qty_smallest, unit_price, line_total, sold_name, line_no, unit_cost,"
+                " tax_rate, tax_amount, created_by FROM invoice_items"
+                " WHERE invoice_id = :src AND batch_id IS NOT NULL LIMIT 1"
+                " RETURNING id"
+            ).bindparams(new=new_id, src=invoice.id)
+        )
+    ).scalar_one()
+    # AND ITS TENDER. The database refuses an invoice whose totals do not equal its payment rows
+    # ("a sale must be paid exactly"), so a copied sale with no payment is not a state the product
+    # could ever have been in either.
+    await db_session.execute(
+        text(
+            "INSERT INTO payments (branch_id, invoice_id, amount, method, created_by)"
+            " SELECT branch_id, :new, amount, method, created_by FROM payments"
+            " WHERE invoice_id = :src"
+        ).bindparams(new=new_id, src=invoice.id)
+    )
+    await db_session.commit()
+    return new_id, new_item
+
+
+async def test_an_unknown_tax_system_is_written_down_rather_than_skipped(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """NULL IS UNKNOWN, NOT "NOT ETA" - and unknown with no e-receipt branch gets a row.
+
+    A sale written before 20261229000700 carries no value. If the branch is not on the e-receipt
+    system now, nothing can be filed for that return - but the reason has to be findable, because
+    "we cannot tell what this sale was" is exactly what an audit asks. Without this arm the code
+    could treat unknown as "not ETA" and rebuild the same silence with a different cause.
+    """
+    med_id, bc = await _make_med(db_session, price="114.00")
+    await _receive(db_session, actor, branch, med_id)
+    invoice = await _sell(db_session, actor, branch, bc, qty="2")
+    old_invoice, old_item = await _pre_column_invoice(db_session, invoice)
+    await _set_tax_system(db_session, "other_system")
+    try:
+        note = await return_service.create_return(
+            db_session,
+            actor=actor,
+            original_invoice_id=old_invoice,
+            lines=[
+                return_service.ReturnLine(
+                    invoice_item_id=old_item, quantity=Decimal("1"), condition="sound"
+                )
+            ],
+        )
+        row = (
+            await db_session.execute(
+                select(EReceiptQueue).where(EReceiptQueue.return_id == note.id)
+            )
+        ).scalar_one_or_none()
+        assert row is not None, "an unknown tax system was skipped in silence"
+        assert row.status == "failed"
+        assert row.last_error_code == "sale_tax_system_unknown"
+        assert row.last_error_params.get("system") == "other_system"
+    finally:
+        await _set_tax_system(db_session, "eta_ereceipt")
 
 
 async def test_each_partial_return_gets_its_own_credit_note(

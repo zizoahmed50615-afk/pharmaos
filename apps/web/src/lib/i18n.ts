@@ -59,6 +59,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'ereceipt.reason.no_device_drain':
       'لا يوجد تعريف للجهاز، ولا جهاز تُربط به هذه السلسلة. تمت البيعة وطُبع الإيصال، ولا يُرسَل المستند حتى يُفعَّل الجهاز.',
     'ereceipt.reason.document_unbuildable': 'تعذّر بناء المستند.',
+    'ereceipt.reason.sale_tax_system_unknown': 'هذا المرتجع يعود على بيع لم يسجّل الجهاز نظامه الضريبي، والفرع الآن على {system}: لا يمكن إرسال إشعار دائن له، والفجوة مسجّلة هنا بدل أن تبقى صامتة.',
     'ereceipt.reason.unconfirmed': 'لم يصل تأكيد من الهيئة على استلام المستند.',
     'ereceipt.reason.unconfirmed_exhausted':
       'لم يصل تأكيد من الهيئة بعد {attempts} محاولات، فأُوقف الإرسال.',
@@ -5043,6 +5044,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'ereceipt.reason.no_device_drain':
       'There is no installation identity, and no device to chain this receipt to. The sale completed and the receipt printed; the document cannot be sent until the device is activated.',
     'ereceipt.reason.document_unbuildable': 'The document could not be built.',
+    'ereceipt.reason.sale_tax_system_unknown': 'This return credits a sale whose tax system the device never recorded, and the branch is on {system} now: no credit note can be filed for it, and the gap is recorded here rather than left silent.',
     'ereceipt.reason.unconfirmed': 'The authority has not confirmed that it received the document.',
     'ereceipt.reason.unconfirmed_exhausted':
       'The authority did not confirm after {attempts} attempts, so sending stopped.',

@@ -65,6 +65,11 @@ SENTENCES: dict[str, str] = {
         "submitted until the device is activated."
     ),
     "document_unbuildable": "{detail}",
+    "sale_tax_system_unknown": (
+        "this return credits a sale whose tax system the device never recorded, and the branch "
+        "is on {system} now: no credit note can be filed for it, and the gap is recorded here "
+        "rather than left silent"
+    ),
     # Draining.
     "no_device_drain": (
         "no installation identity: this receipt has no device to chain it to. The sale completed "

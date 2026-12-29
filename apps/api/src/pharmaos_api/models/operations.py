@@ -202,6 +202,12 @@ class Invoice(MandatoryColumnsMixin, Base):
     # document the customer was handed rather than today's settings. NULL on a sale that predates
     # the column, which falls back to the live settings row.
     issuer_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # WHICH TAX SYSTEM THIS SALE WAS ISSUED UNDER (20261229000700): the einvoice_system the sale
+    # resolved, recorded on the document. The return path reads THIS rather than today's branch
+    # profile, so a profile changed between a sale and its return cannot skip the credit note that
+    # the sale's own receipt obliges. NULL is "not recorded" - a sale written before the column -
+    # and is treated as UNKNOWN by the return path, never as "not on ETA".
+    einvoice_system: Mapped[str | None] = mapped_column(String(30), nullable=True)
     # F-004 — client retry key (unique per branch+cashier when set).
     idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
     idempotency_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)

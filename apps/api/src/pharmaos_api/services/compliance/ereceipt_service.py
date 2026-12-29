@@ -522,6 +522,7 @@ async def enqueue_for_return(
     credit_note: Return,
     einvoice_system: str | None,
     original_eta_uuid: str | None,
+    branch_einvoice_system: str | None = None,
 ) -> None:
     """Outbox-enqueue a CREDIT NOTE for a return — NO commit (atomic with the
     return), same rules as the sale: a local insert, never a network call.
@@ -532,7 +533,34 @@ async def enqueue_for_return(
     accepted, and None when it has not: the payload then says so instead of
     inventing a reference.
     """
-    if einvoice_system != ETA_SYSTEM:
+    # THREE ARMS, AND THE MIDDLE ONE IS THE DEFECT THIS CLOSES (20261229000700). This used to be
+    # `if einvoice_system != ETA_SYSTEM: return` with that value read from the branch's profile at
+    # RETURN time: a profile changed between the sale and the return skipped the credit note with no
+    # row, no reason and no log, and a returned sale stayed valid at the authority with nothing
+    # behind it.
+    #
+    #   * the sale says ETA - file the note, whatever today's profile says.
+    #   * the sale says another system - it was not an ETA document; nothing to file.
+    #   * the sale says NOTHING (written before the column) - UNKNOWN, not "not ETA". If the branch
+    #     is on ETA now the receipt was probably issued under it, so the safe action is to file; if
+    #     it is not, nothing can be filed and the row says so instead of leaving an audit a gap.
+    if einvoice_system is not None and einvoice_system != ETA_SYSTEM:
+        return
+    if einvoice_system is None and branch_einvoice_system != ETA_SYSTEM:
+        session.add(
+            EReceiptQueue(
+                branch_id=credit_note.branch_id,
+                invoice_id=credit_note.original_invoice_id,
+                document_type=DOCUMENT_CREDIT_NOTE,
+                return_id=credit_note.id,
+                payload_version=PAYLOAD_SCHEMA_VERSION,
+                status="failed",
+                **_reason_columns(
+                    "sale_tax_system_unknown", system=branch_einvoice_system or "none"
+                ),
+                created_by=credit_note.created_by,
+            )
+        )
         return
     # A return may be taken minutes after a sale, long before the authority has judged the
     # receipt. The goods go back - that is the pharmacy's obligation - but the credit note is

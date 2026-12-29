@@ -1534,6 +1534,10 @@ async def create_sale(
             # lines above for the e-receipt decision; this is the same row, recorded on the sale so
             # a reprint does not print whatever the branch is called by then.
             "issuer_snapshot": config_service.issuer_identity(branch_settings),
+            # THE TAX SYSTEM THIS SALE IS ISSUED UNDER, ON THE DOCUMENT (20261229000700). The
+            # return path used to re-resolve the branch profile at return time, so a profile
+            # changed in between skipped the credit note with no row and no reason.
+            "einvoice_system": tax_profile.einvoice_system if tax_profile is not None else None,
         },
     )
 

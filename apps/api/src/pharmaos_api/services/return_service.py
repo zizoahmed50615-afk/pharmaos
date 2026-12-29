@@ -1090,7 +1090,11 @@ async def create_return(
     await ereceipt_service.enqueue_for_return(
         session,
         credit_note=credit_note,
-        einvoice_system=tax_profile.einvoice_system if tax_profile else None,
+        # THE SALE'S OWN RECORD, NOT TODAY'S PROFILE (20261229000700). `tax_profile` is still
+        # resolved here because the unknown case needs to know whether the branch is on ETA now;
+        # it is passed as a second fact rather than as the answer.
+        einvoice_system=invoice.einvoice_system,
+        branch_einvoice_system=tax_profile.einvoice_system if tax_profile else None,
         original_eta_uuid=str(original_eta_uuid) if original_eta_uuid else None,
     )
 

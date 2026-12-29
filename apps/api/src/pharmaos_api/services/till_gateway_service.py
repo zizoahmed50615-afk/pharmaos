@@ -366,8 +366,10 @@ def gateway_running(settings: Settings | None = None) -> bool:
     A missing, unreadable or invalid state file answers no: the helper writes it the
     first time it starts a gateway, so "no record" is "nothing has been started here".
     """
-    record = read_gateway_state(settings)
-    return bool(record.record) and str(record.record.get("phase")) == "running"
+    record = read_gateway_state(settings).record
+    if record is None:
+        return False
+    return str(record.get("phase")) == "running"
 
 
 def derive_state(

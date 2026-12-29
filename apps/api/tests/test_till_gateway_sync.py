@@ -578,7 +578,14 @@ def test_the_file_is_written_private_and_with_no_leftovers(tmp_path: Path) -> No
     till_gateway_service.write_config(target, "hello\n")
     assert target.read_text(encoding="utf-8") == "hello\n"
     _assert_owner_only(target)
-    assert [p.name for p in target.parent.iterdir()] == ["Caddyfile.tills"]
+    # THE MIRROR IS THE OTHER FILE THIS DIRECTORY HOLDS, not a leftover: the device
+    # fixture writes it, and the API keeps it in step with the config. What this refuses
+    # is a LEFTOVER - the .tmp- file write_config creates before it renames - and
+    # anything else that would be a second copy of a config nobody reads.
+    assert sorted(p.name for p in target.parent.iterdir()) == [
+        "Caddyfile.tills",
+        "till-gateway.json",
+    ]
 
 
 async def test_a_reload_that_fails_restores_the_previous_file(

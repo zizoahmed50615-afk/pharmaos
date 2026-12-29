@@ -96,6 +96,13 @@ BLOCKED_BY_RUNNER: dict[str, str] = {
 #: bindings that exist tonight are the parts this lane measured; adding one is a line here plus
 #: the evidence file a run writes.
 BINDINGS: dict[str, dict[str, object]] = {
+    "2": {
+        "file": "part-2.json",
+        "requires": [
+            "test_a_dry_run_writes_nothing",
+            "test_a_corrected_re_upload_does_not_post_the_balances_twice",
+        ],
+    },
     "3": {
         "file": "part-3.json",
         "requires": [
@@ -108,6 +115,13 @@ BINDINGS: dict[str, dict[str, object]] = {
             "test_the_rates_are_read_from_the_settings_not_from_the_code",
         ],
     },
+    "5": {
+        "file": "part-5.json",
+        "requires": [
+            "test_a_new_expense_carries_a_number_from_the_one_rule",
+            "test_a_deleted_invoice_never_reissues_its_number",
+        ],
+    },
     "10": {
         "file": "part-10.json",
         "requires": [
@@ -117,6 +131,44 @@ BINDINGS: dict[str, dict[str, object]] = {
         ],
     },
 }
+
+#: WHAT A PRODUCER RUNS for each part, and it lives beside the bindings so one file owns the
+#: map. `requires` above is the critical proof the gate insists on seeing by name; `proofs` is
+#: the whole set a run must execute, so a producer cannot pass the gate by running one test out
+#: of a file. A part absent from here has no runnable proof yet, and the producer refuses to
+#: write an evidence file for it rather than writing an empty one.
+PROOFS: dict[str, list[str]] = {
+    "2": [
+        "tests/test_workbook_sheet_names.py",
+        "tests/test_catalog_workbook_import.py",
+        "tests/test_cutover_import.py",
+        "tests/test_import_stock_population.py",
+    ],
+    "3": [
+        "tests/test_one_tax_number.py",
+        "tests/test_the_bundle_reads_the_business_day.py",
+        "tests/test_a_cancellation_after_the_close_is_a_settlement.py",
+        "tests/test_the_five_money_tables_are_append_only.py",
+        "tests/test_a_closed_day_takes_no_expense.py",
+        "tests/test_input_vat_is_captured.py",
+    ],
+    "5": [
+        "tests/test_numbering_idempotency.py",
+        "tests/test_supplier_documents_m12.py",
+        "tests/test_receivables_documents_m12.py",
+        "tests/test_profit_documents_m12.py",
+        "tests/test_valuation_documents_m12.py",
+        "tests/test_expenses_ledger.py",
+    ],
+    "10": ["tests/test_launch_gate.py"],
+}
+
+#: The junit file a measurement must be reproducible from. The evidence JSON carries this file's
+#: sha256, and the gate re-derives the passed list from it, so a hand-edited evidence file stops
+#: matching the run it claims to be.
+def junit_path(evidence_dir: Path, part: str) -> Path:
+    return evidence_dir / f"part-{part}.junit.xml"
+
 
 _PART_HEADING = re.compile(r"^## [٠-٩]+\.\s*الجزء\s*([٠-٩]+|٠):")
 _EXIT = re.compile(r"\*\*شرط الخروج:\*\*\s*(.+)")
@@ -251,6 +303,47 @@ def evaluate_part(
         )
 
     source = str(measurement.get("source", "unstated"))
+
+    # THE FILE MUST STILL MATCH THE RUN IT CLAIMS TO BE. The producer writes pytest's own junit
+    # next to the evidence and records its sha256; the gate re-reads that file and re-derives the
+    # passed list from it. A hand-edited evidence file stops matching here. The limit, stated
+    # rather than implied: this proves the file is the one a run produced in this tree at this
+    # sha. It cannot prove the run was honest, and no scheme that runs on the same machine can.
+    junit = junit_path(evidence_dir, part)
+    digest = measurement.get("junit_sha256")
+    if digest is not None:
+        if not junit.is_file():
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=NOT_MEASURED,
+                evidence=f"evidence/launch/{junit.name} is absent",
+                detail="the measurement names a junit file that is not there",
+            )
+        import hashlib
+
+        actual = hashlib.sha256(junit.read_bytes()).hexdigest()
+        if actual != digest:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=f"evidence/launch/{junit.name}",
+                detail="the evidence file does not match the run it names (sha256 differs)",
+                measured=True,
+            )
+
+    failed = measurement.get("failed")
+    if isinstance(failed, list) and failed:
+        return Row(
+            part=part,
+            condition=condition.text,
+            verdict=RED,
+            evidence=source,
+            detail="failed in the run that produced this file: " + ", ".join(str(n) for n in failed),
+            measured=True,
+        )
+
     required = [str(name) for name in binding.get("requires", [])]  # type: ignore[union-attr]
     missing = [name for name in required if name not in passed]
     failures = _assertion_failures(measurement)

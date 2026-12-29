@@ -183,3 +183,65 @@ def test_green_everywhere_is_the_only_way_to_launch(
     result = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))
     assert result["decision"] == "لا تطلق"
     assert result["counts"][gate.NOT_MEASURED] == 1
+
+
+def test_a_hand_edited_evidence_file_stops_matching_its_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The arm that stops the gate being decoration: evidence must match a run, not a claim.
+
+    The producer writes pytest's junit beside the evidence and records its sha256. Here the
+    junit is written, the evidence is honest, the gate is green - and then the junit is edited,
+    which is exactly what someone hand-writing a passing file would leave behind.
+    """
+    import hashlib
+
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    evidence.mkdir()
+    junit = evidence / "part-3.junit.xml"
+    junit.write_text('<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_a"/></testsuite>')
+    (evidence / "part-3.json").write_text(
+        json.dumps(
+            {
+                "passed": ["test_a"],
+                "source": "run",
+                "junit": junit.name,
+                "junit_sha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]["verdict"] == (
+        gate.GREEN
+    )
+
+    junit.write_text('<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_b"/></testsuite>')
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED, row
+    assert "sha256" in row["detail"]
+
+
+def test_a_run_that_failed_is_red_not_green(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {"passed": ["test_a"], "failed": ["test_c"], "source": "run"},
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED
+    assert "test_c" in row["detail"]
+
+
+def test_the_producer_refuses_a_part_with_no_proofs(tmp_path: Path) -> None:
+    """No proofs is not an empty evidence file: it is a refusal."""
+    import record_launch_evidence as producer
+
+    with pytest.raises(SystemExit) as refused:
+        producer.record("99", evidence_dir=tmp_path)
+    assert "no proofs" in str(refused.value)
+    assert list(tmp_path.iterdir()) == []

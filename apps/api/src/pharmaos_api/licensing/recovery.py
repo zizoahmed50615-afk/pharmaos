@@ -373,7 +373,8 @@ async def _look(
     sync_state = dict(row.external_sync_state or {})
     wiped: list[str] = []
     corrupt: list[str] = []
-    ahead: list[str] = []
+    ahead: list[tuple[str, int, str]] = []
+    claimed: dict[str, tuple[int, str]] = {}
     for provider in providers:
         try:
             record = read_store(provider, ext_key)
@@ -385,12 +386,32 @@ async def _look(
                 wiped.append(provider.name)
             continue
         head = _record_head(record)
-        if (
-            head is not None
-            and verification.head_seq is not None
-            and head[0] > verification.head_seq
-        ):
-            ahead.append((provider.name, head[0], head[1]))
+        if head is not None:
+            claimed[provider.name] = head
+    # A STORE'S HEAD MUST NAME AN ENTRY THE DATABASE HAS. A restore rolls the database back, so
+    # the store names an entry the database no longer has - and that is the restore this
+    # acceptance exists for. Comparing the head only against the CURRENT head loses it as soon
+    # as the accused boot writes its own entries at the same sequence numbers: measured
+    # 2026-12-29, a backup one boot old left the store one entry ahead, the flagged boot wrote
+    # three entries of its own, and the refusal then said "nothing is ahead" while the device sat
+    # confined with no route back. So the comparison is per entry: a head is ahead when the
+    # database has no such entry at that number.
+    if claimed:
+        async with factory() as session:
+            rows = (
+                await session.execute(
+                    text(
+                        "SELECT seq, entry_hash FROM license_clock_events" " WHERE seq = ANY(:seqs)"
+                    ),
+                    {"seqs": sorted({seq for seq, _hash in claimed.values()})},
+                )
+            ).all()
+        have: dict[int, str] = {}
+        for seq_value, entry_hash in rows:
+            have[seq_value] = entry_hash
+        for name, (seq, head_hash) in claimed.items():
+            if have.get(seq) != head_hash:
+                ahead.append((name, seq, head_hash))
     return verification, wiped, corrupt, ahead
 
 
@@ -779,7 +800,11 @@ async def accept_restored_history(
             ],
             "database_head_seq": verification.head_seq,
             "database_head_hash": verification.head_hash,
-            "entries_not_in_database": claimed - verification.head_seq,
+            # WHAT THE RESTORE COST, COUNTED. When the store names an entry the database now has
+            # a different entry for - the accused boot wrote its own there - nothing is missing
+            # by count and the conflict is the fact to record.
+            "entries_not_in_database": max(0, claimed - verification.head_seq),
+            "claimed_entry_conflict": claimed <= verification.head_seq,
         },
     )
     if commit:
@@ -817,5 +842,5 @@ async def accept_restored_history(
         "stores": sorted(a[0] for a in ahead),
         "claimed_head_seq": claimed,
         "database_head_seq": verification.head_seq,
-        "entries_not_in_database": claimed - verification.head_seq,
+        "entries_not_in_database": max(0, claimed - verification.head_seq),
     }

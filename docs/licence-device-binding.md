@@ -107,10 +107,15 @@ and both are worth stating because one of them is a limit:
   NOT acceptable by the pharmacy. Nothing ordinary produces one, so the two
   possibilities are corruption and tampering, and neither is something a pharmacy
   should be able to accept away on its own. That case needs a vendor recovery licence.
+- **A database restore taken before the first sighting keeps the anchor** (built
+  2026-12-29, see the section at the end). The row and the chain are both inside
+  the backup, so the anchor is mirrored in the MAC'd external store record as
+  well, under the licence it belongs to, and the boot takes the EARLIEST of the
+  three. Restoring an older backup no longer buys a fresh seven days.
 - **Full machine restore** (database _and_ `%PROGRAMDATA%` stores _and_ keystore,
   which is what disaster recovery on a clean machine actually does): every source
   agrees again, so there is no incident — and the anchor rolls back with them.
-  **A restore taken before the first sighting restarts the window.**
+  **A full machine restore taken before the first sighting restarts the window.**
 
 That is a real limit of a local rule and it belongs next to the VM-clone
 residual: a copy that kept a snapshot from before its first mismatch can reset
@@ -121,11 +126,15 @@ behind is a chain whose sequence and high-water mark support can read. It is not
 a guarantee; it is a price, and the price is the reason this is documented rather
 than quietly relied on.
 
-Hardening that is deliberately NOT built: mirroring `device_mismatch_since` into
-the MAC'd external store record would make a database-only restore keep the
-anchor, but a full restore would still roll it back, so it buys a narrower case
-at the cost of changing the store record every source is compared against. If
-copies ever show up in the field, that is the first thing to add.
+The store mirror was listed here as hardening NOT built until 2026-12-29, on the
+argument that it buys only the database-only case at the cost of changing the
+store record every source is compared against. It is built now, because the
+database-only case is the ORDINARY one: `backup restore` is the product's own
+command, it is what a pharmacy runs after a disk failure, and a window that
+never ends for anyone who keeps a backup is not a narrower case — it is the case.
+The record gained two keys, `device_mismatch_since` and
+`device_mismatch_license_id`; a record written before this build simply has no
+anchor, and the boot reads that as "no anchor", never as an accusation.
 
 ### What each legitimate case sees
 
@@ -182,3 +191,40 @@ The window is anchored on the earliest `device_mismatch` event in the chain; onl
 sighting - no row anchor and no chain event - starts a window and appends its event. Arm:
 `apps/api/tests/licensing/test_license_device_binding_boot.py`
 `::test_a_restored_row_does_not_restart_a_window_the_chain_already_anchored`.
+
+## The anchor is mirrored outside the database (built 2026-12-29)
+
+The section above recorded the remaining hole honestly and left it open: a
+database restore taken before the first sighting rolled the row anchor back, and
+then the chain event — the one record that was supposed to survive it — went with
+everything else, because the chain is in the same database. The next boot read a
+clean world, called the mismatch a first sighting, and started a fresh seven
+days. Measured, then closed:
+
+- the anchor is written into the MAC'd external store record as
+  `device_mismatch_since` together with `device_mismatch_license_id`. The stores
+  live outside the database (ProgramData + HKCU on Windows, the POSIX state file
+  elsewhere), so a database restore keeps them;
+- the boot resolves the anchor as the EARLIEST of the row, the earliest
+  `device_mismatch` event in the chain, and any store record whose licence id is
+  the licence installed today. A restore can only lose sightings, never add an
+  earlier one;
+- the anchor is written into a store that lacks it, but never over a store whose
+  head is AHEAD of the database: that is the restore's own evidence, and
+  `POST /license/tamper/accept-restored-history` is the only act allowed to
+  reseal it;
+- a store anchor from a DIFFERENT licence is ignored. A window belongs to one
+  licence meeting one machine, and a licence this device no longer runs says
+  nothing about the one it does.
+
+What is still open, and named rather than implied: a FULL machine restore (the
+stores restored too) rolls the anchor back with everything else. No local rule
+can see that — the restored machine is byte-for-byte the machine as it was — so
+the price stays the one stated above: every reset throws away every sale since
+the snapshot, and the chain and high-water mark it leaves behind are what support
+reads.
+
+Arms:
+`apps/api/tests/licensing/test_a_restore_gets_back_to_selling.py::test_a_restored_database_does_not_restart_the_mismatch_window`
+(both fail on the tree before this change: the window moved a day forward, and the
+acceptance answered "nothing is ahead").

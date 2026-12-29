@@ -190,6 +190,24 @@ def _parse_iso(raw: str) -> datetime | None:
         return None
 
 
+def _record_first_sighting(record: dict[str, Any]) -> tuple[str | None, datetime | None]:
+    """The device-mismatch anchor a store record carries, as (licence id, first sighting).
+
+    The anchor is kept WITH the licence it belongs to. A mismatch window is about one licence
+    meeting one machine; a store anchor from a previous licence must not shorten the window of
+    the licence installed today, and a store anchor from a licence this device no longer runs
+    says nothing about this one.
+    """
+    since = record.get("device_mismatch_since")
+    licence_id = record.get("device_mismatch_license_id")
+    if not isinstance(since, str):
+        return (licence_id if isinstance(licence_id, str) else None), None
+    parsed = _parse_iso(since)
+    if parsed is None:
+        return (licence_id if isinstance(licence_id, str) else None), None
+    return (licence_id if isinstance(licence_id, str) else None), parsed
+
+
 async def _correction_grants(session: AsyncSession) -> list[datetime]:
     """Every correction window this device has granted itself, oldest first.
 
@@ -794,21 +812,38 @@ async def _evaluate(
         mismatch_since = row.device_mismatch_since if row is not None else None
         binding_window: Window | None = None
         if binding.is_mismatch:
-            if mismatch_since is None:
-                # THE CHAIN MAY ALREADY KNOW WHEN THIS WAS FIRST SEEN, and it is asked first.
-                # `license_state` is an ordinary state table: restoring a database backup taken
-                # before the first sighting takes the anchor with it, and a fresh anchor is a
-                # fresh seven days - a window that never ends for whoever keeps an old backup.
-                # The chain is the record a copy cannot quietly drop, so the earliest
-                # `device_mismatch` event in it is the first sighting, whatever the row says.
-                mismatch_since = await _first_sighting_in_chain(session)
-            if mismatch_since is None:
+            licence_id_now = stored_payload.license_id if stored_payload is not None else None
+            sightings: list[datetime] = []
+            if mismatch_since is not None:
+                sightings.append(mismatch_since)
+            # THE CHAIN MAY ALREADY KNOW WHEN THIS WAS FIRST SEEN, and it is asked first.
+            # `license_state` is an ordinary state table: restoring a database backup taken
+            # before the first sighting takes the anchor with it, and a fresh anchor is a
+            # fresh seven days - a window that never ends for whoever keeps an old backup.
+            # The chain is the record a copy cannot quietly drop, so the earliest
+            # `device_mismatch` event in it is the first sighting, whatever the row says.
+            chain_sighting = await _first_sighting_in_chain(session)
+            if chain_sighting is not None:
+                sightings.append(chain_sighting)
+            # AND A DATABASE RESTORE TAKES THE CHAIN WITH IT. The row and the chain are both
+            # inside the backup, so a restore taken before the first sighting rolled both back
+            # and the window started again - measured, 2026-12-29. The external stores live
+            # outside the database and survive it, so the anchor is mirrored there too, under
+            # the licence it belongs to. The EARLIEST of the three wins: a restore can only
+            # lose sightings, never add an earlier one.
+            for record in records.values():
+                if record is None:
+                    continue
+                anchor_licence, anchor_since = _record_first_sighting(record)
+                if anchor_since is not None and anchor_licence == licence_id_now:
+                    sightings.append(anchor_since)
+            if sightings:
+                mismatch_since = min(sightings)
+            else:
                 # Genuinely the first sighting on this installation: start the window and leave a
                 # chain event, which is what the line above reads back on every later boot.
                 mismatch_since = now
-                incidents.append(
-                    ("device_mismatch", stored_payload.license_id if stored_payload else "")
-                )
+                incidents.append(("device_mismatch", licence_id_now or ""))
             binding_window = mismatch_window(mismatch_since, now)
 
         # THE OBSERVATION OUTLIVES THE BOOT THAT MADE IT, and the earliest sighting wins: a
@@ -990,6 +1025,10 @@ async def _evaluate(
                     last_activation_rank=verification.last_activation_rank,
                     verified_from_seq=current_verified_from,
                     synced_at=now,
+                    device_mismatch_since=mismatch_since,
+                    device_mismatch_license_id=(
+                        stored_payload.license_id if stored_payload is not None else None
+                    ),
                 )
                 write_store(provider, resolved_ext_key, fresh)
                 sync_state[provider.name] = _sync_entry(fresh, now)
@@ -1006,10 +1045,46 @@ async def _evaluate(
                 last_activation_rank=verification.last_activation_rank,
                 verified_from_seq=current_verified_from,
                 synced_at=now,
+                device_mismatch_since=mismatch_since,
+                device_mismatch_license_id=(
+                    stored_payload.license_id if stored_payload is not None else None
+                ),
             )
             write_store(provider, resolved_ext_key, seed)
             sync_state[provider.name] = _sync_entry(seed, now)
             resynced.append(provider.name)
+        # --- the anchor the database cannot keep ------------------------------
+        # A store seeded before the first sighting carries no anchor, so the anchor is written
+        # into every store that does not already hold it. It is never written over a store that
+        # is AHEAD of the database: that is the restore's own evidence, and the acceptance act
+        # (POST /license/tamper/accept-restored-history) is the only thing allowed to reseal it.
+        anchor_licence = stored_payload.license_id if stored_payload is not None else None
+        if mismatch_since is not None and anchor_licence is not None:
+            for provider in external_providers:
+                record = records[provider.name]
+                if record is None:
+                    continue
+                if provider.name in resynced:
+                    # Already written this boot by the resync above, from the POST-APPEND head.
+                    # Rewriting it from the pre-boot snapshot would put the old head back and
+                    # undo the resync.
+                    continue
+                ext_head = _record_head(record)
+                if ext_head is not None and db_head_seq is not None and ext_head[0] > db_head_seq:
+                    continue
+                held_licence, held_since = _record_first_sighting(record)
+                if (
+                    held_licence == anchor_licence
+                    and held_since is not None
+                    and held_since <= mismatch_since
+                ):
+                    continue
+                anchored = dict(record)
+                anchored["device_mismatch_since"] = iso_z(mismatch_since)
+                anchored["device_mismatch_license_id"] = anchor_licence
+                write_store(provider, resolved_ext_key, anchored)
+                sync_state[provider.name] = _sync_entry(anchored, now)
+                resynced.append(provider.name)
         # the row's high-water must also reflect the POST-APPEND head (the
         # boot_seen event carries it; a virgin boot's row would otherwise stay
         # NULL until the next boot)
@@ -1252,6 +1327,8 @@ def _canonical_record(
     last_activation_rank: tuple[datetime, int, int] | None,
     verified_from_seq: int | None,
     synced_at: datetime,
+    device_mismatch_since: datetime | None = None,
+    device_mismatch_license_id: str | None = None,
 ) -> dict[str, Any]:
     issued_at, license_id = (
         (last_activation_rank[0], license_id_str(*last_activation_rank[1:]))
@@ -1266,6 +1343,19 @@ def _canonical_record(
         "last_activation_license_id": license_id,
         "verified_from_seq": verified_from_seq,
         "last_successful_sync_utc": iso_z(synced_at),
+        # THE DEVICE-MISMATCH ANCHOR, OUTSIDE THE DATABASE (2026-12-29). The seven-day window
+        # is anchored on the first sighting, and the row and the chain that carry it are both
+        # inside the backup: restoring a backup taken before the first sighting rolled both
+        # back, the next boot read a clean world, and the window started again - a copy that
+        # keeps an old backup had a window that never ended. These stores live outside the
+        # database (ProgramData + HKCU, or the POSIX state file), so a database restore keeps
+        # them. It rides WITH the licence id because a window belongs to one licence on one
+        # machine; an anchor left by a licence this device no longer runs must not be read as
+        # this licence's first sighting.
+        "device_mismatch_since": (
+            iso_z(device_mismatch_since) if device_mismatch_since is not None else None
+        ),
+        "device_mismatch_license_id": device_mismatch_license_id,
     }
 
 

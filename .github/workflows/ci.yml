@@ -779,61 +779,77 @@ jobs:
   # in the old repository's ci.yml was ever ported, and the hosted job installs from the root lockfile
   # because this tree is one pnpm workspace.
 
-  # THE API GATE'S VERDICT, ASKED WHERE A MERGE CAN BE STOPPED BY IT.
+  # THE API GATE'S VERDICT, ASKED WHERE A MERGE CAN BE STOPPED BY IT - AND ON THE PUSH ITSELF.
   #
   # The API gate is a 45-minute container sweep (gate-image.yml) and the only thing that can say whether the
-  # API's own tests pass on a tree. Until now nothing asked it before a merge: the register's row is red for
-  # the 45 minutes after a push and green afterwards, and a merge could land between the push and the sweep
-  # without either party noticing. This job is the question, asked of the commit a pull request would land.
+  # API's own tests pass on a tree. Until now nothing asked it before a merge, and the register's row is red
+  # for the 45 minutes after a push and green afterwards - so a merge could land between the push and the
+  # sweep without either party noticing.
   #
-  # WHAT IT READS, AND WHY THAT IS THE HONEST SOURCE. apps/api/scripts/gate_last_green.py answers from the
-  # api-gate-record ref, where the gate's certificate is keyed by the sha it measured. Its four answers are
-  # used as they are: green (this commit is certified), carried (an ancestor is certified and this commit
-  # changes nothing the gate measures), pending (a run claimed this sha and has not produced a verdict - the
-  # merge waits), and red (nobody measured this tree). Only the first two pass.
+  # THIS JOB RUNS ON PUSH AS WELL AS ON A PULL REQUEST, AND THAT IS THE ROW'S OWN WORDING: "the push does not
+  # pass if the gate was not measured". On a push the certificate cannot exist yet - the sweep starts after
+  # the push and takes 45 minutes - so the job WAITS for the sweep of its own commit and judges it when it
+  # lands. That is the difference between a verdict about the tree and a verdict about the clock: a job that
+  # failed instantly would be red on every honest push, and a job that passed instantly would be green about
+  # a tree nobody measured.
   #
-  # ON A PULL REQUEST ONLY. A push to the work branch is a probe, and requiring a certificate on every push
-  # would paint the branch red for the length of every sweep - a red everybody learns to ignore, which is the
-  # failure mode this repository has spent weeks removing. The merge is what must not pass unmeasured.
+  # The wait is bounded at 55 minutes and it does not wait on nothing: if no sweep of this commit is in
+  # flight, the answer is the script's own sentence, now. A commit that changes no path the gate measures
+  # answers through its certified ancestor ("carried"), which is what makes a docs-only commit green.
   #
   # THE WINDOWS HALF IS NOT HERE. The plan's version of this task also required the full suite on the owner's
   # Windows runner; he ordered that runner stopped on 26 December until he says "بعد شهر", so this path runs
   # on GitHub-hosted runners and the Windows requirement stays with suite-windows.yml, which now fails when
   # the suite did not run.
   api-gate-verdict:
-    # THE NAME IS A REQUIRED STATUS CHECK ON plan-execution, so it is matched by a person and by the
-    # branch protection rule; changing it here changes it there in the same breath.
     name: API gate verdict (a completed certificate names this commit)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    # 55 minutes of waiting plus the checkout and the fetch. A ceiling that cuts the wait short would turn
+    # "still sweeping" into "red", which is the confusion this job exists to end.
+    timeout-minutes: 65
     steps:
       # fetch-depth: 0 because the answer is a fact about history: "carried" compares this commit's apps/api
       # with the certified ancestor's, and a shallow clone cannot tell "unchanged" from "not fetched".
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          # THE COMMIT THE QUESTION IS ABOUT. On a pull request github.sha is the merge ref, a commit no
+          # sweep ever certifies; the head of the branch is the commit a sweep measures.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: The record ref, fetched by name
         run: |
           set -euo pipefail
           git fetch --no-tags origin +refs/heads/api-gate-record:refs/heads/api-gate-record
           echo "api-gate-record is $(git rev-parse --short=12 refs/heads/api-gate-record)"
-      - name: Is this commit certified by the API gate?
+      - name: Wait for the gate's own run on this commit, then judge it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -uo pipefail
-          python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1
-          status=$?
-          cat /tmp/verdict.txt
-          case "$status" in
-            0)
-              echo "the API gate's certificate covers this commit: the merge may proceed"
-              ;;
-            78)
-              echo "::error title=API gate::the gate is running for this commit and has not finished - the merge waits for a verdict, it does not land ahead of one"
+          deadline=$(( $(date +%s) + 3300 ))
+          while :; do
+            python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              cat /tmp/verdict.txt
+              echo "the API gate's certificate covers ${JUDGED_SHA}: the tree has been measured"
+              exit 0
+            fi
+            # IS A SWEEP OF THIS COMMIT STILL RUNNING? Asked of the API rather than guessed from the clock.
+            inflight=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/gate-image.yml/runs?head_sha=${JUDGED_SHA}&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null || echo "?")
+            if [ "$inflight" = "0" ]; then
+              cat /tmp/verdict.txt
+              echo "::error title=API gate::no completed certificate covers ${JUDGED_SHA} and no sweep of it is in flight - this tree has not been measured, and a merge here would land it unmeasured"
               exit 1
-              ;;
-            *)
-              echo "::error title=API gate::no completed certificate covers this commit - a merge here would land a tree the API gate never measured"
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              cat /tmp/verdict.txt
+              echo "::error title=API gate::waited 55 minutes for a certificate on ${JUDGED_SHA} and none arrived (sweeps still in flight: ${inflight})"
               exit 1
-              ;;
-          esac
+            fi
+            echo "no certificate yet - $(head -1 /tmp/verdict.txt)"
+            echo "sweeps of ${JUDGED_SHA} still in flight: ${inflight}; waiting 60s"
+            sleep 60
+          done

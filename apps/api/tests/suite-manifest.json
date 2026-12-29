@@ -558,8 +558,7 @@
    "licensing/test_the_clock_words_name_their_cure.py",
    "licensing/test_the_status_vocabulary_is_one_list.py",
    "licensing/test_unknown_kid_message.py",
-   "licensing/test_the_clock_correction_window.py",
-   "licensing/test_a_restore_gets_back_to_selling.py"
+   "licensing/test_the_clock_correction_window.py"
   ],
   [
    "test_admin_totp.py",
@@ -1125,6 +1124,9 @@
    "test_a_branch_manager_cannot_reprice_the_chain.py",
    "test_a_chain_wide_price_is_the_owners_to_set.py",
    "test_an_empty_collection_is_not_a_pass.py"
+  ],
+  [
+   "licensing/test_a_restore_gets_back_to_selling.py"
   ]
  ],
  "meta": {

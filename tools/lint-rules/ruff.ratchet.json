@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "taken_at": "2026-12-28",
-    "commit": "5f0e3e4b",
+    "taken_at": "2026-12-29",
+    "commit": "aa34d5e",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
     "total": 316,

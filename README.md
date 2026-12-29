@@ -5,6 +5,8 @@ Offline-first pharmacy management system: one local branch, no cloud dependency.
 > The authoritative project specifications are **`CLAUDE.md`** and **`pharmaos.md`**.
 > On any conflict, **`CLAUDE.md` wins**. This README is a convenience entry point, not a source of truth.
 
+**Licence:** proprietary; see [LICENSE](LICENSE). The source is published for review only; it is not open source, and it may not be copied, modified, distributed or used inside another product.
+
 ## Monorepo layout
 
 ```

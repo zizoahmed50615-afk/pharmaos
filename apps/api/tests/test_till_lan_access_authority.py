@@ -25,7 +25,14 @@ where anything is inferred:
                                              database and audited
   * a valid file from an older install    -> the file's value, seeded into the
                                              database once and kept
-  * no file at all, first install         -> enabled, recorded, logged once
+  * no file at all, first install         -> OFF, recorded, logged once
+
+The first-install default is off, and that is a decision rather than an accident of
+code order. "On" on a device nobody configured cannot admit anybody - there is no
+allowlist, so `apply()` refuses to write a config at all - so it only declares the LAN
+surface open while leaving the device without the file that would serve it. Closed is
+the only default that cannot widen exposure, and it is what the installer's
+till-gateway step and the acceptance gate's TG.7a already describe.
 
 The last test renders the edge config twice from the SAME corrupt file with only
 the database value differing, which is the diff that shows admission comes from
@@ -46,7 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.config import Settings
 from pharmaos_api.db import get_session_factory
 from pharmaos_api.models import Branch
-from pharmaos_api.services import till_gateway_service
+from pharmaos_api.services import installation_state, till_gateway_service
 from tests.device_state_support import clear_lan_access, clear_tills
 from tests.test_printing_m9 import branch
 from tests.test_till_gateway_sync import (  # noqa: F401  (fixtures used by name)
@@ -365,16 +372,21 @@ async def test_a_damaged_file_on_an_unconfigured_device_defaults_to_enabled_and_
     assert audit["enabled"] is True
 
 
-async def test_a_device_with_no_switch_configured_uses_the_default_and_records_it(
+async def test_a_device_with_no_switch_configured_defaults_to_off_and_records_it(
     client,
     db_session: AsyncSession,
     branch: Branch,
     seeded_user: dict[str, str],
     gateway: Settings,
 ) -> None:
-    """First install: no row and no file. Enabled is the default, it is recorded
-    as a value rather than re-inferred on every apply, and it is not audited as a
-    recovery because nothing was recovered."""
+    """First install: no row and no file. OFF is the default, it is recorded as a
+    value rather than re-inferred on every apply, nobody is admitted, and it is not
+    audited as a recovery because nothing was recovered.
+
+    A device that was configured keeps whatever it was configured with; only the
+    never-configured device is closed, which is why the damaged-file case above
+    still answers enabled.
+    """
     csrf = await _admin_login(client, seeded_user)
     await _name_a_till(client, csrf, str(branch.id))
     await _reset_switch(db_session, gateway)
@@ -385,10 +397,53 @@ async def test_a_device_with_no_switch_configured_uses_the_default_and_records_i
     reloader = RecordingReloader()
     state = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
 
-    assert state.lan_access is True
-    assert await _stored_switch(db_session) == "enabled"
-    assert json.loads(_read(_state_file(gateway)))["lan_access"] == "enabled"
+    assert state.lan_access is False
+    assert state.addresses == ()
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
+    assert await _stored_switch(db_session) == "disabled"
+    assert json.loads(_read(_state_file(gateway)))["lan_access"] == "disabled"
     assert await _lan_audit_count(db_session) == before
+
+
+async def test_a_running_gateway_is_reloaded_when_the_switch_is_off(
+    db_session: AsyncSession,
+    gateway: Settings,
+) -> None:
+    """A gateway that IS running has something to reload, so the same action still drops
+    the allowlist at the edge. Only a device with nothing running is left alone."""
+    await installation_state.set_values(db_session, {"till_lan_access": "disabled"})
+    state = till_gateway_service.gateway_state_path(gateway)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(json.dumps({"schema": 1, "phase": "running", "pid": 4242}), encoding="utf-8")
+
+    reloader = RecordingReloader()
+    result = await till_gateway_service.apply(db_session, settings=gateway, reloader=reloader)
+
+    assert result.lan_access is False
+    assert result.reloaded is True
+    assert len(reloader.stops) == 1
+    assert reloader.calls == []
+
+
+async def test_a_device_with_no_switch_and_no_running_gateway_is_not_started(
+    db_session: AsyncSession,
+    gateway: Settings,
+) -> None:
+    """Nothing is running and the switch is off, so there is nothing to reload.
+
+    Starting Caddy to serve a config that admits nobody would open :9443 on a device
+    whose switch says closed. The acceptance gate's TG.7a asks for the opposite - LAN
+    access off and the port REFUSES - so the file is written and the helper is left
+    alone until an apply that admits a till.
+    """
+    await _reset_switch(db_session, gateway)
+
+    state = await till_gateway_service.apply(db_session, settings=gateway, skip_reload=True)
+
+    assert state.lan_access is False
+    assert state.applied is True
+    assert state.reloaded is False
+    assert till_gateway_service.parse_admitted(_read(_config_file(gateway))) is None
 
 
 # ---------------------------------------------------------------------------
@@ -423,7 +478,8 @@ async def test_the_rendered_edge_config_follows_the_database_not_the_corrupt_fil
     off_render = _read(config)
     assert "@tills" not in off_render
     assert "reverse_proxy 127.0.0.1:3000" not in off_render
-    assert 'respond "Not found" 404' in off_render
+    # no site block, so nothing is bound: the closed state is a file that says so
+    assert off_render.startswith("# THE PHARMAOS TILL GATEWAY IS DISABLED ON THIS DEVICE.")
 
     # Same damage, database says "enabled": the switch moves back, the file is
     # still the damaged one until the apply regenerates it.

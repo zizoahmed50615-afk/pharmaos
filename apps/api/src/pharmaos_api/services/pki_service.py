@@ -402,6 +402,28 @@ def caddyfile(base: Path | str, *, listen: str = ":8443", upstream: str = "127.0
 """
 
 
+#: What a device with LAN access OFF carries instead of a gateway. No site block, so
+#: nothing is bound; the reason lives in the file because a reader who opens it must
+#: not have to guess whether the gateway is closed or broken.
+CLOSED_TILL_GATEWAY = """# THE PHARMAOS TILL GATEWAY IS DISABLED ON THIS DEVICE.
+# No address is admitted and nothing is served on the LAN: there is no site block
+# below, so Caddy binds no port at all and the acceptance gate's TG.7a sees :9443 refuse.
+#
+# A CLOSED GATEWAY THAT STILL LISTENS IS A DIFFERENT FACT. It answers 404 to every till,
+# which reads the same from a distance and leaves the surface up. This file is the record
+# of the decision, and the helper stops the process that served the previous allowlist.
+#
+# TURNING LAN ACCESS ON writes the real gateway instead: a :9443 site with the registry's
+# allowlist, TLS from the device's own leaf, and the gateway secret in the helper's
+# environment. That path needs a leaf issued for the NAME a till dials - client_auth turns
+# on strict SNI, so an address alone gets 421 Misdirected Request.
+{
+	auto_https off
+	admin off
+}
+"""
+
+
 def till_caddyfile(
     base: Path | str,
     *,
@@ -444,10 +466,21 @@ def till_caddyfile(
     and reloading Caddy.
     """
     p = paths(base)
+    if serve_nobody:
+        # A DISABLED GATEWAY HAS NO SITE BLOCK, NO TLS AND NO CERTIFICATE, so this
+        # returns before the leaf is required. What it writes is a record that the
+        # surface is closed, and Caddy binds nothing on it: the helper stops the
+        # process that served the previous allowlist, so :9443 refuses. A closed
+        # gateway that still listens - 404 to every till - is a different fact and a
+        # worse one, because the surface is up and only the answers changed.
+        #
+        # Turning LAN access on is the path that needs a leaf, and it needs the NAME a
+        # till dials: client_auth turns on strict SNI, so an address alone gets 421.
+        return CLOSED_TILL_GATEWAY
     if not p.leaf_chain.is_file():
         raise PkiError(f"no leaf in {p.base}: run `pki issue-leaf` first")
-    allow = [] if serve_nobody else [c.strip() for c in allowed_cidrs if c.strip()]
-    if not allow and not serve_nobody:
+    allow = [c.strip() for c in allowed_cidrs if c.strip()]
+    if not allow:
         raise PkiError(
             "refusing to write a till gateway with no allowed addresses: pass at "
             "least one --allow CIDR/IP (an empty allowlist would expose the counter "
@@ -500,17 +533,10 @@ def till_caddyfile(
         "\t}",
         "",
     ]
-    if serve_nobody:
-        lines += [
-            "\t# LAN access is OFF by administrator decision: no till address is",
-            "\t# admitted, so every counter request is a 404. The local device keeps",
-            "\t# working on loopback, which never comes through here.",
-        ]
-    else:
-        lines += [
-            "\t# Only registered tills get past the edge. Anything else is a 404.",
-            f"\t@tills remote_ip {' '.join(allow)}",
-        ]
+    lines += [
+        "\t# Only registered tills get past the edge. Anything else is a 404.",
+        f"\t@tills remote_ip {' '.join(allow)}",
+    ]
     lines += [
         "",
         "\t# Health stays open for the installer's gate check (status only).",
@@ -521,27 +547,26 @@ def till_caddyfile(
         f"\t\treverse_proxy {api_upstream}",
         "\t}",
     ]
-    if not serve_nobody:
-        lines += [
-            "",
-            "\thandle @tills {",
-            f"\t\treverse_proxy {web_upstream} {{",
-            "\t\t\t# The web server forwards /api/v1 to the loopback API itself, so this",
-            "\t\t\t# header is the only record of which till a request came from.",
-            "\t\t\theader_up X-PharmaOS-Till-Client {http.request.remote.host}",
-            # Reported, not trusted yet: the API still proves provenance with the gateway
-            # token, and this header is the certificate's serial when the till presented a
-            # valid one and empty otherwise. A till with a broken certificate shows empty
-            # here and keeps selling.
-            "\t\t\theader_up X-PharmaOS-Till-Cert {http.request.tls.client.serial}",
-            "\t\t\t# The proof that the address above came from this gateway. header_up",
-            "\t\t\t# replaces whatever the client sent, so a forged token cannot ride",
-            "\t\t\t# along next to ours.",
-            f"\t\t\theader_up {GATEWAY_TOKEN_HEADER} {{env.{env_name}}}",
-            "\t\t\theader_up X-Forwarded-Proto https",
-            "\t\t}",
-            "\t}",
-        ]
+    lines += [
+        "",
+        "\thandle @tills {",
+        f"\t\treverse_proxy {web_upstream} {{",
+        "\t\t\t# The web server forwards /api/v1 to the loopback API itself, so this",
+        "\t\t\t# header is the only record of which till a request came from.",
+        "\t\t\theader_up X-PharmaOS-Till-Client {http.request.remote.host}",
+        # Reported, not trusted yet: the API still proves provenance with the gateway
+        # token, and this header is the certificate's serial when the till presented a
+        # valid one and empty otherwise. A till with a broken certificate shows empty
+        # here and keeps selling.
+        "\t\t\theader_up X-PharmaOS-Till-Cert {http.request.tls.client.serial}",
+        "\t\t\t# The proof that the address above came from this gateway. header_up",
+        "\t\t\t# replaces whatever the client sent, so a forged token cannot ride",
+        "\t\t\t# along next to ours.",
+        f"\t\t\theader_up {GATEWAY_TOKEN_HEADER} {{env.{env_name}}}",
+        "\t\t\theader_up X-Forwarded-Proto https",
+        "\t\t}",
+        "\t}",
+    ]
     lines += [
         "",
         "\thandle {",

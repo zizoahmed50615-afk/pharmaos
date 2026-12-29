@@ -73,13 +73,13 @@ Copy-Item -LiteralPath $source -Destination $ps1Target -Force
 icacls $ps1Target /inheritance:r /grant:r "*${systemSid}:F" "*${adminsSid}:F" "*${usersSid}:RX" | Out-Null
 
 # The wrapper is what the API runs: one fixed file, one fixed argv, no shell of the
-# caller's choosing. `%*` only forwards `reload <caddyfile>`, and the helper checks
-# both before it does anything.
+# caller's choosing. `%*` only forwards `reload <caddyfile>` (serve the allowlist) or
+# `stop <caddyfile>` (LAN access off), and the helper checks both before it does anything.
 $cmdTarget = Join-Path $helperDir 'pharmaos-till-gateway.cmd'
 $cmd = @(
     '@echo off',
     'rem Fixed wrapper for the PharmaOS till gateway reload helper.',
-    'rem The API runs: pharmaos-till-gateway.cmd reload <caddyfile>',
+    'rem The API runs: pharmaos-till-gateway.cmd reload <caddyfile> | stop <caddyfile>',
     'setlocal',
     'powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0pharmaos-till-gateway.ps1" %*',
     'exit /b %ERRORLEVEL%'

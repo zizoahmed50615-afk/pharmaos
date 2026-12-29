@@ -21,7 +21,8 @@ The rules here:
   byte as "enabled" re-admitted every till at the edge on the next apply, with no
   audit row, because the audit only fires when an administrator moves the switch.
   A device that has never been configured has no database value and no file, and
-  that - and only that - means the default, which is enabled and is logged once.
+  that - and only that - means the default, which is OFF: a device nobody configured
+  admits nobody, and the fact is logged once.
 * Caddy's admin API stays off (installer gate G1d-1.13), and ``caddy reload``
   needs that API, so a reload is a restart of the gateway service performed by a
   helper the installer ships at a fixed path. The API runs
@@ -174,9 +175,16 @@ class GatewayApply:
 
 
 class GatewayReloader(Protocol):
-    """Makes the running gateway serve a config file, or raises."""
+    """Makes the running gateway serve a config file, or raises.
+
+    ``stop`` is the other direction and it is not a reload: with LAN access off the
+    closed config has no site block, so there is nothing for Caddy to serve and the
+    honest end state is a process that is gone and a port that refuses.
+    """
 
     def reload(self, caddyfile: Path) -> None: ...
+
+    def stop(self, caddyfile: Path) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -235,6 +243,46 @@ class HelperReloader:
             self.helper,
             elapsed,
             completed.stdout.strip().splitlines()[-1:] or "no output",
+        )
+
+    def stop(self, caddyfile: Path) -> None:
+        """Stop the gateway the helper owns, for a device whose LAN access is off.
+
+        The same fixed path and the same argv shape as :meth:`reload`, with the verb
+        the helper also accepts. No secret is needed to stop anything, so none is
+        handed over.
+        """
+        argv = [str(self.helper), "stop", str(caddyfile)]
+        started = time.monotonic()
+        try:
+            completed = subprocess.run(  # noqa: S603 - fixed helper path, no shell
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout_seconds,
+                check=False,
+                cwd=str(caddyfile.parent),
+                env={**os.environ},
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TillGatewayError(
+                f"the gateway helper did not finish stopping the gateway within "
+                f"{self.timeout_seconds:g}s, so it may still be serving the previous config"
+            ) from exc
+        except OSError as exc:
+            raise TillGatewayError(f"the gateway helper could not run: {exc}") from exc
+        elapsed = time.monotonic() - started
+        if completed.returncode != 0:
+            output = (completed.stderr or completed.stdout or "").strip().splitlines()
+            first = output[0].strip() if output else "no output"
+            raise TillGatewayError(
+                f"the gateway helper exited {completed.returncode} after {elapsed:.1f}s while "
+                f"stopping the gateway: {first}"
+            )
+        logger.info(
+            "till gateway stopped by %s in %.1fs: LAN access is off",
+            self.helper,
+            elapsed,
         )
 
 
@@ -310,6 +358,16 @@ def read_gateway_state(settings: Settings | None = None) -> GatewayRecord:
         logger.warning("the till gateway state at %s has no usable phase", path)
         return GatewayRecord(problem="state_invalid")
     return GatewayRecord(record=data)
+
+
+def gateway_running(settings: Settings | None = None) -> bool:
+    """Does the helper's own record say a gateway process is running on this device?
+
+    A missing, unreadable or invalid state file answers no: the helper writes it the
+    first time it starts a gateway, so "no record" is "nothing has been started here".
+    """
+    record = read_gateway_state(settings)
+    return bool(record.record) and str(record.record.get("phase")) == "running"
 
 
 def derive_state(
@@ -427,9 +485,10 @@ def _log_no_switch_configured(settings: Settings | None) -> None:
     _logged_no_switch = True
     logger.info(
         "till gateway: no LAN access switch is configured on this device (%s does not "
-        "exist and the database holds no value); LAN access is %s by default",
+        "exist and the database holds no value); LAN access is %s by default, so no till "
+        "is admitted until an administrator turns it on",
         lan_state_path(settings),
-        LAN_ACCESS_ENABLED,
+        LAN_ACCESS_DISABLED,
     )
 
 
@@ -609,9 +668,20 @@ async def read_lan_access(
         # First install: no switch has ever been configured. That is the one case
         # where the default IS the answer, and it is said out loud rather than
         # inferred from a file that is not there.
-        access = LanAccess(enabled=True, source="default")
+        #
+        # THE DEFAULT IS OFF, AND IT USED TO BE ON. "On" on a device nobody has
+        # configured does not admit a till - there is no allowlist, so apply()
+        # refuses to write the config at all - it only DECLARES the LAN surface open
+        # and then leaves the device without the file that would serve it. That is
+        # what a fresh install measured: Caddyfile.tills missing, switch absent, and
+        # the till-gateway acceptance gate red on both. Closed is also the only
+        # reading that satisfies the product's own rule that no change may widen
+        # exposure by default, and it is the state the installer's till-gateway step
+        # and the gate's TG.7a already describe as what a fresh install must be.
+        # A device that has a value - in the database or in its mirror - keeps it.
+        access = LanAccess(enabled=False, source="default")
         if persist:
-            await _store_lan_access(session, True, config)
+            await _store_lan_access(session, False, config)
         _log_no_switch_configured(config)
         return access
     # A damaged file and no database value: nothing on this device states the
@@ -775,8 +845,15 @@ async def apply(
             lan_access=lan.enabled,
         )
 
+    # A GATEWAY THAT IS NOT RUNNING HAS NOTHING TO RELOAD, and starting one to serve a
+    # config that admits nobody would open :9443 on a device whose switch says closed. A
+    # closed surface that accepts connections is exactly the lie TG.7a exists to catch: with
+    # LAN access off the port must REFUSE, not answer 404. So the file is written, the mirror
+    # follows it, and the helper is left alone - it starts Caddy on the first apply that
+    # admits a till.
+    nothing_to_reload = (not lan.enabled) and reloader is None and not gateway_running(config)
     loader: GatewayReloader | None = None
-    if not skip_reload:
+    if not skip_reload and not nothing_to_reload:
         loader = reloader or helper_from_settings(config, token=token)
         if loader is None:
             raise TillGatewayError(
@@ -791,10 +868,21 @@ async def apply(
     reloaded = False
     reason = ""
     if loader is None:
-        reason = "reload was not requested"
+        reason = (
+            "LAN access is off and no gateway is running, so there was nothing to reload"
+            if nothing_to_reload
+            else "reload was not requested"
+        )
     else:
         try:
-            loader.reload(target)
+            # TWO DIRECTIONS, ONE MEANING: the edge ends up matching the file. With the
+            # switch on that is a restart on the allowlist; with it off it is a stop,
+            # because the closed config has no site block to serve and a port that still
+            # accepts would be a closed surface in name only.
+            if lan.enabled:
+                loader.reload(target)
+            else:
+                loader.stop(target)
         except TillGatewayError as exc:
             if not _restore_file(target, previous):
                 raise TillGatewayError(

@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.config import Settings
 from pharmaos_api.db import get_session_factory
 from pharmaos_api.models import Branch
-from pharmaos_api.services import till_gateway_service, till_service
+from pharmaos_api.services import installation_state, till_gateway_service, till_service
 from tests.device_state_support import clear_lan_access, clear_tills
 from tests.test_printing_m9 import _login, _seed_role_user, branch
 from tests.test_till_gateway_sync import (  # noqa: F401  (fixtures used by name)
@@ -61,6 +61,12 @@ async def _clean_tills() -> AsyncIterator[None]:
             await clear_tills(session)
             await session.execute(text("DELETE FROM till_printers"))
             await clear_lan_access(session)
+            # A CONFIGURED DEVICE, because that is what these tests are about. The
+            # first-install default is OFF (test_till_lan_access_authority proves it), so a
+            # test that wants admission has to start from a device an administrator has
+            # already set up - otherwise every allowlist assertion would be measuring the
+            # closed default instead of the thing it names.
+            await installation_state.set_values(session, {"till_lan_access": "enabled"})
             await session.commit()
 
     await _clear()

@@ -2,6 +2,7 @@
   "name": "pharmaos",
   "version": "1.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "PharmaOS — hybrid (offline-first + cloud) pharmacy management system. Monorepo root.",
   "packageManager": "pnpm@10.34.3",
   "engines": {

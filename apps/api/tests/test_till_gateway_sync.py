@@ -37,7 +37,7 @@ from pharmaos_api.config import Settings
 from pharmaos_api.db import get_session_factory
 from pharmaos_api.models import Branch, Till
 from pharmaos_api.security import keystore
-from pharmaos_api.services import pki_service, till_gateway_service
+from pharmaos_api.services import installation_state, pki_service, till_gateway_service
 from tests.device_state_support import clear_lan_access, clear_tills
 from tests.test_printing_m9 import branch
 from tests.test_till_printers import TILL_TWO, _admin_login, _till_two_headers
@@ -152,6 +152,12 @@ async def _clean_tills() -> AsyncIterator[None]:
             await clear_tills(session)
             await session.execute(text("DELETE FROM till_printers"))
             await clear_lan_access(session)
+            # A CONFIGURED DEVICE, because that is what these tests are about. The
+            # first-install default is OFF (test_till_lan_access_authority proves it), so a
+            # test that wants admission has to start from a device an administrator has
+            # already set up - otherwise every allowlist assertion would be measuring the
+            # closed default instead of the thing it names.
+            await installation_state.set_values(session, {"till_lan_access": "enabled"})
             await session.commit()
 
     await _clear()
@@ -190,15 +196,26 @@ def gateway(tmp_path: Path, pki: Path, monkeypatch: pytest.MonkeyPatch) -> Setti
 
 @dataclass
 class RecordingReloader:
-    """A reloader that only records, so a test can see the reload happened."""
+    """A reloader that only records, so a test can see which direction was taken.
+
+    ``calls`` is a reload (the switch is on and the edge must serve the allowlist) and
+    ``stops`` is a stop (the switch is off, the closed config has no site block, and the
+    port must refuse). A test that says "the edge changed" has to name which.
+    """
 
     calls: list[Path] = field(default_factory=list)
+    stops: list[Path] = field(default_factory=list)
     error: str = ""
 
     def reload(self, caddyfile: Path) -> None:
         if self.error:
             raise till_gateway_service.TillGatewayError(self.error)
         self.calls.append(caddyfile)
+
+    def stop(self, caddyfile: Path) -> None:
+        if self.error:
+            raise till_gateway_service.TillGatewayError(self.error)
+        self.stops.append(caddyfile)
 
 
 async def _name_a_till(client: httpx.AsyncClient, csrf: str, branch_id: str, **extra: str) -> dict:
@@ -711,16 +728,20 @@ async def test_lan_access_off_serves_nobody_and_is_reversible(
         json={"enabled": False},
     )
     assert off.status_code == 200, off.text
-    assert off.json()["data"] == {"enabled": False, "addresses": [], "reloaded": True}
+    # NOT RELOADED, because nothing is running: this test's device has no gateway
+    # process, so the closed config is written and the port stays closed (TG.7a). A
+    # device whose helper reports a running gateway still reloads on the same action,
+    # which test_till_lan_access_authority proves separately.
+    assert off.json()["data"] == {"enabled": False, "addresses": [], "reloaded": False}
 
     served_nobody = _read(config)
-    # no matcher at all, so no address is admitted: not an empty list, which would
-    # have been the same bug with a different shape
+    # NO SITE BLOCK AT ALL, which is stronger than "no matcher": Caddy binds nothing, so
+    # the port refuses instead of answering 404 to every till. A closed surface that still
+    # listens is the state TG.7a exists to tell apart from this one.
     assert "@tills" not in served_nobody
     assert "reverse_proxy 127.0.0.1:3000" not in served_nobody
-    assert 'respond "Not found" 404' in served_nobody
-    # the installer's gate check still works, and it is status only
-    assert "handle /api/v1/health {" in served_nobody
+    assert served_nobody.startswith("# THE PHARMAOS TILL GATEWAY IS DISABLED ON THIS DEVICE.")
+    assert "\n:9443 {" not in served_nobody
 
     state = await client.get("/api/v1/tills/lan-access")
     assert state.json()["data"]["enabled"] is False

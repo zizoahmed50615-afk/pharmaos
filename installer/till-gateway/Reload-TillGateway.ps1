@@ -2,7 +2,8 @@
 #
 # The API never composes a command line. It runs
 #
-#   <helper> reload <caddyfile>
+#   <helper> reload <caddyfile>     serve this config (LAN access on)
+#   <helper> stop   <caddyfile>     stop the gateway this helper owns (LAN access off)
 #
 # where <helper> is the fixed path the installer put there
 # (installer/till-gateway/Install-TillGatewayHelper.ps1).
@@ -286,8 +287,8 @@ $script:ConfigPath = $Caddyfile
 
 Write-Log ('reload requested: action="{0}" config="{1}"' -f $Action, $Caddyfile)
 
-if ($Action -ne 'reload') {
-    Write-Log ('refused: the only action this helper takes is "reload", not "{0}"' -f $Action)
+if ($Action -ne 'reload' -and $Action -ne 'stop') {
+    Write-Log ('refused: this helper takes "reload" or "stop", not "{0}"' -f $Action)
     exit 2
 }
 if ([string]::IsNullOrWhiteSpace($Caddyfile)) {
@@ -308,6 +309,34 @@ if ([System.IO.Path]::GetExtension($configPath) -ne '.tills') {
     Write-Log 'refused: the till gateway config is named *.tills'
     exit 3
 }
+if ($Action -eq 'stop') {
+    # LAN ACCESS OFF, AND THE EDGE GOES DOWN WITH IT. The closed config has no site block,
+    # so there is nothing for Caddy to serve: a gateway left listening on it would answer
+    # 404 to every till, which reads the same from a distance and leaves the surface up.
+    # The acceptance gate's TG.7a asks for a port that REFUSES, so the process this helper
+    # owns is stopped and the state file says so.
+    $prev = Read-State -Path $script:StatePath
+    $managed = Get-ManagedProcess -Prev $prev
+    if ($null -ne $managed -and -not $managed.Proven) {
+        Write-Log ('refused: pid {0} exists but its creation time does not match the process this helper started; not touching it' -f $managed.Process.Id)
+        Write-State -Phase 'failed' -ProcessId $managed.Process.Id -StartedAt $null -ConfigSha256 $null `
+            -LastValidation $null `
+            -LastApply @{ at = (Format-Iso (Get-Date)); outcome = 'refused_unproven_process'; detail = 'identity_mismatch' }
+        exit 8
+    }
+    if ($null -ne $managed) {
+        Write-Log ('stopping the till gateway we started (pid {0})' -f $managed.Process.Id)
+        if (-not (Stop-ManagedProcess -Proc $managed.Process -Port $Port)) { exit 5 }
+    } else {
+        Write-Log 'no till gateway process of ours is running'
+    }
+    Write-State -Phase 'stopped' -ProcessId $null -StartedAt $null -ConfigSha256 $null `
+        -LastValidation $null `
+        -LastApply @{ at = (Format-Iso (Get-Date)); outcome = 'stopped'; detail = 'lan_access_off' }
+    Write-Log ('the till gateway is stopped: LAN access is off and :{0} refuses' -f $Port)
+    exit 0
+}
+
 if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
     Write-Log ('refused: no such config file: {0}' -f $configPath)
     exit 3

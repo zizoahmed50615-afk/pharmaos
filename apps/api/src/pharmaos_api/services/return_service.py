@@ -858,6 +858,10 @@ async def create_return(
                     invoice_item_id=item.id,
                     medication_id=item.medication_id,
                     packaging_id=item.packaging_id,
+                    # The name the SALE rang it up under, carried onto the credit note
+                    # (20261229000500): the note is built later, and the catalogue can change in
+                    # between.
+                    sold_name=item.sold_name,
                     # No batch, because there was none: that is the whole point of the row.
                     batch_id=None,
                     quantity=c.qty,
@@ -969,6 +973,7 @@ async def create_return(
                 invoice_item_id=item.id,
                 medication_id=item.medication_id,
                 packaging_id=item.packaging_id,
+                sold_name=item.sold_name,
                 batch_id=origin.id,
                 quantity=c.qty,
                 qty_smallest=c.qty_smallest,

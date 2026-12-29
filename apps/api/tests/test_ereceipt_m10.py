@@ -966,6 +966,57 @@ async def test_credit_note_drains_with_the_original_uuid_and_item_codes_pre_clie
     assert line["unit"] == "علبة" and line["unit_level"] == 1
 
 
+async def test_a_credit_note_keeps_the_name_the_sale_rang_up(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """A rename after the sale does not rename the goods on the credit note.
+
+    The note is built at PROMOTION - when the original receipt is judged valid - which can be
+    days after the goods came back. Reading the catalogue at that moment named a product the
+    customer never bought, on a note whose own original receipt names the old one; and because
+    the note's eta_uuid is the hash of its canonical bytes, the same return built before and
+    after a rename was two different documents.
+    """
+    med_id, bc = await _make_med(db_session, price="114.00")
+    await _receive(db_session, actor, branch, med_id)
+    invoice = await _sell(db_session, actor, branch, bc, qty="2")
+    await ereceipt_service.drain(db_session, branch_id=branch.id, actor=actor)
+    await _judge_valid_pre_client(db_session, invoice.id)
+
+    item = await _first_item(db_session, invoice.id)
+    sold_name = item.sold_name
+    assert sold_name, "the sale froze the name it rang up under"
+
+    # The catalogue is renamed after the sale and before the note exists.
+    await db_session.execute(
+        text("UPDATE medications SET trade_name_ar = :name WHERE id = :id"),
+        {"name": "صنف بعد التغيير", "id": uuid.UUID(med_id)},
+    )
+    await db_session.commit()
+
+    note = await return_service.create_return(
+        db_session,
+        actor=actor,
+        original_invoice_id=invoice.id,
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id,
+                quantity=Decimal("1"),
+                condition="sound",
+            )
+        ],
+    )
+    await ereceipt_service.drain(db_session, branch_id=branch.id, actor=actor)
+
+    row = (
+        await db_session.execute(select(EReceiptQueue).where(EReceiptQueue.return_id == note.id))
+    ).scalar_one()
+    assert row.payload is not None and row.status == "accepted"
+    line = row.payload["lines"][0]
+    assert line["description"] == sold_name
+    assert line["description"] != "صنف بعد التغيير"
+
+
 async def test_each_partial_return_gets_its_own_credit_note(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:

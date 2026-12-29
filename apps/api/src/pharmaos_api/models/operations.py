@@ -571,6 +571,14 @@ class ReturnItem(MandatoryColumnsMixin, Base):
     # an unrecorded
     # one; constrained to agree with condition.
     stock_disposition: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    # NAME SNAPSHOT (20261229000500): the name this line was CREDITED under, copied from the
+    # sale line it returns. The credit note is built at promotion, which can be days after the
+    # return when the original receipt is still waiting for the authority, so reading the
+    # catalogue at build time let a rename put a product the customer never bought onto the note -
+    # and change its eta_uuid, which is the hash of its bytes. NULL only on a row whose sale line
+    # predates invoice_items.sold_name and whose medication could not name it; the payload then
+    # falls back to the live name rather than inventing one.
+    sold_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Copied from the ORIGINAL sale line's unit_cost: returned units cost exactly
     # what the sale was costed at (symmetric P&L), whatever the batch price is now.
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)

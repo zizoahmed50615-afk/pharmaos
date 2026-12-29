@@ -688,7 +688,11 @@ async def build_credit_note_payload(
                     barcodes=barcodes.get(item.medication_id, []),
                     medication_id=item.medication_id,
                 ),
-                description=med.trade_name_ar or med.trade_name,
+                # The name the SALE rang it up under (20261229000500). A held note is built
+                # at promotion, so the catalogue at build time is not the catalogue the
+                # customer bought from; reading it here would rename the goods on the note
+                # and change the eta_uuid, which is a hash of these bytes.
+                description=item.sold_name or med.trade_name_ar or med.trade_name,
                 unit=packaging.name_ar,
                 unit_level=int(packaging.level),
                 quantity=item.quantity,

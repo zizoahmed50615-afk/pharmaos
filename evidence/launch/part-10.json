@@ -1,0 +1,31 @@
+{
+  "part": "10",
+  "measured_at": "2026-12-30T01:32:18+02:00",
+  "kind": "test-run",
+  "source": "pytest apps/api/tests/test_launch_gate.py — 10 tests passed, 2026-12-30T01:32:18+02:00 EET",
+  "passed": [
+    "test_a_cancellation_after_the_close_names_what_it_moved",
+    "test_a_cancellation_while_the_day_is_open_settles_nothing",
+    "test_a_closed_day_takes_no_new_expense",
+    "test_a_correction_of_a_closed_day_expense_posts_in_the_open_period",
+    "test_a_missing_measurement_is_not_measured_and_never_green",
+    "test_a_named_test_missing_from_a_run_is_red_not_measured",
+    "test_a_negative_tax_is_refused",
+    "test_a_sale_after_midnight_is_yesterday_in_every_report",
+    "test_an_assertion_that_does_not_hold_is_red",
+    "test_an_empty_population_refuses_to_answer",
+    "test_an_order_with_no_tax_still_reads_zero",
+    "test_an_unreadable_measurement_is_not_a_pass",
+    "test_deleting_a_closed_day_expense_leaves_the_drawer_frozen",
+    "test_green_everywhere_is_the_only_way_to_launch",
+    "test_no_role_can_update_or_delete_a_row_in_any_of_the_five",
+    "test_the_application_role_can_no_longer_delete_any_of_the_five",
+    "test_the_conditions_are_read_from_the_plan_itself",
+    "test_the_interaction_check_is_printed_as_not_a_gate_with_its_reason",
+    "test_the_owner_stopped_runner_is_blocked_and_quoted_not_green",
+    "test_the_rates_are_read_from_the_settings_not_from_the_code",
+    "test_the_same_binding_accepts_a_real_measurement",
+    "test_the_tax_entered_on_the_order_is_what_the_bundle_reports",
+    "test_the_z_the_bundle_and_the_receipt_print_the_same_tax"
+  ]
+}

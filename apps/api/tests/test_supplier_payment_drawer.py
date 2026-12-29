@@ -356,3 +356,122 @@ async def test_the_counters_own_sheet_carries_the_supplier_line(
     # The branch's day, which does own the payment, names it: the data path is intact.
     day = (await client.get(f"/api/v1/cashier/z-report?branch_id={branch.id}")).json()["data"]
     assert day["supplier_payments"] == {"count": 1, "total": "40.00"}
+
+
+# --- 5.1: the two rows are one fact, and the database is what keeps them so -------------
+
+
+async def test_a_cash_payment_writes_the_ledger_row_and_the_movement_together(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """ONE PAYMENT, TWO ROWS, WRITTEN ONCE - and the movement names the row it settles.
+
+    `pay_supplier` writes the drawer first and the ledger second in the caller's transaction, so a
+    refusal anywhere leaves neither. This pins the success side of that sentence: exactly one ledger
+    row and exactly one movement, joined in the direction the reports read (movement ->
+    supplier_ledger_entry_id), and no second movement on the drawer.
+    """
+    env = await _env(client, db_session, branch)  # float 100.00
+    supplier = await _supplier_owed(db_session, branch.id)
+
+    paid = await _pay(client, env, branch.id, supplier.id, "40.00")
+    assert paid.status_code == 200, paid.text
+    data = paid.json()["data"]
+
+    ledger = (
+        await db_session.execute(
+            text(
+                "SELECT id, entry_type, amount FROM supplier_ledger_entries"
+                " WHERE branch_id = :b AND supplier_id = :s AND entry_type = 'supplier_payment'"
+            ).bindparams(b=branch.id, s=supplier.id)
+        )
+    ).all()
+    assert len(ledger) == 1, "one payment wrote more than one ledger row"
+    assert str(ledger[0].id) == data["ledger_entry_id"]
+    assert ledger[0].amount == Decimal("-40.00")  # a payment reduces what is owed
+
+    movements = (
+        await db_session.execute(
+            text(
+                "SELECT id, amount, direction, reason_code, supplier_ledger_entry_id"
+                " FROM cash_movements WHERE cash_session_id = :c AND NOT is_deleted"
+            ).bindparams(c=env.drawer.id)
+        )
+    ).all()
+    assert len(movements) == 1, "the drawer moved more than once for one payment"
+    movement = movements[0]
+    assert str(movement.id) == data["movement_id"]
+    assert movement.supplier_ledger_entry_id == ledger[0].id
+    assert movement.reason_code == "supplier_payment" and movement.direction == "out"
+    # Money OUT is negative in this table: chk_cash_movement_sign requires the sign to agree with
+    # the direction, so the drawer's sum is a plain addition rather than a rule each reader repeats.
+    assert movement.amount == Decimal("-40.00")
+
+
+async def test_the_link_constraint_is_what_refuses_an_unlinked_supplier_payment(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """THE CONSTRAINT, NOT LUCK. Drop `chk_cash_movement_supplier_link` from the schema and this
+    test fails twice over: the insert below stops being refused, and the existence check at the end
+    names the constraint that is gone. That is what the row asks for - a test that a dropped
+    constraint turns red, rather than a test that happens to pass next to one.
+
+    Both halves are measured, because the constraint has two: a `supplier_payment` with no ledger
+    row (a payment the supplier's balance never sees) and any other reason carrying a ledger row (a
+    generic outflow that silently reduces the debt).
+    """
+    env = await _env(client, db_session, branch)
+    # THE IDS ARE READ BEFORE ANY ROLLBACK. A rollback expires the ORM instances it touched, and
+    # reading `env.drawer.id` afterwards is a lazy load - which an async session answers with
+    # MissingGreenlet, from inside the error path, hiding the refusal this test is about.
+    session_id = env.drawer.id
+    branch_id = branch.id
+    supplier = await _supplier_owed(db_session, branch.id)
+    entry = (
+        await db_session.execute(
+            text(
+                "SELECT id FROM supplier_ledger_entries WHERE branch_id = :b AND supplier_id = :s"
+                " LIMIT 1"
+            ).bindparams(b=branch_id, s=supplier.id)
+        )
+    ).scalar_one()
+
+    # (1) A supplier_payment movement with no ledger row is refused by the database itself.
+    with pytest.raises(IntegrityError):
+        await db_session.execute(
+            text(
+                "INSERT INTO cash_movements"
+                " (branch_id, cash_session_id, direction, amount, reason_code)"
+                " VALUES (:b, :c, 'out', -10.00, 'supplier_payment')"
+            ).bindparams(b=branch_id, c=session_id)
+        )
+        await db_session.commit()
+    await db_session.rollback()
+
+    # (2) A movement that names a ledger row but is not a supplier_payment is refused too.
+    with pytest.raises(IntegrityError):
+        await db_session.execute(
+            text(
+                "INSERT INTO cash_movements"
+                " (branch_id, cash_session_id, direction, amount, reason_code,"
+                "  supplier_ledger_entry_id)"
+                " VALUES (:b, :c, 'out', -10.00, 'safe_drop', :e)"
+            ).bindparams(b=branch_id, c=session_id, e=entry)
+        )
+        await db_session.commit()
+    await db_session.rollback()
+
+    # (3) The constraint is still there, and it is the one this test is about.
+    definition = (
+        await db_session.execute(
+            text(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+                " WHERE conname = 'chk_cash_movement_supplier_link'"
+            )
+        )
+    ).scalar_one_or_none()
+    assert definition is not None, (
+        "chk_cash_movement_supplier_link is gone: the two refusals above proved nothing, and a"
+        " drawer movement and its supplier ledger row can now drift apart"
+    )
+    assert "supplier_ledger_entry_id" in definition

@@ -53,14 +53,18 @@ branch, arriving from the other side.
 
 ## 4. The sweep on the landing commit: the number this row is waiting for
 
-The sweep will be dispatched on the sha the writer lands, not on any sha this lane happens to hold, because
-a verdict about a commit nobody lands is forty-five minutes of nothing. When it returns, this section
-carries, verbatim and from the run's own log:
+The sweep runs on the sha the writer landed, not on any sha this lane happened to hold, because a verdict
+about a commit nobody lands is forty-five minutes of nothing. Two sweeps dispatched earlier in the night were
+cancelled for that reason and are named in the record as cancelled, not as red: 52634385715 measured
+`8efdf95`, which two later commits had replaced, and 52635011202 was still queued behind it for `8f98a4b`,
+which the writer then fast-forwarded past. When the landing sweep returns, this section carries, verbatim and
+from the run's own log:
 
-    the closing line:  ______________________  (either "api gate: COMPLETE - N of N chunks pass" or
+    the run:             52636159023  (dispatched 2026-12-29T23:23:18Z, on plan-execution)
+    the sha it measured: 9fba6da0370981d9cbed7f15c559f916063f7065  (the tip the writer landed:
+                         428bfb7 fast-forwarded, its Part 1 inventory commit on top)
+    the closing line:    ______________________  (either "api gate: COMPLETE - N of N chunks pass" or
                                                  "api gate: N green, M red, K of K chunks with a result")
-    the run:           ______________________
-    the sha it measured: ____________________
     how much of how much: ____ of ____ chunks, and any chunk the gate reports as measured outside the sweep
 
 It is blank because the run has not spoken, and a row that fills this line before the run does would be the

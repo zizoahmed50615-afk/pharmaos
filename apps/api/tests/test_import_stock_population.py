@@ -20,6 +20,7 @@ declared below with its reason rather than left as a silent exception.
 
 from __future__ import annotations
 
+import ast
 import inspect
 import pathlib
 
@@ -94,32 +95,71 @@ def test_only_the_declared_path_writes_demo_stock() -> None:
     )
 
 
-def test_nothing_in_the_tree_but_the_purge_reads_demo_stock() -> None:
+def _docstring_nodes(tree: ast.AST) -> set[int]:
+    """The ids of the Constant nodes that are docstrings, which are prose and not statements."""
+    ids: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        body = node.body
+        if not body:
+            continue
+        first = body[0]
+        if (
+            isinstance(first, ast.Expr)
+            and isinstance(first.value, ast.Constant)
+            and isinstance(first.value.value, str)
+        ):
+            ids.add(id(first.value))
+    return ids
+
+
+def _sql_literals(tree: ast.AST) -> list[tuple[int, str]]:
+    """Every non-docstring string literal in this module that is a SQL statement.
+
+    PROSE IS NOT A STATEMENT. The first version of this guard scanned raw lines, so a docstring
+    that explained why the demo table must not be read counted as a reader of it - the test failed
+    on the sentence describing the rule it was enforcing. Reading the module's AST separates the
+    statements from the explanation.
+    """
+    docstrings = _docstring_nodes(tree)
+    found: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+            continue
+        if id(node) in docstrings:
+            continue
+        lowered = node.value.lower()
+        if any(
+            keyword in lowered
+            for keyword in ("select ", "insert into", "update ", "delete from", "from ")
+        ):
+            found.append((node.lineno, node.value))
+    return found
+
+
+def test_nothing_in_the_tree_but_the_insert_and_the_purge_names_demo_stock_in_sql() -> None:
     """The table has a writer and a purge, and no reader - which is why it must not be written.
 
     A SELECT from it would be the other half of the same defect: a screen that shows stock the till
-    cannot sell. The only permitted mentions are the writer's insert, the two purge functions, the
-    audit entity name and comments.
+    cannot sell. Only the staged pipeline's insert and the two purge functions may name it in SQL;
+    a docstring may talk about it, because prose cannot read a table.
     """
     root = pathlib.Path(__file__).resolve().parents[1] / "src"
     readers: list[str] = []
-    for path in root.rglob("*.py"):
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        for line_no, line in enumerate(text.splitlines(), start=1):
-            if DEMO_STOCK not in line:
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
+        for line_no, statement in _sql_literals(tree):
+            if DEMO_STOCK not in statement.lower():
                 continue
-            stripped = line.strip()
-            permitted = (
-                stripped.startswith("#")
-                or "INSERT INTO" in stripped
-                or "purge" in stripped
-                or "entity_type" in stripped
-                or stripped.startswith('"')  # a string continuation of the insert or a docstring
-            )
+            lowered = statement.lower()
+            permitted = "insert into" in lowered or "purge" in lowered
             if not permitted:
-                readers.append(f"{path.relative_to(root)}:{line_no}: {stripped[:90]}")
+                readers.append(
+                    f"{path.relative_to(root)}:{line_no}: {' '.join(statement.split())[:90]}"
+                )
     assert readers == [], (
-        "something reads or writes catalog_demo_stock outside the insert and the purge: "
+        "something reads or writes catalog_demo_stock in SQL outside the insert and the purge: "
         + "; ".join(readers[:6])
     )
 

@@ -65,7 +65,9 @@ async def _drawer(db_session: AsyncSession, owner: User, branch: Branch) -> None
 
 async def _stocked_item(db_session: AsyncSession, branch: Branch, owner: User) -> str:
     unit_id = (await db_session.execute(text("SELECT id FROM units LIMIT 1"))).scalar_one()
-    med = Medication(trade_name=f"Day {uuid.uuid4().hex[:6]}", trade_name_ar="صنف", is_medicine=True)
+    med = Medication(
+        trade_name=f"Day {uuid.uuid4().hex[:6]}", trade_name_ar="صنف", is_medicine=True
+    )
     db_session.add(med)
     await db_session.flush()
     box = MedicationPackaging(
@@ -133,14 +135,14 @@ async def test_a_sale_after_midnight_is_yesterday_in_every_report(
         db_session, branch_id=branch.id, date_from=yesterday, date_to=yesterday
     )
     rows = _rows(payload_yesterday, "sales_register.csv")
-    assert [row[0] for row in rows[1:]] == [sale.invoice_number], (
-        "the bundle did not put yesterday's shift on yesterday"
-    )
+    assert [row[0] for row in rows[1:]] == [
+        sale.invoice_number
+    ], "the bundle did not put yesterday's shift on yesterday"
     assert rows[1][1] == yesterday.isoformat(), "the register prints the document's own day"
 
     payload_today, _ = await tax_bundle_service.build_bundle(
         db_session, branch_id=branch.id, date_from=today, date_to=today
     )
-    assert _rows(payload_today, "sales_register.csv")[1:] == [], (
-        "the bundle put yesterday's shift on today as well"
-    )
+    assert (
+        _rows(payload_today, "sales_register.csv")[1:] == []
+    ), "the bundle put yesterday's shift on today as well"

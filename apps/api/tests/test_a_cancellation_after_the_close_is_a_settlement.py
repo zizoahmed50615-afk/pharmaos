@@ -27,7 +27,6 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.errors import ApiError
 from pharmaos_api.models import (
     Branch,
     CashSession,
@@ -69,14 +68,16 @@ async def seller(db_session: AsyncSession, seeded_user: dict) -> User:
 @pytest.fixture
 async def manager(db_session: AsyncSession) -> User:
     """A second person holding sales.cancel, so the cancellation is not self-approved."""
-    from tests.test_invoice_cancellation import _join, _person
+    from tests.test_invoice_cancellation import _person
 
     return await _person(db_session, role_code="branch_manager")
 
 
 async def _stocked_item(db_session: AsyncSession, branch: Branch, owner: User) -> str:
     unit_id = (await db_session.execute(text("SELECT id FROM units LIMIT 1"))).scalar_one()
-    med = Medication(trade_name=f"Cxl {uuid.uuid4().hex[:6]}", trade_name_ar="صنف", is_medicine=True)
+    med = Medication(
+        trade_name=f"Cxl {uuid.uuid4().hex[:6]}", trade_name_ar="صنف", is_medicine=True
+    )
     db_session.add(med)
     await db_session.flush()
     box = MedicationPackaging(
@@ -178,14 +179,12 @@ async def test_a_cancellation_after_the_close_names_what_it_moved(
             )
         )
     ).scalar_one()
-    assert reversal.cash_session_id == closed.id, (
-        "the reversal left a drawer that never sold the item"
-    )
+    assert (
+        reversal.cash_session_id == closed.id
+    ), "the reversal left a drawer that never sold the item"
     on_todays = (
         await db_session.execute(
-            text(
-                "SELECT COUNT(*) FROM payments WHERE cash_session_id = :s AND invoice_id = :i"
-            ),
+            text("SELECT COUNT(*) FROM payments WHERE cash_session_id = :s AND invoice_id = :i"),
             {"s": todays_drawer.id, "i": sale.id},
         )
     ).scalar_one()

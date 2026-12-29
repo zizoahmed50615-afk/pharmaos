@@ -606,8 +606,9 @@ class PurchaseOrderCreateIn(BaseModel):
     #: RECORDED and shown, never derived: whether it is recoverable is the pharmacy's own tax
     #: position, and a product that assumed either answer would be filing on its behalf.
     #: Omitted means zero, which is what an order with no invoice yet honestly carries.
-    tax_amount: Decimal = Field(default=Decimal("0.00"), ge=0, le=Decimal("99999999.99"),
-                                decimal_places=2)
+    tax_amount: Decimal = Field(
+        default=Decimal("0.00"), ge=0, le=Decimal("99999999.99"), decimal_places=2
+    )
     lines: list[PurchaseLineIn] = Field(min_length=1)
 
 

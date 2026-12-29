@@ -497,9 +497,7 @@ async def test_registered_tables_exist_and_carry_branch_id(db_session: AsyncSess
         # hold them: `customers` (a person's account, shared between branches by design) and
         # `data_subjects` (the person themselves, whose branches are their accounts'). The check
         # still runs - it just checks the table that actually carries the column.
-        column_table = (
-            "customer_branches" if table in {"customers", "data_subjects"} else table
-        )
+        column_table = "customer_branches" if table in {"customers", "data_subjects"} else table
         cols = (
             await db_session.execute(
                 text(

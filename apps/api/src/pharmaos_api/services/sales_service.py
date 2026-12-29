@@ -826,9 +826,7 @@ async def create_sale(
             if any_membership is not None:
                 raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
             session.add(
-                CustomerBranch(
-                    customer_id=customer_id, branch_id=branch_id, created_by=cashier.id
-                )
+                CustomerBranch(customer_id=customer_id, branch_id=branch_id, created_by=cashier.id)
             )
             await session.flush()
             await audit_service.record(

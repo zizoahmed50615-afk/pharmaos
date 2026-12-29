@@ -73,7 +73,9 @@ async def _one_row_of_each(
 ) -> dict[str, uuid.UUID]:
     """A real row in every guarded table, built the way the product builds it."""
     unit_id = (await db_session.execute(text("SELECT id FROM units LIMIT 1"))).scalar_one()
-    med = Medication(trade_name=f"Guard {uuid.uuid4().hex[:6]}", trade_name_ar="صنف", is_medicine=True)
+    med = Medication(
+        trade_name=f"Guard {uuid.uuid4().hex[:6]}", trade_name_ar="صنف", is_medicine=True
+    )
     db_session.add(med)
     await db_session.flush()
     box = MedicationPackaging(
@@ -107,14 +109,20 @@ async def _one_row_of_each(
     )
     await db_session.commit()
     item = (
-        await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == sale.id))
-    ).scalars().first()
+        (await db_session.execute(select(InvoiceItem).where(InvoiceItem.invoice_id == sale.id)))
+        .scalars()
+        .first()
+    )
     assert item is not None
     credit = await return_service.create_return(
         db_session,
         actor=actor,
         original_invoice_id=sale.id,
-        lines=[return_service.ReturnLine(invoice_item_id=item.id, quantity=Decimal("1"), condition="sound")],
+        lines=[
+            return_service.ReturnLine(
+                invoice_item_id=item.id, quantity=Decimal("1"), condition="sound"
+            )
+        ],
         refund_method="cash",
     )
     await db_session.commit()

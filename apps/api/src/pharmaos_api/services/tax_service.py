@@ -214,13 +214,17 @@ async def vat_totals(
         raise ValueError("vat_totals needs an invoice_id or a date range")
 
     sales_rows = (await session.execute(text(_SALES_BY_RATE.format(scope=scope)), params)).all()
-    sales_by_rate = {Decimal(str(r[0])): (Decimal(str(r[1])), Decimal(str(r[2]))) for r in sales_rows}
+    sales_by_rate = {
+        Decimal(str(r[0])): (Decimal(str(r[1])), Decimal(str(r[2]))) for r in sales_rows
+    }
 
     returns_by_rate: dict[Decimal, tuple[Decimal, Decimal]] = {}
     input_vat = Decimal("0.00")
     if invoice_id is None:
         returns_rows = (
-            await session.execute(text(_RETURNS_BY_RATE), {"b": branch_id, "f": date_from, "t": date_to})
+            await session.execute(
+                text(_RETURNS_BY_RATE), {"b": branch_id, "f": date_from, "t": date_to}
+            )
         ).all()
         returns_by_rate = {
             Decimal(str(r[0])): (Decimal(str(r[1])), Decimal(str(r[2]))) for r in returns_rows

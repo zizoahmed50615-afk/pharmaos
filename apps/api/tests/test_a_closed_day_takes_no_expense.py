@@ -71,9 +71,7 @@ async def _cash_expense(
     return expense
 
 
-async def _close_the_drawer(
-    db_session: AsyncSession, actor: User, branch: Branch
-) -> CashSession:
+async def _close_the_drawer(db_session: AsyncSession, actor: User, branch: Branch) -> CashSession:
     session = await cashier_service.get_open_session(
         db_session, branch_id=branch.id, cashier_id=actor.id
     )

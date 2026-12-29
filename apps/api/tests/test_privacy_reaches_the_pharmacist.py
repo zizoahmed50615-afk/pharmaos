@@ -23,7 +23,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
@@ -190,9 +190,7 @@ async def test_a_manager_of_branch_a_cannot_erase_or_export_a_patient_of_branch_
     # The manager of the branch that holds them can do both.
     manager_b = await scenario.user_with_role(db_session, "branch_manager", branch_b.id)
     headers_b = await scenario.login(client, manager_b.username)
-    allowed = await client.get(
-        f"/api/v1/subjects/{subject_id}/access-export", headers=headers_b
-    )
+    allowed = await client.get(f"/api/v1/subjects/{subject_id}/access-export", headers=headers_b)
     assert allowed.status_code == 200, allowed.text
 
 
@@ -356,9 +354,11 @@ async def test_a_soft_deleted_customer_appears_in_the_access_answer(
     truth, by exactly the rows that were hidden."""
     customer = await _customer(db_session, actor)
     await db_session.commit()
-    await customer_service.delete_customer(
-        db_session, actor=actor, customer=customer
-    ) if hasattr(customer_service, "delete_customer") else None
+    (
+        await customer_service.delete_customer(db_session, actor=actor, customer=customer)
+        if hasattr(customer_service, "delete_customer")
+        else None
+    )
     customer.is_deleted = True
     customer.updated_by = actor.id
     await db_session.commit()
@@ -393,18 +393,14 @@ async def test_a_controlled_substance_cannot_be_dispensed_by_a_cashier(
         "quantity_dispensed": Decimal("1"),
     }
     with pytest.raises(ApiError) as refused:
-        await controlled_substance_service.record_dispense(
-            db_session, actor=cashier, **args
-        )
+        await controlled_substance_service.record_dispense(db_session, actor=cashier, **args)
     assert refused.value.code == ErrorCode.CONTROLLED_DISPENSE_REQUIRES_PHARMACIST
     assert refused.value.http_status == 403
 
     # The pharmacist passes the role gate. (The insert itself needs rows this test does not
     # build, so the failure after the gate is a foreign-key error, not the refusal above.)
     with pytest.raises(Exception) as after_gate:
-        await controlled_substance_service.record_dispense(
-            db_session, actor=pharmacist, **args
-        )
+        await controlled_substance_service.record_dispense(db_session, actor=pharmacist, **args)
     assert not isinstance(after_gate.value, ApiError) or (
         after_gate.value.code != ErrorCode.CONTROLLED_DISPENSE_REQUIRES_PHARMACIST
     )
@@ -584,9 +580,7 @@ async def test_an_unencrypted_disk_stops_selling_and_nothing_else(
         # Reading and exporting still work on the same device.
         customer = await _customer(db_session, actor, branch_ids=[branch.id])
         await db_session.commit()
-        document = await privacy_service.build_access_export(
-            db_session, subject=customer.subject
-        )
+        document = await privacy_service.build_access_export(db_session, subject=customer.subject)
         assert document["subject"]["name"] == "هدى شعبان"
 
         # A documented exception lets the device sell again.

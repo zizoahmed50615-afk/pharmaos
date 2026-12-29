@@ -348,8 +348,8 @@ class SupplierCheque(Base):
     #
     # NO ForeignKey() HERE, DELIBERATELY - the same rule models/operations.py:158 records for
     # cash_movements.supplier_ledger_entry_id. supplier_ledger_entries has no mapped class (the
-    # ledger is written in raw SQL by supplier_service and pilot_import), so a ForeignKey() naming it
-    # cannot be resolved when SQLAlchemy builds its metadata and the whole mapper fails:
+    # ledger is written in raw SQL by supplier_service and pilot_import), so a ForeignKey() naming
+    # it cannot be resolved when SQLAlchemy builds its metadata and the whole mapper fails:
     # NoReferencedTableError on 'supplier_cheques.ledger_entry_id'. The database still holds the
     # reference - 20261229001500 declares both columns REFERENCES supplier_ledger_entries(id) - so
     # the integrity is enforced where it belongs; only the ORM's copy of the relationship is absent.

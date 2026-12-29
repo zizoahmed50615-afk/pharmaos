@@ -216,7 +216,7 @@ async def _reverse_tenders(
     )
     cash_total = sum((t.amount for t in tenders if t.method == "cash"), Decimal("0.00"))
     drawer: CashSession | None = None
-    if cash_total > 0:
+    if cash_total > 0 and invoice.cash_session_id is not None:
         # CASH LEAVES THE DRAWER THAT TOOK IT, WHICH IS THE DOCUMENT'S DAY (plan ٣.٤/٣.٥).
         # This used to resolve the OPEN drawer, so a cancellation the morning after the count
         # took the cash out of a shift that never sold the item, while the shift that did was
@@ -224,13 +224,14 @@ async def _reverse_tenders(
         # session whether that session is open or closed - the same place a post-close refund
         # already lands (`cashier_service.post_close_refunds` names it on the closed drawer
         # rather than moving it). A sale rung up outside any drawer has no session, and the
-        # reversal carries none either: money that was never in a drawer cannot leave one.
-        if invoice.cash_session_id is not None:
-            drawer = (
-                await session.execute(
-                    select(CashSession).where(CashSession.id == invoice.cash_session_id)
-                )
-            ).scalar_one_or_none()
+        # reversal carries none either: money that was never in a drawer cannot leave one. The two
+        # conditions are one statement for that reason: no cash, or no session, and there is no
+        # drawer to take it from.
+        drawer = (
+            await session.execute(
+                select(CashSession).where(CashSession.id == invoice.cash_session_id)
+            )
+        ).scalar_one_or_none()
 
     reversed_rows: list[dict[str, object]] = []
     for tender in tenders:

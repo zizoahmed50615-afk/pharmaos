@@ -363,9 +363,7 @@ def _erasure_facts(url: str) -> dict[str, object]:
     return run_coro_sync(_q())
 
 
-def erasure_restore_warning(
-    meta: dict[str, object], *, live_url: str
-) -> dict[str, object] | None:
+def erasure_restore_warning(meta: dict[str, object], *, live_url: str) -> dict[str, object] | None:
     """The erasure this restore would undo, or None when it undoes none.
 
     Read before the swap, reported after it. A warning that stops the restore would be wrong -

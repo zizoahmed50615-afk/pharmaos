@@ -57,7 +57,9 @@ async def supplier(db_session: AsyncSession) -> Supplier:
 
 async def _medication(db_session: AsyncSession) -> tuple[uuid.UUID, uuid.UUID]:
     unit_id = (await db_session.execute(text("SELECT id FROM units LIMIT 1"))).scalar_one()
-    med = Medication(trade_name=f"IVat {uuid.uuid4().hex[:10]}", trade_name_ar="صنف", is_medicine=True)
+    med = Medication(
+        trade_name=f"IVat {uuid.uuid4().hex[:10]}", trade_name_ar="صنف", is_medicine=True
+    )
     db_session.add(med)
     await db_session.flush()
     box = MedicationPackaging(
@@ -142,18 +144,14 @@ async def test_the_tax_entered_on_the_order_is_what_the_bundle_reports(
 
     summary = {
         row[0]: Decimal(row[1])
-        for row in list(
-            csv.reader(io.StringIO(members["vat_summary.csv"].decode("utf-8-sig")))
-        )[1:]
+        for row in list(csv.reader(io.StringIO(members["vat_summary.csv"].decode("utf-8-sig"))))[1:]
     }
-    assert summary["input_vat"] == Decimal("140.00"), (
-        "the bundle still declares zero input VAT for an order that carried tax"
-    )
+    assert summary["input_vat"] == Decimal(
+        "140.00"
+    ), "the bundle still declares zero input VAT for an order that carried tax"
     assert summary["net_vat"] == summary["net_output_vat"] - Decimal("140.00")
 
-    register = list(
-        csv.reader(io.StringIO(members["purchases_register.csv"].decode("utf-8-sig")))
-    )
+    register = list(csv.reader(io.StringIO(members["purchases_register.csv"].decode("utf-8-sig"))))
     assert register[1][6] == "140.00", register[1]
 
 

@@ -176,13 +176,17 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     from pharmaos_api.models import InvoiceItem
 
     sale_item = (
-        await db_session.execute(
-            select(InvoiceItem).where(
-                InvoiceItem.invoice_id == sale.id,
-                InvoiceItem.tax_rate == Decimal("5.00"),
+        (
+            await db_session.execute(
+                select(InvoiceItem).where(
+                    InvoiceItem.invoice_id == sale.id,
+                    InvoiceItem.tax_rate == Decimal("5.00"),
+                )
             )
         )
-    ).scalars().first()
+        .scalars()
+        .first()
+    )
     assert sale_item is not None, "the medicine line is the one at the medicine rate"
     await return_service.create_return(
         db_session,
@@ -200,8 +204,12 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     today = pharmacy_today()
 
     # 1) THE ONE FUNCTION, asked for the day.
-    vat = await tax_service.vat_totals(db_session, branch_id=branch.id, date_from=today, date_to=today)
-    assert vat.sales_vat > 0 and vat.returns_vat > 0, "the fixture carries no tax, so nothing is proved"
+    vat = await tax_service.vat_totals(
+        db_session, branch_id=branch.id, date_from=today, date_to=today
+    )
+    assert (
+        vat.sales_vat > 0 and vat.returns_vat > 0
+    ), "the fixture carries no tax, so nothing is proved"
     assert {bucket.rate for bucket in vat.by_rate} == {Decimal("14.00"), Decimal("5.00")}
 
     # 2) THE Z REPORT, from the service and then from the wire.
@@ -214,9 +222,9 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     assert sum((Decimal(row["returns_vat"]) for row in by_rate), Decimal("0")) == vat.returns_vat
     classes = {row["rate"]: row["rate_class"] for row in by_rate}
     assert classes["14.00"] == "standard"
-    assert classes["5.00"] == "medicine", (
-        "the medicine rate is labelled from the branch's tax profile, not assumed"
-    )
+    assert (
+        classes["5.00"] == "medicine"
+    ), "the medicine rate is labelled from the branch's tax profile, not assumed"
 
     # 3) THE RECEIPT: the paper's breakdown is the same function's answer for this invoice.
     receipt = await receipt_service.load_invoice_receipt(db_session, sale.id)
@@ -237,9 +245,9 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     assert summary["output_vat"] == vat.sales_vat
     assert summary["returns_vat"] == vat.returns_vat
     assert summary["net_output_vat"] == vat.sales_vat - vat.returns_vat
-    assert summary["net_output_vat"] == Decimal(str(z["vat_net"])), (
-        "the bundle and the Z disagree about the day's net VAT"
-    )
+    assert summary["net_output_vat"] == Decimal(
+        str(z["vat_net"])
+    ), "the bundle and the Z disagree about the day's net VAT"
     # The credit note is a named line in the report, not a netted-away subtraction.
     assert "returns_vat" in summary
     assert "returns" in summary and summary["returns"] == 1
@@ -253,9 +261,7 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     # The credit note has its own register, with a row in it.
     import csv
 
-    return_rows = list(
-        csv.reader(io.StringIO(members["returns_register.csv"].decode("utf-8-sig")))
-    )
+    return_rows = list(csv.reader(io.StringIO(members["returns_register.csv"].decode("utf-8-sig"))))
     assert return_rows[0][0] == "return_number"
     assert len(return_rows) == 2, return_rows
 
@@ -275,14 +281,16 @@ async def test_the_rates_are_read_from_the_settings_not_from_the_code(
             cashier=owner,
         )
         await db_session.commit()
-        assert sale.tax_amount == Decimal("16.67"), (
-            "100.00 inclusive at 20% is 16.67 of VAT; a hard-coded 14% would say 12.28"
-        )
+        assert sale.tax_amount == Decimal(
+            "16.67"
+        ), "100.00 inclusive at 20% is 16.67 of VAT; a hard-coded 14% would say 12.28"
         vat = await tax_service.vat_totals(
             db_session, branch_id=branch.id, date_from=pharmacy_today(), date_to=pharmacy_today()
         )
         assert [bucket.rate for bucket in vat.by_rate] == [Decimal("20.00")]
         assert vat.rate_class(Decimal("20.00")) == "standard"
     finally:
-        await db_session.execute(text("UPDATE tax_profiles SET vat_rate = 14.00 WHERE NOT is_deleted"))
+        await db_session.execute(
+            text("UPDATE tax_profiles SET vat_rate = 14.00 WHERE NOT is_deleted")
+        )
         await db_session.commit()

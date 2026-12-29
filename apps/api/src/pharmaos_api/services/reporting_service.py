@@ -397,8 +397,7 @@ async def sales_report(
                 ORDER BY bucket
                 """).bindparams(**p))).all()  # noqa: S608 (gran is whitelisted)
     trend_by_bucket = {
-        r[0].isoformat(): {"count": int(r[1]), "total": _q2(Decimal(str(r[2])))}
-        for r in trend_rows
+        r[0].isoformat(): {"count": int(r[1]), "total": _q2(Decimal(str(r[2])))} for r in trend_rows
     }
     # A day whose every invoice was cancelled afterwards has no row in the query above and a
     # settlement row below: it must still appear, or the change it carries is invisible.

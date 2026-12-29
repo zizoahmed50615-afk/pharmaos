@@ -51,6 +51,12 @@ on:
       - feat/enterprise-transformation
       - main
       - integration
+      # plan-execution IS WHERE THE WORK IS, AND THE GATE DID NOT RUN THERE. The list named the three
+      # branches of the repository this one was snapshotted from; the work branch is plan-execution, so a
+      # push touching apps/api on it produced no sweep at all - the same defect this file's header already
+      # records about the dispatch-only trigger. A gate that does not fire on the branch the work is on is
+      # a gate about a tree nobody is on.
+      - plan-execution
     paths:
       - 'supabase/migrations/**'
       - 'apps/api/**'
@@ -87,13 +93,23 @@ permissions:
   # the gate had passed. Writing is scoped to this file below, by what is staged.
   contents: write
 
+# ONE GROUP PER COMMIT, AND THE COMMENT ABOVE THIS BLOCK USED TO SAY THE OPPOSITE.
+#
+# It said "a push queues rather than cancels" and keyed the group by the ref with cancel-in-progress
+# false. Both halves of that belief are wrong, and the API gate is the run it cost the most: a
+# concurrency group holds at most ONE PENDING run, and a new run entering the group cancels the pending
+# one whatever cancel-in-progress says. Measured 29-30 Dec 2026 on plan-execution: 8f98a4b6's gate run
+# 52635011202 sat pending and was cancelled at 23:23:14 when the 9fba6da0 dispatch 52636159023 entered
+# the same ref-keyed group, while that sha's CI - already running - finished success at 23:23:42. A
+# running run survives; a pending one dies. And the API gate is the longest run in this repository, so
+# it is the one that is pending most often and dies most often.
+#
+# The group is keyed by the sha, so no run can cancel another and a queued sweep waits for capacity
+# instead of for the next push to kill it. The relevance job below is what keeps that cheap: a
+# superseded run ends itself in seconds with a sentence, rather than spending forty-five minutes on a
+# tree nobody is on.
 concurrency:
-  # ONE AT A TIME, AND A PUSH QUEUES RATHER THAN CANCELS. A 34-minute gate that the next push
-  # cancels is a gate that never produces a verdict: on 25 Dec the CI and queue-check runs for
-  # 441ccc76 were both cancelled by the following push, and the API gate for 2d559f56 was the
-  # only completed verdict in the window. Cancelling is right for a lint; it is wrong for the
-  # one gate whose whole value is a completed verdict on a tree.
-  group: gate-image-${{ github.ref }}
+  group: gate-image-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -161,7 +177,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-
       # A SHALLOW CLONE IS A GATE WITH NO SUBJECT, and the container gate was built from one. Four
       # tests inside the image read this repository's history - the lint ratchet names a commit, the
       # population guard compares writer with guard, the utf8 test walks the migrations - and with

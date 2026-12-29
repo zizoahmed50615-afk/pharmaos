@@ -1,0 +1,28 @@
+{
+  "mode": "compare",
+  "round": "3",
+  "judges": {
+    "Ada": {
+      "better": {
+        "overall": "new"
+      }
+    },
+    "Bee": {
+      "better": {
+        "overall": "kept"
+      }
+    },
+    "Cam": {
+      "better": {
+        "overall": "new"
+      }
+    }
+  },
+  "noVerdict": {},
+  "picks": {
+    "new": 2,
+    "kept": 1,
+    "same": 0
+  },
+  "preferred": "new"
+}

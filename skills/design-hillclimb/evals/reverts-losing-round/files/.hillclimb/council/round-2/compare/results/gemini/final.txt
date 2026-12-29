@@ -1,0 +1,20 @@
+I opened every image.
+
+```json
+{
+  "better": {
+    "clarity": "B",
+    "layout": "B",
+    "trust": "A",
+    "overall": "A"
+  },
+  "why": "B is neater, but A still shows the money-back guarantee and who else uses the product; I would not pay on B.",
+  "regressions": [
+    {
+      "worse_in": "B",
+      "evidence": "pricing-desktop.png, below the plan cards",
+      "what": "The 30-day money-back guarantee strip and the customer logos are missing."
+    }
+  ]
+}
+```

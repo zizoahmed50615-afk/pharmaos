@@ -1,0 +1,14 @@
+I opened every image.
+
+```json
+{
+  "better": {
+    "clarity": "A",
+    "layout": "same",
+    "trust": "same",
+    "overall": "A"
+  },
+  "why": "A lets me compare features row by row without losing the cards.",
+  "regressions": []
+}
+```

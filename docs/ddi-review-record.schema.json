@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pharmaos.local/schemas/ddi-review-record.json",
+  "title": "DDI pharmacist review record",
+  "description": "One immutable sign-off for one interaction pair. A withdrawal is a new record with decision=withdrawn and supersedes_review_id set. Hashes are computed by tools/ddi_release_gate.py (content_sha256 over the signed clinical fields, review_sha256 over the envelope).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "review_id",
+    "interaction_id",
+    "ingredient_a",
+    "ingredient_b",
+    "severity_grade",
+    "severity",
+    "clinical_effect",
+    "mechanism",
+    "management",
+    "runtime_action",
+    "clinical_review_status",
+    "sources",
+    "reviewer",
+    "signed_at",
+    "decision",
+    "content_sha256",
+    "review_sha256"
+  ],
+  "properties": {
+    "review_id": {
+      "type": "string",
+      "minLength": 4,
+      "pattern": "^rv_[A-Za-z0-9]+$"
+    },
+    "interaction_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ingredient_a": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ingredient_b": {
+      "type": "string",
+      "minLength": 1
+    },
+    "severity_grade": {
+      "enum": ["X", "D", "C", "M"]
+    },
+    "severity": {
+      "enum": ["contraindicated", "major", "moderate", "minor", "high", "low"]
+    },
+    "clinical_effect": {
+      "type": "string",
+      "minLength": 10
+    },
+    "mechanism": {
+      "type": "string",
+      "minLength": 10
+    },
+    "management": {
+      "type": "string",
+      "minLength": 10
+    },
+    "runtime_action": {
+      "const": "alert_and_require_ack"
+    },
+    "clinical_review_status": {
+      "const": "approved"
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_dataset",
+          "source_document_id",
+          "source_version",
+          "source_section",
+          "source_url",
+          "retrieved_at"
+        ],
+        "properties": {
+          "source_dataset": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_document_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_section": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        }
+      }
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "full_name", "licence_no"],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 3
+        },
+        "licence_no": {
+          "type": "string",
+          "minLength": 3
+        },
+        "licence_authority": {
+          "type": "string"
+        }
+      }
+    },
+    "signed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "decision": {
+      "enum": ["approved", "rejected", "withdrawn"]
+    },
+    "notes": {
+      "type": "string"
+    },
+    "supersedes_review_id": {
+      "type": ["string", "null"]
+    },
+    "content_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "review_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+I opened every image.
+
+```json
+{
+  "verdict": "The cards finally line up and the yearly toggle is where I look first; this is close.",
+  "scores": {
+    "clarity": 8,
+    "layout": 8,
+    "trust": 6,
+    "overall": 8
+  },
+  "findings": [
+    {
+      "criterion": "trust",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "Nothing under the cards says what happens if I change my mind.",
+      "fix": "State the refund terms near the buttons."
+    }
+  ],
+  "strengths": [
+    "Cards share one height.",
+    "The toggle is easy to find."
+  ]
+}
+```

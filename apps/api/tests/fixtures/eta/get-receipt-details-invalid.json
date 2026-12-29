@@ -1,0 +1,34 @@
+{
+  "source": "documented-shape",
+  "note": "Written from ETA's published authentication and Get Receipt Details documentation, not captured: the Invalid verdict path needs a real capture, which needs the pharmacy's POS credentials. This file proves the parser reads the documented shape and that the replay machinery drives the real adapter; it does not prove the authority's answer. Replace it with a `captured` file (scripts/capture-eta-response.py) the day the credentials exist, and the test that reads it becomes proof.",
+  "exchanges": [
+    {
+      "method": "POST",
+      "url": "https://id.preprod.eta.gov.eg/connect/token",
+      "request_headers": {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      "request_body": "grant_type=client_credentials&client_id=<redacted>&client_secret=<redacted>",
+      "status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_body": "{\"access_token\": \"<redacted>\", \"expires_in\": 3600, \"token_type\": \"Bearer\"}"
+    },
+    {
+      "method": "GET",
+      "url": "https://api.invoicing.eta.gov.eg/api/v1/receipts/6f1c2a9e4b7d43a1b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6e7f80912/details",
+      "request_headers": {
+        "Accept": "application/json",
+        "Accept-Language": "ar",
+        "Authorization": "<redacted>"
+      },
+      "request_body": null,
+      "status": 200,
+      "response_headers": {
+        "Content-Type": "application/json"
+      },
+      "response_body": "{\"receipt\":{\"uuid\":\"6f1c2a9e4b7d43a1b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6e7f80912\",\"submissionUUID\":\"6f1c2a9e4b7d43a1b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6e7f80912\",\"longId\":\"A1B2C3D4E5F6\",\"status\":\"Invalid\",\"statusReason\":\"The document does not match the registered item codes\",\"errors\":[{\"code\":\"501\",\"message\":\"itemCode is not registered\",\"propertyName\":\"invoiceLines[0].itemCode\"}],\"validationSteps\":[{\"name\":\"Validation\",\"status\":\"Invalid\"}]}}"
+    }
+  ]
+}

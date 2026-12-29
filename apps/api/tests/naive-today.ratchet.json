@@ -1,0 +1,9 @@
+{
+  "_meta": {
+    "taken_at": "2026-12-24",
+    "command": "python - <<'PY' (grep for date.today() / now(UTC).date() over apps/api/tests)",
+    "why": "A calendar date in a test must be the pharmacy's day, not the host's. Until every file below is converted to pharmacy_today(), this is the backlog: a file above its number, or a file that is not listed at all, fails the gate. It may only fall. Counted over code only - comments and strings are stripped - so a sentence about date.today() is not an offender. ZERO ON 26 DEC 2026: every file the ratchet listed was converted to pharmacy_today(); the number is zero and stays zero.",
+    "total": 132
+  },
+  "files": {}
+}

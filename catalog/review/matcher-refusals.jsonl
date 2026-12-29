@@ -1,0 +1,3 @@
+{"token": "omeprazole sodium bicarbonate", "would_resolve_to": "omeprazole sodium", "decision": "refuse", "reason": "dropping bicarbonate would remove a second active ingredient; the row names two substances and one ingredient id cannot carry both", "date": "2026-12-16"}
+{"token": "vitamin b6 - magnesium", "would_resolve_to": "vitamin B6", "decision": "refuse", "reason": "dropping magnesium would remove a second active ingredient", "date": "2026-12-16"}
+{"token": "copper0", "would_resolve_to": "copper", "decision": "refuse", "reason": "a digit joined to the word is a strength fragment, not a separate number token; stripping it would invent a name the cell does not state", "date": "2026-12-16"}

@@ -1,0 +1,78 @@
+{
+  "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean. /login was listed as unreachable and measured by nothing after the harness learned to render it without the shell, so the verdict printed a NOT COVERED line for a screen it was sweeping; it is mapped now. It is still rendered shell-free, because it has no shell: no rail, no tabs, one form.",
+  "mapping": {
+    "/": "home",
+    "/about": "about",
+    "/alerts": "alerts",
+    "/analytics": {
+      "unreachable": "no harness page yet: the screen reads four report endpoints and a drill endpoint, and each needs its own fixture state before a frame of it means anything. Named here rather than left out of the population - a route in neither column is a screen nothing has ever looked at."
+    },
+    "/audit": "audit",
+    "/cashier": "cashier",
+    "/catalog": "catalog",
+    "/catalog/trust": {
+      "unreachable": "no harness page; the trust sub-screen needs a route param."
+    },
+    "/compliance": "compliance",
+    "/customers": "customers",
+    "/customers/[id]": "customers-detail",
+    "/design": "design",
+    "/design/[theme]": "designStage",
+    "/devices": {
+      "unreachable": "no harness page."
+    },
+    "/finance": "finance",
+    "/inventory": "inventory",
+    "/inventory/opening": {
+      "unreachable": "no harness page."
+    },
+    "/login": "login",
+    "/login/code": {
+      "unreachable": "outside the shell, like /login: the code-entry step is reached from the sign-in form, and no harness page renders either. Landed with the first-run path, which is why this gate refused to run at cbabf2cd."
+    },
+    "/my-settings": {
+      "unreachable": "no harness page."
+    },
+    "/notifications": "notifications",
+    "/pos": "pos",
+    "/prescriptions": "prescriptions",
+    "/purchases": "purchases",
+    "/purchases/returns": {
+      "unreachable": "no harness page."
+    },
+    "/receivables": "receivables",
+    "/reports": "reports",
+    "/returns": "returns",
+    "/roles": "roles",
+    "/settings": "settings",
+    "/settings/branches": {
+      "unreachable": "no harness page; a nested route of /settings."
+    },
+    "/setup": "setup",
+    "/shortages": "shortages",
+    "/staff": {
+      "unreachable": "no harness page: the people list reads the same users endpoint the harness stubs for /users, but no state renders this route, so nothing has photographed it."
+    },
+    "/staff/[id]": "staff-detail",
+    "/stocktake": "stocktake",
+    "/system-health": "health",
+    "/tills": "tills",
+    "/users": "users"
+  },
+  "harness_only": [
+    "receipt",
+    "exchange",
+    "zreport",
+    "designStage",
+    "designGrid",
+    "license",
+    "card"
+  ],
+  "harness_only_note": "Pages the harness renders that are NOT routes: the printed 80mm receipt, the exchange panel on its own, the counter Z sheet, the design stage and grid, the licence recovery card. They are measured because a capture can reach them and a person can print them; they are listed here rather than in the route mapping so the route check stays a route check. login: the one page with no auth in front of it, and the one a pharmacy meets every morning on the till with a thumb. It has no server data of its own; its licence-status query answers through the harness fetch shim.",
+  "print_only": [
+    "receipt",
+    "rxprint",
+    "zreport"
+  ],
+  "print_only_note": "Pages whose content is on paper, not on screen - receipt, the prescription sheet, and the counter Z sheet (measured on 2026-12-20: its harness page renders the Z sheet as a monospace report with no control in the predicate set at any of the four widths, so a page sweep found nothing and reported NOT MEASURED on every run). They are in the harness and they must be measured, but not by a page sweep: .receipt-print is display:none on a display, so a sweep that walks them finds nothing and reports a pass on an empty page, which is the failure harness/print-only.mjs was written for. render.mjs renders them under print media emulation. Every page sweep subtracts this list and says so."
+}

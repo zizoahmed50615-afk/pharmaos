@@ -1,0 +1,26 @@
+I opened every image.
+
+```json
+{
+  "verdict": "The grid under the cards answers the question every earlier version left open: what do I get for the extra money.",
+  "scores": {
+    "clarity": 9,
+    "layout": 7,
+    "trust": 7,
+    "overall": 8
+  },
+  "findings": [
+    {
+      "criterion": "layout",
+      "severity": "low",
+      "evidence": "pricing-desktop.png",
+      "defect": "The grid's column headings do not line up with the cards above them.",
+      "fix": "Give the grid the same three column widths as the cards."
+    }
+  ],
+  "strengths": [
+    "Cards choose, grid explains.",
+    "Pro is still clearly the recommended plan."
+  ]
+}
+```

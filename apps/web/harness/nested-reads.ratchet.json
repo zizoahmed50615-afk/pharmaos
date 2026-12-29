@@ -1,0 +1,7 @@
+{
+  "max": 38,
+  "measured_at_commit": "7a6620e7e30c0c54edb3320d85ca8ba3f86964e8",
+  "measured_at_utc": "2026-12-27T12:49:54Z",
+  "command": "node harness/sweep-nested-reads.mjs",
+  "note": "A RATCHET: it may only go down. 39 measured on 85e7319e over src/**/*.tsx excluding tests. TWO THINGS MOVED AND ONLY ONE OF THEM IS WORK. The old number was 40, measured at 7bd1b205 with a guard window that could not see a `?.` sitting to the LEFT of a read on its own line, so a read written inline behind its own guard was counted as unguarded - re-measured with the corrected window, that same tree carries 39. And six reads were then actually fixed on the tip: the staff page's two profile hops, the plan tab's meta hops, the Z report's supplier_payments and sessions hoisted to one optional hop each, the medication editor's barcodes, and the tills card's device_default. So the number is 39 for both reasons at once, and a reader who takes it as progress should know that half of it was the instrument getting honest. The sweep cannot see two shapes: a nested read through a variable that was reassigned, and a read inside a callback whose guard is in the enclosing scope - both are named in its header. LOWERED TO 38 on 27 Dec 2026: the sweep measured 38 on this commit, and a ratchet one above the tree is a ceiling that hides the next regression - the gate says so itself and refuses to pass. The note above records how 39 was arrived at; this is one fewer unguarded read in the tree since then, and the pin follows the measurement rather than the other way round."
+}

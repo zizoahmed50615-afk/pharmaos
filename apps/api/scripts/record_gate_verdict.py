@@ -1,0 +1,261 @@
+"""Carry a green container-gate verdict back to the record the register reads.
+
+THE DEFECT THIS CLOSES, measured 27 Dec 2026: the API gate passed "COMPLETE - 214 of 214 chunks
+pass" on af9ee765 (run 52073997396) and `apps/api/scripts/gate_last_green.py` still answered RED on
+the tip, because the gate writes the record from INSIDE the container and `docker run --rm` throws
+that write away with the container. Nothing ever committed it back, so every green container verdict
+since 26 Dec was invisible to the register, and the register's own api-gate-fresh row could never go
+green however green the gate was. A verdict nobody can read is the same as no verdict - the number
+the owner is told and the number the register believes have to be the same number.
+
+WHAT THIS IS NOT. It does not decide whether the gate passed: it reads the gate's own closing line
+and refuses anything else. It cannot turn a partial run, a bounded run, an excluded chunk or a run
+that never started into a certificate, because those never print `api gate: COMPLETE - N of N`. And
+it will not certify a commit the checkout is not on: a certificate is a claim about a commit, and
+the one error that survives into a release is a green verdict about a tree nobody can fetch.
+
+The record's first line is the certified commit and nothing else, because two readers parse this
+file: `gate_last_green.py` takes line 1 as the sha, and the notes below it are prose.
+
+    python apps/api/scripts/record_gate_verdict.py --log gate-log.txt --sha "$GITHUB_SHA" \\
+        --record apps/api/scripts/gate-api-last-green.txt --repo .
+    ... --check     print what it would write, write nothing
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SHA = re.compile(r"^[0-9a-f]{40}$")
+# The gate's own closing line, and the only shape that certifies anything.
+COMPLETE = re.compile(r"^api gate: COMPLETE - (\d+) of (\d+) chunks pass$")
+# What the sweep measured outside itself, carried into the record because a number whose exclusions
+# are not stated is a number a reader will over-read.
+SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*$")
+# THE SWEEP'S OWN SUMMARY, for the verdict record. It says how many chunks were green and red and
+# how many had a result, and it is printed whether the sweep passed or failed - which is the whole
+# point: a red sweep is a verdict, and refusing to record it is what deadlocked the record.
+SUMMARY = re.compile(r"^api gate: (\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result")
+REDS = re.compile(r"^api gate: (\d+) chunks are red: (.+)$")
+
+
+def complete_line(log: str) -> str | None:
+    """The gate's last COMPLETE line, or None.
+
+    Last, because a resumed sweep prints more than one verdict-shaped line and the run's own is the
+    final one.
+    """
+    for line in reversed([row.strip() for row in log.splitlines() if row.strip()]):
+        if COMPLETE.match(line):
+            return line
+    return None
+
+
+def slow_line(log: str) -> str | None:
+    for line in log.splitlines():
+        if SLOW.match(line.strip()):
+            return line.strip()
+    return None
+
+
+def head_of(repo: Path) -> str | None:
+    git = shutil.which("git")
+    if git is None:
+        return None
+    result = subprocess.run(  # noqa: S603 - resolved path, fixed arguments
+        [git, "-C", str(repo), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def already_recorded(record: Path, sha: str) -> bool:
+    if not record.is_file():
+        return False
+    lines = record.read_text(encoding="utf-8").splitlines()
+    return bool(lines) and lines[0].strip() == sha
+
+
+def record_text(sha: str, line: str, slow: str | None, now: dt.datetime) -> str:
+    notes = [
+        sha,
+        "# Recorded by the CI run that certified this commit, at "
+        f"{now.strftime('%Y-%m-%dT%H:%M:%SZ')}.",
+        f"# The gate's own closing line, verbatim: {line}",
+        "# The first line is the commit and nothing else. The notes below it are not part of the",
+        "# sha; a reader that takes the whole file as a sha is reading prose as a commit.",
+    ]
+    if slow:
+        notes.append(f"# Measured outside the sweep, and not excluded from the count: {slow}")
+    return "\n".join(notes) + "\n"
+
+
+def verdict_line(log: str) -> tuple[str, int, int, int, int, str] | None:
+    """The sweep's summary and its red list, or None when the run never completed a sweep."""
+    green = red = with_result = plan = 0
+    reds = ""
+    found = False
+    for line in log.splitlines():
+        match = SUMMARY.match(line)
+        if match:
+            green, red = int(match.group(1)), int(match.group(2))
+            with_result, plan = int(match.group(3)), int(match.group(4))
+            found = True
+            continue
+        match = REDS.match(line)
+        if match:
+            reds = match.group(2).strip()
+    if not found or with_result != plan or plan == 0:
+        return None
+    colour = "green" if red == 0 else "red"
+    return colour, green, red, with_result, plan, reds
+
+
+def verdict_text(
+    sha: str, colour: str, green: int, red: int, plan: int, reds: str, written: dt.datetime
+) -> str:
+    """The verdict record: what the gate SAID about a commit, which is not the same as passing it.
+
+    Line 1 is the sha and nothing else, the same shape the green record keeps, because two readers
+    parse these files. The colour is on line 2 as `verdict:` so a reader that only wants the fact
+    can stop there, and the red chunks are on line 3 so a fresh-but-red record cannot be mistaken
+    for a green one by a reader in a hurry.
+    """
+    lines = [
+        sha,
+        f"verdict: {colour}",
+        f"red: {reds}" if reds else "red: none",
+        "",
+        f"# Written {written.isoformat()} by the run that completed the sweep on this commit: "
+        f"{green} green, {red} red, {plan} of {plan} chunks with a result.",
+        "# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said",
+        "# something - and it is what the suite's freshness test reads, because that test asks",
+        "# whether the gate ran recently, not whether it passed. The register's stricter question",
+        "# (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green",
+        "# sweep can write.",
+    ]
+    if reds:
+        lines.append(f"# The chunks that were red in that run: {reds}.")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--log", required=True, type=Path, help="the gate's whole output")
+    parser.add_argument("--sha", required=True, help="the commit this run tested")
+    parser.add_argument("--record", required=True, type=Path, help="the record file to write")
+    parser.add_argument("--repo", default=Path("."), type=Path, help="the checkout the run tested")
+    parser.add_argument("--check", action="store_true", help="print, do not write")
+    parser.add_argument(
+        "--verdict",
+        action="store_true",
+        help="record what the gate SAID (green or red), not a certificate",
+    )
+    args = parser.parse_args(argv)
+
+    if not SHA.match(args.sha):
+        print(f"refusing: {args.sha!r} is not a 40-character lowercase sha", file=sys.stderr)
+        return 1
+
+    log = args.log.read_text(encoding="utf-8", errors="replace") if args.log.is_file() else ""
+
+    if args.verdict:
+        # A RED SWEEP IS A VERDICT. The sweep prints its summary whether it passed or failed, and
+        # this mode records that summary - colour and red chunks included - because the freshness
+        # test asks whether the gate COMPLETED, and refusing to record a red run is exactly what
+        # deadlocked it: the record could only be written by a green sweep, and one of the red
+        # chunks was the test that fails when the record is stale.
+        verdict = verdict_line(log)
+        if verdict is None:
+            print(
+                "refusing: the gate's output has no completed sweep (no 'api gate: N green, M red' "
+                "summary with every chunk accounted for), so there is no verdict to record",
+                file=sys.stderr,
+            )
+            return 1
+        colour, green, red, with_result, plan, reds = verdict
+        head = head_of(args.repo)
+        if head is None or head != args.sha:
+            print(
+                f"refusing: this checkout is {head} and the run tested {args.sha}; a verdict is a "
+                "claim about a commit",
+                file=sys.stderr,
+            )
+            return 1
+        if already_recorded(args.record, args.sha):
+            print(f"the verdict record already names {args.sha}; nothing to do")
+            return 0
+        text = verdict_text(args.sha, colour, green, red, plan, reds, dt.datetime.now(dt.UTC))
+        if args.check:
+            print(f"would write {args.record}:")
+            print(text, end="")
+            return 0
+        args.record.parent.mkdir(parents=True, exist_ok=True)
+        args.record.write_text(text, encoding="utf-8")
+        print(f"recorded the {colour} verdict for {args.sha[:12]} in {args.record}")
+        return 0
+
+    line = complete_line(log)
+    if line is None:
+        print(
+            "refusing: the gate's output has no 'api gate: COMPLETE - N of N chunks pass' line, so "
+            "this run is not a full green sweep. A partial, bounded, excluded or unfinished run is "
+            "NOT a certificate, and recording one would make the register believe a tree nobody "
+            "measured.",
+            file=sys.stderr,
+        )
+        return 1
+    match = COMPLETE.match(line)
+    if match is None:  # the regex matched a moment ago; this is here so no assert carries the check
+        print(f"refusing: {line!r} is not the gate's closing line", file=sys.stderr)
+        return 1
+    if match.group(1) != match.group(2):
+        print(
+            f"refusing: {line!r} does not certify the whole plan ({match.group(1)} of "
+            f"{match.group(2)} chunks); a certificate says every chunk has a result",
+            file=sys.stderr,
+        )
+        return 1
+
+    head = head_of(args.repo)
+    if head is None:
+        print(
+            f"refusing: cannot read HEAD in {args.repo} - a certificate is a claim about a commit, "
+            "and one that cannot name the commit it certifies is not one",
+            file=sys.stderr,
+        )
+        return 1
+    if head != args.sha:
+        print(
+            f"refusing: this checkout is {head} and the run tested {args.sha}; a record written "
+            "for one commit from a checkout of another puts a sha on a tree nobody can fetch",
+            file=sys.stderr,
+        )
+        return 1
+
+    if already_recorded(args.record, args.sha):
+        print(f"the record already names {args.sha}; nothing to do")
+        return 0
+
+    text = record_text(args.sha, line, slow_line(log), dt.datetime.now(dt.UTC))
+    if args.check:
+        print(f"would write {args.record}:")
+        print(text, end="")
+        return 0
+    args.record.parent.mkdir(parents=True, exist_ok=True)
+    args.record.write_text(text, encoding="utf-8")
+    print(f"recorded {args.sha[:12]} in {args.record}: {line}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

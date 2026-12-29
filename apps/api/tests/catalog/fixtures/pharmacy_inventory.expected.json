@@ -1,0 +1,13 @@
+{
+  "note": "أرقام مثبَّتة من الملف كما نُزِّل. أي تغيّر فيها يعني تغيّر شكل المصدر أو محتواه.",
+  "raw_rows": 33374,
+  "with_scientific_name": 9961,
+  "real_gtin": 2653,
+  "placeholder_gtin": 30721,
+  "item_kind": {
+    "non_product": 2,
+    "drug": 13507,
+    "unknown_non_drug": 8401,
+    "cosmetic": 11464
+  }
+}

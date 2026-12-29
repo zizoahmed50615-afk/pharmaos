@@ -1,0 +1,14 @@
+{
+  "note": "Chunks measured OUTSIDE the gate sweep, each with the evidence that makes its number reproducible. This file is committed beside the gate on purpose: evidence in /tmp can vanish, and the record of what was measured outside the sweep has to travel with the sha it describes. scripts/gate-external-chunks.py refuses any record without tests, passed, seconds, command, database and why, refuses a record whose passed is not its tests, and refuses one that names a chunk the plan does not contain.",
+  "chunks": [
+    {
+      "files": ["tests/test_catalog_io.py"],
+      "tests": 45,
+      "passed": 45,
+      "seconds": 106,
+      "database": "pharmaos_qa_land3, created empty and migrated from 6511c425 by apps/api/scripts/gate-api-migrate.py (applied 198, skipped 0, on disk 198)",
+      "command": "cd /tmp/verify/apps/api && TEST_DATABASE_URL='postgresql://postgres@127.0.0.1:55444/pharmaos_qa_land3' PHARMAOS_QA_PORT=55444 PHARMAOS_ENV=test PHARMAOS_DATA_DIR=$PWD PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring PYTHONPATH=src /tmp/env312/bin/python -m pytest tests/test_catalog_io.py -q -p no:cacheprovider",
+      "why": "the gate pays a cold setup per invocation (scratch cluster, 131-table migration, locale and arabic-search checks, the xfail self-test - about a minute of the call) and this harness caps a call at 119s, while the chunk costs 106s on a fresh database. It cannot run inside a batch of this sweep; it is not unmeasurable and it is not excluded for a symptom."
+    }
+  ]
+}

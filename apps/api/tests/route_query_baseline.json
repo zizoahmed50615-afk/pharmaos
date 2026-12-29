@@ -1,0 +1,22 @@
+{
+  "GET /api/v1/inventory/counters/expiring-90": {
+    "bytes": 35,
+    "queries": 5
+  },
+  "GET /api/v1/pos/search": {
+    "bytes": 340,
+    "queries": 14
+  },
+  "POST /api/v1/pos/sale": {
+    "bytes": 903,
+    "queries": 37,
+    "why": [
+      "34 before the EDA dispense log existed.",
+      "+1 a grouped read of pack_serials by batch, with a filtered count for this invoice: it is what tells the log how many packs were scanned, and the outbox reports the same rows.",
+      "+1 a read of medication_packaging.is_default_sale for the lines' packaging ids: it decides whether a line was sold at pack level, and a line sold below the pack cannot be compared unit-for-unit with scanned packs.",
+      "+1 the INSERT of the tt_dispense_log row itself.",
+      "A FOURTH was removed in the same commit: the serialized-batches and scanned-counts reads were two statements over the same rows and are one now (38 -> 37).",
+      "OWED: thread the packaging rows the sale already loads into the dispense-log writer, which takes this to 36. Recorded in docs/backlog.md."
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+[
+  {
+    "row_no": 1,
+    "page": 1,
+    "cells": {
+      "trade_name": "Rani-F",
+      "active": "Famotidine",
+      "dosage_form": "Effervescen t granules",
+      "strength": "0.02 gm",
+      "indication": "Symptoms of Reflux Esophagitis as Heart Burn ضارعلأاو ىعاجترلاا ءىرملا باهتللا- ةدعملا ةقرح لثم هنع ةجتانلا",
+      "package": "Carton box containing 6 or 12 aluminum laminated foil sachets each sachet consists of 4 layers from inside to outside (LDPE/Aluminum/LDPE/paper), each sachet contains 5 gm effervescent granules with insert leaflet"
+    },
+    "hash": "a43d28ebf9d7ff7f36ef017e89a397ff1ea58106b01e89dc45e7803278223330"
+  },
+  {
+    "row_no": 2,
+    "page": 1,
+    "cells": {
+      "trade_name": "Nerhafluks 20 mg",
+      "active": "Famotidine",
+      "dosage_form": "Oro- dispersible Film",
+      "strength": "20 mg",
+      "indication": "Treatment of conditions where a controlled reduction of gastric acid secretion is required, such as acid indigestion, heartburn, sour or upset stomach in adults",
+      "package": "Carton box contains 10 Oro- dispersible films, each oro- dispersible film packed in a four- layer pouch from outside to inside (paper, polyethylene LDPE, aluminum, polyethylene LDPE)"
+    },
+    "hash": "de36d383f56c5e8668f1edf1a70e52743f25cffaef257076fb943b181ad70525"
+  },
+  {
+    "row_no": 3,
+    "page": 1,
+    "cells": {
+      "trade_name": "Novapantolix 20 mg",
+      "active": "PANTOPRAZOLE Sodium sesquihydrate micronized (D90 NMT 30 Micron) 22.556 mg equivalent to PANTOPRAZOLE",
+      "dosage_form": "Delayed Release Tablets",
+      "strength": "20 mg",
+      "indication": "Symptomatic Gastroesophageal reflux disease in adults ≥ 18 years of age. ةضومحلا لاثملا ليبس ىلع ضارعلأا دنع ملأ، ضمحلا عاجترا، )داؤفلا ةقرح( يدعملا عاجترلاا ضرمب بوحصم )علبلا نم ضمحلا عاجترا نع مجانلا يئيرملا . ةدعملا",
+      "package": "Carton box containing 1 or 2 (Al/AI) strips, each strip contains 7 delayed release tablets with insert leaflet"
+    },
+    "hash": "4f54a26a73c4386c66a6a59357b6f71cef77c6693bd49d72b907bb14e7d1847e"
+  },
+  {
+    "row_no": 4,
+    "page": 2,
+    "cells": {
+      "trade_name": "Delpanto 20 mg",
+      "active": "Pantoprazole sesquihydrate 22.55 mg equivalent to Pantoprazole 20 mg",
+      "dosage_form": "Enteric Film Coated Tablet",
+      "strength": "20 mg",
+      "indication": "Treatment of symptoms associated with mild reflux disease (heartburn, acid regurgitation, pain on swallowing) in adults ≥ 18 years of age",
+      "package": "Carton box contains 2 (Al / Al) strips, each of 7 enteric coated tablets with insert leaflet."
+    },
+    "hash": "ae4aff35400cd9e8deb3a6539252a9ddbcaaeb823d0a2e9f9b59d8e6c70ceca6"
+  },
+  {
+    "row_no": 5,
+    "page": 2,
+    "cells": {
+      "trade_name": "Controloc 20 mg",
+      "active": "Pantoprazole Sodium sesquihydrate 22.57 mg E q. to Pantoprazole",
+      "dosage_form": "Gastro resistant tablet",
+      "strength": "20 mg",
+      "indication": "Indicated in adults ≥ 18 years of age for short term treatment of symptoms (e.g. heart burn, acid regurgitation, pain on swallowing) associated with gastro-esophageal reflux disease caused by reflux of acid from the stomach",
+      "package": "Carton box contains 1 or 2 (Al/Al) blisters each of 7 tablets with insert leaflet"
+    },
+    "hash": "e68ba39d2eb3c408ff158ebdd2f4e83e2b050d9f060237b1a0a6f251c83ff5a5"
+  }
+]

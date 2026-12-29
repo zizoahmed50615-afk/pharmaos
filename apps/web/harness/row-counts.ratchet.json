@@ -1,0 +1,31 @@
+{
+  "note": "seeded from run 51943627173 (a3441b67), half a + half b logs",
+  "measured_at_commit": "a3441b67",
+  "rows": {
+    "check:nested-interactive|1": 334,
+    "check:nested-interactive|2": 68,
+    "check:dynamic-keys|1": 97,
+    "check:state-pages|1": 251,
+    "check:icons|1": 157,
+    "check:frame-pairs|1": 0,
+    "check:pack-provenance|1": 0,
+    "check:pack-verifier|1": 0,
+    "check:pack-verifier|2": 0,
+    "check:rawkeys|1": 58,
+    "check:contrast-rendered|1": 54,
+    "check:target-size|1": 272,
+    "check:migration-immutability|1": 222,
+    "check:painted|1": 1550,
+    "check:painted|2": 68,
+    "check:fixture-subjects|1": 10,
+    "check:x-scroll|1": 34,
+    "check:below-fold|1": 9,
+    "check:design|1": 197,
+    "check:leading|1": 426,
+    "check:contrast|1": 15,
+    "check:manifest|1": 149,
+    "check:text-guards|1": 5,
+    "check:token-params|1": 4693,
+    "check:token-params-proves|1": 7
+  }
+}

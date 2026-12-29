@@ -1,0 +1,102 @@
+[
+ {
+  "name": "home-1440-light-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 1440,
+  "height": 1000,
+  "theme": "light"
+ },
+ {
+  "name": "home-1024-light-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 1024,
+  "height": 1000,
+  "theme": "light"
+ },
+ {
+  "name": "home-768-light-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 768,
+  "height": 1000,
+  "theme": "light"
+ },
+ {
+  "name": "home-390-light-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 390,
+  "height": 1000,
+  "theme": "light"
+ },
+ {
+  "name": "home-320-light-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 320,
+  "height": 1000,
+  "theme": "light"
+ },
+ {
+  "name": "home-1440-dark-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 1440,
+  "height": 1000,
+  "theme": "dark"
+ },
+ {
+  "name": "home-1024-dark-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 1024,
+  "height": 1000,
+  "theme": "dark"
+ },
+ {
+  "name": "home-768-dark-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 768,
+  "height": 1000,
+  "theme": "dark"
+ },
+ {
+  "name": "home-390-dark-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 390,
+  "height": 1000,
+  "theme": "dark"
+ },
+ {
+  "name": "home-320-dark-counts-on",
+  "url": "http://127.0.0.1:3100/",
+  "width": 320,
+  "height": 1000,
+  "theme": "dark"
+ },
+ {
+  "name": "home-1440-light-counts-off",
+  "url": "http://127.0.0.1:3100/",
+  "width": 1440,
+  "height": 1000,
+  "theme": "light",
+  "storage": {
+   "pharmaos.homeCounters": "off"
+  }
+ },
+ {
+  "name": "home-390-light-counts-off",
+  "url": "http://127.0.0.1:3100/",
+  "width": 390,
+  "height": 1000,
+  "theme": "light",
+  "storage": {
+   "pharmaos.homeCounters": "off"
+  }
+ },
+ {
+  "name": "home-1440-dark-counts-off",
+  "url": "http://127.0.0.1:3100/",
+  "width": 1440,
+  "height": 1000,
+  "theme": "dark",
+  "storage": {
+   "pharmaos.homeCounters": "off"
+  }
+ }
+]

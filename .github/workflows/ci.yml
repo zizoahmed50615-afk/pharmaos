@@ -1,0 +1,754 @@
+# PharmaOS CI - the gates that run on GitHub-hosted ubuntu-latest.
+#
+#   js         - prettier format:check, eslint, tsc typecheck, turbo build, i18n check,
+#                the twelve ratcheted design gates and the two that need a rendered
+#                bundle (tile labels, icon side), and the JS unit tests (Node 22, pnpm 10)
+#   lint       - the Python lint ratchet over src, tests and tools/catalog-egypt
+#   artifacts  - the shipped wheel and its breach list, the SBOM (drift + document), the
+#                OSV advisory scan
+#   migrations - RBAC seed freshness, migrations up/down/re-up and the idempotent double
+#                apply, against a scratch PostgreSQL 17 cluster created on a free port
+#                and deleted
+#
+# WHY THESE ARE ON HOSTED RUNNERS AND NOT ON HIS MACHINE. Every job in this file used to
+# declare the self-hosted label, and that label names a machine registered to
+# pharmaos-platform - the repository this one was snapshotted from, now closed. A
+# self-hosted runner on a personal account serves only the repository it was added to, so
+# no run in this repository's history ever executed a step: 40 jobs died in two seconds
+# with zero steps on windows-latest and 120 more queued until concurrency cancelled them.
+# A gate that cannot run is not a gate. These four jobs are Linux in everything they do,
+# they need no hardware, and the repository is public, so the minutes are free. The
+# Windows work - the real suite, the installer, the rehearsal - stays on the self-hosted
+# label in suite-windows.yml, installer-windows.yml and rehearsal-local.yml.
+#
+# The real Python suite is in suite-windows.yml: it takes about 24 minutes of the one
+# runner's time (measured, run 49408996655) and is dispatched when the runner is idle.
+
+name: CI
+
+on:
+  push:
+    # `integration` is the working branch: everything lands there, one merge brings it to
+    # main. It is listed here because a branch nobody runs is a branch where work goes to be
+    # forgotten - the first push to it produced no run at all until this line existed.
+    branches: [main, integration, feat/enterprise-transformation]
+  # A PULL REQUEST, BECAUSE THESE JOBS NOW RUN ON EPHEMERAL HOSTED RUNNERS.
+  #
+  # The trigger was removed when both jobs ran on the maintainer's own Windows machine:
+  # GitHub runs the BASE repository's copy of a pull_request workflow for a fork's PR, on
+  # the base repository's runners, so a PR would have executed arbitrary code (a modified
+  # `pnpm install` script, a test, a postinstall) on the machine that holds the pharmacy's
+  # build artifacts and licence keys. That reasoning does not apply to a GitHub-hosted
+  # runner, which exists for the run and is destroyed after it - the same reasoning
+  # gate-image.yml already uses to accept pull requests on ubuntu-latest.
+  #
+  # What this restores is a gate that fires before a merge. Until today a PR got the
+  # container gate and nothing else; the lint, the JS gates and the migrations first ran
+  # after the commit was already on main.
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# CONCURRENCY, SCOPED TO THE WORK BRANCH, AND THE HISTORY MATTERS.
+#
+# This block used to exist and was removed on 21 Dec: `group: ci-${{ github.ref }}` with
+# `cancel-in-progress: true` cancelled a run mid-flight when the next push arrived (the JS job on
+# 270592b1 reached step 11 of 13 and the two steps it never ran were `pnpm test` and the icon check),
+# and each job got its own group instead. That fix was right about the symptom and wrong about the
+# cause: the runs were being superseded because the queue pushed faster than a run finishes, and a
+# verdict about a tree that has already been replaced is not a verdict anybody should read.
+#
+# Measured again on 25 Dec 2026: SEVEN CI runs in flight at once, each measuring a different sha,
+# and the register's numbers changed every hour because each run's tree had moved under it. So the
+# group comes back, scoped so it cannot destroy a record:
+#   - the work branch cancels its own superseded runs, because a probe is only useful about the
+#     newest tree;
+#   - main and integration never cancel: a run there is a record of what shipped, not a probe.
+# A run cancelled this way is superseded, not red, and its verdict is discarded rather than quoted -
+# the register document says so, because a number from a cancelled run is a number about nothing.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feat/enterprise-transformation' }}
+jobs:
+  # ---------------------------------------------------------------------------
+  # Four jobs, all on ubuntu-latest, none of them needing the Windows machine.
+  #
+  # The lint job is red on arrival and that is deliberate and temporary: the tree carries
+  # 671 findings against a ratchet of 370 that was taken on a tree this repository never
+  # had (its _meta names a commit that is not an object here). Nothing has been
+  # rebaselined and nothing has been auto-fixed. The step is wired in to print the honest
+  # total from a real run, because the decision about which rules to keep gets made on
+  # that number and not on anyone's laptop.
+  # ---------------------------------------------------------------------------
+
+  # The frontend suite has never completed in CI because every push cancelled the run
+  # before the tests started, and a test job that can be cancelled by the next commit is
+  # a test job that reports nothing. This job's group is its own and nothing cancels it;
+  # a second push waits its turn instead of killing the first.
+  js:
+    name: JS — format / lint / typecheck / build / i18n / tests
+    runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN. An open pull request from integration to main (PR #1) makes GitHub fire BOTH
+    # the push event and a pull_request synchronize for the same commit, so every sha produced two
+    # runs of this workflow and every observation was ambiguous about which run was the one. The push
+    # event already covers integration; the pull_request event is for branches that are not it.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    # THE LOOP RUNS EVERY GATE NOW, SO THE CEILING HAS TO COVER EVERY GATE. At 30 minutes the job was
+    # cancelled mid-loop on 22 Dec 2026 and reported no list at all - a ceiling that hides the result
+    # is the same defect as a loop that stops at the first red.
+    timeout-minutes: 60
+    concurrency:
+      group: ci-js-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      # The desktop build is tsc-only; the Electron binary is never executed here.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      # A GATE THAT READS GIT HISTORY CANNOT ANSWER IN A SHALLOW CHECKOUT, AND IT FAILS OPEN.
+      # actions/checkout is shallow by default (depth 1). check:migration-immutability compares every
+      # migration with the commit that created it, so in a shallow clone it found no history, saw no
+      # edits, and PASSED - on the one gate whose job is to catch an edit that never runs. Measured
+      # 22 Dec 2026: it passed here while failing on the same commit in a full clone, and the edit it
+      # missed was that day's licence fix. fetch-depth: 0 gives every history-reading gate its subject.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # The release ref BY NAME, because a default branch that changes must not silently change what
+      # check:rehearsal-key reads. It reads origin/main to compare the production trust set; a shallow
+      # checkout has no such ref and the gate fails asking for something the runner never fetched.
+      - name: The release ref the trust-set gate reads, fetched by name
+        run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      # .nvmrc asks for Node 22 and package.json pins pnpm@10.34.3. The hand-rolled
+      # tool-cache resolution that stood here existed because this link could not fetch
+      # the setup actions' archives (2.0 and 2.2 MB against a 100-second timeout at
+      # 8-12 KB/s on 15 Dec 2026). A hosted runner has no such link, so the two `uses:`
+      # steps are back, and setup-node's pnpm cache does what --prefer-offline was
+      # doing against a local store.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - run: pnpm check:i18n
+      # The design gates. Every one of these existed in apps/web/package.json and in no
+      # workflow: twelve scripts, each with a ratchet file beside it that may only fall,
+      # and nothing ran them on a push. A rule they enforce could therefore be broken by
+      # any commit and the only record would be a red somebody happened to run by hand.
+      # That is the failure this step removes, and it is one level above the rules: the
+      # guards existed, and nothing asked them.
+      #
+      # Named one at a time rather than through check:all, because check:all also runs
+      # typecheck, lint and the unit tests, which have their own steps above, and because
+      # a failure should name the rule that failed rather than the aggregate.
+      #
+      # The ratchets are unchanged and are the backlog, not the rule. Their numbers live in
+      # the files beside each check (`tools/design-rules/*.ratchet.json`) and are not quoted
+      # here: a number in a comment about a moving tree is a count without a tree, and it is
+      # wrong within a day. Read the file if you want the count. A gate that arrives red is a
+      # gate people learn to ignore, which is how these findings survived; each of these
+      # arrives green on the tree that added it and fails on the next addition.
+      - name: Design gates (ratcheted; the counts are the backlog, not the rule)
+        shell: bash
+        working-directory: apps/web
+        # COLLECT, DO NOT ABORT. This loop used to be `for gate in ...; do pnpm run "$gate"; done`
+        # under `set -euo pipefail`, so the FIRST red ended the step and every gate after it went
+        # unmeasured - and the log named one gate, which a reader takes as the whole list. Measured
+        # 23 Dec 2026, run 51369200180: the loop died at check:states, so check:format,
+        # check:numeral-system, check:money, check:tokens, check:tables, check:fields,
+        # check:leading and check:contrast never ran. Two of the eight had been red for hours and
+        # nobody could see them, and a lane reading "red for states" was reading the truth about
+        # one gate and nothing about its own.
+        #
+        # The same shape the static register loop below already uses, for the same reason: run
+        # every gate, keep every verdict, print the whole list, and fail at the end if any failed.
+        # The job still fails - that is not what changes. What changes is that a green step now
+        # means "all twelve passed" rather than "nothing said otherwise".
+        run: |
+          set -uo pipefail
+          # THE EIGHT DESIGN GATES THAT PASS ON A CLEAN TREE AND NEED NO BROWSER, added 24 Dec.
+          # Each was run on this tree before it was wired: exit 0, node only, no bundle, no Chrome.
+          # Wiring a gate that is already red would turn a known defect into a red step with no new
+          # information; these eight turn eight unrun guarantees into checked ones. The rest of the
+          # 47 timed out at 25 seconds, abstained for want of a bundle, or are red already and are
+          # findings rather than wiring.
+          #
+          # check:fixture-money joined on 24 Dec: a money gate that nothing ran. Its subject is
+          # fixture data that feeds a money parser - the API sends plain decimals and a grouped
+          # string in a fixture teaches a test to expect a value the product never sends. It was
+          # red on a clean tree for a reason that was itself the same defect (it read another
+          # gate's self-test cases as fixtures, fixed in 13ee2563), and it is green and able to
+          # fail now. Money first, and the ceiling in gates-run-nowhere.json falls in this commit.
+          declared=(check:design check:colour check:direction check:states
+                    check:format check:numeral-system check:money check:tokens
+                    check:tables check:fields check:leading check:contrast
+                    check:fixture-money
+                    check:body-attr check:copy-register check:enum-in-dom
+                    check:fixtures-shadowed check:label-parentheticals check:pack-text
+                    check:states-import check:sweep-verdict)
+          ran=(); failed=(); timed_out=()
+          for gate in "${declared[@]}"; do
+            echo "== $gate"
+            ran+=("$gate")
+            rc=0
+            timeout 600 pnpm run "$gate" || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$gate")
+              echo "::error title=$gate::$gate timed out - NOT MEASURED, which is not a pass"
+            elif [ "$rc" != 0 ]; then
+              failed+=("$gate")
+              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
+            fi
+          done
+          {
+            echo "### Design gates"
+            echo ""
+            echo "| ran | failed | not measured |"
+            echo "| --- | --- | --- |"
+            echo "| ${#ran[@]} | ${#failed[@]} | ${#timed_out[@]} |"
+            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed:** ${failed[*]}"; fi
+            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Not measured (timed out):** ${timed_out[*]}"; fi
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ ${#failed[@]} -gt 0 ] || [ ${#timed_out[@]} -gt 0 ]; then
+            echo ""
+            echo "FAILED DESIGN GATES: ${failed[*]:-none}${timed_out[*]:+ (not measured: ${timed_out[*]})}"
+            exit 1
+          fi
+          echo "all ${#ran[@]} design gates passed"
+      # THE GATES THE REGISTER DOES NOT RUN, AND NOTHING ELSE. This was a hand-written list of 49 gates that
+      # ran beside the full register, so one check could be red in two places at once - measured 25 Dec 2026,
+      # when check:announced-errors went red here and inside check:register at the same moment and a reader
+      # took "CI green except one gate" for the state of the project. The register now owns every gate it
+      # runs (design-gates.yml -> check:register -> check:all), so this step names only the 19 that are NOT
+      # steps of check:all: they have no other machine, and deleting the whole list took their execution with
+      # it. The register's own counter caught that within the hour - 105 of the runner's 113 gates "running
+      # on no machine" against a ceiling of 19 - which is the counter doing what it exists for.
+      # SO THE LIST IS A RECONCILIATION, NOT A CONVENIENCE: a gate added to check:all must leave this list in
+      # the same commit, and check:manifest reads every workflow for names, so the two cannot drift silently.
+      # NO WARN-ONLY MODE: a gate that cannot fail is the thing this step exists to fix.
+      # Excluded on purpose, and named rather than silently skipped: check:api-tests, check:web-tests,
+      # check:body-attr, check:licence-activation and check:upgrade-path need python or a database and run in
+      # the API job; check:all, check:icons:update and check:text:plant are not gates (an aggregate and two
+      # write modes).
+      #
+      # THREE GATES WERE IN THIS LIST AND COULD NOT PASS HERE. They are out of the loop, with
+      # their real status written down rather than a green tick over an abstention:
+      #   check:api-contract   exit 2  needs the Python API importable to read its declared
+      #                                shapes; the runner has no API environment in this job.
+      #                                Runs in the API job, where the import is what the gate
+      #                                is about.
+      #   check:api-types      exit 78  needs mypy; absent on the runner, so it prints NOT RUN
+      #                                and exits 78 by design - an honest abstention, and an
+      #                                abstention counted as a pass is the defect.
+      #   check:coarse-frames  exit 69  needs a rendered pack directory, which the runner does
+      #                                not have. The 33 frame gates cover it where packs exist.
+      # Each carries a "ci" row in tools/design-rules/plant-audit.json saying exactly this, so
+      # the register and this job agree. Do not put any of the three back in the loop: an exit
+      # code that means "not measured" is not a gate result, and this step's pass line is only
+      # allowed to count gates that actually decided something.
+      # A GUARD THAT CANNOT FAIL IS THE DISEASE, and the scanner's subject is the repository's
+      # own history - the one place a false negative is permanent. So the plant runs beside the
+      # real scan on every CI run: it builds a throwaway git repo, commits a PEM block and a
+      # GitHub-shaped token, and requires the same patterns to catch both and name the files.
+      # A pattern loosened while somebody chases a false positive goes red here the same minute.
+      - name: The secret scanner proves it can fail
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          python3 ../../tools/guards/secret-scan.py --plant
+
+      - name: The gates the register does not run (no browser, no database, no font)
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          declared=(check:announced-errors check:cause-arms check:conflict-markers check:secrets
+                    check:frames-provenance check:hidden-overlay check:lock-matches-manifest
+                    check:migration-versions check:packaged-trust check:permission-callsites
+                    check:perm-coverage check:permission-strings check:permissions-source
+                    check:printed-equals-compared check:rehearsal-key check:route-coverage
+                    check:statehierarchy check:theme-tokens check:three-states
+                    check:title-facts)
+          ran=(); failed=(); timed_out=()
+          for gate in "${declared[@]}"; do
+            echo "== $gate"
+            ran+=("$gate")
+            rc=0
+            timeout 600 pnpm run "$gate" || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$gate")
+              echo "::error title=$gate::$gate timed out - NOT MEASURED, which is not a pass"
+            elif [ "$rc" != 0 ]; then
+              failed+=("$gate")
+              echo "::error title=$gate::$gate failed - its own output is in the job log under '$gate'"
+            fi
+          done
+          {
+            echo "### The gates the register does not run"
+            echo ""
+            echo "| ran | failed | not measured |"
+            echo "| --- | ------ | ------------ |"
+            echo "| ${#ran[@]} | ${#failed[@]} | ${#timed_out[@]} |"
+            if [ ${#failed[@]} -gt 0 ]; then echo ""; echo "**Failed:** ${failed[*]}"; fi
+            if [ ${#timed_out[@]} -gt 0 ]; then echo ""; echo "**Not measured (timed out):** ${timed_out[*]}"; fi
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ ${#failed[@]} -gt 0 ] || [ ${#timed_out[@]} -gt 0 ]; then
+            echo ""
+            echo "FAILED GATES: ${failed[*]:-none}${timed_out[*]:+ (not measured: ${timed_out[*]})}"
+            exit 1
+          fi
+          echo "all ${#ran[@]} gates the register does not run passed"
+      # POWERSHELL PARSES ITSELF, AND THIS STEP ASSERTS ITS OWN TOOL. Forty-two .ps1 files in this repository -
+      # the installer among them - and nothing parsed any of them: prettier formats them and no analyzer exists
+      # here. [Parser]::ParseFile reports syntax errors as error records without running the file, the same shape
+      # as the bash -n step in land.sh. IT RUNS ON ubuntu-latest BECAUSE pwsh IS THERE AND THE WINDOWS WORKFLOWS
+      # ARE NOT: suite-windows.yml, installer-windows.yml and rehearsal-local.yml all declare the self-hosted
+      # label and no runner is registered to it, so a step in one of them would run nowhere - which is the defect
+      # this whole night is about. AND IT ASSERTS pwsh RATHER THAN ASSUMING IT: `command -v pwsh` first and exit
+      # 1 when it is missing, because a step that skips quietly when its tool is absent is a NOT RUN counted as
+      # green. If the ubuntu image turns out not to carry pwsh, the first run says so and this step fails; that
+      # is the step doing its job, not a flake.
+      - name: PowerShell parses (every tracked .ps1)
+        shell: bash
+        run: |
+          set -uo pipefail
+          if ! command -v pwsh >/dev/null 2>&1; then
+            echo "::error title=no pwsh::pwsh is not on this runner, so this step measured nothing - install it or move the step, never skip it"
+            exit 1
+          fi
+          pwsh -NoProfile -NonInteractive -Command '
+            $failed = 0
+            $count = 0
+            foreach ($f in (git ls-files "*.ps1")) {
+              $count++
+              $tokens = $null
+              $errors = $null
+              [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$tokens, [ref]$errors) | Out-Null
+              if ($errors.Count -gt 0) {
+                $failed++
+                # THE PATH AND THE LINE, IN PLAIN TEXT AS WELL AS AS AN ANNOTATION. The first version of this
+                # step emitted only `::error file=...::`, and GitHub CONSUMES a workflow command: it turns it
+                # into an annotation and removes it from the log, so the reader saw "41 file(s) parsed, 1 with a
+                # syntax error" and no way to know which one. A gate that says "one of forty-one is broken"
+                # without saying which is the same defect as every other one tonight. Measured 25 Dec 2026, its
+                # first execution.
+                foreach ($e in $errors) {
+                  Write-Host "  SYNTAX  $f (line $($e.Extent.StartLineNumber), column $($e.Extent.StartColumnNumber)): $($e.Message)"
+                  Write-Host "::error file=$f,line=$($e.Extent.StartLineNumber),col=$($e.Extent.StartColumnNumber)::$($e.Message)"
+                }
+              }
+            }
+            Write-Host "powershell: $count file(s) parsed, $failed with a syntax error"
+            if ($count -eq 0) { Write-Host "::error::no .ps1 file was found, so this step measured nothing"; exit 1 }
+            if ($failed -gt 0) { exit 1 }
+          '
+      # THE GATES THAT MEASURE THE RENDERED PAGE RAN BEFORE ANYTHING RENDERED IT. On 22 Dec the
+      # register step reported three gates that declare a population sentence and never print it -
+      # check:rawkeys (which throws at import), check:painted and check:x-scroll (which measure
+      # nothing) - and four more that could not run at all, every one of them naming
+      # /tmp/harness/dist/page.html as missing. The only step that writes that file is the icon
+      # side check, five steps later, so the bundle has never existed when these gates ran: the
+      # gates were wired, the page was not there, and "missing sentence" read as a gate problem
+      # rather than an ordering one.
+      # HARNESS_BUILD_ONLY=1 writes page.html and stops before any capture, so this costs a build
+      # and no browser. The gates that need a browser still abstain where they have none; what they
+      # no longer do is abstain because the page was never built.
+      - name: Render the harness bundle the rendered gates measure
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+          echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
+
+      # THE STATIC REGISTER SUBSET IS GONE FROM CI, AND design-gates.yml OWNS THE REGISTER.
+      #
+      # It was a hand-written list of 49 gates run here as well as in the full chain, so the same gate could be
+      # red in two workflows and a person reading two red X's could not tell one problem from two. Measured
+      # 25 Dec 2026: check:announced-errors failed here AND inside check:register, and a reader took CI's
+      # 'green except one gate' as the state of the project while the three rendered gates - not in this
+      # subset - were red in the chain. One owner per check: the register runs in design-gates.yml, and this
+      # workflow runs the product's own build, lint, typecheck, tests, migrations, artifacts and android.
+      #
+      # WHAT IS STILL DUPLICATED, said rather than left to be discovered: this job also runs the twelve design
+      # gates and the receipt-print gate, which are steps of the chain too. That duplication is smaller and it
+      # buys a fast verdict on the design surface before the 20-minute chain gets there, so it stays - but it is
+      # named here, because "one owner per check" is only true of the part that was removed.
+      - name: Run pnpm test (UTC, the pharmacy's clock, and one ahead of it)
+        shell: bash
+        # COLLECT, DO NOT ABORT - for the same reason as the design gates above, and with a sharper
+        # edge: the three arms exist to catch a defect that only one of them can see. A loop that
+        # stops at the first failing arm reports "the suite is red in UTC" and says nothing about
+        # the pharmacy's own clock, which is the arm the whole step was built for.
+        run: |
+          set -uo pipefail
+          failed=(); timed_out=()
+          for zone in UTC Africa/Cairo Pacific/Kiritimati; do
+            echo "== pnpm test under TZ=$zone"
+            rc=0
+            timeout 2700 env TZ="$zone" pnpm test || rc=$?
+            if [ "$rc" = 124 ]; then
+              timed_out+=("$zone")
+              echo "::error title=TZ=$zone::the suite did not finish under TZ=$zone - NOT MEASURED"
+            elif [ "$rc" != 0 ]; then
+              failed+=("$zone")
+              echo "::error title=TZ=$zone::the suite failed under TZ=$zone"
+            fi
+          done
+          echo "ran 3 zone arms; ${#failed[@]} failed; ${#timed_out[@]} timed out (not measured)"
+          if [ ${#failed[@]} -gt 0 ] || [ ${#timed_out[@]} -gt 0 ]; then
+            echo "FAILED ZONES: ${failed[*]:-none}${timed_out[*]:+ (not measured: ${timed_out[*]})}"
+            exit 1
+          fi
+          echo "the suite passed in all three zones"
+      # The icon-side check reads rendered rects, so it needs the harness page and a
+      # browser. It is here rather than in check:all because check:all must stay
+      # browser-free, and it is in CI rather than left to memory because the defect it
+      # catches - an icon on the wrong side of its label in Arabic - is invisible to
+      # every other gate and was his first complaint of the night.
+      # THE PRODUCT'S FONT HAS TO EXIST ON THE MACHINE THAT MEASURES IT. check:labels
+      # refuses a verdict (exit 2) when none of the families globals.css declares is
+      # installed in the browser, and globals.css declares 'Segoe UI', Tahoma,
+      # 'Noto Naskh Arabic'. A bare ubuntu-latest has none of the three, so the label
+      # gate abstained on every run rather than measure widths in a face the product
+      # does not name - found on 21 Dec, run 50756211612, step 13, exit 2. Installing
+      # the declared family is the fix. The gate's environment record is NOT touched:
+      # a record re-made on a runner that lacks the font would bake the wrong typeface
+      # into every future width check.
+      - name: The Arabic font the app declares (so label widths are measured in it)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-noto-core
+          echo "== the families fc-match resolves for the ones globals.css declares"
+          fc-match 'Noto Naskh Arabic'
+          fc-list | grep -ci 'naskh arabic' || true
+      - name: Icon side check (leading icons render on the inline start)
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          # THIS STEP WANTS A PICTURE, NOT EVIDENCE, AND NOW SAYS SO. render.mjs refuses to run
+          # without HARNESS_PACK or this flag: a frame with no measurement beside it is not
+          # evidence, and that guard is right. But this step reads RENDERED RECTS - the icon's
+          # position against its label - and never quotes a measurement, so it is exactly the
+          # "probe that wants a picture and knows it is not evidence" the refusal names. Without
+          # the flag the render exits 78 (EX_CONFIG), `set -e` ends the step there, and the icon
+          # check has not run in CI since the guard landed - which is how a step becomes a red
+          # nobody reads. Found on 21 Dec: run 50723207624, step 13, exit 78.
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          # AND IT WRITES SOMEWHERE THAT EXISTS ON A RUNNER. render.mjs defaults its run
+          # directory to /downloads/runs/<commit>-<time>, which is the convention on the
+          # development box and not a directory a GitHub runner has: the mkdir fails, the
+          # render exits non-zero, and the step that was just un-blocked (exit 78 before,
+          # see above) goes red for a path instead of for an icon. HARNESS_RUN_DIR is the
+          # hook the render already documents for naming a run directory on purpose.
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          # The tile-label gate reads the same rendered bundle and REFUSES a verdict
+          # without one. Exit 2 from this step and from check:icons below means "no
+          # bundle yet", which is why the render runs first and why neither is a gate
+          # that never passes: they abstain rather than guess, which is the behaviour
+          # their headers ask for.
+          pnpm run check:labels
+          # check-icons.mjs falls back to /usr/bin/google-chrome-stable, which is on the
+          # image; CHROME is resolved explicitly so the failure mode is "no browser"
+          # rather than a silent skip, which is how globals.css went unscanned.
+          if [ -z "${CHROME:-}" ]; then
+            if [ -x /usr/bin/google-chrome-stable ]; then
+              export CHROME=/usr/bin/google-chrome-stable
+            elif [ -x /usr/bin/google-chrome ]; then
+              export CHROME=/usr/bin/google-chrome
+            else
+              echo "No Chrome found for the icon-side check. Set CHROME to a browser; the check cannot run without one and a silent skip is how globals.css went unscanned." >&2
+              exit 1
+            fi
+          fi
+          node harness/check-icons.mjs home 1440 900
+
+      # THE DOCUMENT THE CUSTOMER TAKES HOME, ON EVERY PUSH. check:receipt-print renders the sale
+      # receipt, the Z report and the credit note under print-media emulation and asserts one unit
+      # per money row (the symbol «ج.م» the API composes), two decimals on every money figure, and a
+      # thousands separator past a thousand. `.receipt-print` is display:none outside @media print,
+      # so no screen gate can see these sheets, and until now this gate ran on no machine at all.
+      # It is here rather than in check:all because it needs a bundle and a browser, and check:all
+      # stays browser-free so it runs anywhere: the harness
+      # build refuses a bare frame (exit 78) without HARNESS_ALLOW_BARE_FRAMES=1, and this step asks
+      # for no frame, only the bundle the gate measures.
+      - name: Receipt print gate (one unit and two decimals on every printed sheet)
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          HARNESS_BUILD_ONLY=1 HARNESS_ALLOW_BARE_FRAMES=1 node harness/render.mjs
+          pnpm run check:receipt-print
+
+  lint:
+    name: Python lint ratchet (ruff 0.15.21)
+    runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    timeout-minutes: 10
+    concurrency:
+      group: ci-lint-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      # The Python lint gate, ratcheted. `ruff check src tests ../../tools/catalog-egypt`
+      # is the project's own rule (pyproject [tool.ruff]); the ratchet file records the
+      # count per file and the step fails when any file or the total rises.
+      #
+      # THE NUMBER IN THAT FILE IS NOT THIS TREE'S NUMBER. It was taken on 2026-12-19 at
+      # commit a6dfec7b9, which is not an object in this repository, and the tree this
+      # repository started from already carried 568 against it. Nothing has been
+      # rebaselined: the step is here to print the real total, and the decision about
+      # which rules to keep comes after it has printed one.
+      - name: Python lint ratchet (ruff)
+        # THE NUMBER IS ANNOTATED, NOT ONLY PRINTED. The first run of this job failed
+        # with "Process completed with exit code 1" and nothing else - the count was in
+        # the log, the log needs a token, so the one number the job exists to produce
+        # could not be read from the run. An `::error::` annotation is in the API, so
+        # the run's own record carries the count and nobody has to ask a laptop.
+        run: |
+          set +e
+          python -m pip install "ruff==0.15.21"
+          python tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json > /tmp/ratchet.txt 2>&1
+          status=$?
+          cat /tmp/ratchet.txt
+          total=$(grep -oE 'total [0-9]+' /tmp/ratchet.txt | tail -1 | grep -oE '[0-9]+')
+          # THE ANNOTATION FOLLOWS THE VERDICT; IT DOES NOT PRE-EMPT IT. This line used to print `::error`
+          # unconditionally, so a PASSING run carried a failure-level annotation. Measured 25 Dec 2026 on run
+          # 51688362863: the check-run's conclusion was success, its only annotation read "397 finding(s)
+          # against the recorded ratchet on this commit", and the step's own log above it read
+          # "PASS  no file is above its ratchet (total 397, ratchet 397)". Two records of one fact, and the
+          # louder one was false - a green tick over a red sentence teaches the reader that the annotation is
+          # noise, which is the one thing an annotation cannot afford. The count still reaches the API on
+          # every run; only its level now follows the exit status.
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=ruff ratchet::${total:-unknown} finding(s) against the recorded ratchet on this commit"
+          else
+            echo "::notice title=ruff ratchet::${total:-unknown} finding(s), none above the recorded ratchet on this commit - PASS"
+          fi
+          exit $status
+
+      # THE API'S OWN TYPING RATCHET, WHICH NOTHING IN CI RAN. mypy strict has been configured in
+      # apps/api/pyproject.toml for months and invoked by hand; check-api-types.mjs is the ratchet that
+      # turns it into a gate, with a recorded debt and a budget, and until 28 Dec 2026 it was named in no
+      # workflow at all - a gate that exists and never runs.
+      #
+      # THE BUDGET IS 124 AND WAS NOT MOVED TO GET HERE. On 28 Dec 2026 the gate reported 167 against it;
+      # the 43 rows above the line were cleared one declaration at a time (commits e826f500..db8d56ab) and
+      # the gate's own line on the tree that added this step is "check-api-types: OK - no error outside the
+      # recorded debt, and the total is not above the budget". A step added while the gate was red would
+      # have been a step that failed from its first run, and the next person's first instinct would have
+      # been to re-take the number.
+      #
+      # THE INTERPRETER IS NAMED, NOT ASSUMED. The gate refuses with exit 78 and a sentence naming the
+      # candidates when no interpreter with mypy is found - NOT RUN is not green - so the install below is
+      # what makes the row measurable rather than what makes it pass.
+      - name: The API's typing ratchet (check:api-types)
+        env:
+          PHARMAOS_API_PYTHON: ${{ env.pythonLocation }}/bin/python
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
+          python -m pip install --quiet --upgrade pip
+          # THE VERSION IS PINNED TO THE ONE THE BUDGET WAS RECORDED WITH. The gate refuses to compare
+          # two instruments - 'NOT RUN - the budget was recorded by mypy 2.2.0 and this interpreter has
+          # mypy 2.5.0' - and it is right: a budget measured with one checker and compared with another
+          # is a number about the tools, not about the tree. Measured on b4942bee (run 52354092420):
+          # `pip install mypy` took 2.5.0 and the step refused. Pinned to 2.2.0, which is what
+          # tools/design-rules/api-types-budget.json was recorded with and what the local venv carries.
+          python -m pip install --quiet "mypy==2.2.0"
+          python -m pip install --quiet -e apps/api
+          installed=$(date +%s)
+          echo "api-types: install took $((installed - started))s"
+          node tools/design-rules/check-api-types.mjs
+          echo "api-types: the step took $(( $(date +%s) - started ))s in total"
+          # THE TIMING IS IN THE LOG SO THE NEXT PERSON DOES NOT GUESS. This job's ceiling is 10 minutes and
+          # this step installs the API; if the job's own total comes within a couple of minutes of that
+          # ceiling, the step MOVES to the migrations job, which already has Python and installs packages -
+          # the ceiling is not raised. A job that times out because a gate moved into it is a gate that gets
+          # moved again by whoever is on call, and a gate moved for a reason nobody wrote down is a gate
+          # nobody trusts.
+
+  artifacts:
+    name: Wheel · SBOM · OSV
+    runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    timeout-minutes: 20
+    concurrency:
+      group: ci-artifacts-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Python build tooling
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip build
+      # The wheel, the SBOM and the advisory scan. Each gate says PASS or FAIL by name;
+      # the step fails if any of them failed. The OSV scan stays report-only.
+      - name: Artifact gates (wheel contents, SBOM drift, OSV)
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-artifacts.ps1
+      # actions/upload-artifact is suspended while the link cannot fetch its 2.32 MB
+      # archive; putting that `uses:` step back is what restores the upload. The file is
+      # kept on the runner's disk instead, at a stable path printed in the run summary.
+      # Nothing consumes this artifact by name - the only name-based pair in the
+      # repository is pharmaos-installer inside installer-windows.yml, which is
+      # untouched - so a copy loses the download link and no evidence of the file.
+      - name: Keep the SBOM on the runner's disk (artifact upload suspended)
+        if: always()
+        run: |
+          set -euo pipefail
+          source_file=apps/api/pharmaos-sbom.cdx.json
+          if [ ! -f "$source_file" ]; then
+            echo "no SBOM at $source_file: nothing to keep"
+            echo 'SBOM: none produced at `apps/api/pharmaos-sbom.cdx.json`' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mkdir -p _artifacts/pharmaos-sbom
+          cp "$source_file" _artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json
+          bytes=$(wc -c < _artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json)
+          echo "SBOM kept at _artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json ($bytes bytes)"
+          echo "SBOM kept at \`_artifacts/pharmaos-sbom/pharmaos-sbom.cdx.json\` ($bytes bytes). The artifact upload is suspended while the link cannot fetch actions/upload-artifact; restoring that step restores the upload." >> "$GITHUB_STEP_SUMMARY"
+
+  migrations:
+    name: Migrations up/down/re-up · seed freshness · double apply
+    runs-on: ubuntu-latest
+    # ONE PUSH, ONE RUN: an open integration->main pull request makes GitHub fire the push event AND a
+    # pull_request synchronize for the same commit, which produced two runs per sha and made every
+    # observation ambiguous about which run counted. The push event covers integration already.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'integration'
+    timeout-minutes: 20
+    concurrency:
+      group: ci-migrations-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      # PostgreSQL 17, because the migrations and the backup tests assume it and
+      # ubuntu-latest ships 16. The PGDG repository is where 17 lives for this image;
+      # check-migrations.ps1 then creates its own scratch cluster on a free port from
+      # these binaries and deletes it.
+      - name: PostgreSQL 17 binaries
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL -o /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo mv /tmp/pgdg.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends postgresql-17
+          /usr/lib/postgresql/17/bin/postgres --version
+      # RBAC seed freshness, up/down/re-up, idempotent double apply - against a scratch
+      # cluster this script creates on a free port and deletes, using the binaries above.
+      # The script already branches on $IsWindows for the .exe suffix and falls back to
+      # PATH's bash on POSIX; the PATH separator is the one place it assumed Windows.
+      # A GATE IN THE JOB THAT CAN ANSWER IT. check:models-match-migrations reads the SQLAlchemy models
+      # and needs an interpreter with sqlalchemy; in the JS job it could only fail with "no interpreter
+      # with sqlalchemy (tried python3.12, python3, python)" - a red that says nothing about the product.
+      # Measured 22 Dec 2026. This job has Python and Postgres, which is the population that gate needs.
+      - name: Python deps the model/migration comparison imports
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          python -m pip install --quiet -e apps/api
+      # THE ROW THAT HAD NO TEST, ON THE MACHINE THAT CAN RUN IT. check:licence-activation needs
+      # Python, pytest and a PostgreSQL on a port nothing else uses; this job has all three, and it
+      # is the only job that does. The gate brings up its own cluster on 55446, migrates it, and
+      # activates a licence against it - so a fresh install that cannot activate is red here rather
+      # than discovered by a pharmacy. It fails the job: there is no continue-on-error and no `|| true`.
+      - name: Licence activation on a fresh database, on a port nothing else uses
+        env:
+          PG_HOME: /usr/lib/postgresql/17
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pytest pytest-asyncio pytest-timeout
+          node tools/design-rules/check-licence-activation.mjs
+
+      - name: Models match migrations (the JS job cannot run this - it needs Python)
+        working-directory: apps/web
+        # node, not pnpm: this job never installs pnpm, and a gate that fails on "pnpm: command not
+        # found" is a red about the runner (measured 22 Dec 2026, first attempt at this step).
+        run: node ../../tools/design-rules/check-models-match-migrations.mjs
+
+      - name: Migration gates (up/down/re-up, seed freshness, double apply)
+        # THE REASON IS ANNOTATED, LIKE THE LINT COUNT. The first run of this job failed
+        # with "Process completed with exit code 1" and nothing else, so the one question
+        # the job exists to answer - which migration, and in which direction - needed a
+        # token to read the log. An annotation is in the API, so the run says it itself.
+        run: |
+          set +e
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools/check-migrations.ps1 -PgBin /usr/lib/postgresql/17/bin > /tmp/mig.txt 2>&1
+          status=$?
+          tail -40 /tmp/mig.txt
+          # THE ANNOTATION IS THE OUTPUT, NOT A GUESS AT IT. The first version of this
+          # capture grepped for fail|error|mismatch|differ|not found, matched nothing the
+          # script had printed, and annotated "exited 1 with no named reason" - so the
+          # reason was still only in a log nobody without admin can read. Whatever the
+          # script said, the last lines of it are the honest answer.
+          # THE FAILING LINES FIRST, THE LAST SIX AS CONTEXT. The first fix here annotated the
+          # last six non-blank lines, and on 22 Dec 2026 that annotated six passes: the script
+          # prints its per-gate verdicts in order, so a gate that failed early is followed by
+          # gates that passed, and the tail of the capture says nothing about the failure. The
+          # run reported "1 gate(s) failed" and named none of them - the same silence the
+          # annotation was added to end, in longer words. A line that carries FAIL is the
+          # reason; the tail is only there so the reason has a place in the sequence.
+          if [ "$status" -ne 0 ]; then
+            mapfile -t failed < <(grep -iE '(^|[^a-z])(fail|failed|FAIL|✖|✗)' /tmp/mig.txt | grep -v '^[[:space:]]*$')
+            mapfile -t tail_lines < <(grep -v '^[[:space:]]*$' /tmp/mig.txt | tail -6)
+            if [ "${#failed[@]}" -eq 0 ] && [ "${#tail_lines[@]}" -eq 0 ]; then
+              echo "::error title=migrations gate::exited $status and printed nothing at all"
+            else
+              for line in "${failed[@]}"; do
+                line=${line//'%'/'%25'}
+                echo "::error title=migrations gate (failed)::${line}"
+              done
+              for line in "${tail_lines[@]}"; do
+                line=${line//'%'/'%25'}
+                echo "::error title=migrations gate (context)::${line}"
+              done
+            fi
+          fi
+          exit $status
+
+  # THE MOBILE APP HAD NO BUILD ANYWHERE IN THIS REPOSITORY. apps/mobile has been in the tree
+  # since the snapshot and nothing ever compiled it - the only APK that existed came from the
+  # old repository's ci.yml, whose mobile-android job was never ported. That is why "there is a
+  # build" and "there is a build of this product" were two different facts.
+  #
+  # Deliberately its own job with no `needs`: the JS job is red for reasons that have nothing to
+  # do with Android, and a build gate that waits behind an unrelated red is a build gate nobody
+  # sees. It answers one question - does this tree compile to an APK at all.
+  #
+  # Two things differ from the old repository's version of this job, both because our tree is
+  # one pnpm workspace rather than a per-app install: the install runs at the root against the
+  # root lockfile, and there is no apps/mobile/pnpm-lock.yaml to cache against.

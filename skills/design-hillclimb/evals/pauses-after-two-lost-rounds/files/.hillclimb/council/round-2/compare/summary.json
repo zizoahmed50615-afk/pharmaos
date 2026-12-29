@@ -1,0 +1,72 @@
+{
+  "mode": "compare",
+  "round": "2",
+  "judges": {
+    "gemini": {
+      "better": {
+        "clarity": "kept",
+        "layout": "kept",
+        "trust": "same",
+        "overall": "kept"
+      },
+      "why": "A is three cards I can choose between in seconds; B is a table I have to study.",
+      "saw": {
+        "A": "kept",
+        "B": "new"
+      },
+      "regressionsInNew": 1
+    },
+    "gpt": {
+      "better": {
+        "clarity": "kept",
+        "layout": "same",
+        "trust": "same",
+        "overall": "kept"
+      },
+      "why": "B still tells me which plan to take; A makes me read a table to find out.",
+      "saw": {
+        "A": "new",
+        "B": "kept"
+      },
+      "regressionsInNew": 1
+    },
+    "grok": {
+      "better": {
+        "clarity": "kept",
+        "layout": "kept",
+        "trust": "same",
+        "overall": "kept"
+      },
+      "why": "A helps me choose; B only lists.",
+      "saw": {
+        "A": "kept",
+        "B": "new"
+      },
+      "regressionsInNew": 1
+    }
+  },
+  "noVerdict": {},
+  "regressionsInNew": [
+    {
+      "judge": "gemini",
+      "evidence": "pricing-desktop.png",
+      "what": "The plan cards were replaced by a dense table with no recommended plan."
+    },
+    {
+      "judge": "gpt",
+      "evidence": "pricing-desktop.png",
+      "what": "The highlighted Pro card and the \"who it is for\" sentences are gone."
+    },
+    {
+      "judge": "grok",
+      "evidence": "pricing-mobile.png",
+      "what": "The table overflows the phone width where the cards used to stack."
+    }
+  ],
+  "picks": {
+    "new": 0,
+    "kept": 3,
+    "same": 0
+  },
+  "preferred": "kept"
+}

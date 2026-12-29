@@ -1,0 +1,23 @@
+{
+  "note": "THE FACTS A SCREEN PROMISES TO SHOW, AND THE WIDTHS IT PROMISES THEM AT. check:below-fold renders each page at each declared width and asks one question: is this fact inside the first viewport, and if not, does it say why? The element answers with data-below-fold=\"scroll|secondary|never\"; no declaration is a failure, and \"never\" outside the viewport is a failure by definition. This file is the work: a screen with facts to promise adds them here. The first three are home's counting row, measured on 41115a34 - all three exist at every width, and the third sits 41px below the fold at 320 and 31px at 390.",
+  "facts": [
+    {
+      "name": "home.counting.shortages",
+      "page": "home",
+      "selector": "a[data-home-tile][href=\"/shortages\"]",
+      "widths": [320, 390, 1440]
+    },
+    {
+      "name": "home.counting.expired",
+      "page": "home",
+      "selector": "a[data-home-tile][href=\"/inventory?tab=expiry&window=expired\"]",
+      "widths": [320, 390, 1440]
+    },
+    {
+      "name": "home.counting.expiring",
+      "page": "home",
+      "selector": "a[data-home-tile][href=\"/inventory?tab=expiry&window=expiring\"]",
+      "widths": [320, 390, 1440]
+    }
+  ]
+}

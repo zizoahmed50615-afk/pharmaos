@@ -1,0 +1,12 @@
+{
+  "why": "How many facts each arm may skip because they sit inside a CLOSED <details>. Measured at 35730222 with the corrected instrument; the gate fails an arm that skips more than its number, and prints when one skips fewer so the baseline can be re-taken.",
+  "measured_at_commit": "35730222",
+  "arms": {
+    "catalog@390": 6,
+    "catalog@1440": 6,
+    "compliance@390": 6,
+    "compliance@1440": 6,
+    "license@390": 8,
+    "license@1440": 8
+  }
+}

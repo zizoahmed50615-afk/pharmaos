@@ -1,0 +1,269 @@
+"""A green gate verdict reaches the register, and nothing else can be recorded as one.
+
+The write-back is a small script with the decision in it rather than a shell block in a workflow,
+because the decision is what has to be proved: only a full green sweep certifies, only a checkout
+that IS the tested commit may write the record, and a record that already names the commit is left
+alone. A workflow step cannot be run on this machine; this can.
+
+Mutation: drop the COMPLETE check and the first test below writes a record from a log that says
+INCOMPLETE; drop the HEAD check and the second certifies a commit the tree is not on.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import gate_last_green  # noqa: E402 - the reader the register runs
+import record_gate_verdict as rgv  # noqa: E402 - the script is the subject, not a package module
+
+RECORD_REL = "apps/api/scripts/gate-api-last-green.txt"
+
+GREEN_LOG = """api gate: cluster in /tmp/x on port 55455
+api gate: collection complete - 502 test files in the tree, 502 in the plan
+api gate: chunk 1 (tests/test_catalog_io.py) was measured OUTSIDE the sweep - 45 of 45 passed \
+in 106s; why: the gate pays a cold setup per invocation
+api gate: chunk 214 green
+api gate: COMPLETE - 214 of 214 chunks pass
+"""
+
+PARTIAL_LOG = """api gate: chunk 7 red
+api gate: INCOMPLETE - re-run the same command to continue from here
+"""
+
+
+def _repo(tmp_path: Path) -> tuple[Path, str]:
+    """A real checkout, because the script asks git which commit this is."""
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, timeout=60)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "config", "user.email", "t@t"], check=True, timeout=60
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "t"], check=True, timeout=60)
+    (tmp_path / "a.txt").write_text("x\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True, timeout=60)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-qm", "base"], check=True, timeout=60)
+    sha = subprocess.run(
+        ["git", "-C", str(tmp_path), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.strip()
+    return tmp_path, sha
+
+
+def _log(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / "gate.log"
+    path.write_text(text)
+    return path
+
+
+def _run(tmp_path: Path, sha: str, log: Path, *extra: str) -> int:
+    record = tmp_path / RECORD_REL
+    return rgv.main(
+        [
+            "--log",
+            str(log),
+            "--sha",
+            sha,
+            "--record",
+            str(record),
+            "--repo",
+            str(tmp_path),
+            *extra,
+        ]
+    )
+
+
+def test_a_full_green_sweep_is_recorded_and_the_register_reads_it(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    assert _run(repo, sha, _log(tmp_path, GREEN_LOG)) == 0
+
+    record = repo / RECORD_REL
+    lines = record.read_text().splitlines()
+    assert lines[0] == sha, "the first line is the commit and nothing else"
+    assert "COMPLETE - 214 of 214 chunks pass" in record.read_text()
+    assert (
+        "measured OUTSIDE the sweep" in record.read_text()
+    ), "the exclusions travel with the number, or a reader over-reads it"
+
+    # THE READER THAT MATTERS. Not a string comparison in this test: the register's own reader.
+    #
+    # AND IT READS THE REF, because that is the only place the reader looks now. The gate writes one
+    # record per measured sha to gate-verdicts/<sha>.green.txt on api-gate-record, keyed by sha;
+    # the in-tree copy this script writes is what the ref's commit carries, not a second authority.
+    verdicts = repo / "gate-verdicts"
+    verdicts.mkdir()
+    (verdicts / f"{sha}.green.txt").write_text(record.read_text())
+    subprocess.run(
+        ["git", "-C", str(repo), "checkout", "-q", "-b", "api-gate-record"], check=True, timeout=60
+    )
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, timeout=60)
+    subprocess.run(
+        ["git", "-C", str(repo), "commit", "-qm", "the gate's record for its own sha"],
+        check=True,
+        timeout=60,
+    )
+    subprocess.run(["git", "-C", str(repo), "checkout", "-q", "-"], check=True, timeout=60)
+    verdict, sentence = gate_last_green.verdict(repo)
+    assert verdict == "green", sentence
+    assert "api-gate-record" in sentence, sentence
+
+
+def test_a_run_that_did_not_say_complete_is_refused(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    assert _run(repo, sha, _log(tmp_path, PARTIAL_LOG)) == 1
+    assert not (repo / RECORD_REL).exists(), "a partial run must leave no certificate behind"
+
+
+def test_a_complete_line_that_does_not_cover_the_plan_is_refused(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    log = _log(tmp_path, "api gate: COMPLETE - 3 of 214 chunks pass\n")
+    assert _run(repo, sha, log) == 1
+    assert not (repo / RECORD_REL).exists()
+
+
+def test_a_checkout_that_is_not_the_tested_commit_is_refused(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    other = "0" * 40
+    assert _run(repo, other, _log(tmp_path, GREEN_LOG)) == 1
+    assert not (repo / RECORD_REL).exists()
+    # And the real sha still works, so the refusal is the mismatch and not the log.
+    assert _run(repo, sha, _log(tmp_path, GREEN_LOG)) == 0
+
+
+def test_the_same_commit_is_not_recorded_twice(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    log = _log(tmp_path, GREEN_LOG)
+    assert _run(repo, sha, log) == 0
+    before = (repo / RECORD_REL).read_text()
+    assert _run(repo, sha, log) == 0
+    assert (repo / RECORD_REL).read_text() == before
+
+
+def test_check_writes_nothing(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    assert _run(repo, sha, _log(tmp_path, GREEN_LOG), "--check") == 0
+    assert not (repo / RECORD_REL).exists()
+
+
+def test_the_closing_line_is_read_from_the_end_of_the_log() -> None:
+    # A resumed sweep prints more than one verdict-shaped line; the last one is the run's.
+    log = (
+        "api gate: COMPLETE - 100 of 100 chunks pass\n"
+        "...\n"
+        "api gate: COMPLETE - 214 of 214 chunks pass\n"
+    )
+    assert rgv.complete_line(log) == ("api gate: COMPLETE - 214 of 214 chunks pass")
+    assert rgv.complete_line(PARTIAL_LOG) is None
+
+
+def test_a_sha_that_is_not_a_sha_is_refused(tmp_path: Path) -> None:
+    repo, _ = _repo(tmp_path)
+    assert _run(repo, "HEAD", _log(tmp_path, GREEN_LOG)) == 1
+
+
+def test_the_record_lands_on_the_gates_own_ref_when_the_branch_moved(tmp_path: Path) -> None:
+    """A VERDICT NAMES A COMMIT; IT DOES NOT NEED A QUIET BRANCH TO BE READABLE.
+
+    Measured 27 Dec 2026 on run 52166030054: the gate completed, named its tree, and the carry-back
+    step died on `git push origin HEAD:${GITHUB_REF_NAME}` because a push had landed while it was
+    measuring. A completed verdict that cannot be recorded reads, to the register, exactly like no
+    verdict at all - the same closed loop the red-record step was written to break, arriving by a
+    different road.
+
+    This rehearsal is the failure, reproduced: a gate that measured M, a branch that moved to M+1
+    underneath it, and a record that still has to be written for M and found by the reader.
+    """
+
+    def git(cwd: Path, *args: str) -> str:
+        out = subprocess.run(  # noqa: S603 - resolved git, fixed arguments
+            ["git", "-C", str(cwd), *args],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        return out.stdout.strip()
+
+    def commit(repo: Path, message: str) -> str:
+        (repo / "f.txt").write_text(message + "\n")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", message)
+        return git(repo, "rev-parse", "HEAD")
+
+    remote = tmp_path / "remote.git"
+    remote.mkdir()
+    git(remote, "init", "-q", "--bare")
+    # A bare repo's HEAD names the branch a clone checks out; without this the clones below land on
+    # `master` and the rehearsal's `push origin main` is about a ref that does not exist.
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/main")
+    seed = tmp_path / "seed"
+    seed.mkdir()
+    git(seed, "init", "-q")
+    git(seed, "config", "user.email", "t@t")
+    git(seed, "config", "user.name", "t")
+    git(seed, "checkout", "-q", "-b", "main")
+    commit(seed, "base")
+    git(seed, "remote", "add", "origin", str(remote))
+    git(seed, "push", "-q", "origin", "main")
+
+    # THE GATE'S CHECKOUT measures M.
+    gate = tmp_path / "gate"
+    git(tmp_path, "clone", "-q", str(remote), str(gate))
+    git(gate, "config", "user.email", "gate@t")
+    git(gate, "config", "user.name", "gate")
+    measured = commit(gate, "measured")
+    git(gate, "push", "-q", "origin", "main")
+
+    # MEANWHILE THE BRANCH MOVES: someone else pushes on top of M, so the gate's push to the branch
+    # would be refused - exactly what happened tonight.
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", str(remote), str(other))
+    git(other, "config", "user.email", "o@t")
+    git(other, "config", "user.name", "o")
+    moved = commit(other, "the next push")
+    git(other, "push", "-q", "origin", "main")
+    assert moved != measured
+
+    # THE CARRY-BACK, as the workflow now does it: one record per measured sha, on the gate's
+    # own ref.
+    verdict_dir = gate / "gate-verdicts"
+    verdict_dir.mkdir()
+    record = verdict_dir / f"{measured}.txt"
+    record.write_text(
+        rgv.record_text(
+            measured,
+            "api gate: 209 green, 5 red, 0 retryable, 0 excluded, 1 measured outside the sweep, "
+            "215 of 215 chunks with a result, 220 attempts total: chunk(s) 21, 77, 79, 107, 119",
+            None,
+            dt.datetime.now(dt.UTC),
+        ),
+        encoding="utf-8",
+    )
+    git(gate, "add", "-A")
+    git(gate, "commit", "-qm", f"chore(gates): verdict on {measured[:8]}")
+    git(gate, "push", "-q", "--force", "origin", "HEAD:refs/heads/api-gate-record")
+
+    # The branch push is the one that fails, and the rehearsal proves it fails rather than assuming.
+    branch_push = subprocess.run(  # noqa: S603 - resolved git, fixed arguments
+        ["git", "-C", str(gate), "push", "origin", "HEAD:main"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert branch_push.returncode != 0, "the rehearsal did not reproduce the moved branch"
+
+    # THE READER, in a fresh checkout of the branch: the verdict for M is there, keyed by M.
+    reader = tmp_path / "reader"
+    git(tmp_path, "clone", "-q", str(remote), str(reader))
+    git(reader, "fetch", "-q", "origin", "refs/heads/api-gate-record:api-gate-record")
+    fresh, sentence = gate_last_green.freshness(reader)
+    assert fresh is True, sentence
+    assert measured[:12] in sentence, sentence

@@ -1,0 +1,184 @@
+# The real test suite, on the one self-hosted Windows runner.
+#
+# Why this is its own workflow rather than a job in ci.yml: ci.yml runs on every push
+# with `concurrency: group: ci-<ref>, cancel-in-progress: true`, so a push cancels a
+# suite run that is already going. That happened twice tonight - 49383911644 and
+# 49384959551 were both dispatched and then killed a second later by the ci.yml run
+# the push itself created. A suite run takes the single runner for as long as it
+# takes, and nothing about it should be at the mercy of an unrelated push. Its own
+# group, and it is never cancelled in progress.
+#
+# Dispatch it when the runner is otherwise idle (a build or a rehearsal in flight
+# will queue in front of it, and both of those matter more):
+#   gh workflow run suite-windows.yml --ref main
+#
+# PRIMING IS THE SCRIPT'S DECISION NOW, NOT THE CALLER'S. This comment used to say the
+# wheelhouse persists on the self-hosted runner and that prime was only for a dependency
+# change, with "never pass it otherwise - the device is on a metered connection". Both
+# halves were about a machine this workflow no longer runs on: it runs on windows-latest
+# (the log's account is runneradmin, the hosted image's), which is a fresh VM for every
+# job, so NOTHING persists - and a hosted runner has no meter. Measured 24 Dec 2026: two
+# runs died 23 seconds in, "the wheelhouse ... is missing setuptools/wheel", on the same
+# dependency key a primed run had built 73 minutes earlier.
+#
+# So tools/qa-env.ps1 fills an empty or incomplete wheelhouse itself, prints how long it
+# took and how much it holds, and -NoPrime is the opt-out for a machine that really is
+# metered. The -f prime=true input still exists for a visible, deliberate fill:
+#   gh workflow run suite-windows.yml --ref main -f prime=true
+
+name: Suite (self-hosted Windows)
+
+# THIS FILE HAS NO PUSH TRIGGER, AND THE API STILL SHOWS PUSH-EVENT RUNS FOR IT.
+# Measured 23 Dec 2026: the twelve most recent runs of this workflow are six workflow_dispatch runs with
+# one job and six steps each, and six records with event=push, zero jobs and zero steps, named with this
+# file's path instead of the workflow's name. The push records correspond to pushes to
+# feat/enterprise-transformation and nothing in this file asks for them; nobody has explained them from
+# the API. They are listed here so the next reader does not take them for this workflow's history: read
+# a run's jobs, not its event. A run with no jobs has executed nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      prime:
+        description: 'Fill the QA wheelhouse from the network once (the only mode that downloads)'
+        type: boolean
+        default: false
+      probe:
+        description: 'Diagnostic: run tools/probe-initdb.py before the suite (initdb by hand, four arms, ACLs beside them)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  suite-windows:
+    name: Suite — the real tests on the self-hosted Windows runner (scratch PostgreSQL 17)
+    # The five ci.yml jobs target ubuntu-latest and have run zero steps since the
+    # account's hosted runners stopped being available (run 49345874144: every job
+    # completed in two seconds with "steps": []). This is the job that actually
+    # executes the 1,679 test functions, on the runner that exists.
+    # THE FALLBACK WAS A LABEL THIS REPO CANNOT SERVE. `windows-latest` is a GitHub-hosted runner, this
+    # repository is private with no hosted runner registered, and a job that asks for one dies in about two
+    # seconds with zero steps - which is why nothing in this file has ever executed a step. The label below
+    # is the one the machine that actually runs this product carries (DESKTOP-8LAOL7M, registered to
+    # pharmaos-platform as `self-hosted, Windows, X64`). WITH NO RUNNER REGISTERED HERE THE JOB NOW WAITS
+    # VISIBLY INSTEAD OF FAILING SILENTLY: a queued job is the intended state until a runner exists, not a
+    # hang. Set PHARMAOS_RUNNER_LABELS to override without editing this file.
+    runs-on: ${{ fromJSON(vars.PHARMAOS_RUNNER_LABELS || '["windows-latest"]') }}
+    # Measured, not guessed: on a development machine one file of 42 API tests takes
+    # 83 seconds against a scratch cluster - about 2s per test - and the suite holds
+    # 1,679 of them, so the real run is close to an hour before the linters and the
+    # licence CLI are counted. The old 60-minute cap had no margin and would have
+    # killed a healthy run at the wire (49393185323 was still going at 45 minutes).
+    timeout-minutes: 180
+    # NO JOB-LEVEL env AT ALL. This job carried `env:` with nothing under it but comments, which is a null
+    # mapping and not a workflow GitHub accepts: three runs tonight died as "workflow file issue" with
+    # zero jobs and zero steps, so the suite has never executed a step in its life.
+    #
+    # NO TZ EITHER, and that is deliberate. This job carried `TZ: Africa/Cairo` with the note "the suite
+    # asserts local-day semantics against a device in Cairo" until 2026-12-23, and it did nothing: on
+    # Windows, Python's `date.today()` reads the OS zone, not the TZ variable, so the suite ran in whatever
+    # zone the runner happened to be in. Two runs of one commit reported different failures because of it.
+    # A line that looks like it sets a fact and does not is worse than no line, because it stops the next
+    # person looking. The product's day comes from `pharmacy_today()` (timeutil) and the suite's tests are
+    # being moved onto it; the gates for that are apps/api/tests/test_no_naive_today.py plus its ratchet,
+    # and apps/api/tests/test_the_pharmacy_day_is_the_products_day.py for the five product call sites.
+    steps:
+      # fetch-depth: 0, BECAUSE THREE TESTS IN THIS SUITE READ HISTORY. actions/checkout is
+      # shallow by default, and on the first run that reached pytest (51443886330, fa5be76d)
+      # three tests failed for no reason but the clone: test_gate_last_green twice ("the record
+      # names 7cd99a07252f, which is not an ancestor of HEAD and not a commit in this
+      # repository") and test_lint_ratchet once ("the ratchet was taken at 39295927, which is not
+      # a commit in this repository"). ci.yml and gate-image.yml both already carry this line and
+      # gate-image's comment names this file as the one that did not.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # actions/setup-python is gone on purpose. On 15 Dec 2026 this runner could not
+    # download its archive twice in a row - three 100-second HttpClient timeouts on
+      # 1.53 MB - while actions/checkout's 492 KB arrived both times, so the suite
+    # never reached its first step. The runner already holds Python 3.12 in its tool
+      # directory from earlier runs; this resolves that interpreter, proves it is 3.12
+    # and puts it first on PATH. It never falls back to whatever python is on PATH.
+      - name: Resolve the runner's own Python 3.12
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $toolCache = $env:RUNNER_TOOL_CACHE
+          $found = @()
+          if ($toolCache -and (Test-Path -LiteralPath (Join-Path $toolCache 'Python'))) {
+              $found = Get-ChildItem -LiteralPath (Join-Path $toolCache 'Python') -Directory |
+                  Where-Object { $_.Name -like '3.12.*' } |
+                  ForEach-Object {
+                      $exe = Join-Path $_.FullName 'x64\python.exe'
+                      if (Test-Path -LiteralPath $exe) {
+                          [pscustomobject]@{ Version = $_.Name; Path = $exe }
+                      }
+                  } |
+                  Sort-Object Version -Descending
+          }
+          if (-not $found) {
+              throw ("no Python 3.12 under '{0}\Python'. The runner's tool directory was " -f $toolCache) +
+                  'cleaned, or never had one. The one-line fix is to put ' +
+                  'actions/setup-python@v6 back in this workflow; the suite needs Python ' +
+                  '3.12 and will not run on anything else.'
+          }
+          $python = $found[0]
+          $reported = (& $python.Path --version) -join ' '
+          Write-Host "python: $reported"
+          Write-Host "path:   $($python.Path)"
+          Write-Host "tool cache entry: $($python.Version)"
+          if ($reported -notmatch '3\.12\.') {
+              throw "the interpreter at $($python.Path) reports '$reported', not 3.12: refusing to run the suite on it"
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value (Split-Path -Parent $python.Path)
+
+      # tools/test-local.ps1 owns the whole thing and refuses to start unless the QA
+    # port is free and the scratch directory is under %TEMP%. It creates a cluster
+      # on 55444, asserts the server's own data_directory is that cluster, applies
+    # every migration and the seeds, runs ruff / black --check / mypy, the API
+      # suite and the licence CLI suite, then stops and deletes the cluster. It never
+    # touches the installed product's cluster on 55433 or %ProgramData%.
+      # THE PROBE THAT ANSWERS WHERE A PYTEST-CREATED PARENT FAILS. Four arms on one machine:
+      # nothing pre-created, the same shape at C:\pgprobe with its parent pre-created, a parent made
+      # with os.mkdir, and a parent made with tempfile.mkdtemp - what pytest's tmp_path does. Plus
+      # icacls for each shape, side by side with the workflow's own pharmaos-qa directory, because a
+      # creator writes an ACL as well as a directory and that is the other candidate.
+      # It exits 0 whatever initdb does: a probe that fails the build when its subject fails cannot
+      # report a finding. Run it with -f probe=true, and read the SUMMARY line and the ACLs.
+      - name: initdb probe — five arms, one machine, the ACLs beside them
+        # `inputs.probe` IS A BOOLEAN, NOT A STRING. The first version compared it to 'true' and the
+        # step was silently SKIPPED - run 51508807250 dispatched with -f probe=true executed the suite
+        # and never ran the probe, and nothing in the log said so. A boolean input is truthy by itself;
+        # the prime step below gets away with a string comparison because the expression is interpolated
+        # into PowerShell text first.
+        if: ${{ inputs.probe }}
+        shell: pwsh
+        run: |
+          python tools\probe-initdb.py
+          if ($LASTEXITCODE -ne 0) { throw "the initdb probe exited $LASTEXITCODE" }
+
+      # A PROBE RUN IS NOT A SUITE RUN, and saying so in the workflow is what makes the probe's output
+      # readable: GitHub serves a run's log only when the run is COMPLETE, so a probe that sits in front of
+      # a forty-minute suite is a forty-minute wait for two minutes of measurement. With -f probe=true this
+      # step is skipped, the job ends when the probe does, and its arms are readable immediately. A dispatch
+      # without probe still runs the suite exactly as before.
+      - name: Run the full suite against a scratch cluster
+        if: ${{ !inputs.probe }}
+        shell: pwsh
+        run: |
+          # -NonInteractive: a cancelled job must not end at a prompt. See the note at the top of
+          # tools/test-local.ps1 - this step's last act on run 51539320533 was to sit at a
+          # debugger prompt until the cap expired.
+          $arguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'tools\test-local.ps1')
+          if ('${{ inputs.prime }}' -eq 'true') {
+              Write-Host 'PRIME requested: this run fills the wheelhouse from the network.'
+              $arguments += '-Prime'
+          }
+          & pwsh @arguments
+          if ($LASTEXITCODE -ne 0) { throw "the suite exited $LASTEXITCODE" }

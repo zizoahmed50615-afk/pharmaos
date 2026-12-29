@@ -1,0 +1,95 @@
+# THE MOBILE BUILD, IN ITS OWN WORKFLOW, AND ITS PATHS ARE A CLOSURE RATHER THAN A DIRECTORY.
+#
+# It was the `mobile-android` job inside ci.yml, so every push ran a 40-minute JDK/Android prebuild and
+# assembleDebug whether or not anything the mobile app depends on had changed. Moving it out is only worth
+# doing if the filter that decides when it runs is the DEPENDENCY CLOSURE and not `apps/mobile/**`:
+#
+#   apps/mobile/**            the app, its expo config and its local module (modules/pharmaos-device)
+#   pnpm-lock.yaml            a dependency change that reaches mobile without touching its source
+#   package.json, pnpm-workspace.yaml, .nvmrc
+#                             the workspace and the toolchain the install resolves against
+#   .github/workflows/mobile-android.yml
+#                             a change to this file must run itself
+#
+# ESTABLISHED BY READING THE IMPORTS, NOT BY GUESSING: apps/mobile/package.json depends on expo, react-native
+# and its own file: module, and nothing under apps/mobile imports @pharmaos/shared, @pharmaos/ui or
+# @pharmaos/db (grep for "@pharmaos" in the app finds only its own package name). So the three workspace
+# packages are NOT in the list - and if mobile starts importing one, the import is what adds it here, which is
+# why the closure is written down rather than implied.
+#
+# AND IT HAS NO INPUT FROM ANOTHER JOB: it checks out, installs, prebuilds, builds and uploads its own APK.
+# Nothing in ci.yml produces an artifact it reads, so the move cannot break it for a reason that looks like a
+# product defect.
+#
+# A WORKFLOW THAT DID NOT TRIGGER HAS NO VERDICT. On a commit that touches nothing in the closure this
+# workflow is NOT APPLICABLE, not green - and the project's green line says so in those words.
+name: Mobile Android
+
+# NIGHTLY ONLY, PLUS MANUAL DISPATCH. NO PATH FILTER, AND NO PUSH TRIGGER.
+#
+# The Android build is out of scope by the sequencing decision, so a push-triggered run proves that a component
+# nobody is working on still compiles - on every push, at double the CI cost. The obvious optimisation is a
+# `paths:` filter, and it is the wrong one: a filter is a hypothesis about a dependency graph that cannot be
+# fully known by reading imports. metro.config, tsconfig paths, gradle files, native linking, fonts, i18n JSON
+# pulled at build time and dynamic imports are all invisible to a grep of `import`, and a wrong hypothesis means
+# the workflow never fires and the break stays invisible for weeks. The filter would buy a smaller delay at the
+# cost of a silent failure mode, and for a component that is out of scope the smaller delay is worth nothing.
+#
+# So: one rule, no hypothesis, nothing to get wrong. When mobile work starts, the push trigger comes back with
+# the closure established properly - at that point the delay is worth paying for.
+#
+# WHAT THE NIGHTLY MEANS FOR PROOF: mobile's compile is the only proof that its own native modules work, and it
+# imports nothing from packages/shared, packages/ui or packages/db (a grep for "@pharmaos" in the app finds only
+# its own package name), so nothing else in the product loses its only compiler when this runs once a day. What
+# can be 24 hours stale is exactly one thing: whether the app still builds.
+#
+# AND A NIGHTLY NOBODY READS IS A LOG ENTRY, NOT A CONTROL. A red run at 02:17 that nobody opens is the defect
+# this repository spent a night on - a workflow that was right four times into silence. The verdict of this run
+# is reported to the maintainer's assistant, which reports it to him; that is the route, and it is written here
+# so the next person knows the nightly is watched rather than merely scheduled.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feat/enterprise-transformation' }}
+
+jobs:
+  mobile-android:
+    name: Mobile Android - prebuild / assembleDebug (JDK 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NODE_OPTIONS: '--no-deprecation'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: pnpm install --frozen-lockfile
+      - name: Prebuild the Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild -p android --clean
+      - name: Build debug APK
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pharmaos-mobile-debug-apk
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk

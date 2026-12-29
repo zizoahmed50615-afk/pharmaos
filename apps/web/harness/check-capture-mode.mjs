@@ -1,0 +1,252 @@
+// Capture-mode check: a frame may not move the page it is capturing.
+//
+// The invariant, not the artifact: measure a named set of rects, take the frame,
+// measure the same rects again, and fail if any edge moved. A sha256 of one known-bad
+// frame would catch that frame and nothing else; this catches any capture mode that
+// re-lays the page out, which is the property worth keeping.
+//
+// Four cases, and the gate only passes when every one of them behaves:
+//   A  viewport mode, document fits the viewport        -> rects must not move
+//   B  full-page mode, document taller than the viewport -> rects must not move
+//   C  the old capture-beyond-viewport mode, tall document -> rects MUST move
+//   D  the old mode, document fits the viewport           -> rects must not move
+// C is the negative control. If C stops moving, the hazard has gone or the probe has
+// stopped seeing it, and the gate exits 2 rather than claiming a pass it cannot prove.
+//
+// Usage: node harness/check-capture-mode.mjs [page] [--widths 390x844,1440x1000] [--plant-d-not-fit]
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { assertFreshBundle } from './bundle-fresh.mjs';
+import { captureFrame, captureFrameUnsafe, describeCapture } from './capture.mjs';
+
+assertFreshBundle();
+
+const argv = process.argv.slice(2);
+const widthArg = argv.indexOf('--widths');
+const sizes = (widthArg === -1 ? '390x844,1440x1000' : argv[widthArg + 1])
+  .split(',')
+  .map((s) => s.trim())
+  .map((s) => s.split('x').map(Number));
+const page =
+  argv.find((a, i) => !a.startsWith('--') && (widthArg === -1 || i !== widthArg + 1)) ?? 'catalog';
+const plant = argv.includes('--plant-d-not-fit');
+const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
+const OUT_DIR = '/tmp/capture-mode-check';
+mkdirSync(OUT_DIR, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function withTab(width, height, fn) {
+  const PORT = 9200 + Math.floor(Math.random() * 120);
+  const chrome = spawn(
+    process.env.CHROME ?? '/usr/bin/google-chrome-stable',
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      `--remote-debugging-port=${PORT}`,
+      `--window-size=${width},${height}`,
+      `file://${OUT}/page.html?theme=light&page=${page}`,
+    ],
+    { stdio: 'ignore' },
+  );
+  let ws;
+  for (let i = 0; i < 90; i += 1) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+      if (target) {
+        ws = new WebSocket(target.webSocketDebuggerUrl);
+        break;
+      }
+    } catch {
+      /* chrome is not listening yet */
+    }
+    await sleep(200);
+  }
+  if (!ws) {
+    chrome.kill();
+    throw new Error('no chrome target');
+  }
+  let id = 0;
+  const pending = new Map();
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const mine = ++id;
+      pending.set(mine, resolve);
+      ws.send(JSON.stringify({ id: mine, method, params }));
+    });
+  await new Promise((r) => ws.addEventListener('open', r));
+  ws.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      pending.get(message.id)(message.result);
+      pending.delete(message.id);
+    }
+  });
+  await send('Runtime.enable');
+  await send('Page.enable');
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width < 500,
+  });
+  await sleep(2000);
+  try {
+    return await fn({ send, width, height });
+  } finally {
+    chrome.kill();
+  }
+}
+
+// A document taller than the viewport, built from the page's own content rather than
+// from a fake: the app shell is h-screen, so the document only grows when something
+// outside the shell does. This is the condition the full-page mode exists for.
+const TALL = `(() => {
+  const spacer = document.createElement('div');
+  spacer.setAttribute('data-capture-mode-spacer', '');
+  spacer.style.cssText = 'height:1200px;width:1px';
+  document.body.appendChild(spacer);
+  return document.documentElement.scrollHeight;
+})()`;
+
+let bad = 0;
+let controlFired = false;
+let dMeasured = 0;
+let dNotMeasured = 0;
+
+for (const [width, height] of sizes) {
+  // A: viewport mode, document fits
+  const a = await withTab(width, height, async ({ send }) => {
+    const record = await captureFrame({
+      send,
+      width,
+      height,
+      fullPage: false,
+      write: (b) => writeFileSync(`${OUT_DIR}/${page}-${width}x${height}-A.png`, b),
+    });
+    return record;
+  });
+  console.log(
+    `A  ${width}x${height} viewport, fits: ${describeCapture(a)}, moved ${a.moved.length}`,
+  );
+  for (const m of a.moved) console.log(`     ${m.rect}.${m.edge} ${m.before} -> ${m.after}`);
+  if (a.moved.length) bad += 1;
+
+  // B: full-page mode with a document taller than the viewport
+  const b = await withTab(width, height, async ({ send }) => {
+    const tall = (await send('Runtime.evaluate', { expression: TALL, returnByValue: true })).result
+      .value;
+    await sleep(300);
+    const record = await captureFrame({
+      send,
+      width,
+      height,
+      fullPage: true,
+      write: (bytes) => writeFileSync(`${OUT_DIR}/${page}-${width}x${height}-B.png`, bytes),
+    });
+    return { ...record, tallDocument: tall };
+  });
+  console.log(
+    `B  ${width}x${height} full-page, document ${b.tallDocument}px: ${describeCapture(b)}, shutter moved ${b.moved.length}, growth moved ${b.growthMoved.length} (declared)`,
+  );
+  for (const m of b.growthMoved)
+    console.log(`     growth  ${m.rect}.${m.edge} ${m.before} -> ${m.after}`);
+  for (const m of b.moved)
+    console.log(`     SHUTTER ${m.rect}.${m.edge} ${m.before} -> ${m.after}`);
+  if (b.moved.length) bad += 1;
+
+  // C: the old mode with a document taller than the viewport - must move
+  const c = await withTab(width, height, async ({ send }) => {
+    await send('Runtime.evaluate', { expression: TALL, returnByValue: true });
+    await sleep(300);
+    const record = await captureFrameUnsafe({
+      send,
+      write: (bytes) => writeFileSync(`${OUT_DIR}/${page}-${width}x${height}-C.png`, bytes),
+    });
+    return record;
+  });
+  console.log(
+    `C  ${width}x${height} capture-beyond-viewport, tall document (negative control), moved ${c.moved.length}`,
+  );
+  for (const m of c.moved) console.log(`     ${m.rect}.${m.edge} ${m.before} -> ${m.after}`);
+  if (c.moved.length) controlFired = true;
+  else
+    console.log(
+      '     the control did not fire at this width: the old mode did not move the page here (mobile emulation paints overlay scrollbars, which take no layout space)',
+    );
+
+  // D: the old mode with a document that fits. The label is conditional: read the document and
+  // CDP's content size first, and do not call a tall document a fit-case merely because this block
+  // did not plant a spacer. An inapplicable case is NOT MEASURED, never a shutter finding.
+  const d = await withTab(width, height, async ({ send }) => {
+    if (plant) await send('Runtime.evaluate', { expression: TALL, returnByValue: true });
+    const layout = await send('Page.getLayoutMetrics');
+    const measured = await send('Runtime.evaluate', {
+      expression: `({
+        scrollHeight: document.documentElement.scrollHeight,
+        clientHeight: document.documentElement.clientHeight,
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      })`,
+      returnByValue: true,
+    });
+    const documentMetrics = measured?.result?.value;
+    const cssContentSize = layout?.cssContentSize ?? layout?.contentSize ?? null;
+    if (!documentMetrics)
+      throw new Error('D precondition could not read documentElement dimensions');
+    if (documentMetrics.scrollHeight > height) {
+      return { applicable: false, documentMetrics, cssContentSize };
+    }
+    const record = await captureFrameUnsafe({
+      send,
+      write: (bytes) => writeFileSync(`${OUT_DIR}/${page}-${width}x${height}-D.png`, bytes),
+    });
+    return { ...record, applicable: true, documentMetrics, cssContentSize };
+  });
+  if (!d.applicable) {
+    dNotMeasured += 1;
+    console.log(
+      `D  ${width}x${height} NOT MEASURED - document.scrollHeight ${d.documentMetrics.scrollHeight}px ` +
+        `exceeds viewport ${height}px; cssContentSize ${JSON.stringify(d.cssContentSize)}, ` +
+        `documentElement clientWidth/scrollWidth ${d.documentMetrics.clientWidth}/${d.documentMetrics.scrollWidth}. ` +
+        'The fit precondition is false, so this is not a shutter finding.',
+    );
+  } else {
+    dMeasured += 1;
+    console.log(
+      `D  ${width}x${height} capture-beyond-viewport, document fits ` +
+        `(scrollHeight ${d.documentMetrics.scrollHeight} <= ${height}, ` +
+        `cssContentSize ${JSON.stringify(d.cssContentSize)}, ` +
+        `documentElement clientWidth/scrollWidth ${d.documentMetrics.clientWidth}/${d.documentMetrics.scrollWidth}), ` +
+        `moved ${d.moved.length}`,
+    );
+    for (const m of d.moved) console.log(`     ${m.rect}.${m.edge} ${m.before} -> ${m.after}`);
+    if (d.moved.length) bad += 1;
+  }
+}
+
+console.log('');
+if (bad > 0) {
+  console.log(`FAIL: ${bad} case(s) moved the page under the shutter`);
+  process.exit(1);
+}
+if (!controlFired) {
+  console.log(
+    'INCONCLUSIVE: the safe cases held, but the negative control did not fire, so this run does not prove the check can fail',
+  );
+  process.exit(2);
+}
+if (dMeasured === 0) {
+  console.log(
+    `INCONCLUSIVE: D's fit-case was not measured at any requested width (${dNotMeasured} inapplicable); ` +
+      'the safe shutter cases and negative control cannot prove this case.',
+  );
+  process.exit(2);
+}
+console.log(
+  `PASS: no safe case moved the page, and the old mode was seen moving it; D measured ${dMeasured}, not measured ${dNotMeasured}`,
+);
+process.exit(0);

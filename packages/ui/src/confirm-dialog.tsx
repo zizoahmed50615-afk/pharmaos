@@ -1,0 +1,70 @@
+'use client';
+
+import * as React from 'react';
+
+import { Button } from './button';
+import { Modal } from './modal';
+
+export interface ConfirmDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  message: React.ReactNode;
+  confirmLabel: string;
+  cancelLabel: string;
+  /** Busy state — both buttons disable while the confirmed mutation runs. */
+  pending?: boolean;
+  /** Default true: irreversible actions confirm with the danger button. */
+  danger?: boolean;
+}
+
+/**
+ * App-standard confirmation for irreversible actions (CLAUDE.md UX rule:
+ * never the browser's alert/confirm/prompt). A thin, label-injected wrapper
+ * over Modal — labels come from callers so this package stays i18n-free.
+ * (Phase 0b: gains an overlay registry so nested dialogs scope Escape to the
+ * topmost layer.)
+ */
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  message,
+  confirmLabel,
+  cancelLabel,
+  pending,
+  danger = true,
+}: ConfirmDialogProps) {
+  return (
+    // No closeLabel: the footer below already carries the dismiss action, and the
+    // Modal's own rule says a dialog with a footer dismiss does not need a second
+    // one. Rendered here it also sat at the same x as the x of whatever dialog
+    // opened it, so two identical glyphs closed two different things.
+    <Modal open={open} onClose={onClose} title={title} className="max-w-md">
+      <div className="space-y-4">
+        <div className="text-sm leading-relaxed text-ink">{message}</div>
+        {/* THE ACTIONS DECLARE THEMSELVES, ONCE FOR EVERY CONFIRM DIALOG IN THE PRODUCT.
+            check:dialog-reach scores only a container carrying data-dialog-actions; without it a panel with
+            controls and no declared bar is a FAIL, and without the marker the check cannot tell a dialog whose
+            actions are in a footer from one whose actions are loose in the body. Declared here rather than in
+            each caller: this primitive draws the footer for every ConfirmDialog, and a contract repeated in
+            thirty files is a contract thirty files can each get wrong. */}
+        <div data-dialog-actions="" className="flex justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+            {cancelLabel}
+          </Button>
+          <Button
+            type="button"
+            variant={danger ? 'danger' : 'primary'}
+            onClick={onConfirm}
+            disabled={pending}
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

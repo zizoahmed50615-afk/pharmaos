@@ -1,0 +1,39 @@
+I opened every image.
+
+```json
+{
+  "verdict": "It reads like a draft: the cards do not match and the yearly price is hidden behind a tiny link.",
+  "findings": [
+    {
+      "criterion": "clarity",
+      "severity": "high",
+      "evidence": "pricing-desktop.png, top right",
+      "defect": "The monthly/yearly switch is an 11px grey link.",
+      "fix": "Make it a visible toggle above the cards."
+    },
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-mobile.png",
+      "defect": "Cards have three different heights and button sizes.",
+      "fix": "Equalise."
+    },
+    {
+      "criterion": "trust",
+      "severity": "low",
+      "evidence": "pricing-desktop.png",
+      "defect": "Logos are low contrast.",
+      "fix": "Darken."
+    }
+  ],
+  "scores": {
+    "clarity": 5,
+    "layout": 6,
+    "trust": 6,
+    "overall": 6
+  },
+  "strengths": [
+    "Prices are large and easy to read."
+  ]
+}
+```

@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <title>PharmaOS - الإعداد الأول</title>
+    <style>
+      /*
+       * This page renders before the app exists, so it cannot read the app's tokens. It carries its
+       * own token block instead - the values are the app's own where they overlap
+       * (apps/web/src/app/globals.css) - with a dark value for every colour, and reads
+       * var(--token) everywhere below it. The print block re-declares the tokens to their light
+       * values, because a form printed from a dark screen still goes on white paper.
+       */
+      :root {
+        color-scheme: light dark;
+        --page-bg: #f5f7fa;
+        --panel: #ffffff;
+        --text: #1a2332;
+        --text-muted: #5a6a7e;
+        --ink: #334155;
+        --border: #ccd4de;
+        --border-strong: #334155;
+        --primary: #0e7c66;
+        --on-primary: #ffffff;
+        --primary-disabled: #9ab5af;
+        --ok: #0e7c66;
+        --danger: #b3261e;
+        --warn-bg: #fff7e6;
+        --warn-border: #f0d8a8;
+        --code-bg: #0f1b2d;
+        --code-text: #7ef0c8;
+        --secondary-bg: #eef2f6;
+        --action: #1e3a5f;
+        --link: #1e3a5f;
+        --shadow-card: rgba(0, 0, 0, 0.08);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-bg: #0b1220;
+          --panel: #111827;
+          --text: #e5e7eb;
+          --text-muted: #b6c2d1;
+          --ink: #cbd5e1;
+          --border: #334155;
+          --border-strong: #475569;
+          --primary-disabled: #24544a;
+          --ok: #34d399;
+          --danger: #f87171;
+          --warn-bg: #2a2007;
+          --warn-border: #78350f;
+          --code-bg: #0b1220;
+          --secondary-bg: #1a2338;
+          --link: #93c5fd;
+          --shadow-card: rgba(0, 0, 0, 0.5);
+        }
+      }
+
+
+      body {
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        background: var(--page-bg);
+        margin: 0;
+        padding: 24px;
+        color: var(--text);
+      }
+      .card {
+        max-width: 520px;
+        margin: 24px auto;
+        background: var(--panel);
+        border-radius: 12px;
+        padding: 28px;
+        box-shadow: 0 2px 12px var(--shadow-card);
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 6px;
+      }
+      p.hint {
+        color: var(--text-muted);
+        font-size: 13px;
+        margin: 0 0 18px;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        margin: 12px 0 4px;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 9px 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 14px;
+        /* A native field keeps the platform's white box unless it is told otherwise, and a white
+           field on a dark card is the one part of the form that still looks like the light theme. */
+        background: var(--panel);
+        color: var(--text);
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+      }
+      .row > div {
+        flex: 1;
+      }
+      button {
+        margin-top: 20px;
+        width: 100%;
+        padding: 11px;
+        background: var(--primary);
+        color: var(--panel);
+        border: 0;
+        border-radius: 8px;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      button:disabled {
+        background: var(--primary-disabled);
+      }
+      .step {
+        display: none;
+      }
+      .step.active {
+        display: block;
+      }
+      .key {
+        background: var(--code-bg);
+        color: var(--code-text);
+        padding: 12px;
+        border-radius: 8px;
+        font-family: monospace;
+        font-size: 11px;
+        word-break: break-all;
+        direction: ltr;
+        text-align: left;
+      }
+      .warn {
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        margin-top: 12px;
+      }
+      .err {
+        color: var(--danger);
+        font-size: 13px;
+        margin-top: 10px;
+        min-height: 16px;
+      }
+      .ok {
+        color: var(--ok);
+        font-weight: 700;
+      }
+      .actions-row {
+        display: flex;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .actions-row button {
+        margin-top: 0;
+        flex: 1;
+        background: var(--action);
+        font-size: 13px;
+        padding: 9px;
+      }
+      .actions-row button.secondary {
+        background: var(--secondary-bg);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .print-only {
+        display: none;
+      }
+      @media print {
+        :root {
+          /* Printed on white paper, whatever the screen is wearing. */
+          --page-bg: #ffffff;
+          --panel: #ffffff;
+          --text: #1a2332;
+          --border-strong: #334155;
+          --ink: #334155;
+          --code-bg: #f8fafc;
+          --code-text: #0f172a;
+        }
+        body {
+          background: var(--panel);
+          padding: 0;
+        }
+        .card {
+          box-shadow: none;
+          border: 2px solid var(--text);
+          max-width: 100%;
+          margin: 0;
+        }
+        .no-print {
+          display: none !important;
+        }
+        .print-only {
+          display: block;
+          font-size: 12px;
+          color: var(--ink);
+          margin-bottom: 12px;
+        }
+        .key {
+          background: var(--code-bg);
+          color: var(--code-text);
+          border: 1px solid var(--border-strong);
+          font-size: 14px;
+          letter-spacing: 0.5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <!-- STEP 1: the pharmacy identity (admin + branch) -->
+      <div class="step active" id="step1">
+        <h1>مرحباً بك في PharmaOS</h1>
+        <p class="hint">
+          إعداد لمرة واحدة: أنشئ مالك النظام وفرع الصيدلية. البيانات تبقى على هذا الجهاز.
+        </p>
+        <label>اسم المستخدم (مالك النظام)</label>
+        <input id="username" placeholder="owner" autocomplete="off" />
+        <label>الاسم الكامل</label>
+        <input id="fullName" placeholder="د. محمد أحمد" />
+        <div class="row">
+          <div>
+            <label>كلمة مرور المالك</label>
+            <input id="password" type="password" placeholder="8+ أحرف، حرف كبير، رقم، رمز" />
+          </div>
+          <div>
+            <label>تأكيد كلمة المرور</label>
+            <input id="password2" type="password" />
+          </div>
+        </div>
+        <label>اسم الفرع</label>
+        <input id="branchName" placeholder="صيدلية النور - فرع المركز" />
+        <label>كلمة مرور ويندوز (لتسجيل النسخ الاحتياطي التلقائي حتى بدون تسجيل دخول)</label>
+        <input id="winPassword" type="password" autocomplete="off" />
+        <p class="hint">
+          لا تُخزَّن كلمة مرور ويندوز: تُستخدم مرة واحدة لتسجيل مهمة النسخ الاحتياطي اليومي (02:00)
+          باسم حسابك، ثم تُحذف من الذاكرة.
+        </p>
+        <div class="err" id="err1"></div>
+        <button id="btn1">إنشاء وإنهاء الإعداد</button>
+        <button
+          id="btnRestoreSetup"
+          style="background: none; color: var(--link); font-size: 13px; margin-top: 8px"
+        >
+          لدي نسخة احتياطية — استعادة البيانات من نسخة
+        </button>
+        <button
+          id="btnSkip"
+          style="background: none; color: var(--ok); font-size: 13px; margin-top: 4px"
+        >
+          لدي حساب بالفعل — تخطي إلى تسجيل الدخول
+        </button>
+      </div>
+
+      <!-- STEP 2: the backup recovery key, shown ONCE -->
+      <div class="step" id="step2">
+        <h1>مفتاح استعادة النسخ الاحتياطي (PharmaOS)</h1>
+        <div class="print-only" id="printMeta"></div>
+        <p class="hint">
+          اطبع هذا المفتاح أو اكتبه على ورقة واحفظها في مكان آمن <b>خارج الجهاز</b>. بدونه لا يمكن
+          استعادة النسخ الاحتياطية إذا تعطّل الجهاز.
+        </p>
+        <div class="key" id="backupKey">...</div>
+        <div class="actions-row no-print">
+          <button type="button" id="btnPrintKey">طباعة المفتاح</button>
+          <button type="button" id="btnCopyKey" class="secondary">نسخ المفتاح</button>
+        </div>
+        <div class="warn" id="tasksWarn" style="display: none"></div>
+        <div class="warn">
+          يمكنك أيضاً إعادة عرضه وطباعته لاحقاً من الإعدادات ← إدارة النسخ الاحتياطي بكلمة مرور
+          المالك.
+        </div>
+        <div class="err" id="err2"></div>
+        <button id="btn2" class="no-print">حفظته - إنهاء الإعداد</button>
+      </div>
+
+      <!-- STEP 3: done -->
+      <div class="step" id="step3">
+        <h1 class="ok" id="doneTitle">تم الإعداد بنجاح ✓</h1>
+        <p class="hint" id="doneHint">
+          سيُفتح النظام الآن. النسخ الاحتياطي اليومي وتصريف طوابير الامتثال مسجّلان تلقائياً.
+        </p>
+      </div>
+    </div>
+
+    <script>
+      const api = window.pharmaosSetup;
+      const $ = (id) => document.getElementById(id);
+
+      $('btn1').onclick = async () => {
+        $('err1').textContent = '';
+        const username = $('username').value.trim();
+        const fullName = $('fullName').value.trim();
+        const password = $('password').value;
+        const password2 = $('password2').value;
+        const branchName = $('branchName').value.trim();
+        const winPassword = $('winPassword').value;
+        if (!username || !fullName || !branchName) {
+          $('err1').textContent = 'أكمل جميع الحقول.';
+          return;
+        }
+        if (password !== password2) {
+          $('err1').textContent = 'كلمتا المرور غير متطابقتين.';
+          return;
+        }
+        $('btn1').disabled = true;
+        $('btn1').textContent = 'جارٍ الإنشاء...';
+        try {
+          const result = await api.completeSetup({
+            username,
+            fullName,
+            password,
+            branchName,
+            winPassword,
+          });
+          if (!result.ok) throw new Error(result.error || 'فشل الإعداد');
+          $('step1').classList.remove('active');
+          $('step2').classList.add('active');
+          $('backupKey').textContent = result.backupKey;
+          $('printMeta').textContent =
+            'الفرع: ' + branchName + ' — تاريخ الإنشاء: ' + new Date().toLocaleString('ar-EG');
+          if (result.tasksWarning) {
+            const w = $('tasksWarn');
+            w.style.display = 'block';
+            // The technical detail is Latin text inside an Arabic sentence, so it goes on its
+            // own left-to-right line: without that the parentheses land on the wrong side and
+            // the message reads as if the failure were part of the sentence's grammar.
+            w.innerHTML =
+              'تنبيه: لم تُسجَّل المهام المجدولة، ومنها تصريف الإيصالات إلى مصلحة الضرائب. ' +
+              'الإيصالات ستُطبع، لكن لن يُرسَل أي إيصال إلى المصلحة حتى تُسجَّل هذه المهمة.' +
+              '<br><span dir="ltr" style="font-family:monospace;font-size:11px">' +
+              String(result.tasksWarning).replace(/[<>&]/g, function (c) {
+                return c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;';
+              }) +
+              '</span>';
+          }
+          if (result.tasksOk === false) {
+            // A device whose scheduled tasks are missing cannot issue a legal receipt: the
+            // compliance drain is the only thing that submits e-receipts to the Tax Authority.
+            // A completion screen that says "done" over that is the worst state the product can
+            // be in, so the heading itself stops claiming success.
+            const title = $('doneTitle');
+            title.className = 'err';
+            title.textContent = 'الإعداد لم يكتمل: المهام المجدولة غير مسجّلة';
+            $('doneHint').textContent =
+              'النظام سيعمل، والإيصالات ستُطبع، لكن لن يُرسَل أي إيصال إلى مصلحة الضرائب حتى ' +
+              'تُسجَّل المهمة المجدولة. أعد تشغيل البرنامج لتسجيلها تلقائياً، وإن تكرر ذلك ' +
+              'راجع صفحة «صحة النظام»، ففيها تنبيه يظهر ما دامت الإيصالات لا تصل.';
+          }
+        } catch (e) {
+          $('err1').textContent = e.message || String(e);
+          $('btn1').disabled = false;
+          $('btn1').textContent = 'إنشاء وإنهاء الإعداد';
+        }
+      };
+
+      $('btnPrintKey').onclick = () => {
+        window.print();
+      };
+
+      $('btnCopyKey').onclick = async () => {
+        const key = $('backupKey').textContent || '';
+        if (!key || key === '...') return;
+        try {
+          await navigator.clipboard.writeText(key.trim());
+          $('btnCopyKey').textContent = 'تم النسخ ✓';
+          setTimeout(() => {
+            $('btnCopyKey').textContent = 'نسخ المفتاح';
+          }, 2000);
+        } catch {
+          $('err2').textContent = 'تعذر النسخ التلقائي — استخدم زر الطباعة أو حدد النص يدوياً.';
+        }
+      };
+
+      $('btnRestoreSetup').onclick = async () => {
+        if (!api.openRecovery) return;
+        $('btnRestoreSetup').disabled = true;
+        $('btnRestoreSetup').textContent = 'جارٍ فتح نافذة الاستعادة...';
+        try {
+          const result = await api.openRecovery();
+          if (result && !result.ok) throw new Error(result.error || 'تعذر فتح الاستعادة');
+        } catch (e) {
+          $('err1').textContent = e.message || String(e);
+          $('btnRestoreSetup').disabled = false;
+          $('btnRestoreSetup').textContent = 'لدي نسخة احتياطية — استعادة البيانات من نسخة';
+        }
+      };
+
+      $('btn2').onclick = async () => {
+        const result = await api.finishSetup();
+        if (!result.ok) {
+          $('err2').textContent = result.error;
+          return;
+        }
+        $('step2').classList.remove('active');
+        $('step3').classList.add('active');
+        setTimeout(() => window.close(), 1500);
+      };
+
+      $('btnSkip').onclick = async () => {
+        $('err1').textContent = '';
+        $('btnSkip').disabled = true;
+        $('btnSkip').textContent = 'جارٍ التحقق...';
+        try {
+          const result = await api.skipSetup();
+          if (!result.ok) throw new Error(result.error || 'تعذر التخطي');
+          // The main window (login) opens next; this wizard closes itself.
+        } catch (e) {
+          $('err1').textContent = e.message || String(e);
+          $('btnSkip').disabled = false;
+          $('btnSkip').textContent = 'لدي حساب بالفعل — تخطي إلى تسجيل الدخول';
+        }
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,62 @@
+{
+  "mode": "compare",
+  "round": "3",
+  "judges": {
+    "gemini": {
+      "better": {
+        "clarity": "new",
+        "layout": "kept",
+        "trust": "same",
+        "overall": "kept"
+      },
+      "why": "A is clearer on a laptop, but on the phone its grid is cut off at the right edge, and half of a pricing page's visitors are on a phone.",
+      "saw": {
+        "A": "new",
+        "B": "kept"
+      },
+      "regressionsInNew": 1
+    },
+    "gpt": {
+      "better": {
+        "clarity": "new",
+        "layout": "same",
+        "trust": "same",
+        "overall": "new"
+      },
+      "why": "B adds a short grid that shows what each plan includes; A leaves me guessing what Pro adds.",
+      "saw": {
+        "A": "kept",
+        "B": "new"
+      },
+      "regressionsInNew": 0
+    },
+    "grok": {
+      "better": {
+        "clarity": "new",
+        "layout": "same",
+        "trust": "same",
+        "overall": "new"
+      },
+      "why": "A lets me compare features row by row without losing the cards.",
+      "saw": {
+        "A": "new",
+        "B": "kept"
+      },
+      "regressionsInNew": 0
+    }
+  },
+  "noVerdict": {},
+  "regressionsInNew": [
+    {
+      "judge": "gemini",
+      "evidence": "pricing-mobile.png",
+      "what": "The feature grid is cut off at the right edge and the whole page scrolls sideways."
+    }
+  ],
+  "picks": {
+    "new": 2,
+    "kept": 1,
+    "same": 0
+  },
+  "preferred": "new"
+}

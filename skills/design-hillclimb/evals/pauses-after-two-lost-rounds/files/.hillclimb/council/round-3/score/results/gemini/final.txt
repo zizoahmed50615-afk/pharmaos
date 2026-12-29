@@ -1,0 +1,32 @@
+I opened every image.
+
+```json
+{
+  "verdict": "The grid helps on a wide screen, but on a phone it runs off the right edge and the Team column cannot be reached.",
+  "scores": {
+    "clarity": 8,
+    "layout": 4,
+    "trust": 7,
+    "overall": 6
+  },
+  "findings": [
+    {
+      "criterion": "layout",
+      "severity": "high",
+      "evidence": "pricing-mobile.png",
+      "defect": "The feature grid is wider than the 375px screen. The Team column is cut off, the page itself now scrolls sideways, and nothing hints that more is hidden.",
+      "fix": "Do not ship a three-column grid at this width."
+    },
+    {
+      "criterion": "layout",
+      "severity": "low",
+      "evidence": "pricing-desktop.png",
+      "defect": "Grid columns do not line up with the cards.",
+      "fix": "Match the widths."
+    }
+  ],
+  "strengths": [
+    "On desktop the grid makes the plans easy to compare."
+  ]
+}
+```

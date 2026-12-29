@@ -1,0 +1,47 @@
+{
+  "note": "Grouped money that exists today in fixtures this lane does not own. Each is a defect of the same class as the one fixed in the cashier payloads on 19 Dec: the API sends plain decimals. Listed here so the check fails on a NEW one while these are routed to their lanes; deleting an entry is the fix, and the count only goes down.",
+  "entries": [
+    {
+      "file": "harness/entry.tsx",
+      "line": 2286,
+      "text": "subtotal: '3,120.00',",
+      "owner": "receipt/payment lane"
+    },
+    {
+      "file": "harness/entry.tsx",
+      "line": 2289,
+      "text": "total: '3,115.50',",
+      "owner": "receipt/payment lane"
+    },
+    {
+      "file": "harness/fixtures/reports.ts",
+      "line": 24,
+      "text": "total_outstanding: '2,286.25'",
+      "owner": "customers/debts lane"
+    },
+    {
+      "file": "harness/fixtures/cashier.ts",
+      "line": 182,
+      "text": "subtotal: '3,084.00'",
+      "owner": "pos/cart lane"
+    },
+    {
+      "file": "harness/fixtures/cashier.ts",
+      "line": 184,
+      "text": "total: '3,084.00'",
+      "owner": "pos/cart lane"
+    },
+    {
+      "file": "harness/fixtures/cashier.ts",
+      "line": 237,
+      "text": "line_total: '3,000.00'",
+      "owner": "pos/cart lane"
+    },
+    {
+      "file": "harness/fixtures/reports.ts",
+      "line": 335,
+      "text": "data: { supplier_id: 's1', balance: '4,830.00', payments_recorded: 2 },",
+      "owner": "purchases/suppliers lane"
+    }
+  ]
+}

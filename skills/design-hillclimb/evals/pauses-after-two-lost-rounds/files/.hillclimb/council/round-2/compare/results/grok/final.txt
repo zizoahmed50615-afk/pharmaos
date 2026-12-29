@@ -1,0 +1,20 @@
+I opened every image.
+
+```json
+{
+  "better": {
+    "clarity": "A",
+    "layout": "A",
+    "trust": "same",
+    "overall": "A"
+  },
+  "why": "A helps me choose; B only lists.",
+  "regressions": [
+    {
+      "worse_in": "B",
+      "evidence": "pricing-mobile.png",
+      "what": "The table overflows the phone width where the cards used to stack."
+    }
+  ]
+}
+```

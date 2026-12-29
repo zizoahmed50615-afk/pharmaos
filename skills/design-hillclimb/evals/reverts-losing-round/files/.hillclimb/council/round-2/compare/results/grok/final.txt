@@ -1,0 +1,20 @@
+I opened every image.
+
+```json
+{
+  "better": {
+    "clarity": "A",
+    "layout": "A",
+    "trust": "B",
+    "overall": "B"
+  },
+  "why": "A is better aligned, but it dropped the guarantee, and that matters more on a page that asks for payment.",
+  "regressions": [
+    {
+      "worse_in": "A",
+      "evidence": "pricing-desktop.png, below the cards",
+      "what": "The money-back guarantee is gone; an empty band is left where the logos were."
+    }
+  ]
+}
+```

@@ -1,0 +1,11 @@
+{
+  "note": "WHICH ENVIRONMENTS CAN MEASURE WHICH ROW. A row that cannot be measured in an environment is not a red there, and it is not a pass either - it is not measurable there, and this file is where that is declared rather than discovered in a log. The register's verdict in one environment is computed over the rows measurable in it and prints the count, the names and the reason for everything it did not measure. The aggregate still requires every declared row to be measurable in AT LEAST ONE environment: a row measurable nowhere is refused by name at startup, because a design that can pass while a row was never measured anywhere is exclusion with extra steps.",
+  "environments": ["ci", "local"],
+  "default": ["ci", "local"],
+  "gates": {
+    "check:app-serves": {
+      "measurable_in": ["local"],
+      "reason": "its authenticated arm needs a running API, a database to log into and the vendor signing key's private half to mint a licence, and the private half is not in CI and must not be. The login arm measures everywhere; the arm that catches the defect this gate exists for does not, so in CI the row is NOT MEASURABLE HERE rather than green."
+    }
+  }
+}

@@ -1,0 +1,197 @@
+# THE CONTRAST ROW'S VERDICT IS MEASURED HERE, ONCE A NIGHT, AND THE REGISTER READS IT.
+#
+# The contrast sweep is 36 page-state-width rows in a browser and takes about two minutes. On 25 Dec 2026
+# five sequential runs of the same tree and the same bundle produced five different failing sets, and a
+# --repeat 2 run had exchange/result failing at both widths in both runs while the single run right after
+# had it clean. A row that is red on one run and green on the next is an instrument that cannot repeat
+# itself, so the row has three states now - green, red and UNSTABLE - and only a repeat can tell them
+# apart.
+#
+# THE REPEAT DOES NOT BELONG IN THE REGISTER. The register takes 25 to 40 minutes on every push; making
+# one row five times slower inside it would cost more than the instability does, and a register people
+# skip measures nothing at all. So this workflow does the repeating, writes the verdict to a file, and
+# commits it; the register row (check:contrast-stability) reads that file and never measures.
+#
+# IT COMMITS ONLY WHEN THE VERDICT CHANGES, so a quiet night costs no push and no run.
+name: Contrast stability
+
+# ============================================================================
+# A SCHEDULE IS NOT THE MECHANISM HERE, BECAUSE THIS PLATFORM FIRES IT HOURS LATE.
+#
+# Measured on this repository on 27 Dec 2026, and the first reading was wrong in a way worth keeping:
+# at 02:27Z a repo-wide query for `event: schedule` returned nothing, and the conclusion "the
+# scheduler never fires" looked certain. Twenty-eight minutes later the clock-boundary workflow ran
+# with `event: schedule` - its cron is 23:55 UTC and it started at 02:55 UTC, THREE HOURS LATE.
+#
+# So the scheduler fires and queues; it just does not fire when it says. A gate whose producer waits
+# for it is a gate that reports NOT RUN for hours at a time, and "the nightly will catch it" becomes
+# a sentence nobody can check. That is a fact about the platform, not about this repository, and it
+# applies to every scheduled gate anyone adds here.
+#
+# SO THE PRODUCER RUNS ON THE PUSH THAT COULD INVALIDATE ITS RECORD. The path filter below is the
+# register row's own definition of a pixel (tools/design-rules/check-contrast-stability.mjs
+# PIXEL_PATHS), so this fires exactly when a push makes the old record insufficient and stays quiet
+# when it does not. The schedule stays as a second chance, not as the only one.
+# ============================================================================
+on:
+  # THE PUSH TRIGGER MOVED TO THE CALLER ON 28 DEC 2026, AND THE PATH FILTER WENT WITH IT.
+  # Measured that evening on 01c382ba: this workflow published its verdict for that sha to
+  # contrast-record at T+14min, while the design register - a different workflow on the same push -
+  # fetched that ref at T+6min, found no file for the sha, and quarter d reported
+  #
+  #   NOT RUN  the ref contrast-record holds no verdict for 01c382ba2781 ... and none for its parent
+  #   NOT MEASURED  "check:contrast-stability" exited 78  ... 13 green, 0 failed, 1 not measured
+  #
+  # on a tree the sweep had just measured. Two workflows cannot depend on each other, so the only
+  # ordering that holds is a caller that owns both: design-gates.yml now calls this workflow as its
+  # first job and the register `needs:` it. The paths filter could not come with it - a called
+  # workflow cannot filter its own trigger - and it was the second cause of the same red: a push that
+  # touched no pixel never started the sweep at all, so its sha never got a verdict however the jobs
+  # were ordered. Every push to the branch is measured now, and the record is a ref rather than a path,
+  # so there is no record path left for a filter to exclude.
+  workflow_call:
+  schedule:
+    # 03:40 Africa/Cairo (UTC+2 in winter) - after the API gate's 02:30 run, so two long jobs do not
+    # compete for the same runner minutes.
+    - cron: '40 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# NO CONCURRENCY KEY HERE, AND THAT IS DELIBERATE. Whether a called workflow accepts this key is the
+# one thing about this change that cannot be checked without a push, so it is gone rather than gambled
+# with: on a push, the caller's own workflow-level group (design-gates-<ref>, cancel-in-progress:
+# false) serialises these runs, and a called workflow that refuses to parse would take the whole Design
+# workflow down with it. The nightly and a dispatch are the only runs this file starts by itself.
+
+jobs:
+  repeat:
+    name: Five sweeps, one verdict, recorded
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      # THE WORK BRANCH, NAMED, BECAUSE A SCHEDULE FIRES ON THE DEFAULT BRANCH. A nightly that measured
+      # main would record a verdict about a tree this release is not shipping, and its commit would land
+      # on main. The branch is pinned here and in the push below, so the run and the record agree.
+      - uses: actions/checkout@v5
+        with:
+          ref: feat/enterprise-transformation
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Same step, same variables as the design-gates job: there is one way to render a bundle.
+      - name: Render the harness bundle the sweep measures
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          export HARNESS_BUILD_ONLY=1
+          export HARNESS_ALLOW_BARE_FRAMES=1
+          export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          node harness/render.mjs
+          test -s /tmp/harness/dist/page.html
+      - name: Five sweeps, one recorded verdict
+        id: repeat
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          node harness/check-contrast-rendered.mjs --repeat 5 --record harness/contrast-stability.json || rc=$?
+          rc=${rc:-0}
+          # A LEGEND THAT READS AS COUNTS. This line said "(0 green, 1 red, 75 unstable)" and a reader
+          # read it as a tally - a green verdict carrying one red and seventy-five unstable rows. It is
+          # the exit-code map: 0 is green, 1 is red, 75 is unstable, and the counts live in the record.
+          echo "verdict recorded, exit ${rc} (exit 0 = green, 1 = red, 75 = unstable)"
+          echo "exit_code=${rc}" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Write the verdict to the ref the register reads
+        # THE BRANCH IS NOT WRITTEN ANY MORE, AND THAT IS THE CHANGE. Until 28 Dec 2026 this step
+        # committed the verdict onto the branch it had just measured, so the tip became a commit the
+        # record could never name - and every reader had to decide whether a verdict about one commit
+        # could stand for another. That decision is the defect: it let a record be compared to a tree
+        # instead of to a sha, and it made a record commit something the API gate's own freshness row
+        # then had to allowlist. The verdict goes to a ref of its own, keyed by the sha it measured,
+        # exactly as the API gate's record does - one mechanism for one defect.
+        run: |
+          # EVERY COMMAND IS PRINTED. The failure this step had on 9e8ad19c printed nothing at all - the
+          # step's script, then exit 1 - and a step that dies without saying which command died is the same
+          # defect as a verdict that says WITHOUT A REASON. `set -x` is the cheapest honest diagnostic here
+          # and it stays on: this step is short, its output is not a wall, and the next failure names itself.
+          set -euxo pipefail
+          sha="$(git rev-parse HEAD)"
+          record="contrast-stability/${sha}.json"
+          mkdir -p contrast-stability
+          cp apps/web/harness/contrast-stability.json "${record}"
+          git config user.name 'contrast-stability[bot]'
+          git config user.email 'contrast-stability@users.noreply.github.com'
+          # THE RECORD COMMIT CARRIES RECORD FILES AND NOTHING ELSE. Until 28 Dec 2026 this step committed
+          # the verdict on top of the tip's tree and force-pushed HEAD to contrast-record, so the record
+          # commit contained every file the tip had - including .github/workflows. Measured on 5e6c4690:
+          #
+          #   ! [remote rejected] HEAD -> contrast-record (refusing to allow a GitHub App to create or
+          #     update workflow `.github/workflows/design-gates.yml` without `workflows` permission)
+          #
+          # The sweep had measured and the verdict was correct; the record could not be published, so
+          # check:contrast-stability read NOT RUN and quarter d exited 78. A workflow edit in any tip was
+          # therefore enough to make every certificate unpublished. The commit is built with plumbing from
+          # the previous record tree, keeping every earlier verdict and adding this one, and every path
+          # outside the record directories is dropped - so no workflow file can ever be in it again.
+          git fetch -q origin contrast-record || true
+          prev="$(git rev-parse origin/contrast-record 2>/dev/null || true)"
+          export GIT_INDEX_FILE="${RUNNER_TEMP:-/tmp}/contrast-record.index"
+          if [ -n "$prev" ]; then git read-tree "$prev"; else git read-tree --empty; fi
+          # THE GENERAL RULE, FOR THE NEXT PIPELINE ANYONE READS: under `pipefail`, a filter that
+          # legitimately matches nothing - `grep -v`, `grep -c` on a clean file, a `sort -u` of one line -
+          # exits 1, and `set -e` turns a correct result into a silent death. Whenever a pipeline ends in a
+          # filter, ask whether empty is a valid answer; if it is, the filter needs `|| true` and the result
+          # needs a file to be empty in.
+          #
+          # AN EMPTY DROP LIST IS NOT A FAILURE, AND `set -e` SAID IT WAS. When the previous record tree
+          # holds ONLY record files - which is the shape every record commit has had since 01c382ba - the
+          # grep below matches nothing and exits 1. Under `pipefail` that made the whole pipeline 1, `set -e`
+          # aborted the step at this line, and the step died with "Process completed with exit code 1" and no
+          # message at all: sweep green, verdict written, record never published, quarter d NOT RUN. Measured
+          # on 9e8ad19c (run 52347150497, the contrast job): "recorded green to harness/contrast-stability.json"
+          # at 17:39:01, then the step's exit at 17:39:01.74 with nothing printed between them. The list goes
+          # to a file, the empty case is allowed, and the loop reads the file.
+          drop_list="${RUNNER_TEMP:-/tmp}/contrast-drop.txt"
+          : > "$drop_list"
+          if [ -n "$prev" ]; then
+            git ls-tree -r --name-only "$prev" | grep -v '^contrast-stability/' > "$drop_list" || true
+          fi
+          while IFS= read -r drop; do
+            [ -n "$drop" ] || continue
+            git update-index --force-remove -- "$drop"
+          done < "$drop_list"
+          echo "record commit: dropping $(wc -l < "$drop_list" | tr -d ' ') path(s) outside contrast-stability/"
+          blob="$(git hash-object -w "${record}")"
+          git update-index --add --cacheinfo "100644,${blob},${record}"
+          tree="$(git write-tree)"
+          unset GIT_INDEX_FILE
+          if [ -n "$prev" ] && [ "$(git rev-parse "${prev}^{tree}")" = "$tree" ]; then
+            echo "this sha already has this verdict; nothing to record"
+            exit 0
+          fi
+          commit="$(git commit-tree "$tree" ${prev:+-p "$prev"} -m "chore(gates): the contrast repeat verdict for ${sha:0:8}")"
+          git push --force origin "${commit}:refs/heads/contrast-record"
+          echo "the verdict for ${sha} is on contrast-record as a record-only commit; nothing is written to ${GITHUB_REF_NAME} - a reader who finds no record file in the tree has found this decision, not a missing verdict"
+
+      # THE JOB FAILS ON RED AND UNSTABLE, AFTER THE RECORD IS COMMITTED: the record is the fact, and a
+      # night whose verdict nobody can read because the job died first is the same silence as no run.
+      - name: Fail on a verdict that is not green
+        run: |
+          set -euo pipefail
+          rc="${{ steps.repeat.outputs.exit_code }}"
+          if [ "$rc" != "0" ]; then
+            echo "::error title=contrast-stability::the repeat verdict is not green (exit ${rc}); the record names the sets"
+            exit 1
+          fi

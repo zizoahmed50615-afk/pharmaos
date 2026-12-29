@@ -1,0 +1,133 @@
+name: Target-size baseline (the gate measures it, CI only carries the file)
+
+# WHY THIS WORKFLOW EXISTS, AND WHY IT IS ALLOWED TO WRITE A RATCHET.
+#
+# harness/target-size.baseline.json is a measurement of TARGET SIZES - how many controls on how many screens
+# are under the floor - and nothing about it depends on where the sweep ran. A control is 40px or it is not,
+# on a runner as on a laptop. That is the whole reason CI may produce this file: it is not a verdict about a
+# machine, it is a count of pixels the gate itself took.
+#
+# The one thing it cannot be is hand-built. --write-baseline measures the whole population in ONE run and
+# refuses a narrowed one ("a narrowed run cannot confirm or refute a baseline"), so the file has to come from
+# a single uninterrupted sweep - and a sweep is now 328 rows, about 8.6 minutes of measurement plus up to
+# 3.2 minutes of waits for states that never arrive. No agent session can host a call that long, and a
+# chunked measurement with a merge step would be a second path to the same file: a second path is how a
+# baseline stops meaning "the gate measured the population".
+#
+# So: dispatch this, download the artifact, commit it with the sha it names. The gate writes the file; nobody
+# types a number into it.
+#
+# WHAT IT IS NOT: this workflow never runs on push, never gates a merge, and is not a register row. It is the
+# tool that produces one input the register row compares against.
+
+# WHY IT ALSO TRIGGERS ON ONE BRANCH NAME. workflow_dispatch is resolved by the workflow's path on the DEFAULT
+# branch, so a new workflow that exists only on a side branch cannot be dispatched at all - the API answers 404
+# for a file the default branch does not have. A push trigger, by contrast, uses the workflow file from the ref
+# being pushed. So the measurement branch is named here and pushing it is the dispatch. The shipping branch is
+# not in this list and never will be: this workflow must not run on a push to feat/enterprise-transformation.
+on:
+  workflow_dispatch:
+  push:
+    branches: [baseline-measure]
+    inputs:
+      widths:
+        description: 'Widths to sweep (the register row uses 390,768,1024,1440)'
+        required: false
+        default: '390,768,1024,1440'
+      pointers:
+        description: 'Pointer modes (the register row uses default,coarse)'
+        required: false
+        default: 'default,coarse'
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Measure the whole population once and upload the file the gate wrote
+    runs-on: ubuntu-latest
+    # THE CEILING IS THE REGISTER'S, NOT THIS JOB'S: 15 minutes is the register's 900 seconds, and the job is
+    # not given a longer one on purpose. If the sweep cannot fit in 900 seconds it is not a register row, and a
+    # job timeout above the ceiling would let a sweep that cannot ship look healthy here. The number to look at
+    # is the one the gate prints: elapsed, and separately the seconds spent waiting for states that never
+    # arrived.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # THE BUNDLE THE SWEEP READS. The gate measures a rendered bundle, not the dev server, and the register
+      # builds this exact artifact before running the same gate - so this step is the register's step, not a
+      # shortcut of it.
+      - name: Render the harness bundle the gate measures
+        working-directory: apps/web
+        env:
+          HARNESS_BUILD_ONLY: '1'
+          HARNESS_ALLOW_BARE_FRAMES: '1'
+          HARNESS_RUN_DIR: /tmp/harness-run
+        run: node harness/render.mjs
+      - name: Measure the whole population and write the baseline
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          # A DIRTY TREE IS REFUSED BY THE GATE ITSELF, so this job checks out clean and writes nothing into
+          # the checkout: the file it produces carries the sha it measured, and that sha has to contain the
+          # code that was measured.
+          dirty=$(git status --porcelain)
+          if [ -n "$dirty" ]; then
+            echo "::error title=tree-dirty::the checkout is dirty before the sweep: $dirty"
+            exit 1
+          fi
+          # AN EMPTY INPUT IS NOT A DEFAULT. On a push event the inputs context is empty, so
+          # `--widths ""` reached the gate as Number('') = 0 and it swept a zero-pixel viewport for two
+          # minutes and wrote a baseline of it (run 52375716978). The fallback is written out here and the
+          # plan line is checked below, so a run that did not sweep the register's population fails instead of
+          # uploading a file.
+          widths="${{ inputs.widths || '390,768,1024,1440' }}"
+          pointers="${{ inputs.pointers || 'default,coarse' }}"
+          echo "sweeping widths=${widths} pointers=${pointers}"
+          node harness/check-target-size.mjs \
+            --widths "$widths" \
+            --pointers "$pointers" \
+            --write-baseline | tee /tmp/sweep.log
+          git status --porcelain
+      - name: The sweep that ran is the population that was asked for
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          # A BASELINE IS ONLY AS GOOD AS THE SWEEP THAT WROTE IT, and a green run is not evidence of a sweep.
+          # This step reads the gate's own plan line: four widths, the declared states, and an elapsed time
+          # that is the gate's rather than the job's.
+          plan=$(grep -E '^target size plan:' /tmp/sweep.log || true)
+          elapsed=$(grep -E '^elapsed:' /tmp/sweep.log || true)
+          echo "$plan"
+          echo "$elapsed"
+          if [ -z "$plan" ] || ! grep -q '4 width(s)' <<<"$plan"; then
+            echo "::error title=wrong-population::the sweep did not run over four widths: ${plan:-no plan line}"
+            exit 1
+          fi
+          if ! grep -q 'row(s) to measure' <<<"$plan"; then
+            echo "::error title=wrong-population::the plan line does not state a row count"
+            exit 1
+          fi
+      - name: The file the gate wrote, named with the sha it measured
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          cp apps/web/harness/target-size.baseline.json "target-size.baseline-${sha}.json"
+          echo "the baseline names $(python3 -c "import json;print(json.load(open('target-size.baseline.json'))['measured_at_commit'])")" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-size-baseline
+          path: target-size.baseline-*.json
+          if-no-files-found: error
+          retention-days: 30

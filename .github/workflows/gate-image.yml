@@ -1,0 +1,415 @@
+# The API gate, in the image that can actually run it.
+#
+# IT RUNS WHEN SOMETHING IS PUSHED, NOT WHEN SOMEONE REMEMBERS. This was dispatched-only
+# plus pull_request, and nobody dispatched it between 23 and 25 Dec: two real defects
+# (a response model dropping three keys its handler produced, and a second redaction-shaped
+# function) sat in the tree for two days while every other gate stayed green. That is a
+# wiring problem, not a discipline problem, and discipline will fail again.
+#
+# The header used to say the account had no runner with a container runtime and that this
+# file would queue for ever. That is no longer true - a dispatched run on 25 Dec built the
+# image, proved the image can do what the gate tests, and ran the gate inside it for 34
+# minutes before reporting. The paragraph is corrected rather than deleted so the next
+# reader knows the claim was checked.
+#
+# For the fact that matters most days - has THIS commit had a full gate run - see
+# apps/api/tests/test_gate_last_green.py, which compares the gate's own record with HEAD
+# and runs in the suite that does execute.
+#
+# Why the image at all: gate-api.sh builds its own PostgreSQL cluster with
+# --locale-provider=icu --icu-locale=ar-EG, and on 2026-12-16 the environment it assumed
+# failed three ways at once - no ICU, a pg_dump two majors behind the server, no celery -
+# which made ten tests red and left the nightly backup task only ever read. Dockerfile.gate
+# is that environment, and its last layer runs the capability check, so a bad image fails
+# at build time instead of turning tests red later.
+
+name: API gate (container)
+
+on:
+  workflow_dispatch:
+    # HOW MANY CHUNKS RUN AT ONCE, ASKED FOR EXPLICITLY. The default is one, which is what every run
+    # before this input had; the point of the input is the experiment that decides whether a parallel
+    # sweep may exist at all - 215 chunks against one database at four workers is a different isolation
+    # problem from 215 in sequence, and the aggregate is what says whether the results moved.
+    inputs:
+      workers:
+        description: 'Chunks to run at once. 1 = serial (the shipped behaviour).'
+        required: false
+        default: '1'
+  # THE FLOOR. GitHub keeps at most ONE pending run per concurrency group, so a push-triggered run
+  # that is still queued when the next push arrives is cancelled before it ever starts - measured
+  # 25 Dec 2026: the run for b60fd785 was created at 18:58:36Z, never got a job, and was cancelled
+  # at 19:16:25Z when the next push created a run in the same group. A gate whose only trigger can
+  # be cancelled by the next commit has no guaranteed verdict, so this one runs daily on whatever
+  # the tip is then. The push trigger stays as the fast path; this is the floor that makes the
+  # 24-hour freshness test a fact rather than an aspiration.
+  schedule:
+    - cron: '30 0 * * *' # 02:30 Africa/Cairo, a quiet hour
+  # A PUSH TO THE WORK BRANCH IS THE TRIGGER THAT ACTUALLY HAPPENS.
+  push:
+    branches:
+      - feat/enterprise-transformation
+      - main
+      - integration
+    paths:
+      - 'supabase/migrations/**'
+      - 'apps/api/**'
+      # THE RECORD IS NOT A CHANGE TO THE GATE. apps/api/scripts/gate-api-last-green.txt names the commit a full
+      # run certified; committing it changes no code the gate measures. Before this line, every record-only commit
+      # matched apps/api/** and paid for a run that had to be cancelled by hand - three times on 2026-12-26
+      # (a846c2ba, 54967314, f62f20bb). A rule kept by remembering is a rule that gets forgotten.
+      #
+      # A NEGATION INSIDE paths, NOT paths-ignore: GitHub does not allow paths and paths-ignore on one event, and
+      # this trigger needs the positive list. A negation excludes one file and nothing else, so a commit touching
+      # the record AND anything under apps/api still matches apps/api/** and still runs the gate.
+      - '!apps/api/scripts/gate-api-last-green.txt'
+      # AND THE VERDICT RECORD, for the same reason and one more. A verdict commit is a record of
+      # what the gate said about a commit that is already measured; running the gate again on it
+      # would write another verdict commit, which would trigger another run - a loop of record
+      # commits, each superseding the run before it. The negation excludes this file and nothing
+      # else, so a commit that carries a red verdict AND real code still matches apps/api/** and
+      # still runs the gate: the loop-breaker cannot be used to land code unmeasured.
+      - '!apps/api/scripts/gate-api-last-verdict.txt'
+      - 'Dockerfile.gate'
+      - '.github/workflows/gate-image.yml'
+  pull_request:
+    paths:
+      - 'supabase/migrations/**'
+      - 'apps/api/**'
+      - 'Dockerfile.gate'
+      - '.github/workflows/gate-image.yml'
+
+permissions:
+  # THE RECORD IS COMMITTED BACK BY THIS WORKFLOW, and a read-only token cannot push it. Before
+  # 27 Dec 2026 the gate wrote the record inside the container and `docker run --rm` discarded it,
+  # so a green verdict (run 52073997396, "COMPLETE - 214 of 214 chunks pass") never reached
+  # apps/api/scripts/gate-api-last-green.txt and the register's reader kept answering RED on a tree
+  # the gate had passed. Writing is scoped to this file below, by what is staged.
+  contents: write
+
+concurrency:
+  # ONE AT A TIME, AND A PUSH QUEUES RATHER THAN CANCELS. A 34-minute gate that the next push
+  # cancels is a gate that never produces a verdict: on 25 Dec the CI and queue-check runs for
+  # 441ccc76 were both cancelled by the following push, and the API gate for 2d559f56 was the
+  # only completed verdict in the window. Cancelling is right for a lint; it is wrong for the
+  # one gate whose whole value is a completed verdict on a tree.
+  group: gate-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # IS THIS RUN STILL RELEVANT? A RUN THAT ASKS BEFORE SPENDING 34 MINUTES IS BETTER THAN ANY QUEUE
+  # SETTING, because the queue's semantics are GitHub's and the judgement is ours.
+  #
+  # THE DECISION IS ITS OWN JOB, AND THAT IS THE WHOLE POINT. It used to be a STEP that set an output
+  # every later step tested with `if:` - so on a superseded sha every step skipped, the job completed,
+  # and the RUN REPORTED **SUCCESS** AFTER SIX SECONDS WITHOUT MEASURING ANYTHING. Measured on 26 Dec
+  # 2026: run 52001304278, "completed / success", job started 20:13:30 and finished 20:13:36, log line
+  # "SKIPPED this run would have tested 7f91136d, which 90a605af superseded". A register that counts
+  # conclusions recorded that as a green verdict on a tree nobody measured, which is worse than a red.
+  #
+  # A job skipped by `if:` is reported by GitHub as `skipped`, which is a different conclusion from
+  # `success` and cannot be read as one. So the condition moved out of the script and into the job.
+  # THE RULE THIS LEAVES BEHIND: for this workflow, `success` means the gate ran and passed, and
+  # nothing else may wear it. A superseded run FAILS here rather than being skipped, because a
+  # skipped job leaves the RUN reading `completed / success` - measured on run 52100912201, where the
+  # gate job lived and died in the same second and the run still said success. The failure's title
+  # is SUPERSEDED and its summary says NO VERDICT, so the red is a statement about coverage, not
+  # about the code. `cancelled` is still no verdict, and the release gate refuses a tip whose latest
+  # run is cancelled.
+  relevance:
+    name: Is this run still relevant?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    steps:
+      - name: Compare this sha with the branch tip
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          echo "this run would test ${GITHUB_SHA}"
+          echo "the branch tip is  ${tip}"
+          if [ "$tip" = "${GITHUB_SHA}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
+            # A RUN THAT MEASURED NOTHING MUST NOT READ AS GREEN AT THE RUN LEVEL, and until 27 Dec
+            # 2026 it did. The gate job is skipped by its `if:`, GitHub reports the JOB as `skipped`
+            # - and the RUN as `completed / success`, because every job either succeeded or was
+            # skipped. Measured on run 52100912201 (252a838b): "completed / success", the gate job
+            # started and finished in the same second at 11:35:11Z, and no chunk of the suite was
+            # ever measured. Anything reading a run's conclusion counted that as a gated tree, which
+            # is the failure this workflow's own comment describes one level below.
+            #
+            # So a superseded run FAILS, with a sentence that says what it is. The red is not a
+            # claim that the tree is broken: it is the only conclusion GitHub offers that is not
+            # "success", and "no verdict" must never be spelled "success". A reader who wants the
+            # gate's verdict reads the record (apps/api/scripts/gate-api-last-green.txt) or the job,
+            # never the run's colour.
+            exit 1
+          fi
+
+  gate-in-image:
+    name: Build the gate image, prove it can, then run the gate inside it
+    needs: relevance
+    if: needs.relevance.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+
+      # A SHALLOW CLONE IS A GATE WITH NO SUBJECT, and the container gate was built from one. Four
+      # tests inside the image read this repository's history - the lint ratchet names a commit, the
+      # population guard compares writer with guard, the utf8 test walks the migrations - and with
+      # depth 1 they fail in the container while passing on the host. ci.yml already carries
+      # fetch-depth: 0 for the same reason and says so; this file did not.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # THE RECORD REFS ARE PART OF THE INPUT, AND THE IMAGE HAS TO CARRY THEM.
+      #
+      # Measured on 5b786ee2, run 52247452562: chunk 97 failed with "the ref api-gate-record is not in this
+      # clone, so the gate's verdict cannot be read". That was the reader being RIGHT - since 28 Dec 2026
+      # gate_last_green.py reads the ref and nothing else, and the suite's freshness test asserts a verdict
+      # exists on an ancestor within 24 hours - inside a container whose checkout was the branch only. The
+      # check refused an environment that had not been given the input; it did not fail.
+      #
+      # Dockerfile.gate is `COPY . /app` with no .dockerignore, so a ref fetched HERE travels into the image.
+      # The refusals stay exactly as they are: an environment without these refs must still fail, and must
+      # still say that there is no in-tree copy to fall back to.
+      - name: The record refs, fetched before the image is built
+        run: |
+          set -euo pipefail
+          for ref in api-gate-record contrast-record; do
+            if git fetch --no-tags origin "+refs/heads/${ref}:refs/heads/${ref}" 2>/dev/null; then
+              echo "record ref: ${ref}=$(git rev-parse --short=12 "refs/heads/${ref}")"
+            else
+              # AN ABSENT LINE IS THE SIGNAL. A run whose log has no "record ref:" line for a name was built
+              # without it, and that is visible here rather than three minutes into the sweep.
+              echo "record ref: ${ref}=ABSENT (not on the remote yet)"
+            fi
+          done
+
+      # CLAIM THE SHA BEFORE MEASURING IT, SO THE REGISTER CAN TELL "IN FLIGHT" FROM "NEVER RAN".
+      #
+      # Measured 28 Dec 2026 on 05b8bfac: the register read the record ref at 18:42-18:53, this gate's
+      # certificate for that sha landed at 18:50, and the row was red about a tree that was fine. The row
+      # could not distinguish that from a gate nobody started. The claim is the other half of the record:
+      # written when the run starts, on the same ref, keyed by the same sha, naming the run and the
+      # ceiling this job declares below. A reader that finds the claim and no certificate answers NOT
+      # MEASURED naming the run; past the claim's own ceiling with still no certificate it is red again,
+      # because a run that died must not leave a row saying "in flight" for ever.
+      - name: Claim this sha on the record ref before the gate measures it
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          # THE CLAIM IS WRITTEN OUTSIDE THE WORKTREE, AND THAT IS NOT A DETAIL. It used to be written to
+          # gate-claims/<sha>.claim.txt INSIDE the checkout and pushed to the ref with plumbing, which left the
+          # directory behind as an untracked path - and the certificate step below refuses to certify a worktree
+          # that carries anything the commit does not, so every run since the claim landed wrote a verdict and no
+          # certificate. Measured 29 Dec 2026, run 52419323828 on 84926c82: the sweep was 216 green, 0 red, 217 of
+          # 217 chunks, and the run still failed with "this worktree is not the commit the record would name. Not
+          # in HEAD: ?? gate-claims/" and "INCOMPLETE ... nothing is recorded". The claim is evidence for a reader
+          # of the ref; it has no business being a file in the tree the image is built from.
+          # The PATH ON THE REF stays gate-claims/<sha>.claim.txt - only the local file moves, and the index entry
+          # below names the ref path explicitly, so a reader sees exactly what it saw before.
+          claim_dir="${RUNNER_TEMP}/gate-claims"
+          mkdir -p "$claim_dir"
+          claim="${claim_dir}/${GITHUB_SHA}.claim.txt"
+          python apps/api/scripts/write_gate_claim.py \
+            --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --ceiling-minutes 90 --out "$claim"
+          # BUILT ON THE REF'S OWN TIP, NOT ON THIS CHECKOUT. A claim pushed from the run's tree would
+          # replace the ref's tree and delete every certificate on it - a claim that turns a green row
+          # red, which is the one direction this must never go. Plumbing rather than a checkout, so the
+          # worktree the image is built from is left exactly as it was.
+          parent=$(git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD)
+          blob=$(git hash-object -w "$claim")
+          git read-tree "$parent"
+          git update-index --add --cacheinfo "100644,${blob},gate-claims/${GITHUB_SHA}.claim.txt"
+          tree=$(git write-tree)
+          commit=$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
+            commit-tree "$tree" -p "$parent" \
+            -m "chore(gates): the API gate claims ${GITHUB_SHA:0:8} before measuring")
+          git reset -q
+          if git push --force origin "${commit}:refs/heads/api-gate-record"; then
+            echo "claimed ${GITHUB_SHA:0:8} for run ${GITHUB_RUN_ID}: gate-claims/${GITHUB_SHA}.claim.txt is on api-gate-record, expiring with this job's own 90-minute ceiling"
+          else
+            # NOT FATAL, AND LOUD. The certificate this run is about to produce is worth more than the
+            # claim: a failed claim push costs the row its in-flight sentence and leaves the red it had
+            # before, while aborting here would leave no certificate at all. The line is the signal, and
+            # the reader's own red sentence says a claim file is absent, so a reader is never told a run
+            # claimed a sha when it did not.
+            echo "CLAIM NOT WRITTEN: the claim for ${GITHUB_SHA:0:8} could not be pushed to api-gate-record; the register reads this sha as unclaimed until a certificate lands"
+          fi
+
+      # The build itself is a capability check: the image's last layer runs
+      # pharmaos_api.services.gate_environment, which executes initdb with the product's
+      # ICU ar-EG contract and compares pg_dump's major with the server's.
+      - name: Build the image
+        run: docker build -f Dockerfile.gate -t pharmaos-gate .
+
+      # Again on the built image, which catches an image that came from a cache or a
+      # registry rather than from this commit.
+      - name: The image can do what the gate tests
+        run: docker run --rm pharmaos-gate python -m pharmaos_api.services.gate_environment
+
+      - name: Run the gate inside the image
+        # THE IMAGE'S OWN COMMAND, NOT A PATH TYPED HERE. This step said
+        # `bash apps/api/scripts/gate-api.sh`, which resolves against the image's final WORKDIR
+        # (/app/apps/api, set in Dockerfile.gate:81) and does not exist there - so the container
+        # gate has never run a single chunk. It failed in 0.16 seconds with "No such file or
+        # directory" and the job went red for the right reason with the wrong message: a path,
+        # not a test. The image's CMD is `bash scripts/gate-api.sh` from that workdir, so the
+        # workflow asks the image to do what it was built to do and cannot drift from it again.
+        # THE CONTAINER HAS NO OS KEYRING, AND THE MIGRATIONS REQUIRE ONE. Two runs failed here on
+        # 22 Dec with "role provisioning failed... keystore read failed for DB_APP" and then for
+        # CHAIN_WRITER_PASSWORD. Handing the passwords in as -e was the wrong shape: the API does not
+        # read them from the environment, it reads them from the keyring and fails closed in
+        # production when the read fails (keystore.get_secret). So the image carries a keyring backend
+        # that works headless (keyrings.alt, in Dockerfile.gate) and this step selects it. The read and
+        # write path the product uses is still exercised; only the storage behind it differs.
+        # A writable HOME is where that backend keeps its file.
+        run: |
+          # THE REASONS LEAVE THE CONTAINER, OR THE NEXT RED RUN IS AS BLIND AS THE LAST. The gate
+          # writes each failing chunk's whole output to $API_GATE_FAILURE_DIR/<sha>/chunk-N.log; with
+          # --rm and no mount that file died with the container, so a run could name six failing tests
+          # and quote none of them (measured on run 51722248505, 25 Dec 2026). Mounted at the workspace
+          # and uploaded below, a red run arrives with its evidence.
+          mkdir -p "$GITHUB_WORKSPACE/gate-failures"
+          # THE IMAGE RUNS AS `gate`, NOT AS ROOT (Dockerfile.gate:92). A directory made here belongs
+          # to the runner's user with mode 755, so the container cannot write into it - measured on run
+          # 51729478575, where the gate printed the path it had kept and the upload found nothing.
+          chmod 0777 "$GITHUB_WORKSPACE/gate-failures"
+          # THE VERDICT HAS TO LEAVE THE CONTAINER TOO. The gate's closing line is what certifies the
+          # commit, and the record it writes inside the image dies with the image - so the whole log
+          # is teed to the runner's workspace and the step below reads that line out of it. pipefail
+          # keeps the gate's own exit code: a red gate is still a red step.
+          # THE RUN'S OWN RECORD LEAVES THE IMAGE WITH ITS OUTPUT. The state file carries every chunk's
+          # seconds, and it was written to /tmp inside a container that --rm discards - so the 41-minute
+          # sweep could only be argued about: the tail was measurable in principle and absent in fact.
+          # Pointing it at the mounted directory puts the cost of each chunk beside the failures it
+          # belongs to, on green runs too, which is where the 41 minutes live.
+          set -o pipefail
+          docker run --rm \
+            -e PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring \
+            -e HOME=/tmp/gate-home \
+            -e API_GATE_FAILURE_DIR=/gate-failures \
+            -e API_GATE_RESUME_FILE=/gate-failures/api-gate-resume.json \
+            -e API_GATE_WORKERS=${{ inputs.workers || '1' }} \
+            -v "$GITHUB_WORKSPACE/gate-failures:/gate-failures" \
+            pharmaos-gate 2>&1 | tee "$GITHUB_WORKSPACE/gate-log.txt"
+
+      - name: Carry a green verdict back to the record the register reads
+        # ONLY A FULL GREEN SWEEP, AND ONLY FROM THE COMMIT IT TESTED. Both conditions are in the
+        # script, where a test can prove them (tests/test_record_gate_verdict.py): a log that does
+        # not end in "api gate: COMPLETE - N of N chunks pass" is refused, a checkout that is not the
+        # tested sha is refused, and a record that already names the commit is left alone.
+        if: success() && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          mkdir -p gate-verdicts
+          python apps/api/scripts/record_gate_verdict.py \
+            --log "$GITHUB_WORKSPACE/gate-log.txt" \
+            --sha "$GITHUB_SHA" \
+            --record apps/api/scripts/gate-api-last-green.txt \
+            --repo .
+          # AND ONE RECORD PER MEASURED COMMIT, on a ref the gate owns (see the red carry-back below
+          # for the failure this answers: a branch that moves while the gate measures used to lose the
+          # record entirely).
+          cp apps/api/scripts/gate-api-last-green.txt "gate-verdicts/${GITHUB_SHA}.green.txt"
+          git config user.name 'api-gate[bot]'
+          git config user.email 'api-gate@users.noreply.github.com'
+          # Stage first, then ask whether the STAGED tree differs: `git diff` alone does not see an
+          # untracked file, and this record has been untracked in a fresh checkout before.
+          git add -- apps/api/scripts/gate-api-last-green.txt "gate-verdicts/${GITHUB_SHA}.green.txt"
+          if git diff --cached --quiet -- apps/api/scripts/gate-api-last-green.txt "gate-verdicts/${GITHUB_SHA}.green.txt"; then
+            echo "the record already names this commit; nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore(gates): the API gate certifies $(git rev-parse --short=8 HEAD)"
+          # THE REF, AND ONLY THE REF. Until 28 Dec 2026 this step also pushed the record commit to the
+          # branch, best effort. That courtesy created the loop the register could not escape: the record
+          # commit lands on top of the sha it certifies, so the tip is never the certified sha, and the
+          # freshness row has to accept a record-only child - which it now does, but a second source commit
+          # after a verdict still needs a whole new 43-minute sweep. Writing only to the ref removes the
+          # commit that stood between a push and a green design run: one push produces both verdicts on the
+          # same sha. The ref is keyed by the sha the run measured, so nothing else can move it.
+          git push --force origin "HEAD:refs/heads/api-gate-record"
+          echo "the record for ${GITHUB_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME} - a reader who finds no record file in the tree has found this decision, not a missing verdict"
+
+      - name: Carry the completed verdict back, red or green
+        # THE DEADLOCK THIS BREAKS, measured 27 Dec 2026 on 2f3e1adf: the gate ran, completed the
+        # whole plan and reported "211 green, 3 red ... 215 of 215 chunks with a result", and the
+        # record was not written because the record could only be written by a GREEN sweep. One of
+        # the three reds was tests/test_gate_last_green.py, which fails when no completed verdict
+        # was recorded within a day. So the record could never refresh and the test could never
+        # pass: a check whose red was its own instrument.
+        #
+        # A RED VERDICT IS A COMPLETED VERDICT, and this step records it as one - colour and red
+        # chunks on their own lines, so a reader in a hurry cannot mistake a fresh red record for a
+        # certificate. The green record is untouched: only a full green sweep writes that, and the
+        # register's "the certified sha is HEAD" question stays with it.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          mkdir -p gate-verdicts
+          python apps/api/scripts/record_gate_verdict.py --verdict \
+            --log "$GITHUB_WORKSPACE/gate-log.txt" \
+            --sha "$GITHUB_SHA" \
+            --record apps/api/scripts/gate-api-last-verdict.txt \
+            --repo . || {
+              echo "no completed verdict in this run's log; nothing carried back"
+              exit 0
+            }
+          cp apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${GITHUB_SHA}.txt"
+          git config user.name 'api-gate[bot]'
+          git config user.email 'api-gate@users.noreply.github.com'
+          git add -- apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${GITHUB_SHA}.txt"
+          if git diff --cached --quiet -- apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${GITHUB_SHA}.txt"; then
+            echo "the verdict record already names this commit; nothing to commit"
+            exit 0
+          fi
+          git commit -m "chore(gates): the API gate's verdict on $(git rev-parse --short=8 HEAD)"
+          # THE REF ONLY, for the same reason as the green record above: a verdict about a commit cannot be
+          # carried by a commit on top of it without moving the tip away from the sha the verdict names.
+          git push --force origin "HEAD:refs/heads/api-gate-record"
+          echo "the verdict for ${GITHUB_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME}"
+
+      - name: The worker count that ran is the worker count that was asked for
+        # A COMPARISON WHOSE ARM SILENTLY RAN AT ONE WORKER IS NOT A COMPARISON. The gate prints
+        # "api gate: workers=N" from the variable it actually used, so this step compares that number
+        # with the one the dispatch asked for and fails when they differ, or when the run never said.
+        # A push-triggered run asks for nothing and is expected to be serial.
+        if: always()
+        run: |
+          set -euo pipefail
+          asked="${{ inputs.workers || '1' }}"
+          log="$GITHUB_WORKSPACE/gate-log.txt"
+          ran=$(grep -o 'api gate: workers=[0-9]*' "$log" | tail -1 | cut -d= -f2 || true)
+          if [ -z "$ran" ]; then
+            echo "FAIL  the gate never said how many workers it ran, so nothing can compare this run with another; asked for $asked"
+            exit 1
+          fi
+          if [ "$ran" != "$asked" ]; then
+            echo "FAIL  asked for $asked worker(s), the run says $ran - this run is not the arm it claims to be"
+            exit 1
+          fi
+          echo "workers: asked $asked, ran $ran"
+          grep -E '^  PLAN: |chunks over .* tests in .* files' "$log" | tail -2 || true
+
+      - name: Upload the failing chunks' output, and the run's own cost record
+        # ALWAYS, not on failure: a green run uploads nothing (the directory is empty) and a cancelled
+        # run still keeps whatever it measured. if-no-files-found: ignore, because a green run having no
+        # evidence to show is the expected state and not a missing artifact.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-gate-failures-${{ github.sha }}
+          path: gate-failures/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,225 @@
+-- One medication name key: strip the ends, COLLAPSE every whitespace run to one
+-- space, and fold case inside a declared alphabet. This is the Python key's rule
+-- and the SQL twin's rule, and they now agree on every codepoint.
+--
+-- WHY. Before this migration medication_name_key() was
+-- trade_name.strip().casefold() - internal whitespace untouched - while
+-- pilot_import.normalise_name(), the catalog import's in-file dedupe cache, was
+-- re.sub(r"\s+", " ", value.casefold()).strip(). So the import and the database
+-- held different opinions about whether "Panadol 500" and "Panadol  500" were
+-- one medicine. Two rows that differ only by internal spacing could become two
+-- medication identities, which is exactly what uq_medications_name_key exists to
+-- prevent: the pharmacy's stock splits across two catalogue entries and the POS
+-- shows the same medicine twice with half the stock in each.
+--
+-- WHICH SIDE WAS WRONG, SAID PLAINLY SO THE NEXT READER DOES NOT GUESS. The SQL
+-- twin had NOT drifted from the Python key: on every input the two agreed, both
+-- keeping internal whitespace. The outlier was the import's normaliser. The SQL
+-- function changes here because the Python key is changing, not because it was
+-- wrong. A reader who assumes the SQL was the bug will look for a bug that was
+-- never there.
+--
+-- WHAT THIS DOES TO EXISTING ROWS, MEASURED BEFORE IT WAS WRITTEN. The
+-- pharmacy's real catalogue workbook (PharmaOS_catalog_Inventory_Import_pass5,
+-- 33,374 rows, 32,643 named rows, 29,850 distinct English spellings) was run
+-- through both keys: 0 rows change key, 0 keys newly collide, 0 pairs of
+-- spellings that the old rule kept apart are merged. The file carries no leading
+-- or trailing whitespace, no tabs, no NBSP and no double spaces in any of its
+-- 33,374 English names, which is why the count below is expected to be zero. The
+-- guard stays anyway: the defect is real in the code and merely latent in THIS
+-- file, and the next pharmacy system's export will not be this clean.
+--
+-- CASE FOLDING, AND WHY IT IS AN ALPHABET RATHER THAN ALL OF UNICODE. The key
+-- folds case only for characters inside a declared alphabet - Latin basic, the
+-- Latin-1 supplement letters, ASCII digits, the Arabic block and the catalogue's
+-- punctuation (pharmaos_api.medication_names.KEY_ALPHABET_RANGES). Everything
+-- outside it passes through byte-identical, on this side and on Python's.
+--
+-- That is a decision, and it replaces an attempt that failed measurably. Folding
+-- everything needed a table of Unicode's full case mappings: 1,490 entries,
+-- drifting with the server's Unicode version. A partial version of it was
+-- measured on the certified tip at 412 divergences across the codepoint space -
+-- Cherokee 172, Greek 89, 92 multi-character expansions, the rest Cyrillic and
+-- Latin extended-additional - and every one of those is a pair the unique index
+-- would accept while the importer called it one medicine. Folding the Greek final
+-- sigma, the one positional mapping in Unicode case mapping (lower() gives the
+-- final form at a word end, casefold() always gives sigma), closes one of 412.
+-- So the twin does not grow; the claim shrinks to something both sides can keep.
+--
+-- The cost, stated so it is not discovered later: two names differing only by a
+-- case outside the alphabet are two identities. Greek "Α" against "α" keys
+-- differently, and so does Cherokee "Ꭰ" against "ꭰ". For an Egyptian pharmacy
+-- catalogue, which is Latin and Arabic, that is the right trade, and the sweep
+-- test pins it by name with out-of-alphabet samples so it stays a decision.
+--
+-- WHAT THE SWEEP SHOWS NOW. Every codepoint, wrapped in a context and run through
+-- both implementations, compares equal: 0 divergences. Not because two fold
+-- tables happen to agree, but because both sides pass the same characters through
+-- untouched. A number that is zero for a structural reason, which is the shape
+-- the previous claim could not have.
+--
+-- ORDER. Count first, refuse before rewriting anything. A silent UPDATE that
+-- meets uq_medications_name_key aborts mid-statement and surfaces as a raw
+-- unique violation instead of a named error naming the rows to fix. Nothing
+-- merges automatically here: two names that only differed by spacing have
+-- different batches, stock and history, and landing those on one row is a
+-- decision for a person, not for a migration.
+--
+-- The character set below is the same 29 characters as
+-- pharmaos_api.medication_names.STRIPPED_WHITESPACE, and it is both the strip set
+-- and the collapse set because Python's str.split() splits on exactly the
+-- characters str.strip() removes. tests/test_medication_name_key_collapse.py runs
+-- every codepoint through this function and through the Python key and compares
+-- them byte for byte, so a future drift fails a test instead of a unique index.
+
+-- BEGIN GENERATED medication_name_key_sql
+-- Generated by tools/generate_medication_name_key_sql.py from
+-- pharmaos_api.medication_names.KEY_ALPHABET_RANGES. Do not edit by hand:
+-- tests/test_medication_name_key_collapse.py regenerates this block and fails
+-- when the committed file differs from it.
+CREATE OR REPLACE FUNCTION public.medication_name_key_sql(raw text) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT AS $$
+DECLARE
+    -- The strip set AND the collapse set: every character Python's str.strip()
+    -- removes, which is also every character str.split() splits on.
+    ws text := E' \t\n\r\f'
+        || pg_catalog.chr(11)
+        || pg_catalog.chr(28)
+        || pg_catalog.chr(29)
+        || pg_catalog.chr(30)
+        || pg_catalog.chr(31)
+        || pg_catalog.chr(133)
+        || pg_catalog.chr(160)
+        || pg_catalog.chr(5760)
+        || pg_catalog.chr(8192)
+        || pg_catalog.chr(8193)
+        || pg_catalog.chr(8194)
+        || pg_catalog.chr(8195)
+        || pg_catalog.chr(8196)
+        || pg_catalog.chr(8197)
+        || pg_catalog.chr(8198)
+        || pg_catalog.chr(8199)
+        || pg_catalog.chr(8200)
+        || pg_catalog.chr(8201)
+        || pg_catalog.chr(8202)
+        || pg_catalog.chr(8232)
+        || pg_catalog.chr(8233)
+        || pg_catalog.chr(8239)
+        || pg_catalog.chr(8287)
+        || pg_catalog.chr(12288);
+
+    -- The case folds inside the alphabet, as two equal-length strings. No
+    -- character of fold_from appears in fold_to, so translate() cannot cascade.
+    fold_from text := $fold$ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞ$fold$;
+    fold_to   text := $fold$abcdefghijklmnopqrstuvwxyzàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþ$fold$;
+
+    -- The folds that expand to several characters, which translate() cannot carry.
+    multi text := $fold$ß$fold$;
+
+    out_text text;
+    pair record;
+BEGIN
+    -- btrim removes the ends, regexp_replace collapses what is left. None of the
+    -- 29 characters is a bracket-expression metacharacter (] ^ - \), so the set
+    -- can be used as a character class as it stands.
+    out_text := pg_catalog.regexp_replace(
+        pg_catalog.btrim(raw, ws), '[' || ws || ']+', ' ', 'g'
+    );
+
+    -- Case, inside the declared alphabet only. Everything outside it passes
+    -- through byte-identical, which is what makes the two implementations equal
+    -- on every codepoint instead of merely close.
+    out_text := pg_catalog.translate(out_text, fold_from, fold_to);
+
+    FOR pair IN
+            SELECT * FROM (VALUES
+            ($fold$ß$fold$, $fold$ss$fold$)
+            ) AS m(from_ch, to_ch)
+    LOOP
+        out_text := pg_catalog.replace(out_text, pair.from_ch, pair.to_ch);
+    END LOOP;
+
+    RETURN out_text;
+END;
+$$;
+-- END GENERATED medication_name_key_sql medication_name_key_sql
+
+-- Refuse BEFORE rewriting anything: two names that only differed by spacing now
+-- share a key, and a silent UPDATE would surface as a raw unique violation
+-- instead of a named error with the rows to fix.
+DO $$
+DECLARE
+    colliding bigint;
+    sample text;
+BEGIN
+    SELECT count(*) INTO colliding
+    FROM (
+        SELECT medication_name_key_sql(trade_name) AS k
+        FROM medications
+        WHERE is_deleted = false
+        GROUP BY 1
+        HAVING count(*) > 1
+    ) c;
+
+    SELECT string_agg(names, ' | ') INTO sample
+    FROM (
+        SELECT medication_name_key_sql(trade_name) AS k,
+               string_agg(trade_name, ' / ' ORDER BY trade_name) AS names
+        FROM medications
+        WHERE is_deleted = false
+        GROUP BY 1
+        HAVING count(*) > 1
+        ORDER BY 1
+        LIMIT 10
+    ) d;
+
+    IF colliding > 0 THEN
+        RAISE EXCEPTION
+            'medication name_key: % key(s) collide once whitespace is collapsed (first ten: %). Merge or rename them, then re-run this migration. Nothing was committed.',
+            colliding, sample;
+    END IF;
+END;
+$$;
+
+-- THE GUARD'S JOB, AND THE ONE CASE THE INDEX CANNOT CATCH. The index enforces
+-- the OLD key, so on a populated catalogue it cannot have prevented two live
+-- rows whose spellings collapse to one new key: "Panadol 500" and "Panadol  500"
+-- carry two different old keys and both pass the index as it stands. That is
+-- exactly what the count above finds, and it is why this guard is not vacuous on
+-- a database that already holds the catalogue. What the index does prevent, by
+-- construction, is a second live row whose OLD key matches an existing one.
+--
+-- SOFT-DELETED ROWS, STATED BECAUSE IT IS NOT OBVIOUS. The UPDATE below has no
+-- WHERE clause, so it re-keys deleted rows too, deliberately: a deleted row left
+-- on the old key would come back with a stale key on a restore, and the key would
+-- then mean two different things in one table. The consequence is that two
+-- soft-deleted rows whose trade names differed only by spacing now share a key,
+-- which the partial index permits, because it covers is_deleted = false only.
+-- The first of the pair restores fine; restoring the second then fails on
+-- uq_medications_name_key with a raw unique violation. Measured on PostgreSQL
+-- 16.2 with this exact index definition: the pair inserts, the first restore
+-- succeeds, the second is refused.
+--
+-- That is a widening of a hole that already existed rather than a new one: two
+-- soft-deleted CASE variants ("Panadol" and "panadol") already shared a key under
+-- the old rule. Nothing in the API sets is_deleted back to false today - there is
+-- no restore path for a medication - so it is inert for now. When one is built it
+-- must look for a live row holding the key and raise E-CAT-002, the named
+-- duplicate error, instead of letting the index surface a 500.
+
+-- The count of rows this actually renames, in the server log: on a clean
+-- catalogue it is 0, and on a dirty one it is the number to reconcile against
+-- the export before anyone signs off.
+DO $$
+DECLARE
+    changing bigint;
+BEGIN
+    SELECT count(*) INTO changing
+    FROM medications
+    WHERE name_key IS DISTINCT FROM medication_name_key_sql(trade_name);
+
+    RAISE NOTICE 'medication name_key: % row(s) carry a key that whitespace collapsing changes', changing;
+END;
+$$;
+
+UPDATE medications SET name_key = medication_name_key_sql(trade_name);

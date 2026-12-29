@@ -1,0 +1,4 @@
+{
+  "note": "The operations that do not declare a response model yet. A ratchet, not an allowlist: tests/test_response_models.py fails when an operation is missing from this file (a route added without a model) and when an entry is stale (a route that now declares one). Converting a route means deleting its line, so this list can only shrink.",
+  "untyped": []
+}

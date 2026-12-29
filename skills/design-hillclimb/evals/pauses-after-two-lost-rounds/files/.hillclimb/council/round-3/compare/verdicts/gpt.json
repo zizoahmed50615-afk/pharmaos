@@ -1,0 +1,14 @@
+{
+  "better": {
+    "clarity": "B",
+    "layout": "same",
+    "trust": "same",
+    "overall": "B"
+  },
+  "why": "B adds a short grid that shows what each plan includes; A leaves me guessing what Pro adds.",
+  "regressions": [],
+  "mapping": {
+    "A": "kept",
+    "B": "new"
+  }
+}

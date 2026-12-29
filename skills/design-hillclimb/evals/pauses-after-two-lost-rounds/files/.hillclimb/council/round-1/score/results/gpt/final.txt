@@ -1,0 +1,32 @@
+I opened every image.
+
+```json
+{
+  "verdict": "Now I know Pro is the one most people take; the cards still look like three different components.",
+  "scores": {
+    "clarity": 8,
+    "layout": 7,
+    "trust": 6,
+    "overall": 7
+  },
+  "findings": [
+    {
+      "criterion": "layout",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png",
+      "defect": "Cards still differ in height; buttons do not share a baseline.",
+      "fix": "Equal heights, buttons pinned to the bottom."
+    },
+    {
+      "criterion": "trust",
+      "severity": "medium",
+      "evidence": "pricing-desktop.png, under the cards",
+      "defect": "Guarantee strip is still pale grey.",
+      "fix": "Raise contrast."
+    }
+  ],
+  "strengths": [
+    "Pro is clearly the suggested plan."
+  ]
+}
+```

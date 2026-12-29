@@ -1,0 +1,20 @@
+I opened every image.
+
+```json
+{
+  "better": {
+    "clarity": "B",
+    "layout": "same",
+    "trust": "same",
+    "overall": "B"
+  },
+  "why": "B still tells me which plan to take; A makes me read a table to find out.",
+  "regressions": [
+    {
+      "worse_in": "A",
+      "evidence": "pricing-desktop.png",
+      "what": "The highlighted Pro card and the \"who it is for\" sentences are gone."
+    }
+  ]
+}
+```

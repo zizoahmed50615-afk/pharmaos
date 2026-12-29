@@ -1,0 +1,32 @@
+{
+ "file": "/tmp/land/evidence/served-route/real-catalog-stock-f4c6c08d-catalog-phone-light.png",
+ "sha256": "2fdfc633e356abff660823f5d5631a57630524af9dccd3f4c31a2f7263e21400",
+ "width": 390,
+ "height": 844,
+ "theme": "light",
+ "dir": "rtl",
+ "path": "/catalog",
+ "documentHeight": 844,
+ "viewportHeight": 844,
+ "scrolledToEnd": false,
+ "h1": "كتالوج الأدوية",
+ "commit": "f4c6c08d",
+ "port": "3100",
+ "serverPid": "6885",
+ "pointer": "coarse",
+ "bodyText": "PharmaOS\n1\nكل القوائم\nكتالوج الأدوية\nالمزيد\nصيدلية الرف\n\nأسماء عربية: 5 من أصل 5 أصناف\n\nالدواء\n\t\nالمتوفر (عبوة)\n\t\nالمادة الفعالة\n\t\nالشركة\n\t\nالباركود\n\t\nسعر البيع (ج.م)\n\t\nالرف\n\t\nالحالة\n\n\nأموكسيسيلين 500 مجمإدخال يدوي\nAmoxicillin 500mg\n\t\n40\n\t\nغير مسجّل\n\t\nغير مسجّل\n\t\nغير مسجّل\n\t\nغير مسعّر\n\t\nA1\n\t\nمتاح\n\n\nأوميبرازول 20 مجمإدخال يدوي\nOmeprazole 20mg\n\t\n40\n\t\nغير مسجّل\n\t\nغير مسجّل\n\t\nغير مسجّل\n\t\nغير مسعّر\n\t\nA1\n\t\nمتاح\n\n\nباراسيتامول 500 مجمإدخال يدوي\nParacetamol 500mg\n\t\n40\n\t\nغير مسجّل\n\t\nغير مسجّل\n\t\nغير مسجّل\n\t\nغير مسعّر\n\t\nA1\n\t\nمتاح\n\n\nدواء استُلم ثم أُتلفإدخال يدوي\nدواء استُلم ثم أُتلف 3e32\n\t\n0\n\t\nrig\n\t\nغير مسجّل\n\t\n2018643450541\n\t\n12.50\n\t\nغير محدد\n\t\nنافد\n\n\nدواء لم يُستلم بعدإدخال يدوي\nدواء لم يُستلم بعد fce6\n\t\nلم يُستلم في هذا الفرع بعد\n\t\nrig\n\t\nغير مسجّل\n\t\n2005961885044\n\t\n12.50\n\t\nغير محدد\n\t\nلم يُستلم بعد\n\nالأسهم تتنقل بين الخلايا. Enter يحرّر الخلية القابلة للتحرير، ويفتح الصنف من خلية غير قابلة للتحرير. Esc يلغي.\n\nتُعرض كل النتائج: 5 نتائج",
+ "controls": {
+  "count": 28,
+  "under44": 0,
+  "examples": []
+ },
+ "clipped": {
+  "count": 0,
+  "examples": []
+ },
+ "assertion": {
+  "expr": null,
+  "value": null,
+  "passed": null
+ }
+}

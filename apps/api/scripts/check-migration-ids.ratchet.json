@@ -1,0 +1,8 @@
+{
+  "_readme": "Migration numbers that more than one migration already carries. Pinned because a migration that has been applied somewhere cannot be renamed without becoming unapplied on that database - the collision is a fact about history, not something a check can repair. The list may only fall: a number that is no longer a collision fails, and a collision that is not listed fails. Every entry needs a reason that is not 'not yet'.",
+  "collisions": {
+    "20261219000400": "Three migrations written on 19 Dec before the rule existed: catalog_item_coverage_reads_the_product, till_lan_access_authority, user_preferences. All three are applied on every database built since, so renumbering any of them would leave it looking unapplied on a device that has traded. The next free number above this date is what new work must take.",
+    "20261219000500": "Four migrations from the same day: cash_session_one_drawer_per_till, ddi_audit_override_granted, shortage_name_key, user_permission_grants. Same reason as 20261219000400 - applied everywhere, so renaming is not available and the number stays ambiguous until a database is rebuilt from zero.",
+    "20261222130000": "Two migrations: catalog_import_checkpoint and customer_profile. Written on 22 Dec, both applied wherever the tree has run since. Same reason."
+  }
+}

@@ -1,0 +1,104 @@
+{
+ "captured_from": "a live API: engine answer recorded through POST /purchases/plan/runs",
+ "licence_id": "LIC-2026-000024",
+ "licence_trust_set": "capture-trust build (dev keys merged by scripts/dev_server.py)",
+ "run_id": "63d0f8a7-273b-4800-8ea0-a1e9195c1978",
+ "run_inputs": {
+  "medication": "Shoot Paracetamol 500 (created by the shoot)",
+  "received": "5 units at purchase price 10.00, batch SHOOT-1, expiry 2027-12-31",
+  "reorder_point": "50",
+  "min_stock_level": "20"
+ },
+ "engine_rows": [
+  {
+   "medication_id": "56c5ea0e-3d0e-434c-ad10-330bd8aec54e",
+   "trade_name": "Shoot Paracetamol 500",
+   "trade_name_ar": "شوت باراسيتامول 500",
+   "shelf_location": null,
+   "sellable_quantity": "5",
+   "expired_quantity": "0",
+   "expiring_quantity": "0",
+   "next_expiry_date": "2027-12-31",
+   "days_to_expiry": 368,
+   "on_order_quantity": "0",
+   "awaiting_approval_quantity": "0",
+   "open_order_count": 0,
+   "next_expected_date": null,
+   "reorder_point": "50",
+   "min_stock_level": "20",
+   "max_stock_level": null,
+   "reorder_threshold": "50",
+   "position_quantity": "5",
+   "units_to_reorder_point": "45",
+   "sold_units": "0",
+   "returned_units": "0",
+   "demand_units": "0",
+   "demand_days": 0,
+   "demand_window_days": 28,
+   "days_of_cover": null,
+   "days_of_cover_basis": "no_sales_in_window",
+   "reasons": [
+    "below_reorder"
+   ],
+   "severity": 1,
+   "purchase_packaging_id": "e3d27d03-4e54-44e6-abd0-24148437dd0a",
+   "purchase_pack_name": "شريط",
+   "pack_factor": "1",
+   "purchase_pack_source": "assumed_largest"
+  }
+ ],
+ "recorded_plan": [
+  {
+   "id": "b31273de-7fac-435e-b394-38fd68ff2891",
+   "branch_id": "99a92eb8-7401-486c-af54-c04773b3eb45",
+   "medication_id": "56c5ea0e-3d0e-434c-ad10-330bd8aec54e",
+   "medication_name_ar": "شوت باراسيتامول 500",
+   "medication_name": "Shoot Paracetamol 500",
+   "packaging_id": "e3d27d03-4e54-44e6-abd0-24148437dd0a",
+   "packaging_name_ar": "شريط",
+   "packaging_level": 1,
+   "supplier_id": null,
+   "supplier_name": null,
+   "run_id": "63d0f8a7-273b-4800-8ea0-a1e9195c1978",
+   "as_of": "2026-12-28",
+   "rule_name": "replenishment",
+   "rule_version": "capture-1",
+   "on_hand_qty": "5.000",
+   "on_order_qty": "0.000",
+   "sold_qty_window": "0.000",
+   "demand_window_days": 28,
+   "avg_daily_demand": null,
+   "days_of_cover": null,
+   "target_days_cover": null,
+   "reorder_point": "50.000",
+   "min_stock_level": "20.000",
+   "lead_time_days": null,
+   "units_per_pack": "1.000",
+   "suggested_qty": "45.000",
+   "unit_cost": null,
+   "value": null,
+   "reason_code": "below_reorder",
+   "review_horizon_days": 30,
+   "decision": null,
+   "outcome": {
+    "window_start": "2026-12-28",
+    "window_end": "2027-01-27",
+    "state": "open",
+    "recommended_qty": "45.000",
+    "purchased_qty": "0.000",
+    "sold_qty": "0.000"
+   }
+  }
+ ],
+ "provenance": {
+  "endpoints": [
+   "GET /api/v1/purchases/replenishment",
+   "POST /api/v1/purchases/plan/runs",
+   "GET /api/v1/purchases/plan"
+  ],
+  "rebuilt_by": "python3 apps/web/harness/fixtures/shoot_plan.py --dsn <fresh db> --data-dir <fresh dir> --port <p>",
+  "run_id": "63d0f8a7-273b-4800-8ea0-a1e9195c1978",
+  "licence_id": "LIC-2026-000024",
+  "captured_under": "capture-trust build (dev keys merged by apps/api/scripts/dev_server.py)"
+ }
+}

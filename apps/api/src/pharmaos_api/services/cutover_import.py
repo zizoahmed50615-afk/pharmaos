@@ -40,9 +40,10 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, cast
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 
-from pharmaos_api.models import Medication
+from pharmaos_api.medication_names import medication_name_key
+from pharmaos_api.models import Medication, Supplier
 from pharmaos_api.services import pilot_import
 from pharmaos_api.services.cutover_format import (
     SHEET_CUSTOMERS,
@@ -61,6 +62,11 @@ from pharmaos_api.services.cutover_format import (
 from pharmaos_api.timeutil import pharmacy_today
 
 SOURCE_SYSTEM = "legacy_cutover_v1"
+
+#: How many item names go into one reconciliation query: one round trip for a
+#: normal file, small enough that a 30,000-row export cannot build a statement the
+#: driver refuses.
+_RECONCILE_CHUNK = 1000
 
 #: The Items sheet's columns as pilot_import's ColumnMapping sees them.
 CUTOVER_MAPPING = pilot_import.ColumnMapping(
@@ -106,6 +112,11 @@ class PlannedStock:
     retail_price: Decimal | None
     catalogue_pack: Decimal | None
     pack_source: str
+    #: The lot's own identity, kept so the reconciliation can name the batch it
+    #: expects on the shelf and so the shelf can say whose goods they are.
+    batch_number: str = ""
+    expiry: dt.date | None = None
+    supplier: str = ""
 
 
 @dataclass
@@ -144,6 +155,12 @@ class CutoverReport:
     rejected: list[dict[str, object]] = field(default_factory=list)
     pack_mismatches: list[dict[str, object]] = field(default_factory=list)
     lot_already_on_shelf: list[dict[str, object]] = field(default_factory=list)
+    #: Which column map read the file, and the batch-by-batch reconciliation of
+    #: what it said against what the shelf now holds (plan task 7.4).
+    map_slug: str = ""
+    map_name: str = ""
+    reconciliation: dict[str, object] = field(default_factory=dict)
+    history: dict[str, object] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, object]:
@@ -163,6 +180,9 @@ class CutoverReport:
             "rejected_rows": self.rejected,
             "pack_mismatches": self.pack_mismatches,
             "lots_already_on_shelf": self.lot_already_on_shelf,
+            "column_map": {"slug": self.map_slug, "name": self.map_name},
+            "reconciliation": self.reconciliation,
+            "history": self.history,
             "notes": self.notes,
         }
 
@@ -297,7 +317,7 @@ async def plan_cutover(
         if row.barcode:
             medication_id = by_barcode.get(pilot_import.usable_barcode(row.barcode) or "")
         if medication_id is None:
-            medication_id = by_name.get(pilot_import.medication_name_key(row.trade_name))
+            medication_id = by_name.get(medication_name_key(row.trade_name))
 
         catalogue_pack = pack_content.get(medication_id) if medication_id else None
         multiplier, pack_source = _multiplier(row, catalogue_pack)
@@ -374,6 +394,9 @@ async def plan_cutover(
                 retail_price=row.retail_price,
                 catalogue_pack=catalogue_pack,
                 pack_source=pack_source,
+                batch_number=row.batch_number,
+                expiry=row.expiry,
+                supplier=row.supplier,
             )
         )
         plan.rows.append(
@@ -598,6 +621,8 @@ async def apply_cutover(
         branch_id=str(branch_id),
         switch_date=switch.isoformat(),
         dry_run=dry_run,
+        map_slug=workbook.map_slug,
+        map_name=workbook.map_name,
         rejected=[row.as_dict() for row in plan.rejected],
         pack_mismatches=plan.pack_mismatches,
         lot_already_on_shelf=plan.lot_already_on_shelf,
@@ -643,7 +668,23 @@ async def apply_cutover(
             " function."
         )
         report.items["stock_at_cost"] = str(quantize_money(predicted.stock_at_cost))
+        report.reconciliation = plan_reconciliation(plan)
+        # The money side of the plan: the totals the file declares, so the operator
+        # can hold them against the pharmacy's own figures before anything is
+        # written. "Would post" is said in words because nothing was posted.
+        report.customers["balance_total"] = report.customers["balance_declared"]
+        report.suppliers["balance_total"] = report.suppliers["balance_declared"]
+        report.invoices["would_post"] = len(workbook.invoices)
+        report.invoices["outstanding_total"] = str(
+            quantize_money(sum((row.amount for row in workbook.invoices), Decimal("0")))
+        )
         return report
+
+    # Plan task 7.6: the periods before the switch stay in the old system, and
+    # their totals land as opening balances. Nothing here invents a sale, and the
+    # report says so with a number rather than a promise: the invoice count before
+    # and after this run.
+    invoices_before = await _invoice_count(session, branch_id=branch_id)
 
     totals = await pilot_import.apply_import(
         session,
@@ -820,6 +861,43 @@ async def apply_cutover(
                 " claim beside a signed one is the defect the opening-balances screen exists"
                 " to prevent."
             )
+    invoices_after = await _invoice_count(session, branch_id=branch_id)
+    report.history = {
+        "prior_periods": "stay in the old system; their totals land as opening balances",
+        "invoices_before": invoices_before,
+        "invoices_after": invoices_after,
+        "invoices_created_by_this_run": invoices_after - invoices_before,
+        "opening_balances_only": invoices_after == invoices_before,
+    }
+    if invoices_after != invoices_before:
+        report.notes.append(
+            f"{invoices_after - invoices_before} invoice(s) appeared during this import."
+            " A cutover writes opening balances, never sales: if this number is not zero"
+            " something other than the importer wrote to the sales table."
+        )
+
+    # Plan task 7.4: reconcile at the batch, not the item, level - and put the
+    # answer in the report the sign-off reads.
+    report.reconciliation = await reconcile_batches(session, plan=plan, branch_id=branch_id)
+    reconciliation = report.reconciliation
+    cost_sides = cast("dict[str, object]", reconciliation.get("cost", {}))
+    file_cost = str(cost_sides.get("file", "0"))
+    shelf_cost = str(cost_sides.get("shelf", "0"))
+    if file_cost != shelf_cost:
+        report.notes.append(
+            f"The shelf holds {shelf_cost} EGP at cost for the lots in this file and the"
+            f" file says {file_cost} EGP. Every line where they differ is listed under"
+            " reconciliation.mismatched / reconciliation.missing_from_shelf, by row."
+        )
+
+    attribution = await _attribute_lots(session, actor=actor, plan=plan, branch_id=branch_id)
+    report.items["lots_attributed_to_supplier"] = attribution["lots_attributed"]
+    if attribution["suppliers_created"]:
+        report.notes.append(
+            f"{attribution['suppliers_created']} distributor(s) named on the Items sheet were"
+            " created: a lot on the shelf that names no distributor cannot be returned to"
+            " one, and the first weeks after a switch are when expired stock goes back."
+        )
 
     report.notes.append(
         "Not validated against a real pharmacy export: this run is proof that the path"
@@ -874,23 +952,311 @@ async def _record_operational_openings(
         )
         recorded.append(row.side)
     return {"recorded": recorded, "skipped_existing": len(skipped), "skipped": skipped}
+async def _shelf_batches(
+    session: Any, *, branch_id: Any, name_keys: list[str]
+) -> dict[tuple[str, str, str], dict[str, object]]:
+    """Every lot on this branch for the items this file names, keyed as the file names it."""
+    if not name_keys:
+        return {}
+    # A real shelf is 20,000-40,000 lots, and one IN list of that length is a
+    # statement the driver refuses or the planner abandons. Chunked, so the size of
+    # a pharmacy's file cannot decide whether the reconciliation runs.
+    shelf: dict[tuple[str, str, str], dict[str, object]] = {}
+    for start in range(0, len(name_keys), _RECONCILE_CHUNK):
+        chunk = name_keys[start : start + _RECONCILE_CHUNK]
+        statement = text(
+            "SELECT m.name_key, b.batch_number, b.expiry_date, b.quantity, b.purchase_price,"
+            "       b.supplier_id"
+            " FROM medication_batches b"
+            " JOIN medications m ON m.id = b.medication_id"
+            " WHERE b.branch_id = :br AND NOT b.is_deleted AND m.name_key IN :keys"
+        ).bindparams(bindparam("keys", expanding=True))
+        rows = (
+            (await session.execute(statement.bindparams(br=branch_id, keys=chunk))).mappings().all()
+        )
+        for row in rows:
+            key = (str(row["name_key"]), str(row["batch_number"]), str(row["expiry_date"]))
+            shelf[key] = dict(row)
+    return shelf
+
+
+def _expected_lots(plan: CutoverPlan) -> list[dict[str, object]]:
+    """What the file says should be on the shelf, one line per lot."""
+    expected: list[dict[str, object]] = []
+    for row in plan.stock:
+        if row.base_quantity <= 0:
+            # A zero-quantity row is the item list: it lands no lot, so there is no
+            # batch to reconcile and saying so is not a difference.
+            continue
+        expected.append(
+            {
+                "row": row.row,
+                "trade_name": row.trade_name,
+                "name_key": medication_name_key(row.trade_name),
+                "batch_number": row.batch_number,
+                "expiry": row.expiry.isoformat() if row.expiry else "",
+                "quantity": quantize_qty(row.base_quantity),
+                "unit_cost": quantize_cost(row.base_cost or Decimal("0")),
+                "supplier": row.supplier,
+            }
+        )
+    return expected
+
+
+def _lot_totals(lines: list[dict[str, object]]) -> dict[str, object]:
+    quantity = sum((cast("Decimal", line["quantity"]) for line in lines), Decimal("0"))
+    cost = sum(
+        (
+            quantize_money(cast("Decimal", line["quantity"]) * cast("Decimal", line["unit_cost"]))
+            for line in lines
+        ),
+        Decimal("0"),
+    )
+    return {"batches": len(lines), "quantity": str(quantize_qty(quantity)), "cost": str(cost)}
+
+
+async def reconcile_batches(
+    session: Any, *, plan: CutoverPlan, branch_id: Any
+) -> dict[str, object]:
+    """Batch by batch: what the file says against what the shelf holds (plan 7.4).
+
+    An item-level total is not this check and cannot stand in for it: three lots of
+    one medicine at the wrong expiries, or one lot at double the cost and another
+    at half, sum to the right quantity and the right money while the shelf is
+    wrong. So every expected lot is named with its batch number, its expiry, its
+    quantity and its unit cost, and read back from the shelf. What does not match
+    is listed with both numbers; what matches is counted, and a sample is kept so
+    the report can be read without opening the database.
+    """
+    expected = _expected_lots(plan)
+    file_totals = _lot_totals(expected)
+    if not expected:
+        return {
+            "mode": "written",
+            "batches": {"file": 0, "shelf": 0},
+            "quantity": {"file": "0", "shelf": "0"},
+            "cost": {"file": "0.00", "shelf": "0.00"},
+            "matched": 0,
+            "mismatched": [],
+            "missing_from_shelf": [],
+            "expiry_buckets": {},
+            "note": "The file carries no lot with stock, so there is no batch to reconcile.",
+        }
+
+    name_keys = sorted({cast("str", line["name_key"]) for line in expected})
+    shelf = await _shelf_batches(session, branch_id=branch_id, name_keys=name_keys)
+
+    matched = 0
+    mismatched: list[dict[str, object]] = []
+    missing: list[dict[str, object]] = []
+    sample: list[dict[str, object]] = []
+    shelf_totals = {"batches": 0, "quantity": Decimal("0"), "cost": Decimal("0")}
+    buckets: dict[str, dict[str, int]] = {}
+
+    for line in expected:
+        key = (
+            cast("str", line["name_key"]),
+            cast("str", line["batch_number"]),
+            cast("str", line["expiry"]),
+        )
+        month = cast("str", line["expiry"])[:7]
+        bucket = buckets.setdefault(month, {"file": 0, "shelf": 0})
+        bucket["file"] += 1
+        row = shelf.get(key)
+        if row is None:
+            missing.append(
+                {
+                    "row": line["row"],
+                    "trade_name": line["trade_name"],
+                    "batch_number": line["batch_number"],
+                    "expiry": line["expiry"],
+                    "file_quantity": str(line["quantity"]),
+                    "file_cost": str(
+                        quantize_money(
+                            cast("Decimal", line["quantity"]) * cast("Decimal", line["unit_cost"])
+                        )
+                    ),
+                    "reason": "no lot with this batch number and expiry is on the shelf",
+                }
+            )
+            continue
+        shelf_quantity = quantize_qty(Decimal(str(row["quantity"])))
+        shelf_unit_cost = quantize_cost(Decimal(str(row["purchase_price"])))
+        bucket["shelf"] += 1
+        shelf_totals["batches"] = cast("int", shelf_totals["batches"]) + 1
+        shelf_totals["quantity"] = cast("Decimal", shelf_totals["quantity"]) + shelf_quantity
+        shelf_totals["cost"] = cast("Decimal", shelf_totals["cost"]) + quantize_money(
+            shelf_quantity * shelf_unit_cost
+        )
+        differences = []
+        if shelf_quantity != cast("Decimal", line["quantity"]):
+            differences.append("quantity")
+        if shelf_unit_cost != cast("Decimal", line["unit_cost"]):
+            differences.append("unit_cost")
+        if differences:
+            mismatched.append(
+                {
+                    "row": line["row"],
+                    "trade_name": line["trade_name"],
+                    "batch_number": line["batch_number"],
+                    "expiry": line["expiry"],
+                    "difference": differences,
+                    "file_quantity": str(line["quantity"]),
+                    "shelf_quantity": str(shelf_quantity),
+                    "file_unit_cost": str(line["unit_cost"]),
+                    "shelf_unit_cost": str(shelf_unit_cost),
+                }
+            )
+        else:
+            matched += 1
+            if len(sample) < 20:
+                sample.append(
+                    {
+                        "row": line["row"],
+                        "trade_name": line["trade_name"],
+                        "batch_number": line["batch_number"],
+                        "expiry": line["expiry"],
+                        "quantity": str(shelf_quantity),
+                        "unit_cost": str(shelf_unit_cost),
+                    }
+                )
+
+    file_cost = Decimal(str(file_totals["cost"]))
+    shelf_cost = quantize_money(cast("Decimal", shelf_totals["cost"]))
+    return {
+        "mode": "written",
+        "batches": {"file": file_totals["batches"], "shelf": shelf_totals["batches"]},
+        "quantity": {
+            "file": file_totals["quantity"],
+            "shelf": str(quantize_qty(cast("Decimal", shelf_totals["quantity"]))),
+        },
+        "cost": {"file": file_totals["cost"], "shelf": str(shelf_cost)},
+        "difference": str(quantize_money(file_cost - shelf_cost)),
+        "matched": matched,
+        "mismatched": mismatched,
+        "missing_from_shelf": missing,
+        "matched_sample": sample,
+        "expiry_buckets": dict(sorted(buckets.items())),
+    }
+
+
+def plan_reconciliation(plan: CutoverPlan) -> dict[str, object]:
+    """The same totals from the file alone, for a dry run that writes nothing."""
+    expected = _expected_lots(plan)
+    totals = _lot_totals(expected)
+    buckets: dict[str, int] = {}
+    for line in expected:
+        month = cast("str", line["expiry"])[:7]
+        buckets[month] = buckets.get(month, 0) + 1
+    return {
+        "mode": "dry_run",
+        "batches": {"file": totals["batches"], "shelf": 0},
+        "quantity": {"file": totals["quantity"], "shelf": "0"},
+        "cost": {"file": totals["cost"], "shelf": "0.00"},
+        "expiry_buckets": dict(sorted(buckets.items())),
+        "note": (
+            "Dry run: nothing was written, so there is no shelf to compare against."
+            " These are the lots the import would create, by expiry month."
+        ),
+    }
+
+
+async def _attribute_lots(
+    session: Any, *, actor: Any, plan: CutoverPlan, branch_id: Any
+) -> dict[str, object]:
+    """Record on each imported lot whose goods it is (plan task 7.7).
+
+    A purchase return lowers the payable of the distributor who delivered the lot,
+    and purchase_return_service refuses a lot with no supplier recorded - rightly,
+    because a return moves money against a named party. The old system's file names
+    the distributor per lot; without this step the goods are on the shelf and
+    cannot be handed back to anyone, which is exactly what happens in the first
+    weeks after a switch when expired stock goes back.
+    """
+    created: set[str] = set()
+    resolved: dict[str, object] = {}
+    attributed = 0
+    for row in plan.stock:
+        if row.base_quantity <= 0 or not row.supplier or row.expiry is None:
+            continue
+        name = row.supplier[:200]
+        supplier_id = resolved.get(name)
+        if supplier_id is None:
+            supplier_id = (
+                await session.execute(
+                    text(
+                        "SELECT id FROM suppliers WHERE name = :n AND NOT is_deleted LIMIT 1"
+                    ).bindparams(n=name)
+                )
+            ).scalar_one_or_none()
+            if supplier_id is None:
+                supplier = Supplier(name=name, is_active=True)
+                session.add(supplier)
+                await session.flush()
+                supplier_id = supplier.id
+                created.add(name)
+            resolved[name] = supplier_id
+        result = await session.execute(
+            text(
+                "UPDATE medication_batches b"
+                " SET supplier_id = :s, updated_by = :u, updated_at = NOW()"
+                " FROM medications m"
+                " WHERE m.id = b.medication_id AND b.branch_id = :br"
+                "   AND m.name_key = :k AND b.batch_number = :bn AND b.expiry_date = :e"
+                "   AND b.supplier_id IS NULL"
+            ).bindparams(
+                s=supplier_id,
+                u=getattr(actor, "id", None),
+                br=branch_id,
+                k=medication_name_key(row.trade_name),
+                bn=row.batch_number,
+                e=row.expiry,
+            )
+        )
+        attributed += int(getattr(result, "rowcount", 0) or 0)
+    return {
+        "lots_attributed": attributed,
+        "suppliers_created": len(created),
+        "suppliers": sorted(created),
+    }
+
+
+async def _invoice_count(session: Any, *, branch_id: Any) -> int:
+    return int(
+        (
+            await session.execute(
+                text("SELECT count(*) FROM invoices WHERE branch_id = :b").bindparams(b=branch_id)
+            )
+        ).scalar_one()
+    )
 
 
 def _customer_shape(workbook: WorkbookRows) -> dict[str, object]:
+    declared = sum(
+        (row.balance for row in workbook.customers if row.balance is not None), Decimal("0")
+    )
     return {
         "rows_read": len(workbook.customers)
         + len([row for row in workbook.rejected if row.sheet == SHEET_CUSTOMERS]),
         "rejected": len([row for row in workbook.rejected if row.sheet == SHEET_CUSTOMERS]),
         "unanswered": len([row for row in workbook.customers if row.balance is None]),
+        # What the FILE says they owe, whether or not this run posts it. A dry run
+        # needs this number: the pharmacist compares it with their own total before
+        # anything is written, which is the whole point of running the plan first.
+        "balance_declared": str(quantize_money(declared)),
     }
 
 
 def _supplier_shape(workbook: WorkbookRows) -> dict[str, object]:
+    declared = sum(
+        (row.balance for row in workbook.suppliers if row.balance is not None), Decimal("0")
+    )
     return {
         "rows_read": len(workbook.suppliers)
         + len([row for row in workbook.rejected if row.sheet == SHEET_SUPPLIERS]),
         "rejected": len([row for row in workbook.rejected if row.sheet == SHEET_SUPPLIERS]),
         "unanswered": len([row for row in workbook.suppliers if row.balance is None]),
+        "balance_declared": str(quantize_money(declared)),
     }
 
 
@@ -911,8 +1277,49 @@ def summarise(report: CutoverReport) -> str:
         f" {report.customers.get('balance_total', '0')} EGP",
         f"  suppliers: {report.suppliers.get('rows_read', 0)} row(s), debt"
         f" {report.suppliers.get('balance_total', '0')} EGP,"
-        f" {report.invoices.get('posted', 0)} invoice(s)",
+        f" {report.invoices.get('posted', report.invoices.get('would_post', 0))} invoice(s)",
     ]
+    reconciliation = report.reconciliation or {}
+    if reconciliation:
+        cost = cast("dict[str, object]", reconciliation.get("cost", {}))
+        quantity = cast("dict[str, object]", reconciliation.get("quantity", {}))
+        batches = cast("dict[str, object]", reconciliation.get("batches", {}))
+        lines.append(
+            f"  batches: {batches.get('file', 0)} lot(s) in the file,"
+            f" {batches.get('shelf', 0)} read back from the shelf; quantity"
+            f" {quantity.get('file', '0')} vs {quantity.get('shelf', '0')}; cost"
+            f" {cost.get('file', '0')} vs {cost.get('shelf', '0')} EGP"
+            + (
+                " (dry run: there is no shelf to compare against)"
+                if reconciliation.get("mode") == "dry_run"
+                else (
+                    f" (difference {reconciliation['difference']})"
+                    if reconciliation.get("difference") not in (None, "0.00", "0")
+                    else " (no difference)"
+                )
+            )
+        )
+        for entry in cast("list[dict[str, object]]", reconciliation.get("mismatched", [])):
+            lines.append(
+                f"    batch differs at Items row {entry['row']}: {entry['batch_number']}"
+                f" exp {entry['expiry']} - {', '.join(cast('list[str]', entry['difference']))}"
+                f" (file {entry['file_quantity']} @ {entry['file_unit_cost']}, shelf"
+                f" {entry['shelf_quantity']} @ {entry['shelf_unit_cost']})"
+            )
+        for entry in cast("list[dict[str, object]]", reconciliation.get("missing_from_shelf", [])):
+            lines.append(
+                f"    batch missing at Items row {entry['row']}: {entry['batch_number']}"
+                f" exp {entry['expiry']} ({entry['file_quantity']} units) -"
+                f" {entry['reason']}"
+            )
+    history = report.history or {}
+    if history:
+        lines.append(
+            "  history: no sale is imported or invented"
+            f" (invoices {history.get('invoices_before', 0)} before,"
+            f" {history.get('invoices_after', 0)} after); prior periods stay in the old"
+            " system and land as opening balances"
+        )
     if report.rejected:
         lines.append(f"  {len(report.rejected)} row(s) not imported:")
         for row in report.rejected:

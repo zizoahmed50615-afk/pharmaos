@@ -65,6 +65,10 @@ TRANSFER = "transfer"
 # (20261226000100). It is numbered per branch and per the day the goods ARRIVED, which is why
 # next_number takes the day as an argument.
 PURCHASE_RECEIPT = "purchase_receipt"
+# An expense is money that left the pharmacy, and the owner asks "which expense?" on a paper the
+# accountant reads. Until 20261229000800 it had no number at all, so two expenses on one day were
+# told apart by their amount and their note.
+EXPENSE = "expense"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -75,6 +79,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     PRESCRIPTION: ("RX", "prescriptions", "reference"),
     TRANSFER: ("TRF", "branch_transfers", "transfer_number"),
     PURCHASE_RECEIPT: ("RCP", "purchase_receipts", "receipt_number"),
+    EXPENSE: ("EXP", "expenses", "expense_number"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

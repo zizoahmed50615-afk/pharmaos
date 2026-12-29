@@ -32,6 +32,7 @@ from pharmaos_api.services import (
     cashier_service,
     financial_redaction,
     idempotency,
+    numbering,
 )
 
 MAX_PAGE_SIZE = 100
@@ -228,21 +229,36 @@ async def create_expense(
             )
             cash_session_id = drawer.id
 
-    expense = Expense(
+    # A DOCUMENT NUMBER, FROM THE ONE RULE (20261229000800). The expense used to have none, so two
+    # expenses on one day were told apart by their amount and their note - and the accountant's
+    # "which expense?" had nothing to quote. insert_numbered is the same allocator the invoice, the
+    # credit note and the purchase order use, including the single recovery from a counter that has
+    # fallen behind the table.
+    expense = await numbering.insert_numbered(
+        session,
         branch_id=branch_id,
-        expense_category_id=expense_category_id,
-        amount=amount,
-        currency_code=branch.currency_code,
-        expense_date=expense_date,
-        description=(description.strip() or None) if description else None,
-        payment_method=payment_method,
-        cash_session_id=cash_session_id,
-        created_by=actor.id,
-        updated_by=actor.id,
-        idempotency_key=idempotency_key,
-        idempotency_fingerprint=idem_fingerprint,
+        doc_type=numbering.EXPENSE,
+        constraint="uq_expenses_number",
+        allocate=lambda: numbering.next_number(
+            session, branch_id=branch_id, doc_type=numbering.EXPENSE
+        ),
+        build=lambda number: Expense(
+            branch_id=branch_id,
+            expense_number=number,
+            expense_category_id=expense_category_id,
+            amount=amount,
+            currency_code=branch.currency_code,
+            expense_date=expense_date,
+            description=(description.strip() or None) if description else None,
+            payment_method=payment_method,
+            cash_session_id=cash_session_id,
+            created_by=actor.id,
+            updated_by=actor.id,
+            idempotency_key=idempotency_key,
+            idempotency_fingerprint=idem_fingerprint,
+        ),
+        conflict_message="Expense number collision — retry the expense.",
     )
-    session.add(expense)
     await session.flush()
     await session.refresh(expense)
     # BOOKED MONEY IS AN AUDITED ACT, in the caller's transaction: a row in the ledger with no
@@ -330,21 +346,33 @@ async def reverse_expense(
     if not reason:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="A reversal must say why.")
 
-    reversal = Expense(
+    # A REVERSAL IS A DOCUMENT TOO (20261229000800): the paper that takes money back has to be
+    # quotable, and reusing the original's number would make one number point at two rows.
+    reversal = await numbering.insert_numbered(
+        session,
         branch_id=expense.branch_id,
-        expense_category_id=expense.expense_category_id,
-        amount=-Decimal(expense.amount),
-        currency_code=expense.currency_code,
-        expense_date=expense.expense_date,
-        description=f"Reversal of {expense.id}",
-        payment_method=expense.payment_method,
-        cash_session_id=expense.cash_session_id,
-        reverses_expense_id=expense.id,
-        reversal_reason=reason[:500],
-        created_by=actor.id,
-        updated_by=actor.id,
+        doc_type=numbering.EXPENSE,
+        constraint="uq_expenses_number",
+        allocate=lambda: numbering.next_number(
+            session, branch_id=expense.branch_id, doc_type=numbering.EXPENSE
+        ),
+        build=lambda number: Expense(
+            branch_id=expense.branch_id,
+            expense_number=number,
+            expense_category_id=expense.expense_category_id,
+            amount=-Decimal(expense.amount),
+            currency_code=expense.currency_code,
+            expense_date=expense.expense_date,
+            description=f"Reversal of {expense.id}",
+            payment_method=expense.payment_method,
+            cash_session_id=expense.cash_session_id,
+            reverses_expense_id=expense.id,
+            reversal_reason=reason[:500],
+            created_by=actor.id,
+            updated_by=actor.id,
+        ),
+        conflict_message="Expense number collision — retry the reversal.",
     )
-    session.add(reversal)
     await session.flush()
     await session.refresh(reversal)
     return reversal

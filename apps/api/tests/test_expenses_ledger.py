@@ -340,3 +340,51 @@ async def test_a_reversal_must_be_the_exact_negative_of_the_row_it_names(
                 {"b": branch.id, "c": rent.id, "d": pharmacy_today(), "orig": original.id},
             )
     assert "must say why" in str(refused_reason.value)
+
+
+# --- 5.2: an expense carries a document number ------------------------------------------
+
+
+async def test_a_new_expense_carries_a_number_from_the_one_rule(
+    db_session: AsyncSession, actor: User, branch: Branch, rent: ExpenseCategory
+) -> None:
+    """EXP-YYYYMMDD-NNNN, from the same counter as a sale, a credit note and a purchase order.
+
+    The expense had no number at all, so two on one day were told apart by their amount and their
+    note - and the accountant's "which expense?" had nothing to quote.
+    """
+    import re
+
+    first = await _expense(db_session, actor, branch, rent, "100.00")
+    second = await _expense(db_session, actor, branch, rent, "250.00")
+
+    pattern = re.compile(r"^EXP-\d{8}-\d{4}$")
+    assert first.expense_number is not None, "the expense was written with no document number"
+    assert pattern.match(first.expense_number), first.expense_number
+    assert pattern.match(second.expense_number or ""), second.expense_number
+    assert first.expense_number != second.expense_number
+
+    # The sequence is the counter's, not a count of rows: the second is one above the first.
+    first_seq = int(first.expense_number.rsplit("-", 1)[1])
+    second_seq = int((second.expense_number or "").rsplit("-", 1)[1])
+    assert second_seq == first_seq + 1
+
+    # And it is the day's number, the same day the document belongs to.
+    assert first.expense_number.split("-")[1] == pharmacy_today().strftime("%Y%m%d")
+
+
+async def test_a_reversal_carries_its_own_number(
+    db_session: AsyncSession, actor: User, branch: Branch, rent: ExpenseCategory
+) -> None:
+    """A reversal is a document in its own right: the paper that takes money back has to be quotable
+    too, and reusing the original's number would make one number point at two rows.
+    """
+    original = await _expense(db_session, actor, branch, rent, "100.00")
+    reversal = await expense_service.reverse_expense(
+        db_session,
+        actor=actor,
+        expense=original,
+        reason="سداد مكرر",
+    )
+    assert reversal.expense_number
+    assert reversal.expense_number != original.expense_number

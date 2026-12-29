@@ -34,6 +34,10 @@ class Expense(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     expense_category_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("expense_categories.id"), nullable=False
     )
+    # THE DOCUMENT NUMBER (20261229000800): EXP-YYYYMMDD-NNNN, allocated from the same branch-day
+    # counter as a sale, a credit note and a purchase order. NULL on a row written before the
+    # column existed - those are named by their date and amount, which is what they always were.
+    expense_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     currency_code: Mapped[str] = mapped_column(
         String(3), ForeignKey("currencies.code"), nullable=False

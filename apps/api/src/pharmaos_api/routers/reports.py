@@ -96,6 +96,15 @@ class SalesSummaryData(BaseModel):
     #: Declared here as well as computed, or the response model drops it.
     refunds_exchange_applied: str
     net_sales: str
+    #: THE DAYS THAT CHANGED AFTER THEY CLOSED (plan ٣.٤/٣.٥). A cancellation issued after its
+    #: drawer was counted leaves this report's invoice set, so the period would read smaller
+    #: than the number printed at that day's close with nothing to explain it. `settlements_total`
+    #: is the signed change (negative), `gross_sales_as_announced` is what the period said when
+    #: those days closed. Declared here as well as computed, or the response model drops them -
+    #: which is the defect `response_model_keys` exists to catch, and did.
+    settlements_total: str
+    settlements_count: int
+    gross_sales_as_announced: str
     invoice_count: int
     refund_count: int
     avg_invoice: str

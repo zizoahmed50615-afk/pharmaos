@@ -573,7 +573,7 @@ async def test_the_statement_ages_the_open_balance_by_due_date(
     assert (await _pay(client, env, branch.id, supplier.id, "40.00")).status_code == 200
 
     # A second debt, agreed for a date that passed ten days ago: 30-day terms, invoiced 40
-        # days back.
+    # days back.
     from pharmaos_api.services import pilot_import
 
     await db_session.execute(

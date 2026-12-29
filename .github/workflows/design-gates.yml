@@ -17,7 +17,9 @@ name: Design and quality gates
 
 on:
   push:
-    branches: [main, integration, feat/enterprise-transformation]
+    # plan-execution is where the launch plan lands; a design gate that does not run there
+    # measures nothing (2026-12-29).
+    branches: [main, integration, feat/enterprise-transformation, plan-execution]
   workflow_dispatch:
 
 permissions:

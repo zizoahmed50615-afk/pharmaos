@@ -31,7 +31,12 @@ on:
     # `integration` is the working branch: everything lands there, one merge brings it to
     # main. It is listed here because a branch nobody runs is a branch where work goes to be
     # forgotten - the first push to it produced no run at all until this line existed.
-    branches: [main, integration, feat/enterprise-transformation]
+    # `plan-execution` IS THE BRANCH THE WORK IS ON (2026-12-29). The list named main,
+    # integration and feat/enterprise-transformation; the new repository's work branch is
+    # plan-execution, so every batch pushed to it was unmeasured - the same defect this file
+    # already records once above: a branch nobody runs is a branch where work goes to be
+    # forgotten. The stale names stay until they are removed on their own, deliberately.
+    branches: [main, integration, feat/enterprise-transformation, plan-execution]
   # A PULL REQUEST, BECAUSE THESE JOBS NOW RUN ON EPHEMERAL HOSTED RUNNERS.
   #
   # The trigger was removed when both jobs ran on the maintainer's own Windows machine:

@@ -728,11 +728,30 @@ jobs:
         run: |
           set -eu
           dir="${RUNNER_TEMP}/register-records"
+          # A RUN THAT MEASURED NOTHING IS A FAILURE, AND THIS JOB IS WHERE THAT IS DECIDED.
+          #
+          # Measured 29 Dec 2026, run 52633529505 (8efdf95f): every quarter was skipped because the sha had
+          # been superseded, this job printed "THIS RUN MEASURED NOTHING: no quarter left a record for
+          # 8efdf95f..." - the true sentence - and then exited 0, so the RUN read success. The sentence was
+          # right and it was the only thing the job produced, so nothing downstream could act on it. A green
+          # that measured nothing is worse than a red: a red gets worked, and a green gets quoted.
+          #
+          # So the sentence now decides the exit code. The three ways to measure nothing are named separately
+          # because they need different responses: superseded means the branch moved (nothing is wrong with
+          # the tree, and the nightly is what produces a verdict for a branch pushed every few minutes), no
+          # record means the quarters did not run (a job-level failure above this one), and unreadable records
+          # mean the artifact round trip lost them (a plumbing failure, not a measurement).
+          measured=true
+          why=""
           if [ "${CURRENT}" != "true" ]; then
+            measured=false
+            why="this run was superseded by ${TIP} before any quarter started, so none of the four quarters (a, b, c, d) measured ${GITHUB_SHA}"
             sentence="THIS RUN MEASURED NOTHING: superseded by ${TIP} before the quarters ran, so no verdict exists for ${GITHUB_SHA}."
           elif [ ! -d "$dir" ] || [ -z "$(ls "$dir"/*.json 2>/dev/null || true)" ]; then
             # A record that is missing for any other reason is still no verdict, and it says so in the same
             # words rather than printing a count of zero that reads like a measurement.
+            measured=false
+            why="the four quarters (a, b, c, d) left no record file for ${GITHUB_SHA}, so not one of the register's rows was measured"
             sentence="THIS RUN MEASURED NOTHING: no quarter left a record for ${GITHUB_SHA}, so no verdict exists for it."
           else
             sentence=$(node - "$dir" <<'JS'
@@ -788,6 +807,27 @@ jobs:
           );
           JS
           )
+            case "$sentence" in
+              "THIS RUN MEASURED NOTHING"*)
+                measured=false
+                why="the quarter records for ${GITHUB_SHA} existed and none of them could be read"
+                ;;
+            esac
           fi
           echo "$sentence"
           echo "### ${sentence}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$measured" != "true" ]; then
+            echo "::error title=no verdict for ${GITHUB_SHA}::${sentence}"
+            {
+              echo "NOTHING WAS MEASURED, SO THIS JOB FAILS RATHER THAN REPORTING SUCCESS."
+              echo ""
+              echo "What was not measured: ${why}. The register's rows have no verdict on this commit, and a"
+              echo "run that reports success without one is the green-about-an-absence this file exists to remove."
+              echo ""
+              echo "A completed verdict comes from a run that starts while its sha is the branch tip, or from the"
+              echo "nightly at 02:45 Africa/Cairo. On a branch pushed every few minutes most push runs will end"
+              echo "here, red, saying exactly this - which is the honest answer for a commit that was replaced"
+              echo "before anything looked at it."
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

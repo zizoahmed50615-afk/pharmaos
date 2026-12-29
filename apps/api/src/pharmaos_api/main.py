@@ -315,6 +315,52 @@ async def _boot_retention_sweep() -> None:
         logger.exception("privacy retention sweep skipped (non-fatal)")
 
 
+async def _boot_disk_encryption_check() -> None:
+    """Ask the device whether its disk is encrypted, once per start (plan 4.12).
+
+    The answer is remembered for this process and read by the sale path, so the probe is paid for
+    once rather than on every sale. When the answer is "not encrypted" and an exception is
+    configured, the exception is written to the audit chain - the plan asks for a documented
+    exception, and the audit row is where a later reader finds it.
+    """
+    from pharmaos_api.config import get_settings
+    from pharmaos_api.security import disk_encryption
+
+    if get_settings().pharmaos_env == "test":
+        return  # tests set the state explicitly; probing a CI box would only answer "unknown"
+    state = disk_encryption.refresh()
+    if state["status"] != disk_encryption.UNENCRYPTED:
+        logger.info("disk encryption: %s (%s)", state["status"], state["detail"])
+        return
+    reason = disk_encryption.exception_reason()
+    if reason is None:
+        logger.warning(
+            "disk not encrypted: selling is stopped on this device (%s)", state["detail"]
+        )
+        return
+    logger.warning("disk not encrypted: selling continues under a documented exception")
+    try:
+        from pharmaos_api.audit import AuditAction
+        from pharmaos_api.db import unit_of_work
+        from pharmaos_api.services import audit_service
+
+        async with unit_of_work() as session:
+            await audit_service.record(
+                session,
+                AuditAction.DEVICE_UNENCRYPTED_EXCEPTION,
+                actor=None,
+                entity_type="device",
+                metadata={
+                    "reason": reason,
+                    "method": state["method"],
+                    "detail": state["detail"],
+                    "checked_at": state["checked_at"],
+                },
+            )
+    except Exception:  # boot maintenance is best-effort - never stop the API
+        logger.exception("unencrypted-device exception could not be audited")
+
+
 async def _run_background_boot_maintenance() -> None:
     """Non-blocking background boot maintenance.
 
@@ -326,6 +372,7 @@ async def _run_background_boot_maintenance() -> None:
     await _boot_alert_evaluation()
     await _boot_email_drain()
     await _boot_retention_sweep()
+    await _boot_disk_encryption_check()
 
 
 async def _boot_license_evaluation() -> None:

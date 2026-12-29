@@ -13,12 +13,13 @@ asked for CSV.
 
 import json
 import uuid
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.branch_access import request_scope
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission
 from pharmaos_api.errors import success_envelope
@@ -32,6 +33,12 @@ _view = Depends(require_permission("privacy.view"))
 _erase = Depends(require_permission("privacy.erase"))
 _consent = Depends(require_permission("privacy.consent"))
 _retention = Depends(require_permission("privacy.retention"))
+
+
+# THE CALLER'S BRANCHES, AS A DEPENDENCY. Every route in this file that addresses a person takes
+# it, because a subject id is not a branch's row: `data_subjects` carries no branch, so the central
+# guard cannot scope it and this file must (plan 4.4). None means unrestricted - the owner.
+Scope = Annotated[frozenset[uuid.UUID] | None, Depends(request_scope)]
 
 
 # ---------------------------------- models ----------------------------------
@@ -75,6 +82,32 @@ class ErasureHistoryData(BaseModel):
 class ErasureHistoryOut(BaseModel):
     success: Literal[True]
     data: ErasureHistoryData
+
+
+class ErasurePreviewData(BaseModel):
+    """What the erasure will do, read before the button (plan 4.3).
+
+    Deliberately the same shape the erasure event answers with: the fields that will be scrubbed
+    and the classes that will be kept, with their basis and end date. The screen composes its
+    sentence from these facts in the reader's language; the API carries no sentence of its own.
+    """
+
+    subject_token: str
+    already_erased: bool
+    anonymised_at: str | None
+    will_scrub: list[dict[str, object]]
+    will_keep: list[dict[str, object]]
+    accounts_closed: int
+    clinical_flags: dict[str, object]
+    legal_basis: str | None
+    legal_question: str | None
+    retention_until: str | None
+    as_of: str
+
+
+class ErasurePreviewOut(BaseModel):
+    success: Literal[True]
+    data: ErasurePreviewData
 
 
 class ConsentIn(BaseModel):
@@ -122,13 +155,19 @@ async def erase_subject(
     subject_id: uuid.UUID,
     body: ErasureIn,
     request: Request,
+    scope: Scope,
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _erase,
 ) -> dict[str, object]:
-    """Anonymise one person and write the proof. One transaction: request, scrub, event."""
+    """Anonymise one person and write the proof. One transaction: request, scrub, event.
+
+    THE SCOPE IS PASSED TWICE ON PURPOSE. `get_subject` refuses a person outside the caller's
+    branches, and `erase_subject` refuses them again on its own - the second check is what covers
+    a future caller that reaches the service without going through this route.
+    """
     enforce_csrf(request)
-    subject = await svc.get_subject(session, subject_id)
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
     result = await svc.erase_subject(
         session,
         actor=actor,
@@ -136,6 +175,7 @@ async def erase_subject(
         channel=body.channel,
         reference=body.reference,
         note=body.note,
+        allowed_branch_ids=scope,
     )
     return success_envelope(result)
 
@@ -143,20 +183,43 @@ async def erase_subject(
 @router.get("/subjects/{subject_id}/erasure", response_model=ErasureHistoryOut)
 async def erasure_history(
     subject_id: uuid.UUID,
+    scope: Scope,
     session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
-    subject = await svc.get_subject(session, subject_id)
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
     return success_envelope(await svc.erasure_history(session, subject.id))
+
+
+@router.get("/subjects/{subject_id}/erasure/preview", response_model=ErasurePreviewOut)
+async def erasure_preview(
+    subject_id: uuid.UUID,
+    scope: Scope,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
+) -> dict[str, object]:
+    """What survives the erasure, BEFORE anybody presses the button.
+
+    This is the route the screen reads to say the sentence out loud at the counter: these fields
+    are cleared, these records are kept on this basis until this date, and the allergy warning
+    stays as a warning with nobody's name on it. A refusal - an already-erased person, a person
+    outside the caller's branches - is answered here exactly as the erasure would answer it, so the
+    screen never promises an action the button will then fail to perform.
+    """
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
+    return success_envelope(
+        await svc.erasure_preview(session, subject=subject, allowed_branch_ids=scope)
+    )
 
 
 @router.get("/subjects/{subject_id}/consents", response_model=ConsentListOut)
 async def list_consents(
     subject_id: uuid.UUID,
+    scope: Scope,
     session: AsyncSession = Depends(get_session, scope="function"),
     _: None = _view,
 ) -> dict[str, object]:
-    subject = await svc.get_subject(session, subject_id)
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
     return success_envelope(await svc.list_consents(session, subject.id))
 
 
@@ -165,12 +228,13 @@ async def record_consent(
     subject_id: uuid.UUID,
     body: ConsentIn,
     request: Request,
+    scope: Scope,
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _consent,
 ) -> dict[str, object]:
     enforce_csrf(request)
-    subject = await svc.get_subject(session, subject_id)
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
     return success_envelope(
         await svc.record_consent(
             session,
@@ -191,12 +255,13 @@ async def withdraw_consent(
     purpose: Literal["processing", "marketing"],
     body: WithdrawIn,
     request: Request,
+    scope: Scope,
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
     _: None = _consent,
 ) -> dict[str, object]:
     enforce_csrf(request)
-    subject = await svc.get_subject(session, subject_id)
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
     return success_envelope(
         await svc.withdraw_consent(
             session, actor=actor, subject=subject, purpose=purpose, reason=body.reason
@@ -223,6 +288,7 @@ class AccessExportResponse(Response):
 )
 async def access_export(
     subject_id: uuid.UUID,
+    scope: Scope,
     format: Literal["json", "csv"] = Query(default="json"),
     session: AsyncSession = Depends(get_session, scope="function"),
     actor: User = Depends(get_current_user),
@@ -234,7 +300,7 @@ async def access_export(
     to be readable as it comes. The export is recorded (who, when, how big, a hash) and
     audited; the document itself is never stored.
     """
-    subject = await svc.get_subject(session, subject_id)
+    subject = await svc.get_subject(session, subject_id, allowed_branch_ids=scope)
     document = await svc.build_access_export(session, subject=subject)
     if format == "csv":
         payload = svc.export_as_csv(document).encode("utf-8-sig")

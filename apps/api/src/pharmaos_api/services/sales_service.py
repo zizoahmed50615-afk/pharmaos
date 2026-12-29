@@ -49,6 +49,7 @@ from pharmaos_api.models import (
     StockMovement,
     User,
 )
+from pharmaos_api.security import disk_encryption
 from pharmaos_api.services import (
     audit_service,
     cashier_service,
@@ -754,6 +755,12 @@ async def create_sale(
     which commits the session itself. The name is older than the rule; a caller
     outside a boundary that trusts it loses the sale when the session closes.
     """
+    # A DISK THAT IS NOT ENCRYPTED DOES NOT TAKE A SALE (plan 4.11/4.12, decided 30 Dec 2026).
+    # First, before stock, before the drawer, before anything is read: the decision is about this
+    # device, and a sale refused after half a transaction is a worse answer than one refused at the
+    # door. Reading, exporting and backup are untouched - they are other routes, and the licence's
+    # read-only state already established that a device can lose the till and keep the records.
+    disk_encryption.refuse_sale_if_unencrypted()
     if not lines:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Empty sale.")
     manual_percent = (
@@ -795,7 +802,44 @@ async def create_sale(
             )
         ).scalar_one_or_none()
         if customer_branch is None:
-            raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
+            # A CUSTOMER WITH NO BRANCH BELONGS TO THE OWNER UNTIL THIS SALE (plan 4.5/4.6,
+            # decided 30 Dec 2026). Until now the person exists only because the owner created
+            # them - a new account, a transfer from the old system, a patient who asked at the
+            # desk - and no cashier's branch has a claim on them yet. The first sale that names
+            # them is what makes them a customer OF THIS BRANCH, so the membership is written
+            # here, in the sale's own transaction: the same commit that takes the money records
+            # who may see the account from now on, and a rolled-back sale assigns nothing.
+            #
+            # A CUSTOMER WHO BELONGS TO OTHER BRANCHES IS STILL REFUSED. That is not a missing
+            # membership, it is a person another branch is serving, and a till in this branch
+            # attaching a debt to them is exactly the cross-branch leak the check exists for.
+            any_membership = (
+                await session.execute(
+                    select(CustomerBranch.id)
+                    .where(
+                        CustomerBranch.customer_id == customer_id,
+                        CustomerBranch.is_deleted.is_(False),
+                    )
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if any_membership is not None:
+                raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
+            session.add(
+                CustomerBranch(
+                    customer_id=customer_id, branch_id=branch_id, created_by=cashier.id
+                )
+            )
+            await session.flush()
+            await audit_service.record(
+                session,
+                AuditAction.CUSTOMER_BRANCHES_CHANGED,
+                actor=cashier,
+                branch_id=branch_id,
+                entity_type="customer",
+                entity_id=customer_id,
+                metadata={"assigned_by": "first_sale", "branches": [str(branch_id)]},
+            )
 
     fingerprint = _sale_fingerprint(
         branch_id=branch_id,

@@ -329,6 +329,76 @@ def _server_facts(url: str) -> dict[str, object]:
     return run_coro_sync(_q())
 
 
+def _erasure_facts(url: str) -> dict[str, object]:
+    """How many erasures this database has performed, and when the last one ran.
+
+    A BACKUP IS A SNAPSHOT OF FORGETTING TOO (plan 4.13, decided 30 Dec 2026). Restoring a copy
+    taken before somebody was erased puts the person back: the name, the phone and the national id
+    return to a database the pharmacy already told them were gone. Nothing can prevent that - an
+    old file is an old file - so the product does the two things it can: every archive RECORDS the
+    erasure state it was taken at, and a restore that would undo an erasure SAYS SO, with both
+    dates, instead of reporting a clean success.
+
+    Best effort, like `_server_facts`: an unreachable or pre-migration cluster answers unknown
+    rather than failing a backup.
+    """
+
+    async def _q() -> dict[str, object]:
+        facts: dict[str, object] = {"count": None, "last_at": None}
+        try:
+            conn = await asyncpg.connect(url, timeout=10, server_settings=session_server_settings())
+        except Exception:
+            return facts
+        try:
+            count = await conn.fetchval("SELECT COUNT(*) FROM subject_erasure_events")
+            last = await conn.fetchval("SELECT MAX(performed_at) FROM subject_erasure_events")
+            facts["count"] = int(count) if count is not None else 0
+            facts["last_at"] = last.isoformat() if last is not None else None
+        except Exception:  # table missing on a pre-migration cluster
+            logger.debug("no subject_erasure_events on the backed-up cluster")
+        finally:
+            await conn.close()
+        return facts
+
+    return run_coro_sync(_q())
+
+
+def erasure_restore_warning(
+    meta: dict[str, object], *, live_url: str
+) -> dict[str, object] | None:
+    """The erasure this restore would undo, or None when it undoes none.
+
+    Read before the swap, reported after it. A warning that stops the restore would be wrong -
+    the owner restoring a backup is usually recovering from a worse problem, and refusing leaves
+    them with no data at all. What must not happen is a silent success.
+    """
+    backup_erasure = meta.get("erasures")
+    if not isinstance(backup_erasure, dict):
+        return {
+            "known": False,
+            "reason": "the archive does not record its erasure state (taken by an older build)",
+        }
+    live = _erasure_facts(live_url)
+    backup_last = backup_erasure.get("last_at")
+    live_last = live.get("last_at")
+    if live_last is None:
+        return None
+    if backup_last is not None and str(backup_last) >= str(live_last):
+        return None
+    return {
+        "known": True,
+        "backup_last_erasure_at": backup_last,
+        "device_last_erasure_at": live_last,
+        "device_erasure_count": live.get("count"),
+        "backup_erasure_count": backup_erasure.get("count"),
+        "message": (
+            "This archive was taken before an erasure performed on this device. Restoring it "
+            "brings back the identity of a person whose erasure was recorded, and the audit trail "
+            "of that erasure is in the archive only up to the date it was taken."
+        ),
+    }
+
+
 def _client_tool(tool: str, *, server_major: int | None) -> Path:
     """Resolve a client binary and refuse it when its major version cannot talk to the server.
 
@@ -394,6 +464,11 @@ def create_backup(backup_dir: Path, *, database_url: str | None = None) -> Path:
                     "postgres_major": facts["postgres_major"],
                     "keys_envelope": KEYS_ENVELOPE_VERSION,
                     "archive_id": archive_id,
+                    # WHAT THE PHARMACY HAD FORGOTTEN WHEN THIS FILE WAS TAKEN (plan 4.13). Read
+                    # here, at creation, because it cannot be read later: the archive is the only
+                    # thing a new device has, and the number it carries is what tells a restore
+                    # whether it is about to undo an erasure.
+                    "erasures": _erasure_facts(url),
                 }
             ).encode("utf-8"),
         )
@@ -1920,6 +1995,11 @@ def _restore_to_cluster_locked(
     # --- Phase 1: read + gate (the live cluster is NOT touched) -------------
     members = decrypt_backup(backup_file)
     meta = _parse_meta(members)
+    # Read BEFORE the live cluster is touched: after the swap the database is the archive's, and
+    # the fact that an erasure happened after this file was taken would be gone with it.
+    erasure_warning = erasure_restore_warning(meta, live_url=_database_url())
+    if erasure_warning is not None:
+        logger.warning("restore predates an erasure: %s", erasure_warning)
     our_major = pg_bin.version_major(pg_bin.resolve("initdb"))
     if our_major is not None:
         _check_compatibility(meta, our_pg_major=our_major)
@@ -2099,7 +2179,14 @@ def _restore_to_cluster_locked(
         os.rename(previous_dir, obsolete_dir)
         shutil.rmtree(obsolete_dir, ignore_errors=True)
         logger.info("restore promoted and verified — rollback point removed")
-        return {"verification": verification, "migrations": migrations}
+        return {
+            "verification": verification,
+            "migrations": migrations,
+            # THE RESTORE SUCCEEDED AND SOMETHING WAS LOST. Both facts travel together, because a
+            # caller that reads only "promoted" would report a clean restore over a patient whose
+            # erasure it just undid.
+            "erasure_warning": erasure_warning,
+        }
     finally:
         if not swapped and staging_dir.exists():
             _stop_cluster(staging_dir, tolerate_not_running=True)

@@ -30,6 +30,7 @@ export const ERROR_CODES = {
   CONSENT_ALREADY_RECORDED: 'E-PRV-003',
   CONSENT_NOT_FOUND: 'E-PRV-004',
   NOTICE_VERSION_UNKNOWN: 'E-PRV-005',
+  DEVICE_DISK_UNENCRYPTED: 'E-PRV-006', // القرص غير مشفّر: البيع متوقف والقراءة والتصدير يعملان
   USERNAME_TAKEN: 'E-USR-001',
   BARCODE_TAKEN: 'E-CAT-001',
   TRADE_NAME_TAKEN: 'E-CAT-002',
@@ -92,6 +93,7 @@ export const ERROR_CODES = {
   PRESCRIPTION_REQUIRED: 'E-RX-001', // الدواء يتطلب وصفة ولم تُربط
   PRESCRIPTION_EXCEEDED: 'E-RX-002', // الكمية تتجاوز المتبقي من الوصفة
   PRESCRIPTION_INVALID: 'E-RX-003', // بند الوصفة غير مطابق لهذا الصنف
+  CONTROLLED_DISPENSE_REQUIRES_PHARMACIST: 'E-RX-004', // المواد المراقبة تُصرف بصيدلاني فقط
   NOT_FOUND: 'E-GEN-001', // مسار/مورد غير موجود (404/405) — مغلف موحد حتى هنا
   BACKUP_KEY_EXPORT_REQUIRED: 'E-SET-001', // يجب حفظ مفتاح النسخ خارج الجهاز قبل إنهاء الإعداد
   SETUP_NOT_READY: 'E-SET-002', // الإعداد لم يكتمل بعد — أكمل الخطوات المفتوحة أولاً

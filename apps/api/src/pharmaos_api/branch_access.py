@@ -50,6 +50,13 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     "notification_id": "notifications",
     "shortage_id": "shortage_items",
     "customer_id": "customers",
+    # A DATA SUBJECT IS SCOPED BY THE BRANCHES THAT HOLD AN ACCOUNT FOR THEM (plan 4.4, 30 Dec
+    # 2026). `data_subjects` carries no branch, so the guard used to skip this id entirely and the
+    # privacy routes answered any subject to anybody holding the privacy permission - a manager of
+    # branch A could erase or export branch B's patient. The map below resolves the person to the
+    # branches their accounts belong to; the privacy router then applies the stricter rule (ALL of
+    # them, not one) because an erasure scrubs the one subject row both branches point at.
+    "subject_id": "data_subjects",
     # WAVE 2 / B18 — a held cart is branch-owned like any operational row.
     "parked_id": "parked_sales",
     # First-run setup — a till belongs to the branch that owns the counter.
@@ -85,6 +92,11 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     # already applies to customer_branches). Before this, `transfer_id` was unchecked and
     # GET /transfers/{id} answered any branch's transfer to anyone holding the id.
     "transfer_id": "branch_transfers",
+    # A cheque is branch-owned (supplier_cheques.branch_id) and the two action routes address one by
+    # id. Registered here because the tip carried them unchecked: `test_every_entity_path_id_is_
+    # registered` was red on 8f98a4b, and a red guard map is the one red that makes every other
+    # route's isolation claim unverified. Found by running that test, not by reading the router.
+    "cheque_id": "supplier_cheques",
 }
 # `session_id` means a different table per router.
 SESSION_ID_TABLES: dict[str, str] = {
@@ -132,6 +144,16 @@ _BRANCH_OF_SQL: dict[str, str] = {
     "customer_clinical_flags": (
         "SELECT id, branch_id FROM customer_clinical_flags WHERE id = ANY(:ids)"
     ),
+    # A person, resolved to the branches that hold an account for them. LEFT JOIN, so a subject
+    # whose accounts carry no membership row (plan 4.5: the owner's until a sale assigns one) still
+    # resolves - as a row with no branch, which the guard treats as device-wide and the privacy
+    # router then refuses to anyone but the owner.
+    "data_subjects": (
+        "SELECT s.id, cb.branch_id FROM data_subjects s "
+        "JOIN customers c ON c.subject_id = s.id "
+        "LEFT JOIN customer_branches cb ON cb.customer_id = c.id AND NOT cb.is_deleted "
+        "WHERE s.id = ANY(:ids)"
+    ),
     # `collection_id` was registered in ENTITY_PATH_PARAMS without an entry here, and a table with
     # no SQL is a 403 for everyone who is not global (`_authorize_entities` raises rather than
     # skipping) - so a branch manager could not reverse a collection at all. Found by walking this
@@ -145,6 +167,7 @@ _BRANCH_OF_SQL: dict[str, str] = {
     # device-wide: the guard already treats those as reachable rather than as a branch you may
     # not see.
     "audit_logs": "SELECT id, branch_id FROM audit_logs WHERE id = ANY(:ids)",
+    "supplier_cheques": "SELECT id, branch_id FROM supplier_cheques WHERE id = ANY(:ids)",
     # Both ends of a transfer are its owners: a member of either may address it, and the guard's
     # intersection rule treats that as the many-to-many scope it is.
     "branch_transfers": (

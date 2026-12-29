@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.audit import AuditAction
+from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     ControlledSubstanceLog,
     Customer,
@@ -22,12 +23,23 @@ from pharmaos_api.models import (
     MedicationBatch,
     MedicationPackaging,
     Prescription,
+    Role,
     User,
 )
 from pharmaos_api.models.privacy import DataSubject
 from pharmaos_api.services import audit_service
 
 MAX_PAGE_SIZE = 100
+
+#: Who may hand over a controlled substance (plan 4.8, decided 30 Dec 2026).
+#:
+#: A CONTROLLED DISPENSE IS A PHARMACIST'S ACT, not a till's. The register this writes is the one
+#: the Ministry and the EDA read, and every row carries `dispensed_by`: a row written by a cashier
+#: is a controlled substance that left the shelf with no pharmacist behind it. `super_admin` is in
+#: the list because in a one-pharmacy install the owner IS the pharmacist - the role that holds
+#: every permission in the product - and locking the owner out of their own register would make the
+#: rule unworkable on day one. A branch manager is NOT in it: managing a branch is not dispensing.
+DISPENSING_ROLE_CODES = frozenset({"pharmacist", "super_admin"})
 
 
 async def record_dispense(
@@ -43,7 +55,25 @@ async def record_dispense(
     prescription_id: uuid.UUID | None = None,
 ) -> ControlledSubstanceLog:
     """Append one register row + audit controlled_substance.dispensed — NO
-    commit (runs inside the sale's transaction, atomic with the sale)."""
+    commit (runs inside the sale's transaction, atomic with the sale).
+
+    THE ROLE IS CHECKED HERE, INSIDE THE SALE'S TRANSACTION, and that placement is the rule: a
+    cashier's sale that contains one controlled item fails whole - no invoice, no stock movement,
+    no register row - instead of taking the money and leaving a dispense nobody may sign for.
+    """
+    # THE ROLE IS READ FROM THE DATABASE, not from `actor.role`: a caller that hands this service
+    # a user row it loaded without the relationship would otherwise pay a lazy load inside an
+    # async session (MissingGreenlet) - a 500 where the answer should be a refusal.
+    role_code = (
+        await session.execute(select(Role.code).where(Role.id == actor.role_id))
+    ).scalar_one_or_none()
+    if role_code not in DISPENSING_ROLE_CODES:
+        raise ApiError(
+            ErrorCode.CONTROLLED_DISPENSE_REQUIRES_PHARMACIST,
+            403,
+            message="A controlled substance can only be dispensed by a pharmacist.",
+            details={"required_role": "pharmacist", "role": role_code},
+        )
     log = ControlledSubstanceLog(
         branch_id=branch_id,
         medication_id=medication_id,

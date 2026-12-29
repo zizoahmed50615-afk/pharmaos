@@ -72,7 +72,39 @@ GRANT_CHANNELS = ("counter", "phone", "written", "app")
 # --------------------------------- subjects ---------------------------------
 
 
-async def get_subject(session: AsyncSession, subject_id: uuid.UUID) -> DataSubject:
+#: What survives an erasure in place of an allergy or a condition (plan 4.2, 30 Dec 2026).
+#:
+#: THE WARNING OUTLIVES THE NAME. A recorded allergy is a safety fact: a counter that hands over
+#: the drug that harmed this person because the row was deleted is a worse outcome than a marker
+#: that says a warning exists. So the row stays and everything that could identify the person in
+#: it goes: the label becomes this marker, and severity and note are cleared. The person's name,
+#: phone and national id live on `data_subjects` and are scrubbed by the same transaction, so what
+#: is left is "this closed account carries a recorded allergy" with nobody attached to it.
+#:
+#: The marker is a RECORD, not a screen string: it is written to the database and read back as the
+#: label, in the same way a printed receipt keeps the words it was printed with. The screen renders
+#: it verbatim rather than translating it, because a translated marker would read differently
+#: depending on which build opened the file.
+ERASED_FLAG_MARKER = {
+    "allergy": "حساسية مسجَّلة — هوية ممنوحة",
+    "condition": "حالة مزمنة مسجَّلة — هوية ممنوحة",
+}
+ERASED_FLAG_MARKER_FALLBACK = "تحذير صحي مسجَّل — هوية ممنوحة"
+
+
+async def get_subject(
+    session: AsyncSession,
+    subject_id: uuid.UUID,
+    *,
+    allowed_branch_ids: frozenset[uuid.UUID] | None = None,
+) -> DataSubject:
+    """The person, if the caller may reach them.
+
+    `allowed_branch_ids` is the caller's branch scope (None = unrestricted, i.e. the owner). A
+    subject whose accounts sit in a branch the caller is not a member of is answered as NOT FOUND,
+    the same way the branch guard answers another branch's entity by id: a 403 would confirm that
+    the person exists here, which is itself a disclosure about somebody else's patient (plan 4.4).
+    """
     subject = (
         await session.execute(
             select(DataSubject).where(
@@ -82,18 +114,80 @@ async def get_subject(session: AsyncSession, subject_id: uuid.UUID) -> DataSubje
     ).scalar_one_or_none()
     if subject is None:
         raise ApiError(ErrorCode.SUBJECT_NOT_FOUND, 404, message="Subject not found.")
+    if allowed_branch_ids is not None:
+        await ensure_subject_in_scope(
+            session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
+        )
     return subject
 
 
+async def subject_branch_ids(session: AsyncSession, subject_id: uuid.UUID) -> set[uuid.UUID]:
+    """Every branch that holds an account for this person.
+
+    A person can be a customer of two branches; the same person is ONE subject, so erasure and
+    export are decisions about all of them at once.
+    """
+    rows = (
+        await session.execute(
+            select(CustomerBranch.branch_id)
+            .join(Customer, Customer.id == CustomerBranch.customer_id)
+            .where(
+                Customer.subject_id == subject_id,
+                CustomerBranch.is_deleted.is_(False),
+            )
+        )
+    ).scalars()
+    return set(rows)
+
+
+async def ensure_subject_in_scope(
+    session: AsyncSession,
+    *,
+    subject_id: uuid.UUID,
+    allowed_branch_ids: frozenset[uuid.UUID],
+) -> None:
+    """Refuse a person the caller's branches do not hold at all.
+
+    ONE SHARED BRANCH IS ENOUGH, and the two cases below are why.
+
+    A person whose accounts sit only in branch B is branch B's patient: a manager of A is answered
+    NOT FOUND, the same way the branch guard answers another branch's document, and never learns
+    that the person exists (plan 4.4).
+
+    A person whose account is ALSO in A is A's patient too. The owner creates an account visible
+    to every active branch, so demanding every branch would mean nobody but the owner could ever
+    erase anybody in a two-branch pharmacy - the screen the part is named for would be dead on
+    arrival. And erasure does not disclose anything about branch B's records: it scrubs the one
+    `data_subjects` row, which is the person rather than any branch's document.
+
+    What it does NOT do, and this is the limit to know: an access export for a person shared
+    between branches still lists every branch's invoices, because an access request is answered by
+    the pharmacy as one legal entity (one licence, one database) and a partial answer is a worse
+    answer than a complete one.
+
+    A person with NO branch at all (plan 4.5: the owner's until their first sale assigns one) is
+    the owner's alone.
+    """
+    branches = await subject_branch_ids(session, subject_id)
+    if not branches:
+        raise ApiError(ErrorCode.SUBJECT_NOT_FOUND, 404, message="Subject not found.")
+    if not branches & allowed_branch_ids:
+        raise ApiError(ErrorCode.SUBJECT_NOT_FOUND, 404, message="Subject not found.")
+
+
 async def subject_customer_ids(session: AsyncSession, subject_id: uuid.UUID) -> list[uuid.UUID]:
-    """Every account row that belongs to this person. Usually one; a second branch is two."""
+    """Every account row that belongs to this person, INCLUDING a soft-deleted one.
+
+    Usually one; a second branch is two. A soft-deleted account is still a row that points at the
+    person, and an access request has to answer for it: "what do you hold about me" is not
+    answered by a list that silently drops the account somebody deleted from the screen (plan 4.7).
+    The erasure reads the same list for the same reason - the identifiers are on the subject, and a
+    deleted account left pointing at a live subject would be a reference to a person we were told
+    to forget.
+    """
     return list(
         (
-            await session.execute(
-                select(Customer.id).where(
-                    Customer.subject_id == subject_id, Customer.is_deleted.is_(False)
-                )
-            )
+            await session.execute(select(Customer.id).where(Customer.subject_id == subject_id))
         ).scalars()
     )
 
@@ -192,6 +286,7 @@ async def erase_subject(
     channel: str,
     reference: str | None = None,
     note: str | None = None,
+    allowed_branch_ids: frozenset[uuid.UUID] | None = None,
 ) -> dict[str, object]:
     """Anonymise one person, record the request, and write the proof.
 
@@ -201,6 +296,10 @@ async def erase_subject(
     """
     if channel not in CHANNELS:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown request channel.")
+    if allowed_branch_ids is not None:
+        await ensure_subject_in_scope(
+            session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
+        )
     if subject.is_anonymised:
         raise ApiError(
             ErrorCode.SUBJECT_ALREADY_ERASED,
@@ -266,15 +365,32 @@ async def erase_subject(
         "notes": subject.notes is not None,
         "restock_contact_rows": restock_blanked,
     }
-    # 3b. Health facts recorded against the account. These have no legal retention of their
-    #     own - an allergy is not an invoice - and they are the most identifying rows in the
-    #     customer's file. DELETED, not soft-deleted: a soft row still holds the words.
-    clinical_removed = (
-        await session.execute(
-            delete(CustomerClinicalFlag).where(CustomerClinicalFlag.customer_id.in_(customer_ids))
-        )
-    ).rowcount or 0
-    scrubbed["clinical_flags"] = int(clinical_removed)
+    # 3b. Health facts recorded against the account. THE FLAG STAYS; THE PERSON IN IT GOES
+    #     (plan 4.2, decided 30 Dec 2026). These rows used to be deleted outright, on the
+    #     reasoning that an allergy is the most identifying thing in a patient's file. That
+    #     reasoning loses the half that matters at the counter: the flag is what stops the next
+    #     sale from handing over the drug that harmed this person, and a right to be forgotten
+    #     does not erase a warning that prevents harm. So the row survives as a marker - kind
+    #     kept, label replaced, severity and note cleared - and every identifier that could name
+    #     the person (name, phone, national id, insurance number, address, notes) is scrubbed on
+    #     the subject row above. What is left says "this closed account carries a recorded
+    #     allergy" and nothing about who.
+    clinical_rows = list(
+        (
+            await session.execute(
+                select(CustomerClinicalFlag).where(
+                    CustomerClinicalFlag.customer_id.in_(customer_ids)
+                )
+            )
+        ).scalars()
+    )
+    for flag in clinical_rows:
+        flag.label = ERASED_FLAG_MARKER.get(flag.kind, ERASED_FLAG_MARKER_FALLBACK)
+        flag.severity = None
+        flag.note = None
+        flag.updated_by = actor.id
+    scrubbed["clinical_flags"] = len(clinical_rows)
+    scrubbed["clinical_flags_kept_as_warning"] = len(clinical_rows)
     subject.full_name = None
     subject.phone = None
     subject.address_line = None
@@ -350,6 +466,99 @@ async def erase_subject(
         "legal_basis": event.legal_basis,
         "legal_question": event.legal_question,
         "retention_until": event.retention_until.isoformat() if event.retention_until else None,
+    }
+
+
+async def erasure_preview(
+    session: AsyncSession,
+    *,
+    subject: DataSubject,
+    allowed_branch_ids: frozenset[uuid.UUID] | None = None,
+) -> dict[str, object]:
+    """What an erasure will do, read BEFORE the button is pressed (plan 4.3).
+
+    The screen has to say what survives before somebody commits to it, not report it afterwards:
+    a pharmacist who is told "the allergy warning stays" after the fact has already promised the
+    person in front of them that everything goes. So this answers the same questions the erasure
+    event will answer - what is scrubbed, what is kept, on what basis, until when - from the same
+    rules and the same rows, without writing anything.
+
+    IT IS ALSO THE PREVIEW OF A REFUSAL. An already-erased person, and a person whose accounts sit
+    in a branch the caller cannot reach, are refused here exactly as the erasure would refuse them,
+    so the screen cannot promise an action that the button will then fail to perform.
+    """
+    if allowed_branch_ids is not None:
+        await ensure_subject_in_scope(
+            session, subject_id=subject.id, allowed_branch_ids=allowed_branch_ids
+        )
+    today = pharmacy_today()
+    rules = {rule.code: rule for rule in await retention_rules(session)}
+    customer_ids = await subject_customer_ids(session, subject.id)
+    counts = await _count_retained(session, customer_ids=customer_ids)
+
+    clinical = 0
+    if customer_ids:
+        clinical = int(
+            (
+                await session.execute(
+                    select(func.count(CustomerClinicalFlag.id)).where(
+                        CustomerClinicalFlag.customer_id.in_(customer_ids)
+                    )
+                )
+            ).scalar_one()
+        )
+    accounts = int(
+        (
+            await session.execute(
+                select(func.count(Customer.id)).where(Customer.id.in_(customer_ids))
+            )
+        ).scalar_one()
+        if customer_ids
+        else 0
+    )
+
+    # The identifier list is the one the erasure scrubs, read from the row rather than described:
+    # the screen shows the fields this person actually has, so an empty one is not promised as
+    # "will be cleared" and a filled one cannot be missed.
+    will_scrub = [
+        {"field": field, "present": present}
+        for field, present in (
+            ("full_name", subject.full_name is not None),
+            ("phone", subject.phone is not None),
+            ("address_line", subject.address_line is not None),
+            ("national_id", subject.national_id_encrypted is not None),
+            ("insurance_number", subject.insurance_number_encrypted is not None),
+            ("notes", subject.notes is not None),
+        )
+    ]
+    will_keep = [
+        _retained_entry(rules[code], rows, today=today)
+        for code, rows in counts.items()
+        if code in rules
+    ]
+    dispensing = rules.get("dispensing_record")
+    return {
+        "subject_token": subject.subject_token,
+        "already_erased": subject.is_anonymised,
+        "anonymised_at": (
+            subject.anonymised_at.isoformat() if subject.anonymised_at is not None else None
+        ),
+        "will_scrub": will_scrub,
+        "will_keep": will_keep,
+        "accounts_closed": accounts,
+        "clinical_flags": {
+            "kept_as_warning": clinical,
+            "detail_cleared": clinical,
+            "marker": ERASED_FLAG_MARKER,
+        },
+        "legal_basis": dispensing.basis if dispensing else None,
+        "legal_question": dispensing.legal_question if dispensing else None,
+        "retention_until": (
+            (today + dt.timedelta(days=dispensing.retention_days)).isoformat()
+            if dispensing and dispensing.retention_days is not None
+            else None
+        ),
+        "as_of": today.isoformat(),
     }
 
 
@@ -620,6 +829,10 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
                 "loyalty_points": int(c.loyalty_points),
                 "credit_limit": str(c.credit_limit) if c.credit_limit is not None else None,
                 "is_active": c.is_active,
+                # A SOFT-DELETED ACCOUNT IS STILL HELD DATA (plan 4.7). It was left out of this
+                # answer entirely, so a person who asked what the pharmacy holds about them was
+                # told less than the truth by exactly the rows somebody had removed from a screen.
+                "is_deleted": bool(c.is_deleted),
                 "created_at": c.created_at.isoformat(),
                 "branch_ids": [
                     str(b)
@@ -728,6 +941,19 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
             .where(ShortageItem.customer_phone == subject.phone)
             .order_by(ShortageItem.last_asked_at.desc().nullslast()),
         )
+    # The clinical record is held data like any other: an allergy the pharmacy still acts on is
+    # part of what it holds, so the access answer lists it. After an erasure the label is the
+    # warning marker and the detail is gone, which is what the export then says.
+    clinical = (
+        await _rows(
+            session,
+            select(CustomerClinicalFlag)
+            .where(CustomerClinicalFlag.customer_id.in_(customer_ids))
+            .order_by(CustomerClinicalFlag.kind, CustomerClinicalFlag.created_at),
+        )
+        if customer_ids
+        else []
+    )
 
     counts = {
         "accounts": len(accounts),
@@ -739,6 +965,7 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
         "store_credit_entries": len(store_credit),
         "receivable_entries": len(receivables),
         "restock_requests": len(restock),
+        "clinical_flags": len(clinical),
     }
     truncated = [name for name, n in counts.items() if int(n) >= EXPORT_SECTION_LIMIT]
 
@@ -835,6 +1062,16 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
                 "status": s.status,
             }
             for s in restock
+        ],
+        "clinical_flags": [
+            {
+                "kind": f.kind,
+                "label": f.label,
+                "severity": f.severity,
+                "note": f.note,
+                "created_at": f.created_at.isoformat(),
+            }
+            for f in clinical
         ],
         "consents": consents,
         "erasure": erasure,

@@ -10,6 +10,7 @@ the items whenever a sale dispenses against one (see recompute_status).
 
 import datetime as dt
 import logging
+import secrets
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -17,6 +18,7 @@ from typing import Any
 from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Customer,
@@ -27,8 +29,9 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.models.privacy import DataSubject
+from pharmaos_api.security import reference_lookup_limit
 from pharmaos_api.security.crypto import DecryptionError, decrypt_field, encrypt_field
-from pharmaos_api.services import catalog_service, numbering
+from pharmaos_api.services import audit_service, catalog_service, numbering
 from pharmaos_api.timeutil import pharmacy_today
 
 logger = logging.getLogger(__name__)
@@ -293,7 +296,9 @@ async def create_prescription(
             doctor_name=clean_doctor,
             doctor_license_no=clean_license,
             prescription_date=prescription_date,
-            reference=reference,
+            # The allocated number plus a random check group: unique inside the branch, and not
+            # enumerable from outside it (see _reference_check_group).
+            reference=f"{reference}-{_reference_check_group()}",
             valid_until=valid_until,
             notes_encrypted=notes_payload,
             created_by=actor.id,
@@ -478,6 +483,30 @@ async def list_prescriptions(
 # ------------------------- resolving a prescription at the till -------------------------
 
 
+#: Crockford's alphabet: the digits and letters a person can read off a printed paper without
+#: confusing 1/I/l, 0/O or 5/S. The check group is drawn from it, so a reference can be typed from
+#: a phone call as well as from the paper.
+_REFERENCE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+_REFERENCE_CHECK_LENGTH = 4
+
+
+def _reference_check_group() -> str:
+    """Four random characters appended to an allocated prescription number.
+
+    A SEQUENCE IS NOT A REFERENCE (plan 4.9, decided 30 Dec 2026). `RX-20261230-0007` says out loud
+    that -0006 and -0008 exist, and the till's lookup answers whether a paper is real: the whole
+    register could be walked with a for-loop, one patient's name at a time. Four characters from
+    this alphabet make one guess cost 32^4 = 1,048,576 tries against a number the attacker also has
+    to get right, and the lookup's per-user limit (security/reference_lookup_limit) makes that
+    impossible in a shift.
+
+    THE NUMBER IS STILL ALLOCATED, not replaced: the daily counter keeps the document ordering, the
+    uniqueness the allocator already guarantees, and the human habit of "the third prescription
+    today". The check group is what a stranger cannot guess.
+    """
+    return "".join(secrets.choice(_REFERENCE_ALPHABET) for _ in range(_REFERENCE_CHECK_LENGTH))
+
+
 def normalize_reference(raw: str) -> str:
     """What a person typed, as the stored form: case and stray spaces are not part of the number.
 
@@ -489,7 +518,12 @@ def normalize_reference(raw: str) -> str:
 
 
 async def resolve_for_till(
-    session: AsyncSession, *, branch_id: uuid.UUID, reference: str, medication_id: uuid.UUID
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    reference: str,
+    medication_id: uuid.UUID,
+    actor: User | None = None,
 ) -> dict[str, object]:
     """Resolve a prescription from its printed reference, for the till - and nothing more.
 
@@ -512,6 +546,21 @@ async def resolve_for_till(
         raise ApiError(
             ErrorCode.VALIDATION_FAILED, 422, message="A prescription reference is required."
         )
+    # THE SEARCH IS LIMITED AND ON THE RECORD (plan 4.9). Every attempt counts, not only the
+    # failures: what is being limited is a machine walking the register, and a machine's successful
+    # lookups are as cheap to make as its wrong ones. The audit row is written for the attempt that
+    # FOUND something - the disclosure is the event worth a row - and the refusals are counted by
+    # the limiter rather than written, because a row per guess is a write amplifier pointed at the
+    # audit chain.
+    if actor is not None:
+        if reference_lookup_limit.too_many(actor.id):
+            raise ApiError(
+                ErrorCode.RATE_LIMITED,
+                429,
+                message="Too many prescription lookups. Try again in a minute.",
+                details={"window_seconds": reference_lookup_limit.LOOKUP_WINDOW_SECONDS},
+            )
+        reference_lookup_limit.record(actor.id)
     prescription = (
         await session.execute(
             select(Prescription).where(
@@ -588,6 +637,26 @@ async def resolve_for_till(
             )
         ).scalar_one_or_none()
 
+    # THE DISCLOSURE IS THE EVENT WORTH A ROW (plan 4.9). This answer carries the patient's name
+    # for one named medicine, so who resolved which paper, when, for what drug and from which
+    # branch is on the trail - and the row names the prescription by id and reference, never the
+    # patient. A refused lookup writes nothing (see the limiter's note above); the successes are
+    # what a privacy review reads.
+    if actor is not None:
+        await audit_service.record(
+            session,
+            AuditAction.PRESCRIPTION_REFERENCE_RESOLVED,
+            actor=actor,
+            branch_id=branch_id,
+            entity_type="prescription",
+            entity_id=prescription.id,
+            metadata={
+                "reference": prescription.reference,
+                "medication_id": str(medication_id),
+                "item_id": str(item.id),
+                "remaining_lines": int(remaining_lines),
+            },
+        )
     return {
         "reference": prescription.reference,
         "prescription_id": str(prescription.id),

@@ -441,11 +441,11 @@ GLOBAL_PATH_IDS = {
     "role_id",
     "device_id",  # device admin is branch-independent (plan §5.2)
     "pairing_id",  # pairing request, decided by a desktop session
-    # A data subject is a person, not a branch's row: data_subjects has no branch_id, because the
-    # same person can be a customer of two branches and their consent follows the person. The routes
-    # are gated by the privacy permissions (privacy.view / privacy.erase / privacy.consent), and the
-    # export and erasure handlers address the subject they were given, not the caller's branch.
-    "subject_id",
+    # `subject_id` WAS HERE, and it was the hole (plan 4.4, 30 Dec 2026). The note said a person is
+    # not a branch's row because they can be a customer of two branches - true, and it is exactly
+    # why the guard has to resolve them: data_subjects carries no branch, so nothing checked it, and
+    # a manager of branch A could erase or export branch B's patient. It is now in
+    # ENTITY_PATH_PARAMS, resolved through the accounts that hold the person.
 }
 
 
@@ -493,7 +493,13 @@ async def test_registered_tables_exist_and_carry_branch_id(db_session: AsyncSess
         | set(branch_access.ENTITY_BODY_LIST_KEYS.values())
     )
     for table in tables:
-        column_table = "customer_branches" if table == "customers" else table
+        # Two tables carry no branch of their own and are scoped through the membership rows that
+        # hold them: `customers` (a person's account, shared between branches by design) and
+        # `data_subjects` (the person themselves, whose branches are their accounts'). The check
+        # still runs - it just checks the table that actually carries the column.
+        column_table = (
+            "customer_branches" if table in {"customers", "data_subjects"} else table
+        )
         cols = (
             await db_session.execute(
                 text(

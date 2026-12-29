@@ -89,7 +89,9 @@ class PrescriptionItemOut(BaseModel):
 class PrescriptionOut(BaseModel):
     """One prescription with its lines.
 
-    `reference` is the number printed on the paper (RX-YYYYMMDD-NNNN), unique inside the branch.
+    `reference` is the number printed on the paper, unique inside the branch: the day's allocated
+    number plus a random four-character check group (RX-YYYYMMDD-NNNN-XXXX), so the sequence cannot
+    be walked from outside (plan 4.9).
     It is the identifier a person quotes, and the one a cashier types.
 
     `valid_until` is the last day this prescription may be dispensed, stamped when it was created.
@@ -227,6 +229,7 @@ async def lookup_prescription(
     reference: str = Query(min_length=1, max_length=32),
     medication_id: uuid.UUID = Query(),
     session: AsyncSession = Depends(get_session),
+    actor: User = Depends(get_current_user),
     _: None = _dispense_or_view,
 ) -> dict[str, object]:
     """Resolve a prescription from the reference printed on it, for the medication being sold.
@@ -240,7 +243,11 @@ async def lookup_prescription(
     """
     return success_envelope(
         await svc.resolve_for_till(
-            session, branch_id=branch_id, reference=reference, medication_id=medication_id
+            session,
+            branch_id=branch_id,
+            reference=reference,
+            medication_id=medication_id,
+            actor=actor,
         )
     )
 

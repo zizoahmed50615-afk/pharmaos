@@ -309,22 +309,39 @@ async def test_an_erased_person_has_no_identifier_and_no_history_on_the_profile(
     assert profile["invoices"] == []
     assert profile["prescriptions"] == []
     assert profile["returns"] == []
-    assert profile["clinical"]["allergies"] == []
+    # THE WARNING OUTLIVES THE ERASURE (plan 4.2, decided 30 Dec 2026): the flag is still on the
+    # closed account, as a marker with no severity and no detail, and the answer says the identity
+    # was erased so the screen can present it as a warning rather than as a diagnosis.
+    assert profile["clinical"]["identity_erased"] is True
+    assert [f["label"] for f in profile["clinical"]["allergies"]] == [
+        "حساسية مسجَّلة — هوية ممنوحة"
+    ]
+    assert all(
+        f.get("severity") is None and f.get("note") is None
+        for f in profile["clinical"]["allergies"]
+    )
     assert profile["clinical"]["conditions"] == []
     assert profile["loyalty"]["transactions"] == []
     assert profile.get("last_interaction_at") is None
 
 
-async def test_the_erasure_deletes_the_clinical_record_and_counts_it(
+async def test_the_erasure_keeps_the_allergy_as_a_warning_without_a_name(
     admin, db_session: AsyncSession
 ) -> None:
-    """An allergy is not an invoice: there is no retention basis that keeps it, so the row
-    is deleted - a soft-deleted row still holds the words."""
+    """THE FLAG STAYS AND THE PERSON IN IT GOES (plan 4.2, decided 30 Dec 2026).
+
+    This test used to assert the opposite - the rows were deleted, on the reasoning that an
+    allergy is not an invoice and has no retention basis. That reasoning loses the half that
+    matters at the counter: the flag is what stops the next sale from handing over the drug that
+    harmed this person, and a right to be forgotten does not erase a warning that prevents harm.
+    So the row survives as a marker, and what is asserted here is both halves: the warning is
+    still on the closed account, and it names nobody.
+    """
     client, csrf = admin
     customer = await _make_customer(client, csrf, phone=_p(14))
     await client.post(
         f"/api/v1/customers/{customer['id']}/clinical",
-        json={"kind": "condition", "label": "سكري من النوع الثاني"},
+        json={"kind": "allergy", "label": "بنسلين", "severity": "severe", "note": "طفح جلدي"},
         headers=_h(csrf),
     )
     erased = await client.post(
@@ -334,11 +351,30 @@ async def test_the_erasure_deletes_the_clinical_record_and_counts_it(
     )
     assert erased.status_code == 200, erased.text
     assert erased.json()["data"]["identifiers_scrubbed"]["clinical_flags"] >= 1
-    left = await db_session.execute(
-        text("SELECT count(*) FROM customer_clinical_flags WHERE customer_id = :cid"),
-        {"cid": uuid.UUID(customer["id"])},
-    )
-    assert left.scalar_one() == 0
+    rows = (
+        await db_session.execute(
+            text(
+                "SELECT kind, label, severity, note FROM customer_clinical_flags "
+                "WHERE customer_id = :cid"
+            ),
+            {"cid": uuid.UUID(customer["id"])},
+        )
+    ).all()
+    assert len(rows) == 1, "the safety warning was deleted with the identity"
+    kind, label, severity, note = rows[0]
+    assert kind == "allergy"
+    assert label == "حساسية مسجَّلة — هوية ممنوحة"
+    assert severity is None and note is None, "the detail survived the erasure"
+
+    # AND IT IS STILL READABLE AT THE COUNTER: the closed account shows the warning, and the
+    # person's name is gone from the same answer.
+    profile = (await client.get(f"/api/v1/customers/{customer['id']}/profile")).json()["data"]
+    assert profile["is_anonymised"] is True
+    assert profile["clinical"]["identity_erased"] is True
+    assert [f["label"] for f in profile["clinical"]["allergies"]] == [
+        "حساسية مسجَّلة — هوية ممنوحة"
+    ]
+    assert profile["customer"].get("name") is None
 
 
 async def test_no_health_data_can_be_attached_to_an_erased_person(

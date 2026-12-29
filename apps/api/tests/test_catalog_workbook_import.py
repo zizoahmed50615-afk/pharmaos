@@ -274,6 +274,10 @@ async def test_the_import_quarantines_nulls_barcodes_and_keeps_demo_stock_apart(
     # many chunks against one, and retried this one. Measured 30 Dec 2026 on f6651e3: it read 12 and
     # the artifact could only print "assert 12 == 0" - chunk 52's second red, one assertion below
     # the first, from the same defect: a claim about THIS import that the query did not scope to it.
+    # Part 5's lane reached the same assertion from the other side and scoped it to the two trade
+    # names in this file's own workbook. The nonce below is the wider scope - it covers every
+    # medication THIS run created, not two of them - so it stands, with Part 5's message naming
+    # the rows it measured.
     demo_batches = (
         await db_session.execute(
             text(
@@ -284,7 +288,9 @@ async def test_the_import_quarantines_nulls_barcodes_and_keeps_demo_stock_apart(
         )
     ).scalar_one()
     assert demo_batches == 0, (
-        f"this import turned a demo quantity into stock ({demo_batches} batch row(s))"
+        "the demo importer created a real batch for a medication it imported: "
+        f"{demo_batches} batch row(s) for {rows[0]['trade_name_en']!r} / "
+        f"{rows[2]['trade_name_en']!r}"
     )
     demo_rows = (
         await db_session.execute(

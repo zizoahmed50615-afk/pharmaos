@@ -68,6 +68,7 @@ async def _deliver(
     refused: str = "0",
     reason: str | None = None,
     delivery_note_ref: str | None = None,
+    supplier_invoice: tuple[str, str] | None = None,
     received_on: str | None = None,
     **terms: str,
 ) -> httpx.Response:
@@ -87,6 +88,9 @@ async def _deliver(
         body["delivery_note_ref"] = delivery_note_ref
     if received_on is not None:
         body["received_on"] = received_on
+    if supplier_invoice is not None:
+        body["supplier_invoice_number"] = supplier_invoice[0]
+        body["supplier_invoice_date"] = supplier_invoice[1]
     return await client.post(
         f"/api/v1/purchases/orders/{po_id}/receive",
         headers={"X-CSRF-Token": csrf},
@@ -498,3 +502,44 @@ async def test_a_receipt_dated_after_the_pharmacy_day_is_refused(
     )
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["data"]["receipt"]["received_on"] == yesterday
+
+
+# --- 5.8: the distributor's own invoice on the ledger row ---------------------------------
+
+
+async def test_the_payable_carries_the_distributors_invoice_number_and_date(
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    branch,  # noqa: F811 - the parameter IS the fixture request
+    db_session: AsyncSession,
+) -> None:
+    """THE STATEMENT QUOTES THEIR INVOICE, NOT OUR DELIVERY NOTE.
+
+    The payable carried the pharmacy's own day and a note reading "PO PO-...", so a distributor's
+    end-of-month statement - which lists their invoice numbers - could only be matched by amount and
+    date. Two deliveries on one day were told apart by luck.
+    """
+    client, csrf = admin
+    po_id, item_id, medication_id, _ = await _approved_po(client, csrf, db_session, branch.id)
+    number = f"INV-{uuid.uuid4().hex[:6].upper()}"
+    delivered = await _deliver(
+        client,
+        csrf,
+        po_id,
+        item_id,
+        quantity="4",
+        batch_number="RCP-INV",
+        supplier_invoice=(number, "2026-12-20"),
+    )
+    assert delivered.status_code == 200, delivered.text
+
+    row = (
+        await db_session.execute(
+            text(
+                "SELECT supplier_invoice_number, supplier_invoice_date FROM supplier_ledger_entries"
+                " WHERE branch_id = :b AND entry_type = 'purchase_invoice'"
+                " ORDER BY created_at DESC LIMIT 1"
+            ).bindparams(b=branch.id)
+        )
+    ).one()
+    assert row.supplier_invoice_number == number
+    assert row.supplier_invoice_date.isoformat() == "2026-12-20"

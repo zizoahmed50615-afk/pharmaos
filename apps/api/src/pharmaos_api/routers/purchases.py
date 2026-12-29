@@ -579,6 +579,12 @@ class ReceiveIn(BaseModel):
     # entered this morning) and is refused when it has not happened yet.
     delivery_note_ref: str | None = Field(default=None, max_length=60)
     received_on: date | None = None
+    # THE DISTRIBUTOR'S OWN INVOICE (20261229001100). The driver's paper carries the delivery note
+    # AND the distributor's invoice, and the statement that arrives at the end of the month quotes
+    # the invoice number, not the delivery note. Recorded on the ledger row the delivery creates, so
+    # the statement can be matched to the debt it settles.
+    supplier_invoice_number: str | None = Field(default=None, max_length=60)
+    supplier_invoice_date: date | None = None
 
 
 async def _order_response(
@@ -801,6 +807,8 @@ async def receive_order(
         idempotency_key=idem_key,
         delivery_note_ref=body.delivery_note_ref,
         received_on=body.received_on,
+        supplier_invoice_number=body.supplier_invoice_number,
+        supplier_invoice_date=body.supplier_invoice_date,
     )
     # The order as the caller may see it, plus the delivery document this goods-in wrote. The
     # receipt is returned because its number is what a pharmacist writes on the driver's paper:

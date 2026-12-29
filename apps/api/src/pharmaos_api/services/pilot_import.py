@@ -1564,6 +1564,8 @@ async def post_supplier_payable(
     amount: Decimal,
     purchase_order_id: object,
     note: str = "",
+    supplier_invoice_number: str | None = None,
+    supplier_invoice_date: object | None = None,
 ) -> None:
     """A delivery arrived: the pharmacy now owes this much more.
 
@@ -1577,12 +1579,16 @@ async def post_supplier_payable(
 
     if amount <= 0:
         raise ValueError("a payable must be positive; payments are negative entries")
+    # THE DISTRIBUTOR'S OWN PAPER (20261229001100). The ledger row carried the pharmacy's day and a
+    # note reading "PO PO-...", so the statement the distributor sends - which quotes THEIR invoice
+    # number and THEIR date - could not be matched to a row. Both are recorded here when the
+    # delivery names them; NULL means the paper did not say, not that it had none.
     await session.execute(  # type: ignore[attr-defined]
         text(
             "INSERT INTO supplier_ledger_entries"
             " (branch_id, supplier_id, entry_type, amount, purchase_order_id, note,"
-            "  business_day, created_by)"
-            " VALUES (:b, :s, 'purchase_invoice', :a, :po, :note, :d, :u)"
+            "  business_day, created_by, supplier_invoice_number, supplier_invoice_date)"
+            " VALUES (:b, :s, 'purchase_invoice', :a, :po, :note, :d, :u, :inv, :inv_date)"
         ).bindparams(
             b=branch_id,
             s=supplier_id,
@@ -1591,6 +1597,8 @@ async def post_supplier_payable(
             note=note[:200] or None,
             u=getattr(actor, "id", None),
             d=pharmacy_today(),
+            inv=(supplier_invoice_number or None),
+            inv_date=supplier_invoice_date,
         )
     )
 

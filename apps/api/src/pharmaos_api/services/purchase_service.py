@@ -968,6 +968,8 @@ async def receive(
     idempotency_key: str | None = None,
     delivery_note_ref: str | None = None,
     received_on: dt.date | None = None,
+    supplier_invoice_number: str | None = None,
+    supplier_invoice_date: dt.date | None = None,
 ) -> GoodsIn:
     """Receive one or more lines against an approved PO — ONE atomic transaction.
 
@@ -1346,6 +1348,10 @@ async def receive(
             amount=payable_total,
             purchase_order_id=po.id,
             note=f"PO {po.po_number}",
+            # THE DISTRIBUTOR'S OWN PAPER (20261229001100): their invoice number and date, so the
+            # statement they send can be matched to the row that owes it.
+            supplier_invoice_number=supplier_invoice_number,
+            supplier_invoice_date=supplier_invoice_date,
         )
 
     # A DELIVERY THAT BROUGHT NOTHING DOES NOT ADVANCE THE ORDER (20261226000100). Every line may

@@ -369,6 +369,34 @@ class SupplierPaymentIn(BaseModel):
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=80)
 
 
+class SupplierStatementOut(BaseModel):
+    success: Literal[True]
+    data: dict[str, object]
+
+
+@router.get("/purchases/suppliers/{supplier_id}/statement", response_model=SupplierStatementOut)
+async def get_supplier_statement(
+    supplier_id: uuid.UUID,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    _: None = _view,
+) -> dict[str, object]:
+    """The distributor's statement: every entry, in order, with the balance after each one.
+
+    5.10. The balance endpoint answers one number; this answers the page the owner lays beside the
+    distributor's own statement - and since each row now carries the distributor's invoice number,
+    its date and the agreed due date, the two can be compared line by line rather than by total.
+    """
+    from pharmaos_api.services import supplier_service
+
+    return success_envelope(
+        await supplier_service.statement(
+            session, supplier_id=supplier_id, date_from=date_from, date_to=date_to
+        )
+    )
+
+
 @router.get("/purchases/suppliers/{supplier_id}/balance", response_model=SupplierBalanceOut)
 async def get_supplier_balance(
     supplier_id: uuid.UUID,

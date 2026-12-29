@@ -13,6 +13,7 @@ drawer, 40.00 paid to a distributor in cash, the shift closes at zero difference
 movement it closes 40.00 short, which is a refusal (E-CSH-007) rather than a number.
 """
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -525,3 +526,85 @@ async def test_a_supplier_payment_carries_a_number_the_distributor_can_quote(
         .all()
     )
     assert payable and all(n is None for n in payable)
+
+
+# --- 5.10: the statement ---------------------------------------------------------------
+
+
+async def test_the_statement_walks_the_ledger_with_a_running_balance(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """One page, in date order, with the balance after each line - and it ends on the balance.
+
+    5.10's first half. The API answered one number and a payment count, so a distributor's
+    statement could only be compared by total; since each row carries the distributor's invoice
+    number, its date and the due date, it can be compared line by line.
+    """
+    env = await _env(client, db_session, branch)
+    supplier = await _supplier_owed(db_session, branch.id, "250.00")
+    assert (await _pay(client, env, branch.id, supplier.id, "40.00")).status_code == 200
+
+    response = await client.get(f"/api/v1/purchases/suppliers/{supplier.id}/statement")
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+
+    assert data["entry_count"] == 2  # the payable, then the payment
+    first, second = data["lines"]
+    assert first["entry_type"] == "purchase_invoice"
+    assert first["amount"] == "250.00" and first["balance"] == "250.00"
+    assert second["entry_type"] == "supplier_payment"
+    assert second["amount"] == "-40.00" and second["balance"] == "210.00"
+    # THE LAST RUNNING BALANCE IS THE BALANCE: one figure, computed once.
+    assert data["balance"] == "210.00"
+    assert data["lines"][-1]["balance"] == data["balance"]
+
+
+async def test_the_statement_ages_the_open_balance_by_due_date(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """Payments come off the OLDEST open payable first, and what is left is bucketed by due date.
+
+    An entry with no due date is its own bucket rather than being guessed into one: it means the
+    terms were never recorded, which is a fact the owner should see rather than a bucket invented
+    for him.
+    """
+    env = await _env(client, db_session, branch)
+    supplier = await _supplier_owed(db_session, branch.id, "250.00")  # no due date on this one
+    assert (await _pay(client, env, branch.id, supplier.id, "40.00")).status_code == 200
+
+    # A second debt, agreed for a date that passed ten days ago: 30-day terms, invoiced 40
+        # days back.
+    from pharmaos_api.services import pilot_import
+
+    await db_session.execute(
+        text("UPDATE suppliers SET payment_terms_days = 30 WHERE id = :s").bindparams(s=supplier.id)
+    )
+    po_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO purchase_orders (branch_id, supplier_id, status, po_number,"
+                " currency_code) VALUES (:b, :s, 'received', :n, 'EGP') RETURNING id"
+            ).bindparams(b=branch.id, s=supplier.id, n=f"PO-{uuid.uuid4().hex[:8]}")
+        )
+    ).scalar_one()
+    await pilot_import.post_supplier_payable(
+        db_session,
+        actor=None,
+        branch_id=branch.id,
+        supplier_id=supplier.id,
+        amount=Decimal("100.00"),
+        purchase_order_id=po_id,
+        note="فاتورة متأخرة",
+        supplier_invoice_date=pharmacy_today() - dt.timedelta(days=40),
+    )
+    await db_session.commit()
+
+    response = await client.get(f"/api/v1/purchases/suppliers/{supplier.id}/statement")
+    assert response.status_code == 200, response.text
+    ageing = response.json()["data"]["ageing"]
+
+    # The payment came off the oldest payable - the one with no due date - so the overdue debt is
+    # untouched by it.
+    assert ageing["no_due_date"] == "210.00"
+    assert ageing["1_30"] == "100.00"
+    assert Decimal(ageing["not_due"]) == Decimal("0")

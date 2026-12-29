@@ -12,6 +12,7 @@ Notes:
   no suppliers.delete permission in the matrix.
 """
 
+import datetime as dt
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -370,4 +371,121 @@ async def cash_payments_without_a_drawer(
             }
             for r in rows
         ],
+    }
+
+
+async def statement(
+    session: AsyncSession,
+    *,
+    supplier_id: uuid.UUID,
+    date_from: dt.date | None = None,
+    date_to: dt.date | None = None,
+) -> dict[str, object]:
+    """Everything the pharmacy owes this distributor, line by line, with a running balance.
+
+    5.10's first half. Until now the API answered one number - the sum of every entry - and a
+    payment count (`routers/purchases.py:367-398`), so a distributor's statement could only be
+    compared by its total. Since 20261229001100 and 20261229001200 each row also carries the
+    distributor's own invoice number, its date and the agreed due date, which is what makes a line
+    by line comparison possible at all.
+
+    THE RUNNING BALANCE IS THE LEDGER'S, IN DATE ORDER. A payable adds, a payment subtracts, and the
+    balance after each row is what the owner reads down the page. Entries are ordered by business
+    day and then by creation, so two entries on one day keep the order they were written in rather
+    than an order the report invented.
+    """
+    from sqlalchemy import text
+
+    rows = (await session.execute(text("""
+                SELECT id, business_day, entry_type, amount, method, note, reference,
+                       purchase_order_id, supplier_invoice_number, supplier_invoice_date, due_date
+                FROM supplier_ledger_entries
+                WHERE supplier_id = :s AND NOT is_deleted
+                  AND (CAST(:f AS date) IS NULL OR business_day >= CAST(:f AS date))
+                  AND (CAST(:t AS date) IS NULL OR business_day <= CAST(:t AS date))
+                ORDER BY business_day, created_at, id
+                """).bindparams(s=supplier_id, f=date_from, t=date_to))).all()
+
+    running = Decimal("0")
+    lines: list[dict[str, object]] = []
+    for row in rows:
+        running += Decimal(str(row.amount))
+        lines.append(
+            {
+                "id": str(row.id),
+                "business_day": row.business_day.isoformat(),
+                "entry_type": row.entry_type,
+                "amount": str(row.amount),
+                "balance": str(running),
+                "method": row.method,
+                "note": row.note,
+                "reference": row.reference,
+                "purchase_order_id": str(row.purchase_order_id) if row.purchase_order_id else None,
+                # The distributor's own paper, when the delivery named it (20261229001100/1200).
+                "supplier_invoice_number": row.supplier_invoice_number,
+                "supplier_invoice_date": (
+                    row.supplier_invoice_date.isoformat() if row.supplier_invoice_date else None
+                ),
+                "due_date": row.due_date.isoformat() if row.due_date else None,
+            }
+        )
+
+    # AGEING, ON THE OPEN BALANCE (5.10's second half). Payments are applied to the OLDEST open
+    # payable first - the convention `purchase_service.outstanding_orders` already states out loud -
+    # and what is left is bucketed by the due date 20261229001200 records at issue. An entry with no
+    # due date is its own bucket, `no_due_date`, rather than being guessed into one: it means the
+    # terms were never recorded, which is a fact the owner should see.
+    from pharmaos_api.timeutil import pharmacy_today
+
+    today = pharmacy_today()
+    open_payables: list[list[object]] = []  # [due_date | None, remaining amount]
+    for row in rows:
+        amount = Decimal(str(row.amount))
+        if amount > 0:
+            open_payables.append([row.due_date, amount])
+            continue
+        paying = -amount
+        while paying > 0 and open_payables:
+            oldest = open_payables[0]
+            take = min(paying, oldest[1])  # type: ignore[type-var]
+            oldest[1] = oldest[1] - take  # type: ignore[operator]
+            paying -= take
+            if oldest[1] == 0:
+                open_payables.pop(0)
+
+    buckets = {
+        "not_due": Decimal("0"),
+        "1_30": Decimal("0"),
+        "31_60": Decimal("0"),
+        "61_90": Decimal("0"),
+        "over_90": Decimal("0"),
+        "no_due_date": Decimal("0"),
+    }
+    for due, remaining in open_payables:
+        if due is None:
+            buckets["no_due_date"] += remaining  # type: ignore[operator]
+            continue
+        days = (today - due).days  # type: ignore[operator]
+        if days <= 0:
+            buckets["not_due"] += remaining  # type: ignore[operator]
+        elif days <= 30:
+            buckets["1_30"] += remaining  # type: ignore[operator]
+        elif days <= 60:
+            buckets["31_60"] += remaining  # type: ignore[operator]
+        elif days <= 90:
+            buckets["61_90"] += remaining  # type: ignore[operator]
+        else:
+            buckets["over_90"] += remaining  # type: ignore[operator]
+
+    return {
+        "supplier_id": str(supplier_id),
+        "date_from": date_from.isoformat() if date_from else None,
+        "date_to": date_to.isoformat() if date_to else None,
+        "ageing": {k: str(v) for k, v in buckets.items()},
+        "ageing_basis": "payments applied to the oldest open payable first; buckets by due date",
+        "lines": lines,
+        # The last running balance IS the balance: one figure computed once, not a second sum that
+        # could disagree with the column the owner just read.
+        "balance": str(running),
+        "entry_count": len(lines),
     }

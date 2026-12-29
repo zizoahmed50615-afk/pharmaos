@@ -8,7 +8,7 @@
     "platform": "linux",
     "recorded_by": "node tools/design-rules/check-api-types.mjs --update"
   },
-  "total": 124,
+  "total": 122,
   "files": {
     "src/pharmaos_api/branch_access.py": {
       "count": 2,
@@ -82,21 +82,6 @@
           "line": 111,
           "code": "arg-type",
           "message": "Argument \"signing_licence_kid\" to \"ReleaseKeys\" has incompatible type \"str | Any | None\"; expected \"str\""
-        }
-      ]
-    },
-    "src/pharmaos_api/licensing/recovery.py": {
-      "count": 2,
-      "errors": [
-        {
-          "line": 384,
-          "code": "arg-type",
-          "message": "Argument 1 to \"append\" of \"list\" has incompatible type \"tuple[Any | str, int, str]\"; expected \"str\""
-        },
-        {
-          "line": 385,
-          "code": "return-value",
-          "message": "Incompatible return value type (got \"tuple[ChainVerification, list[str], list[str], list[str]]\", expected \"tuple[ChainVerification, list[str], list[str], list[tuple[str, int, str]]]\")"
         }
       ]
     },

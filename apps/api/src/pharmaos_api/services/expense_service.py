@@ -259,6 +259,9 @@ async def create_expense(
         ),
         conflict_message="Expense number collision — retry the expense.",
     )
+    # insert_numbered returns Any (it builds whatever the caller's lambda builds); the cast states
+    # the type this function's own signature promises, and mypy's strict ratchet requires it.
+    expense = t_cast(Expense, expense)
     await session.flush()
     await session.refresh(expense)
     # BOOKED MONEY IS AN AUDITED ACT, in the caller's transaction: a row in the ledger with no
@@ -373,6 +376,7 @@ async def reverse_expense(
         ),
         conflict_message="Expense number collision — retry the reversal.",
     )
+    reversal = t_cast(Expense, reversal)
     await session.flush()
     await session.refresh(reversal)
     return reversal

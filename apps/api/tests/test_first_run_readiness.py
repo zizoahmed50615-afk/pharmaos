@@ -106,7 +106,12 @@ async def test_a_bare_device_is_not_ready_and_says_what_is_missing(
     # The catalog may already hold products on this shared database; either way
     # the check must be one of the two honest answers, never a guess.
     assert _check(report, "catalog")["status"] in ("verified", "pending")
-    assert report["next_action"] == "create_till"
+    # THE PHARMACY'S OWN NAME COMES BEFORE THE COUNTER'S. The first sale prints a receipt that
+    # must carry the seller's name, address and tax registration number, so the wizard asks for
+    # them before it asks which till is printing (2.9, 2026-12-29). This device has a branch and
+    # no settings row, which is exactly that state.
+    assert _check(report, "pharmacy_identity")["status"] == "pending"
+    assert report["next_action"] == "set_pharmacy_identity"
     assert "till" in report["open_blocking"]
 
 

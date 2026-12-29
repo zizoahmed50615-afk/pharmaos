@@ -36,6 +36,7 @@ const ACTION_KEY: Record<string, string> = {
   activate_license: 'setup.action.activate_license',
   create_owner: 'setup.action.create_owner',
   create_branch: 'setup.action.create_branch',
+  set_pharmacy_identity: 'setup.action.set_pharmacy_identity',
   create_till: 'setup.action.create_till',
   set_printer: 'setup.action.set_printer',
   test_print: 'setup.action.test_print',

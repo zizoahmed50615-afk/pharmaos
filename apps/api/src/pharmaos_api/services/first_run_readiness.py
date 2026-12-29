@@ -47,6 +47,10 @@ CHECK_LICENSE = "license"
 CHECK_DATABASE = "database"
 CHECK_OWNER = "owner_account"
 CHECK_BRANCH = "branch"
+#: THE NAME ON THE PAPER IS THE PHARMACY'S, AND IT HAS TO BE THERE BEFORE THE FIRST SALE. A receipt
+#: without the seller's name, address and tax registration number is not a document a tax inspector
+#: accepts, and the first one a pharmacy prints is the one it will be judged by.
+CHECK_IDENTITY = "pharmacy_identity"
 CHECK_TILL = "till"
 CHECK_PRINTER = "printer"
 CHECK_PRINTER_TEST = "printer_test"
@@ -70,6 +74,7 @@ ACTION_ACTIVATE = "activate_license"
 ACTION_REPAIR_DATABASE = "repair_database"
 ACTION_CREATE_OWNER = "create_owner"
 ACTION_CREATE_BRANCH = "create_branch"
+ACTION_SET_IDENTITY = "set_pharmacy_identity"
 ACTION_CREATE_TILL = "create_till"
 ACTION_SET_PRINTER = "set_printer"
 ACTION_TEST_PRINT = "test_print"
@@ -232,6 +237,58 @@ async def _tax_check() -> dict[str, Any]:
     )
 
 
+async def _identity_check(session: AsyncSession) -> dict[str, Any]:
+    """Does every branch print a receipt that names the seller?
+
+    Settings are PER BRANCH (one row each), and the receipt prints the row of the branch that made
+    the sale. So the question is not "is there a name somewhere" but "would every counter in this
+    device print its own": one branch with the fields and a second without is a device that prints
+    a legal receipt in the morning and a blank header after lunch.
+
+    The tax number is the 9-digit seller RIN ETA issues; `normalize_tax_registration_no` is the same
+    normalisation the settings route and the e-receipt path use, so Arabic-Indic digits typed on an
+    Arabic keyboard count as the number they are, and anything that is not nine digits does not.
+    """
+    from pharmaos_api.models import Settings
+    from pharmaos_api.validation_text import normalize_tax_registration_no
+
+    rows = (
+        (await session.execute(select(Settings).where(Settings.is_deleted.is_(False))))
+        .scalars()
+        .all()
+    )
+    branches = int(
+        (
+            await session.execute(
+                select(func.count()).select_from(Branch).where(Branch.is_deleted.is_(False))
+            )
+        ).scalar_one()
+    )
+    complete = [
+        row
+        for row in rows
+        if (row.pharmacy_name or "").strip()
+        and (row.address or "").strip()
+        and normalize_tax_registration_no(row.tax_registration_no) is not None
+    ]
+    facts: dict[str, Any] = {
+        "branches": len(rows),
+        "complete_branches": len(complete),
+        # A branch with no settings row at all is reported, not judged here: creating a branch is
+        # the `branch` check's business, and this check is about the paper the branches that exist
+        # would print.
+        "branches_without_settings": max(0, branches - len(rows)),
+        "missing_name": sum(1 for row in rows if not (row.pharmacy_name or "").strip()),
+        "missing_address": sum(1 for row in rows if not (row.address or "").strip()),
+        "missing_tax_number": sum(
+            1 for row in rows if normalize_tax_registration_no(row.tax_registration_no) is None
+        ),
+    }
+    if rows and len(complete) == len(rows):
+        return _check(CHECK_IDENTITY, VERIFIED, facts=facts)
+    return _check(CHECK_IDENTITY, PENDING, action=ACTION_SET_IDENTITY, facts=facts)
+
+
 async def _stock_check(session: AsyncSession) -> dict[str, Any]:
     """Can the till ring anything up today, by the till's own rule?
 
@@ -282,6 +339,7 @@ async def build(session: AsyncSession) -> dict[str, Any]:
         await _license_check(),
         owner,
         branch,
+        await _identity_check(session),
         await _till_check(session),
         printer,
         await _printer_test_check(session, bool(printer["facts"].get("configured"))),

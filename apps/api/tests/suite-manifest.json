@@ -355,6 +355,7 @@
   "test_rate_limit.py",
   "test_rbac.py",
   "test_rbac_seed_parser.py",
+  "test_readiness_pharmacy_identity.py",
   "test_readiness_sees_stock.py",
   "test_receipt_control_bytes.py",
   "test_receipt_lines_m12.py",
@@ -1131,6 +1132,9 @@
   ],
   [
    "test_readiness_sees_stock.py"
+  ],
+  [
+   "test_readiness_pharmacy_identity.py"
   ]
  ],
  "meta": {

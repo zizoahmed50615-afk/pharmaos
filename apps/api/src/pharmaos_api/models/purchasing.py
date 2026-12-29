@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -39,6 +40,11 @@ class Supplier(MandatoryColumnsMixin, Base):
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     tax_registration_no: Mapped[str | None] = mapped_column(String(50), nullable=True)
     payment_terms: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    #: THE TERMS AS A NUMBER (20261229001200), beside the human label above. The label stays free
+    #: text because that is how a supplier's terms arrive; a due date cannot be computed from it
+    #: without parsing "30 يوم" and "net 30", so the number is what the due date is computed from.
+    #: NULL means nobody has recorded the terms - not "due immediately".
+    payment_terms_days: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 

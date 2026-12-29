@@ -37,6 +37,7 @@ constraint trigger beside it) is only ever found by running.
 
 from __future__ import annotations
 
+import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -472,8 +473,6 @@ async def test_a_receipt_dated_after_the_pharmacy_day_is_refused(
     in the future is a document nobody can reconcile. An earlier day is accepted: goods that
     arrived last night and are being entered this morning are the ordinary case.
     """
-    import datetime as dt
-
     client, csrf = admin
     po_id, item_id, medication_id, _ = await _approved_po(client, csrf, db_session, branch.id)
     tomorrow = (pharmacy_today() + dt.timedelta(days=1)).isoformat()
@@ -543,3 +542,70 @@ async def test_the_payable_carries_the_distributors_invoice_number_and_date(
     ).one()
     assert row.supplier_invoice_number == number
     assert row.supplier_invoice_date.isoformat() == "2026-12-20"
+
+
+# --- 5.9: the due date is recorded at issue, from the terms in force then -------------------
+
+
+async def test_the_due_date_is_recorded_from_the_terms_and_does_not_move_later(
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    branch,  # noqa: F811 - the parameter IS the fixture request
+    db_session: AsyncSession,
+) -> None:
+    """A due date is agreed once. Changing the supplier's terms afterwards must not move it.
+
+    `payment_terms` is free text ("30 يوم"), so nothing could turn it into a date - and a due date
+    guessed at read time would be a debt the pharmacy does not owe on the day it says. So the terms
+    are a NUMBER, and the date is computed from the day the debt belongs to and stored on the row.
+    """
+    client, csrf = admin
+    po_id, item_id, medication_id, _ = await _approved_po(client, csrf, db_session, branch.id)
+    await db_session.execute(
+        text(
+            "UPDATE suppliers SET payment_terms_days = 30 WHERE id ="
+            " (SELECT supplier_id FROM purchase_orders WHERE id = CAST(:po AS uuid))"
+        ).bindparams(po=po_id)
+    )
+    await db_session.commit()
+
+    delivered = await _deliver(
+        client,
+        csrf,
+        po_id,
+        item_id,
+        quantity="2",
+        batch_number="RCP-DUE",
+        supplier_invoice=(f"INV-{uuid.uuid4().hex[:6].upper()}", "2026-12-20"),
+    )
+    assert delivered.status_code == 200, delivered.text
+
+    row = (
+        await db_session.execute(
+            text(
+                "SELECT due_date FROM supplier_ledger_entries"
+                " WHERE branch_id = :b AND entry_type = 'purchase_invoice'"
+                " ORDER BY created_at DESC LIMIT 1"
+            ).bindparams(b=branch.id)
+        )
+    ).scalar_one()
+    assert row is not None, "the debt was written with no due date although the terms were on file"
+    assert row.isoformat() == "2027-01-19"  # 20 Dec + 30 days
+
+    # The terms move; the agreed date does not.
+    await db_session.execute(
+        text(
+            "UPDATE suppliers SET payment_terms_days = 60 WHERE id ="
+            " (SELECT supplier_id FROM purchase_orders WHERE id = CAST(:po AS uuid))"
+        ).bindparams(po=po_id)
+    )
+    await db_session.commit()
+    still = (
+        await db_session.execute(
+            text(
+                "SELECT due_date FROM supplier_ledger_entries"
+                " WHERE branch_id = :b AND entry_type = 'purchase_invoice'"
+                " ORDER BY created_at DESC LIMIT 1"
+            ).bindparams(b=branch.id)
+        )
+    ).scalar_one()
+    assert still.isoformat() == "2027-01-19"

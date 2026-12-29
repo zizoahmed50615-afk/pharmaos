@@ -1583,12 +1583,24 @@ async def post_supplier_payable(
     # note reading "PO PO-...", so the statement the distributor sends - which quotes THEIR invoice
     # number and THEIR date - could not be matched to a row. Both are recorded here when the
     # delivery names them; NULL means the paper did not say, not that it had none.
+    # THE DUE DATE, RECORDED ONCE (20261229001200). The terms are a NUMBER on the supplier
+    # (payment_terms_days), not a parse of the free-text label, and the date is computed here from
+    # the day the debt belongs to and stored - so changing a supplier's terms next month cannot
+    # move an invoice that was already agreed for a date. No terms on file means no date: NULL is
+    # "not recorded", never "due today".
+    terms_days = (
+        await session.execute(  # type: ignore[attr-defined]
+            text("SELECT payment_terms_days FROM suppliers WHERE id = :s").bindparams(s=supplier_id)
+        )
+    ).scalar_one_or_none()
+    base_day = supplier_invoice_date or pharmacy_today()
+    due_date = base_day + dt.timedelta(days=int(terms_days)) if terms_days is not None else None
     await session.execute(  # type: ignore[attr-defined]
         text(
             "INSERT INTO supplier_ledger_entries"
             " (branch_id, supplier_id, entry_type, amount, purchase_order_id, note,"
-            "  business_day, created_by, supplier_invoice_number, supplier_invoice_date)"
-            " VALUES (:b, :s, 'purchase_invoice', :a, :po, :note, :d, :u, :inv, :inv_date)"
+            "  business_day, created_by, supplier_invoice_number, supplier_invoice_date, due_date)"
+            " VALUES (:b, :s, 'purchase_invoice', :a, :po, :note, :d, :u, :inv, :inv_date, :due)"
         ).bindparams(
             b=branch_id,
             s=supplier_id,
@@ -1599,6 +1611,7 @@ async def post_supplier_payable(
             d=pharmacy_today(),
             inv=(supplier_invoice_number or None),
             inv_date=supplier_invoice_date,
+            due=due_date,
         )
     )
 

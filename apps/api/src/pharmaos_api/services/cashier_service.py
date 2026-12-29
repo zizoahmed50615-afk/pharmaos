@@ -675,7 +675,9 @@ async def record_movement(
     )
     await session.flush()
     await session.refresh(row)
-    return row
+    # insert_numbered hands back whatever `build` produced, typed as the model it was built from;
+    # the cast is the same one this module already uses for the idempotency replay above.
+    return t_cast(CashMovement, row)
 
 
 async def list_movements(session: AsyncSession, cash_session: CashSession) -> list[CashMovement]:

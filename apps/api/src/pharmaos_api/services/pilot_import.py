@@ -1593,7 +1593,11 @@ async def post_supplier_payable(
             text("SELECT payment_terms_days FROM suppliers WHERE id = :s").bindparams(s=supplier_id)
         )
     ).scalar_one_or_none()
-    base_day = supplier_invoice_date or pharmacy_today()
+    # isinstance, not truthiness: the parameter is typed `object | None` because some callers hand
+    # it a raw imported cell, and `object + timedelta` is the error mypy raised.
+    base_day = (
+        supplier_invoice_date if isinstance(supplier_invoice_date, dt.date) else pharmacy_today()
+    )
     due_date = base_day + dt.timedelta(days=int(terms_days)) if terms_days is not None else None
     await session.execute(  # type: ignore[attr-defined]
         text(

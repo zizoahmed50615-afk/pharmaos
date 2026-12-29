@@ -438,20 +438,25 @@ async def statement(
     from pharmaos_api.timeutil import pharmacy_today
 
     today = pharmacy_today()
-    open_payables: list[list[object]] = []  # [due_date | None, remaining amount]
+    # A pair, not a two-cell list: `list[object]` made every read of it an `object`, which is what
+    # the ignores below were papering over. Payments hit the oldest payable first, so the list is
+    # walked in order and a partly-paid payable is replaced in place rather than mutated.
+    open_payables: list[tuple[dt.date | None, Decimal]] = []
     for row in rows:
         amount = Decimal(str(row.amount))
         if amount > 0:
-            open_payables.append([row.due_date, amount])
+            open_payables.append((row.due_date, amount))
             continue
         paying = -amount
         while paying > 0 and open_payables:
-            oldest = open_payables[0]
-            take = min(paying, oldest[1])  # type: ignore[type-var]
-            oldest[1] = oldest[1] - take  # type: ignore[operator]
+            due, remaining = open_payables[0]
+            take = min(paying, remaining)
+            remaining -= take
             paying -= take
-            if oldest[1] == 0:
+            if remaining == 0:
                 open_payables.pop(0)
+            else:
+                open_payables[0] = (due, remaining)
 
     buckets = {
         "not_due": Decimal("0"),
@@ -463,19 +468,19 @@ async def statement(
     }
     for due, remaining in open_payables:
         if due is None:
-            buckets["no_due_date"] += remaining  # type: ignore[operator]
+            buckets["no_due_date"] += remaining
             continue
-        days = (today - due).days  # type: ignore[operator]
+        days = (today - due).days
         if days <= 0:
-            buckets["not_due"] += remaining  # type: ignore[operator]
+            buckets["not_due"] += remaining
         elif days <= 30:
-            buckets["1_30"] += remaining  # type: ignore[operator]
+            buckets["1_30"] += remaining
         elif days <= 60:
-            buckets["31_60"] += remaining  # type: ignore[operator]
+            buckets["31_60"] += remaining
         elif days <= 90:
-            buckets["61_90"] += remaining  # type: ignore[operator]
+            buckets["61_90"] += remaining
         else:
-            buckets["over_90"] += remaining  # type: ignore[operator]
+            buckets["over_90"] += remaining
 
     return {
         "supplier_id": str(supplier_id),

@@ -42,7 +42,6 @@ def _summary(sellable: int, with_batches: int) -> dict[str, int]:
     return {
         "sellable_items": sellable,
         "items_with_batches": with_batches,
-        "imported_but_invisible": 0,
     }
 
 

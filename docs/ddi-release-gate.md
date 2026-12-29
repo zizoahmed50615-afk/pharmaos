@@ -1,11 +1,33 @@
 # DDI release gate and the pharmacist review record
 
-Status: implemented in `tools/ddi_release_gate.py`, wired into
-`tools/prepare_ddi_runtime.py` (the step `installer/build-installer.ps1` runs
-before packaging), and enforced again in the database by
+Status: implemented in `tools/ddi_release_gate.py`, called by
+`tools/prepare_ddi_runtime.py` when that tool stages a dataset, and enforced again in the database by
 `supabase/migrations/20261213000200_ddi_attestation_binding.sql`. Tests:
 `tools/tests/test_ddi_release_gate.py` and
 `apps/api/tests/test_ddi_attestation_binding.py`.
+
+**What the build actually does, measured 30 December 2026.** This paragraph used to say the gate was
+wired into "the step `installer/build-installer.ps1` runs before packaging". It does not run that
+step: `build-installer.ps1` stages an empty DDI runtime itself - it deletes `installer/dist/ddi`,
+writes a `manifest.json` with `release_status = "NOT_BUNDLED"`, `dataset_version = "none"` and a
+written `not_bundled_reason`, and packages that. No `.ps1`, `.yml`, `.yaml`, `.sh` or `.mjs` in the
+tree invokes `prepare_ddi_runtime.py` or `ddi_release_gate.py`.
+
+So the gate is not a build-time check today, and it cannot fail a release: with
+`release_status = "NOT_BUNDLED"` in `installer/ddi-runtime-release.json`, `prepare_ddi_runtime.py`
+stages nothing and returns before `evaluate()` is called (measured: exit 0,
+`{"bundled": false, "release_status": "NOT_BUNDLED"}`). Shipping no dataset is the correct state
+for this release; `build-installer.ps1` records why none may be redistributed.
+
+**When that changes.** The day `installer/ddi-runtime-release.json` stops saying `NOT_BUNDLED`, the
+build has to call `tools/prepare_ddi_runtime.py` and package its output; the empty staging above is
+only correct while the spec says nothing ships.
+
+**What the gate refuses, for the record.** Run against an unreviewed artifact on 30 December 2026 (a
+manifest that is not `CLINICALLY_APPROVED`, no named pharmacist, a row with no `review_id`, and one
+source where the policy requires two), it exits 1 with `E_MANIFEST_STATUS`, `E_MANIFEST_REVIEWER`,
+`E_NO_SIGNOFF`, `E_SOURCE_COUNT` and `E_EMPTY_RELEASE`. Failing there is correct: an unreviewed
+dataset must not reach a pharmacy.
 
 ## 1. What was wrong
 

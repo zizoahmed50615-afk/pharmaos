@@ -69,5 +69,19 @@ export function childEnv(p: DevicePaths): NodeJS.ProcessEnv {
     // must replace it with a reviewed release and set this to false.
     DDI_DATASET_DIR: p.ddiDir,
     DDI_TEST_MODE: process.env.DDI_TEST_MODE ?? 'false',
+    // THE TILL GATEWAY IS PROVISIONED CLOSED ON EVERY DEVICE, AND OFF IS THE DEFAULT
+    // THAT PROVISIONING STARTS FROM. Turning the feature on is what makes the API write
+    // the closed Caddyfile at start-up (services/till_gateway_service.py, reconcile):
+    // a file that says the surface is closed, no site block, nothing listening, and
+    // :9443 refusing. Without this the feature is off, nothing is ever written, and the
+    // gateway's acceptance gate (TG.5) can only ever see a missing config.
+    //
+    // LAN ACCESS ITSELF STAYS OFF: the switch has no value on a fresh device, and a
+    // device nobody configured admits nobody. A pharmacy with a second till flips it on
+    // in the app, which is the action that writes the allowlist and starts Caddy.
+    TILL_GATEWAY_ENABLED: 'true',
+    // Required by the till gateway (a till session crosses the LAN), and legitimate on
+    // the device because http://127.0.0.1 is a trustworthy origin for Secure cookies.
+    COOKIE_SECURE: 'true',
   };
 }

@@ -823,7 +823,11 @@ async def apply(
     # row is seeded, and a mirror that is damaged is regenerated, before admission
     # is derived - never after.
     lan = await read_lan_access(session, config, persist=True)
-    token = gateway_token()
+    # THE SECRET IS ONLY NEEDED BY A GATEWAY THAT SERVES SOMETHING. The closed document has
+    # no proxy and names no environment variable, so a device that has never had a gateway
+    # token can still record that its surface is closed - which is the whole point of a
+    # fresh install being provisioned closed rather than not provisioned at all.
+    token = gateway_token() if lan.enabled else ""
     addresses = await active_addresses(session) if lan.enabled else ()
     text = pki_service.till_caddyfile(
         Path(pki_dir) if pki_dir else pki_service.default_dir(),

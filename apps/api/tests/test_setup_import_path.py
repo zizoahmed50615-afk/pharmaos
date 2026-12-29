@@ -203,3 +203,39 @@ async def test_the_readiness_panel_sees_the_imported_stock(
         before,
         after,
     )
+
+
+def test_no_screen_calls_the_staged_pipeline_import() -> None:
+    """2.3: the pipeline's workbook upload stays OUT OF THE PHARMACIST'S REACH.
+
+    The plan's words are «مسار استيراد واحد يعرضه المعالج، وحذف الثالث من متناول الصيدلية» - one
+    import path shown by the wizard, the third out of the pharmacist's reach. It says out of reach,
+    not deleted, and the decision on 2026-12-30 was to keep the endpoint: `POST
+    /api/v1/catalog/pipeline/batches` accepts a workbook, stages it through the six-step review
+    pipeline, writes catalog and no stock, and is API-only - no screen, no test, no caller in
+    apps/web. The screen's one path is `POST /api/v1/catalog/import`, which is what the setup wizard
+    and the catalogue screen both call.
+
+    "No screen calls it" is a fact that quietly stops being true the first time someone wires a
+    screen to it, so it is asserted here rather than written in a comment. If a screen ever needs
+    the staged pipeline, this fails and the decision gets taken again on purpose.
+    """
+    web_src = REPO / "apps" / "web" / "src"
+    offenders: list[str] = []
+    for path in sorted(web_src.rglob("*")):
+        if not path.is_file() or path.suffix not in {".ts", ".tsx"}:
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for needle in ("pipeline/batches", "catalog/pipeline"):
+            if needle in text:
+                offenders.append(f"{path.relative_to(REPO)}: {needle}")
+    assert offenders == [], (
+        "a screen now calls the staged pipeline's workbook upload, which 2.3 keeps out of the "
+        "pharmacist's reach: " + "; ".join(offenders)
+    )
+
+    api_client = (web_src / "lib" / "api.ts").read_text(encoding="utf-8")
+    assert "'/api/v1/catalog/import'" in api_client, (
+        "the web client no longer calls the one catalogue import path the wizard shows; if the "
+        "route moved, this guard is measuring nothing"
+    )

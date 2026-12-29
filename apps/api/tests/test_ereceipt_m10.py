@@ -1017,6 +1017,50 @@ async def test_a_credit_note_keeps_the_name_the_sale_rang_up(
     assert line["description"] != "صنف بعد التغيير"
 
 
+async def test_a_reprint_carries_the_identity_the_sale_was_issued_under(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """A reprint is the document that was handed over, not today's settings.
+
+    The printed receipt read the branch's settings row at print time, so a pharmacy that renamed
+    itself, moved, or corrected its tax number reprinted old sales under the new identity: the
+    customer's copy and the till's copy of one sale said different things.
+    """
+    from pharmaos_api.services.receipt_service import load_invoice_receipt
+
+    # The identity the branch has when the sale is made: a phone and an address on file, so the
+    # snapshot has something to freeze. (An EMPTY value is not frozen - see receipt_service._issued:
+    # a branch with no phone then still prints whatever it has now, because a blank line helps
+    # nobody. This test is about a value that CHANGED.)
+    settings_row = (
+        await db_session.execute(select(Settings).where(Settings.branch_id == branch.id))
+    ).scalar_one()
+    settings_row.phone = "01111111111"
+    settings_row.address = "شارع الجيش"
+    await db_session.commit()
+
+    med_id, bc = await _make_med(db_session, price="114.00")
+    await _receive(db_session, actor, branch, med_id)
+    invoice = await _sell(db_session, actor, branch, bc, qty="1")
+    issued = await load_invoice_receipt(db_session, invoice.id)
+    assert issued.pharmacy_name == "صيدلية الاختبار"
+    assert issued.phone == "01111111111"
+
+    # The branch changes its identity AFTER the sale.
+    row = (
+        await db_session.execute(select(Settings).where(Settings.branch_id == branch.id))
+    ).scalar_one()
+    row.pharmacy_name = "صيدلية بعد التغيير"
+    row.phone = "01000000000"
+    row.address = "شارع آخر"
+    await db_session.commit()
+
+    reprinted = await load_invoice_receipt(db_session, invoice.id)
+    assert reprinted.pharmacy_name == issued.pharmacy_name
+    assert reprinted.phone == issued.phone
+    assert reprinted.address == issued.address
+
+
 async def test_each_partial_return_gets_its_own_credit_note(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:

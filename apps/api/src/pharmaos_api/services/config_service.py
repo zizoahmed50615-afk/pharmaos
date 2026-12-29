@@ -293,6 +293,42 @@ _SETTINGS_FIELDS = (
 )
 
 
+#: The identity a receipt carries, column by column. One list, so the snapshot written at issue and
+#: the values the paper prints cannot drift apart by a field someone forgot to add on one side.
+ISSUER_IDENTITY_FIELDS = (
+    "pharmacy_name",
+    "address",
+    "phone",
+    "license_number",
+    "tax_registration_no",
+    "return_policy",
+    "thank_you_message",
+)
+
+
+def issuer_identity(settings: Settings | None) -> dict[str, str | None] | None:
+    """The branch's identity AS IT STANDS NOW, frozen onto a document at the moment it is issued.
+
+    Written by the sale (20261229000600) and read by every later reprint, so the paper a customer
+    walks out with and the paper the till prints from the same sale three months later say the same
+    thing. None when the branch has no settings row at all: a snapshot of nothing is not a snapshot,
+    and the print path falls back to the live row exactly as it did before the column existed.
+    """
+    if settings is None:
+        return None
+    # EXPLICIT ATTRIBUTES, NOT getattr(..., None): a renamed column must raise here rather than
+    # freeze a null into a document that outlives the rename.
+    return {
+        "pharmacy_name": settings.pharmacy_name,
+        "address": settings.address,
+        "phone": settings.phone,
+        "license_number": settings.license_number,
+        "tax_registration_no": settings.tax_registration_no,
+        "return_policy": settings.return_policy,
+        "thank_you_message": settings.thank_you_message,
+    }
+
+
 async def get_settings(session: AsyncSession, branch_id: uuid.UUID) -> Settings | None:
     return (
         await session.execute(

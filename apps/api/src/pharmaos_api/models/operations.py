@@ -3,6 +3,7 @@
 import datetime as dt
 import uuid
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -195,6 +196,12 @@ class Invoice(MandatoryColumnsMixin, Base):
     discount_approved_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
     )
+    # THE IDENTITY THIS SALE WAS ISSUED UNDER (20261229000600): the branch's name, address, phone,
+    # licence number, tax registration number, return policy and thank-you line, frozen when the
+    # invoice was written. The printed receipt reads THIS, so a reprint months later is the same
+    # document the customer was handed rather than today's settings. NULL on a sale that predates
+    # the column, which falls back to the live settings row.
+    issuer_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # F-004 — client retry key (unique per branch+cashier when set).
     idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
     idempotency_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)

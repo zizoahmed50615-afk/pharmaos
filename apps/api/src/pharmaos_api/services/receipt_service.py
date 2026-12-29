@@ -445,6 +445,12 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
     if branch is None:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 404, message="Branch not found.")
     settings = await config_service.get_settings(session, invoice.branch_id)
+    # THE IDENTITY THIS PAPER WAS ISSUED UNDER (20261229000600). A reprint months later used to
+    # print TODAY'S settings - a renamed pharmacy, a new address, a corrected tax number - so the
+    # customer's copy and the till's copy of one sale were two different documents. The snapshot is
+    # written at issue; a sale that predates the column falls back to the live row per field, which
+    # is the old behaviour and the only honest answer for a document that never had one.
+    issued = invoice.issuer_snapshot or {}
     state, branch_state, eta_enrolled = await ereceipt_state_inputs(
         session, invoice_id=invoice.id, branch_id=invoice.branch_id, settings=settings
     )
@@ -497,8 +503,13 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
                 line_total=existing.line_total + item.line_total,
             )
 
-    pharmacy_name = receipt_pharmacy_name(settings.pharmacy_name if settings else None, branch.name)
-    thank_you = (settings.thank_you_message if settings else None) or DEFAULT_THANK_YOU
+    pharmacy_name = receipt_pharmacy_name(
+        _issued(issued, "pharmacy_name", settings.pharmacy_name if settings else None), branch.name
+    )
+    thank_you = (
+        _issued(issued, "thank_you_message", settings.thank_you_message if settings else None)
+        or DEFAULT_THANK_YOU
+    )
     show_qr = eta_enrolled
     qr_content, eta_uuid, ereceipt_state = select_receipt_qr(
         eta_enrolled=eta_enrolled,
@@ -520,13 +531,19 @@ async def load_invoice_receipt(session: AsyncSession, invoice_id: uuid.UUID) -> 
         change_due=invoice.change_amount,
         branch_name=branch.name,
         pharmacy_name=pharmacy_name,
-        address=receipt_address(settings.address if settings else None),
-        phone=settings.phone if settings else None,
-        license_number=settings.license_number if settings else None,
-        tax_registration_no=settings.tax_registration_no if settings else None,
+        address=receipt_address(_issued(issued, "address", settings.address if settings else None)),
+        phone=_issued(issued, "phone", settings.phone if settings else None),
+        license_number=_issued(
+            issued, "license_number", settings.license_number if settings else None
+        ),
+        tax_registration_no=_issued(
+            issued, "tax_registration_no", settings.tax_registration_no if settings else None
+        ),
         seller_name=await _seller_name(session, invoice.created_by),
         thank_you_message=thank_you,
-        return_policy=settings.return_policy if settings else None,
+        return_policy=_issued(
+            issued, "return_policy", settings.return_policy if settings else None
+        ),
         paper_size=settings.paper_size if settings else THERMAL_PAPER,
         show_qr_code=show_qr,
         show_pharmacist_signature=(bool(settings.show_pharmacist_signature) if settings else False),
@@ -573,6 +590,19 @@ def strip_field_label(value: str | None, field: str) -> str:
         if text.startswith(label) and text[len(label)] in _LABEL_SEPARATORS:
             return text[len(label) :].strip(_LABEL_SEPARATORS)
     return text
+
+
+def _issued(issued: dict[str, object], field: str, live: str | None) -> str | None:
+    """The value this receipt was ISSUED with, or the live setting when it was issued with none.
+
+    An empty snapshot value is not a decision to print nothing: a branch that had no phone number
+    when the sale was made still prints whatever the row says now, because a blank line on the
+    paper helps nobody. What the snapshot protects is a value that CHANGED, not one that was empty.
+    """
+    value = issued.get(field)
+    if isinstance(value, str) and value.strip():
+        return value
+    return live
 
 
 def receipt_pharmacy_name(stored: str | None, branch_name: str) -> str:

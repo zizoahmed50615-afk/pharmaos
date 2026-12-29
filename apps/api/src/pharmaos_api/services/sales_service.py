@@ -1530,6 +1530,10 @@ async def create_sale(
             "created_by": cashier.id,
             "idempotency_key": idempotency_key,
             "idempotency_fingerprint": fingerprint if idempotency_key is not None else None,
+            # THE PAPER'S IDENTITY, FROZEN HERE (20261229000600). The settings row is read a few
+            # lines above for the e-receipt decision; this is the same row, recorded on the sale so
+            # a reprint does not print whatever the branch is called by then.
+            "issuer_snapshot": config_service.issuer_identity(branch_settings),
         },
     )
 

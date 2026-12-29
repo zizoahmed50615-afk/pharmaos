@@ -51,6 +51,11 @@ CHECK_BRANCH = "branch"
 #: without the seller's name, address and tax registration number is not a document a tax inspector
 #: accepts, and the first one a pharmacy prints is the one it will be judged by.
 CHECK_IDENTITY = "pharmacy_identity"
+#: WHO CAN SELL ON THIS DEVICE (2.9). The panel asked about the paper the pharmacy would print and
+#: never about the person at the counter: an installation whose only account holds no role looks
+#: finished on every other check and refuses the first customer. A one-person pharmacy is a real
+#: configuration, so this does NOT ask for a second user - it asks whether ANYONE can sell.
+CHECK_USERS = "users_and_roles"
 CHECK_TILL = "till"
 CHECK_PRINTER = "printer"
 CHECK_PRINTER_TEST = "printer_test"
@@ -75,6 +80,7 @@ ACTION_REPAIR_DATABASE = "repair_database"
 ACTION_CREATE_OWNER = "create_owner"
 ACTION_CREATE_BRANCH = "create_branch"
 ACTION_SET_IDENTITY = "set_pharmacy_identity"
+ACTION_MANAGE_USERS = "manage_users"
 ACTION_CREATE_TILL = "create_till"
 ACTION_SET_PRINTER = "set_printer"
 ACTION_TEST_PRINT = "test_print"
@@ -289,6 +295,57 @@ async def _identity_check(session: AsyncSession) -> dict[str, Any]:
     return _check(CHECK_IDENTITY, PENDING, action=ACTION_SET_IDENTITY, facts=facts)
 
 
+async def _users_check(session: AsyncSession) -> dict[str, Any]:
+    """Can anyone on this device ring up a sale?
+
+    `owner_account` asks whether the installation has an owner; it does not ask whether that owner,
+    or anyone else, holds a role that carries `sales.create`. The gap is real: a role assignment is
+    a separate step in the users screen, and a pharmacy that finished the wizard and skipped it is
+    told it is ready by every other check and then refused at the first customer.
+
+    A user with no role while someone else can sell is a WARNING, not a blocker: the counter works,
+    and an account that can do nothing is a configuration debt someone should see rather than a
+    reason to call a working pharmacy unready.
+    """
+    from pharmaos_api.models import User
+    from pharmaos_api.models.rbac import Permission, RolePermission
+
+    rows = (
+        await session.execute(
+            select(User.id, User.role_id).where(
+                User.is_active.is_(True), User.is_deleted.is_(False)
+            )
+        )
+    ).all()
+    sellers = int(
+        (
+            await session.execute(
+                select(func.count(func.distinct(User.id)))
+                .select_from(User)
+                .join(RolePermission, RolePermission.role_id == User.role_id)
+                .join(Permission, Permission.id == RolePermission.permission_id)
+                .where(
+                    User.is_active.is_(True),
+                    User.is_deleted.is_(False),
+                    RolePermission.is_deleted.is_(False),
+                    Permission.is_deleted.is_(False),
+                    Permission.code == "sales.create",
+                )
+            )
+        ).scalar_one()
+    )
+    facts: dict[str, Any] = {
+        "active_users": len(rows),
+        "users_without_role": sum(1 for _, role_id in rows if role_id is None),
+        "users_who_can_sell": sellers,
+    }
+    if not rows or sellers == 0:
+        return _check(CHECK_USERS, PENDING, action=ACTION_MANAGE_USERS, facts=facts)
+    if facts["users_without_role"]:
+        return _check(CHECK_USERS, WARNING, blocking=False, facts=facts)
+    return _check(CHECK_USERS, VERIFIED, facts=facts)
+
+
 async def _stock_check(session: AsyncSession) -> dict[str, Any]:
     """Can the till ring anything up today, by the till's own rule?
 
@@ -340,6 +397,7 @@ async def build(session: AsyncSession) -> dict[str, Any]:
         owner,
         branch,
         await _identity_check(session),
+        await _users_check(session),
         await _till_check(session),
         printer,
         await _printer_test_check(session, bool(printer["facts"].get("configured"))),

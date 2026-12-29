@@ -51,6 +51,11 @@ CHECK_TILL = "till"
 CHECK_PRINTER = "printer"
 CHECK_PRINTER_TEST = "printer_test"
 CHECK_CATALOG = "catalog"
+#: THE CATALOGUE IS NOT THE SHELF. `catalog` asks whether the pharmacy has items at all; this
+#: asks whether the till could ring ONE of them up today. They are separate checks because the
+#: cures are separate (import the catalogue / enter or import stock), and because a panel that
+#: merged them could only ever name one of the two.
+CHECK_STOCK = "stock"
 CHECK_BACKUP_KEY = "backup_key"
 CHECK_TAX_CREDENTIALS = "tax_credentials"
 
@@ -227,6 +232,22 @@ async def _tax_check() -> dict[str, Any]:
     )
 
 
+async def _stock_check(session: AsyncSession) -> dict[str, Any]:
+    """Can the till ring anything up today, by the till's own rule?
+
+    Zero sellable stock is a blocking fact, not a warning: every sale on that device is refused
+    for want of stock, so a screen that said ready over it would be the false green this module
+    exists to forbid. The facts name WHICH zero it is, because the three causes have three
+    different cures and a person at a counter should not have to guess.
+    """
+    from pharmaos_api.services import inventory_service
+
+    facts = await inventory_service.shelf_stock_summary(session)
+    if facts["sellable_items"] > 0:
+        return _check(CHECK_STOCK, VERIFIED, facts=facts)
+    return _check(CHECK_STOCK, PENDING, action=ACTION_IMPORT_CATALOG, facts=facts)
+
+
 async def build(session: AsyncSession) -> dict[str, Any]:
     """The whole first-run picture, plus the one next action to offer."""
     counts = await _counts(session)
@@ -265,6 +286,7 @@ async def build(session: AsyncSession) -> dict[str, Any]:
         printer,
         await _printer_test_check(session, bool(printer["facts"].get("configured"))),
         catalog,
+        await _stock_check(session),
         backup_key,
         await _tax_check(),
     ]

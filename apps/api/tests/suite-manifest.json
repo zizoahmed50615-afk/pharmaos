@@ -355,6 +355,7 @@
   "test_rate_limit.py",
   "test_rbac.py",
   "test_rbac_seed_parser.py",
+  "test_readiness_sees_stock.py",
   "test_receipt_control_bytes.py",
   "test_receipt_lines_m12.py",
   "test_receipt_local_time.py",
@@ -1127,6 +1128,9 @@
   ],
   [
    "licensing/test_a_restore_gets_back_to_selling.py"
+  ],
+  [
+   "test_readiness_sees_stock.py"
   ]
  ],
  "meta": {

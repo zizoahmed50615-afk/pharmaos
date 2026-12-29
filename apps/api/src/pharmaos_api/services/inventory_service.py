@@ -2025,6 +2025,70 @@ async def stock_truth_for(
     return {str(mid): found.get(str(mid), (Decimal(0), Decimal(0))) for mid in unique_ids}
 
 
+async def shelf_stock_summary(session: AsyncSession) -> dict[str, int]:
+    """What this device could ring up today, asked in the till's own words.
+
+    THE READINESS SCREEN'S QUESTION IS NOT "IS THERE A CATALOGUE". A pharmacy can import thirty
+    thousand items and have nothing on a shelf the till can sell, and until 2026-12-29 the
+    first-run screen counted medication rows and called that ready. The setup wizard's importer
+    made that shape concrete: it wrote quantity, batch, expiry and shelf into
+    ``catalog_demo_stock``, which no inventory query reads, so the panel said ready over an
+    install where every sale would have been refused for want of stock.
+
+    The rule is NOT restated here. ``SELLABLE_BATCH_SQL`` is the till's own predicate (active,
+    not deleted, not expired, quantity above what is held), and the packaging EXISTS is the same
+    condition ``search_pos_catalog`` applies: an item with no sellable level cannot be priced or
+    added to a line, so counting it as sellable stock would be the same lie one layer down.
+
+    Returns three counts, because "zero" has three different causes and the screen has to name
+    the right one:
+
+    * ``sellable_items`` - items the till could add to a line today. Zero means not ready.
+    * ``items_with_batches`` - items that have batch rows at all, sellable or not. This is what
+      separates "nobody entered stock" from "stock exists but is expired or fully held".
+    * ``imported_but_invisible`` - rows sitting in ``catalog_demo_stock``, the table the wizard's
+      importer writes and no inventory query reads. Non-zero with ``sellable_items == 0`` is the
+      defect in one number: the import ran and the till cannot see what it imported.
+    """
+    today = pharmacy_today()
+    row = (
+        await session.execute(
+            text(f"""
+                SELECT
+                  count(*) FILTER (WHERE EXISTS (
+                      SELECT 1 FROM medication_batches mb
+                      WHERE mb.medication_id = m.id AND {SELLABLE_BATCH_SQL}
+                  )) AS sellable_items,
+                  count(*) FILTER (WHERE EXISTS (
+                      SELECT 1 FROM medication_batches mb
+                      WHERE mb.medication_id = m.id AND NOT mb.is_deleted
+                        AND mb.status = 'active'
+                  )) AS items_with_batches
+                FROM medications m
+                WHERE NOT m.is_deleted AND m.is_active
+                  AND EXISTS (
+                      SELECT 1 FROM medication_packaging p
+                      WHERE p.medication_id = m.id AND NOT p.is_deleted AND p.is_sellable
+                  )
+                """),  # noqa: S608 (constant fragments, no user input)
+            {"today": today},
+        )
+    ).one()
+    imported_but_invisible = 0
+    demo_table = (
+        await session.execute(text("SELECT to_regclass('public.catalog_demo_stock')"))
+    ).scalar()
+    if demo_table is not None:
+        imported_but_invisible = int(
+            (await session.execute(text("SELECT count(*) FROM catalog_demo_stock"))).scalar_one()
+        )
+    return {
+        "sellable_items": int(row[0]),
+        "items_with_batches": int(row[1]),
+        "imported_but_invisible": imported_but_invisible,
+    }
+
+
 async def get_sellable_stock_map(
     session: AsyncSession,
     *,

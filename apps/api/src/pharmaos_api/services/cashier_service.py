@@ -49,7 +49,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, CashMovement, CashSession, Till, User
-from pharmaos_api.services import anchor_log_service, audit_service, idempotency
+from pharmaos_api.services import anchor_log_service, audit_service, idempotency, numbering
 from pharmaos_api.timeutil import pharmacy_today
 
 _ZERO = Decimal("0.00")
@@ -628,20 +628,32 @@ async def record_movement(
     cash_session = locked
     if direction == "out":
         await require_drawer_covers(session, drawer=locked, amount=value, outflow="movement")
-    row = CashMovement(
+    # A DOCUMENT NUMBER, FROM THE ONE RULE (20261229000900). A movement had only a day, an amount
+    # and a note, so "which movement?" when the count and the report disagreed had nothing to quote.
+    row = await numbering.insert_numbered(
+        session,
         branch_id=cash_session.branch_id,
-        cash_session_id=cash_session.id,
-        direction=direction,
-        amount=value if direction == "in" else -value,
-        reason_code=reason_code,
-        note=clean_note,
-        supplier_ledger_entry_id=supplier_ledger_entry_id,
-        created_by=actor.id,
-        updated_by=actor.id,
-        idempotency_key=idempotency_key,
-        idempotency_fingerprint=idem_fingerprint,
+        doc_type=numbering.CASH_MOVEMENT,
+        constraint="uq_cash_movements_number",
+        allocate=lambda: numbering.next_number(
+            session, branch_id=cash_session.branch_id, doc_type=numbering.CASH_MOVEMENT
+        ),
+        build=lambda number: CashMovement(
+            branch_id=cash_session.branch_id,
+            movement_number=number,
+            cash_session_id=cash_session.id,
+            direction=direction,
+            amount=value if direction == "in" else -value,
+            reason_code=reason_code,
+            note=clean_note,
+            supplier_ledger_entry_id=supplier_ledger_entry_id,
+            created_by=actor.id,
+            updated_by=actor.id,
+            idempotency_key=idempotency_key,
+            idempotency_fingerprint=idem_fingerprint,
+        ),
+        conflict_message="Movement number collision — retry the movement.",
     )
-    session.add(row)
     await session.flush()
     await audit_service.record(
         session,

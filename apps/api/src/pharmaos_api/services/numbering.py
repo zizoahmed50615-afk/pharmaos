@@ -69,6 +69,9 @@ PURCHASE_RECEIPT = "purchase_receipt"
 # accountant reads. Until 20261229000800 it had no number at all, so two expenses on one day were
 # told apart by their amount and their note.
 EXPENSE = "expense"
+# A drawer movement is money that went into or out of a till outside a sale, and the owner asks
+# "which movement?" when the count and the report disagree. Like the expense, it had no number.
+CASH_MOVEMENT = "cash_movement"
 
 # kind -> (prefix, table, number column). A closed map, not an f-string built
 # from a caller's value: the SQL below interpolates the table and column names.
@@ -80,6 +83,7 @@ _SOURCES: dict[str, tuple[str, str, str]] = {
     TRANSFER: ("TRF", "branch_transfers", "transfer_number"),
     PURCHASE_RECEIPT: ("RCP", "purchase_receipts", "receipt_number"),
     EXPENSE: ("EXP", "expenses", "expense_number"),
+    CASH_MOVEMENT: ("CM", "cash_movements", "movement_number"),
 }
 
 # The highest sequence number the table already holds for that branch and day.

@@ -431,3 +431,47 @@ async def test_both_outflows_wait_on_the_drawer_row_before_one_is_refused(
         ).json()["data"]["summary"]["expected_cash"]
     )
     assert after >= 0, f"drawer went negative: {after}"
+
+
+# --- 5.2: a movement carries a document number -------------------------------------------
+
+
+async def test_a_movement_carries_a_number_from_the_one_rule(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """CM-YYYYMMDD-NNNN, allocated like every other document.
+
+    A movement had only a day, an amount and a note, so "which movement?" - the owner's question
+    when the count and the report disagree - had nothing to quote. Two movements on one day were
+    told apart by their amount.
+    """
+    import re
+
+    env = await _env(client, db_session, branch)
+    first = await _move(client, env, "in", "50.00", "float_topup", "عهدة")
+    second = await _move(client, env, "in", "25.00", "float_topup", "عهدة ثانية")
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+
+    rows = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT movement_number FROM cash_movements"
+                    " WHERE cash_session_id = :c AND NOT is_deleted ORDER BY created_at"
+                ).bindparams(c=env.drawer.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    assert len(rows) == 2
+    pattern = re.compile(r"^CM-\d{8}-\d{4}$")
+    for number in rows:
+        assert number is not None, "a movement was written with no document number"
+        assert pattern.match(number), number
+    assert rows[0] != rows[1]
+    # The sequence is the counter's: the second is one above the first.
+    assert int(rows[1].rsplit("-", 1)[1]) == int(rows[0].rsplit("-", 1)[1]) + 1
+    assert rows[0].split("-")[1] == pharmacy_today().strftime("%Y%m%d")

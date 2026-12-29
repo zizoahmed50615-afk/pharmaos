@@ -130,6 +130,9 @@ class CashMovement(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     cash_session_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("cash_sessions.id"), nullable=False
     )
+    # THE DOCUMENT NUMBER (20261229000900): CM-YYYYMMDD-NNNN from the one numbering rule. NULL on a
+    # movement written before the column existed - those are named by their day and their amount.
+    movement_number: Mapped[str | None] = mapped_column(String(30), nullable=True)
     direction: Mapped[str] = mapped_column(String(3), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     reason_code: Mapped[str] = mapped_column(String(30), nullable=False)

@@ -45,6 +45,24 @@ the one that decides whether the report is right:
    every sale of it. That is the defect the row exists to prevent, and it can only be fixed by
    splitting the two figures at receipt.
 
+## The treatment, decided 29 Dec 2026
+
+Three rules 5.7 has to satisfy, recorded here because the doc is where the next reader looks:
+
+1. **The rate is the profile's, never a literal.** `tax_profiles.vat_rate` for a non-medicine line
+   and `medicine_vat_rate` for a medicine one, with NULL meaning exempt - the values confirmed on
+   29 Dec. Purchase code reads them; it does not carry its own rate and does not create a second
+   place a rate lives.
+2. **The cost report SHOWS the input VAT it excluded.** Excluding it from cost is the normal
+   Egyptian position, but that is the pharmacy's own tax position and not something the product may
+   assume for them: a cost figure that silently drops tax understates cost for anyone who cannot
+   reclaim it, and this is the report a pharmacy uses to decide what it can afford to sell at. So
+   the excluded amount appears beside the cost, and the total without the exclusion is one figure
+   away.
+3. **The product records the amount; it does not decide the treatment.** Whether the VAT is
+   deductible is the pharmacy's position, taken with their accountant. The device records what the
+   distributor charged and what was excluded from cost, and says so in those words on the report.
+
 ## What was NOT checked
 
 Whether the supplier's own invoice number and due date are recorded — that is 5.8, and

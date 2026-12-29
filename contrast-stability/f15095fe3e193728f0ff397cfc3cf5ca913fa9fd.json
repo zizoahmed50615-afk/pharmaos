@@ -1,14 +1,12 @@
 {
-  "taken_at": "2026-12-29T20:17:41.897Z",
+  "taken_at": "2026-12-29T20:33:19.536Z",
   "sha": "f15095fe",
   "runs": 5,
-  "verdict": "unstable",
+  "verdict": "green",
   "sets": [
-    "reports/default at 390px",
     ""
   ],
   "counts": {
-    "reports/default at 390px": 1,
-    "": 4
+    "": 5
   }
 }

@@ -32,7 +32,7 @@ C:\ProgramData\PharmaOS\              البيانات (مالكها المست�
 ## أول تشغيل (wizard عربي)
 
 `device-init` (كلمة مرور DB في الذاكرة → initdb → keystore → حذف آمن) →
-`migrate` (30 ترحيل + RBAC seeds من SQL المجمّد) → wizard: مالك النظام + الفرع +
+`migrate` (250 ترحيلاً + RBAC seeds من SQL المجمّد؛ العدد على هذا الالتزام ويتحقق منه `node installer/check-migration-count.mjs`) → wizard: مالك النظام + الفرع +
 **كلمة مرور ويندوز مرة واحدة** (لتسجيل المهام "تعمل حتى بدون تسجيل دخول" — لا تُخزَّن) →
 عرض **مفتاح استعادة النسخ الاحتياطي مرة واحدة** → `setup-complete`.
 
@@ -44,6 +44,11 @@ C:\ProgramData\PharmaOS\              البيانات (مالكها المست�
 | PharmaOS-Compliance-Drain | كل 15 دقيقة (`compliance-drain` — fail-closed في production بلا بيانات ETA/EDA حقيقية) |
 | PharmaOS-Expiry-Sweep     | يومياً 03:30                                                                           |
 | PharmaOS-Alerts-Evaluate  | يومياً 03:45                                                                           |
+
+المهام الأربع تُسجَّل بخاصية **Start when available** (‏`Set-ScheduledTask` بعد `schtasks /Create`،
+لأن `schtasks` لا يملك مفتاحاً لها): جهاز الصيدلية مطفأ الساعة 02:00، وبدون هذه الخاصية تُلغى نسخة
+اليوم بصمت ولا يظهر إلا تنبيه «النسخة قديمة». تسجيل المهام يجري في أول تشغيل و**يُعاد في كل إقلاع**،
+فتصل الخاصية إلى جهاز ثُبِّت ببناء أقدم. القياس على ويندوز: `installer\verify\Verify-ScheduledTasks.ps1`.
 
 ## البناء (من جذر المستودع، جهاز التطوير)
 

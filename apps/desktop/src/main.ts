@@ -784,6 +784,36 @@ const SCHEDULED_TASKS: Array<{ name: string; args: string; schedule: string[] }>
   },
 ];
 
+/**
+ * Apply the settings schtasks.exe cannot express on /Create.
+ *
+ * "Start the task as soon as possible after a missed start" is the one that decides whether a
+ * pharmacy has a backup at all: the daily run is due at 02:00, when the machine is off, and a
+ * trigger without this setting skips that day silently. The device then carries no backup for every
+ * day it was closed at that hour, and the only symptom is the stale-backup alert on the health
+ * screen - a red that says "no recent backup" without ever saying "the schedule was never going to
+ * fire". The two battery switches are the same argument one step further: a till PC behind a UPS
+ * reports a battery, and the Task Scheduler default is to refuse to start on one and to stop a
+ * running task when the mains drops, which is exactly the moment the backup matters.
+ *
+ * Returns the outcome instead of throwing: first-run registration treats a failure as fatal (the
+ * wizard is still open and can say so), while the boot-time reconciliation logs it and keeps the
+ * window opening - a device with a missing setting is worse off with no UI at all.
+ */
+async function applyTaskSettings(taskName: string): Promise<{ ok: boolean; detail: string }> {
+  const command =
+    `$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable ` +
+    `-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries; ` +
+    `Set-ScheduledTask -TaskName '${taskName}' -Settings $settings | Out-Null`;
+  const result = await runCapture(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command],
+    p.dataDir,
+    30000,
+  );
+  return { ok: result.code === 0, detail: (result.stderr || result.stdout || '').trim() };
+}
+
 async function registerScheduledTasks(winPassword: string): Promise<void> {
   const user = process.env.USERNAME ?? '';
   if (!user) {
@@ -861,20 +891,9 @@ async function registerScheduledTasks(winPassword: string): Promise<void> {
     }
     // schtasks.exe creates the trigger but has no switch for Task Scheduler's
     // "Start the task as soon as possible after a scheduled start is missed".
-    // Set that setting explicitly so a powered-off pharmacy machine catches up
-    // after boot instead of silently skipping the 02:00 run.
-    const settings =
-      `$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable; ` +
-      `Set-ScheduledTask -TaskName '${task.name}' -Settings $settings | Out-Null`;
-    const settingsResult = await runCapture(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', settings],
-      p.dataDir,
-    );
-    if (settingsResult.code !== 0) {
-      throw new Error(
-        `task ${task.name} settings: ${settingsResult.stderr || settingsResult.stdout}`,
-      );
+    const settings = await applyTaskSettings(task.name);
+    if (!settings.ok) {
+      throw new Error(`task ${task.name} settings: ${settings.detail}`);
     }
     log(
       `scheduled task registered: ${task.name} (user ${user}, run-whether-logged-on, start-when-available)`,
@@ -911,6 +930,12 @@ async function reconcileScheduledTasks(): Promise<void> {
     );
     if (changed.code === 0) {
       log(`scheduled task action current: ${task.name}`);
+      // The action can be current while the settings are not. A device installed by a build that
+      // never set "start when available" keeps its old settings through /Change, and the backup it
+      // is missing is invisible until the health screen calls the backup stale. Applying the
+      // settings on every boot is what makes the repair reach a device that is already installed.
+      const kept = await applyTaskSettings(task.name);
+      if (!kept.ok) log(`scheduled task settings NOT APPLIED: ${task.name} (${kept.detail})`);
       continue;
     }
     const created = await runCapture(
@@ -931,6 +956,11 @@ async function reconcileScheduledTasks(): Promise<void> {
     );
     if (created.code === 0) {
       log(`scheduled task created at boot (was missing): ${task.name}`);
+      // A task created here is created with /SC alone, and /SC has no switch for the missed-start
+      // setting: without this line the task that replaces a missing one would be the one task on
+      // the device that never catches up after a closed day.
+      const applied = await applyTaskSettings(task.name);
+      if (!applied.ok) log(`scheduled task settings NOT APPLIED: ${task.name} (${applied.detail})`);
     } else {
       // An access or service failure must not keep the UI from opening, but it must be
       // findable: this is the line that explains a device whose e-receipts never move.

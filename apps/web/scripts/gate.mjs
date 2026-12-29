@@ -1119,7 +1119,7 @@ const NEEDS = {
   'check:token-params-proves': [],
   'check:tokens': [],
   'check:use-before-define': [],
-  'lint': [],
+  lint: [],
   // RAN, AND CANNOT BE GREEN ON A TIP WHOSE API GATE HAS NOT LANDED: it reads the verdict record
   // for this commit, which CI pushes after the sweep. Measured: exit 1 with 'the record names'
   // another commit - a true refusal, not a defect.
@@ -1133,7 +1133,7 @@ const NEEDS = {
   'check:build-id': ['build'],
   'check:api-types': ['build'],
   'check:web-tests': ['suite'],
-  'test': ['suite'],
+  test: ['suite'],
   'check:api-tests': ['database'],
   'check:below-fold': ['network', 'rendered-bundle'],
   'check:bidi': ['network', 'rendered-bundle'],
@@ -1182,12 +1182,16 @@ if (process.argv.includes('--needs')) {
   const stale = [...declared].filter((gate) => !GATES.includes(gate));
   const unclassified = GATES.filter((gate) => !declared.has(gate));
   const cheap = GATES.filter((gate) => declared.has(gate) && NEEDS[gate].length === 0);
-  const skipped = GATES.filter((gate) => declared.has(gate) && NEEDS[gate].length > 0).map((gate) => ({
-    gate,
-    needs: NEEDS[gate],
-  }));
+  const skipped = GATES.filter((gate) => declared.has(gate) && NEEDS[gate].length > 0).map(
+    (gate) => ({
+      gate,
+      needs: NEEDS[gate],
+    }),
+  );
   if (process.argv.includes('--json')) {
-    console.log(JSON.stringify({ total: GATES.length, cheap, skipped, unclassified, stale }, null, 2));
+    console.log(
+      JSON.stringify({ total: GATES.length, cheap, skipped, unclassified, stale }, null, 2),
+    );
     process.exit(stale.length === 0 ? 0 : 1);
   }
   console.log(
@@ -1196,7 +1200,9 @@ if (process.argv.includes('--needs')) {
   );
   for (const entry of skipped) console.log(`  needs ${entry.needs.join(',')}: ${entry.gate}`);
   if (unclassified.length > 0) {
-    console.log(`  UNCLASSIFIED (${unclassified.length}), not cheap by default: ${unclassified.join(' ')}`);
+    console.log(
+      `  UNCLASSIFIED (${unclassified.length}), not cheap by default: ${unclassified.join(' ')}`,
+    );
   }
   if (stale.length > 0) {
     // A pin for a gate that left the register is a ceiling nobody can lower and a name nobody can

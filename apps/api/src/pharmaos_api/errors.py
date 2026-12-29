@@ -86,6 +86,15 @@ class ErrorCode:
     CONSENT_ALREADY_RECORDED = "E-PRV-003"
     CONSENT_NOT_FOUND = "E-PRV-004"
     NOTICE_VERSION_UNKNOWN = "E-PRV-005"
+    # Selling stopped because the disk is not encrypted (plan 4.11/4.12, decided 30 Dec 2026).
+    # Its own code because the screen has to say "turn on BitLocker and restart", which is a
+    # different instruction from every other refusal a till can answer with, and because reading,
+    # exporting and backup keep working - the client must not treat this as "the device is dead".
+    DEVICE_DISK_UNENCRYPTED = "E-PRV-006"
+    # Erasing a person who belongs to more than one branch (decided 30 Dec 2026). Irreversible, and
+    # it removes the other branch's record of somebody it still serves - so it needs an authority
+    # that spans the branches, and the refusal has to name that rather than say "not allowed".
+    ERASURE_NEEDS_CROSS_BRANCH_AUTHORITY = "E-PRV-007"
     USERNAME_TAKEN = "E-USR-001"
     BARCODE_TAKEN = "E-CAT-001"
     TRADE_NAME_TAKEN = "E-CAT-002"
@@ -191,6 +200,12 @@ class ErrorCode:
     PRESCRIPTION_REQUIRED = "E-RX-001"
     PRESCRIPTION_EXCEEDED = "E-RX-002"
     PRESCRIPTION_INVALID = "E-RX-003"
+    # A CONTROLLED SUBSTANCE IS NOT A CASHIER'S TO HAND OVER (plan 4.8, decided 30 Dec 2026). The
+    # register that EDA and the Ministry read is written by whoever rang the sale, and a sale of a
+    # controlled item by somebody who is not a pharmacist is a register entry with no pharmacist
+    # behind it. Its own code, because the screen has to say which of the two facts it is - "this
+    # needs a prescription" and "this needs a pharmacist" send the counter to different places.
+    CONTROLLED_DISPENSE_REQUIRES_PHARMACIST = "E-RX-004"
     NOT_FOUND = "E-GEN-001"
     BACKUP_KEY_EXPORT_REQUIRED = "E-SET-001"
     BACKUP_FAILED = "E-BKP-001"
@@ -562,6 +577,9 @@ _FALLBACK_MESSAGES: dict[str, str] = {
     ErrorCode.PRESCRIPTION_REQUIRED: "This medication requires a linked prescription.",
     ErrorCode.PRESCRIPTION_EXCEEDED: "Quantity exceeds what remains on the prescription.",
     ErrorCode.PRESCRIPTION_INVALID: "Prescription item does not match this medication.",
+    ErrorCode.CONTROLLED_DISPENSE_REQUIRES_PHARMACIST: (
+        "A controlled substance can only be dispensed by a pharmacist."
+    ),
     ErrorCode.NOT_FOUND: "The requested resource was not found.",
     ErrorCode.BACKUP_KEY_EXPORT_REQUIRED: (
         "Export and store the offline backup key before finishing setup."

@@ -105,6 +105,14 @@ class AuditAction:
     CATALOG_QUARANTINE_REJECTED = "catalog.quarantine_rejected"
     BATCH_QUARANTINED = "batch.quarantined"
     CONTROLLED_SUBSTANCE_DISPENSED = "controlled_substance.dispensed"
+    # A prescription reference was resolved at the till (plan 4.9, 30 Dec 2026). The answer names
+    # the patient for one medicine, so the resolution is the disclosure: who, which paper, which
+    # drug, which branch. Refused lookups are counted by the limiter rather than written.
+    PRESCRIPTION_REFERENCE_RESOLVED = "prescription.reference_resolved"
+    # An unencrypted device was allowed to sell under a documented exception (plan 4.11/4.12).
+    # Written at boot, with the reason from the device's environment: the plan's "if this is wrong"
+    # column promises a documented exception, and a setting nobody can find afterwards is not one.
+    DEVICE_UNENCRYPTED_EXCEPTION = "device.unencrypted_exception"
     # Stocktake (الجرد)
     STOCKTAKE_CREATED = "stocktake.created"
     STOCKTAKE_COUNT_RECORDED = "stocktake.count_recorded"

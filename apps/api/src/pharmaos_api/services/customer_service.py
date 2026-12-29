@@ -1905,6 +1905,13 @@ async def profile(
             erased_account["available_credit"] = str(
                 to_piastre(Decimal(customer.credit_limit) - erased_balance)
             )
+        # THE SAFETY WARNING SURVIVES THE ERASURE (plan 4.2, decided 30 Dec 2026). This page used
+        # to answer an empty clinical record for an erased person, because the erasure deleted the
+        # rows. The rows now stay as markers, and hiding them here would undo the decision at the
+        # one screen that has to show it: the person at the counter may still be handed a drug
+        # that harmed them, and "identity erased" does not make that safe. What is returned is the
+        # marker - kind kept, label replaced, no severity, no note, no name.
+        kept_flags = await list_clinical_flags(session, customer_id=customer.id)
         return {
             "customer": {
                 **base,
@@ -1918,7 +1925,11 @@ async def profile(
             "erased_at": erased_at,
             "history_withheld": not include_history,
             "account": erased_account,
-            "clinical": {"allergies": [], "conditions": []},
+            "clinical": {
+                "allergies": [f for f in kept_flags if f["kind"] == "allergy"],
+                "conditions": [f for f in kept_flags if f["kind"] == "condition"],
+                "identity_erased": True,
+            },
             "invoices": [],
             "prescriptions": [],
             "returns": [],

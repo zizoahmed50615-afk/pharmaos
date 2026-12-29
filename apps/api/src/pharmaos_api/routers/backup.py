@@ -245,10 +245,19 @@ async def restore_backup(
         await asyncio.to_thread(temp_path.unlink, missing_ok=True)
         await file.close()
 
+    warning = report.get("erasure_warning") if isinstance(report, dict) else None
     await _record_audit(
         AuditAction.BACKUP_RESTORED,
         current_user,
-        metadata={"file_name": filename, "size_bytes": size_bytes, "sha256": sha256},
+        metadata={
+            "file_name": filename,
+            "size_bytes": size_bytes,
+            "sha256": sha256,
+            # A RESTORE THAT UNDID AN ERASURE IS NOT A CLEAN RESTORE (plan 4.13). The warning is
+            # on the audit row as well as in the response, because the person who reads this row
+            # six months later is the one who has to answer the patient.
+            "erasure_warning": warning,
+        },
     )
     settings = get_settings()
     for cookie_name in (

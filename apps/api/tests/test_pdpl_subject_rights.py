@@ -204,12 +204,18 @@ async def test_erasure_scrubs_every_identifier_and_writes_the_event(
     assert event.request_id is not None
     assert event.identifiers_scrubbed["full_name"] is True
     assert event.identifiers_scrubbed["national_id"] is True
-    assert event.legal_basis is None
+    # THE PERIOD IS DECIDED NOW (plan 4.10, 30 Dec 2026: invoices and tax five years), and the
+    # lawyer's question is still on the row beside it. Before that decision this event answered
+    # "kept until: nothing decided", which is what a pharmacy cannot say to a patient or an
+    # inspector. Both facts are asserted, because dropping the question would read as "settled by
+    # law" and dropping the date would read as "not decided".
+    assert event.legal_basis == "tax_law_record_keeping"
     assert event.legal_question is not None and "dispensing record" in event.legal_question
-    assert event.retention_until is None
+    assert event.retention_until is not None
     retained = {row["code"]: row for row in event.retained}
     assert "dispensing_record" in retained
-    assert retained["dispensing_record"]["basis"] is None
+    assert retained["dispensing_record"]["basis"] == "tax_law_record_keeping"
+    assert retained["dispensing_record"]["retention_until"] is not None
     assert retained["dispensing_record"]["legal_question"] is not None
 
     # It is audited, and the audit row carries the token rather than the name. Scoped to

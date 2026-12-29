@@ -364,6 +364,10 @@ class ClinicalFlagData(BaseModel):
 class ClinicalRecordData(BaseModel):
     allergies: list[ClinicalFlagData]
     conditions: list[ClinicalFlagData]
+    #: TRUE ON AN ERASED PERSON (plan 4.2). The flags that remain are the safety markers the
+    #: erasure left behind - a recorded allergy with nobody's name on it - and the screen has to
+    #: be able to say that, rather than presenting a marker as if it were a diagnosis.
+    identity_erased: bool = False
 
 
 class CustomerProfileData(BaseModel):

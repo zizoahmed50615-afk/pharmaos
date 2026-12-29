@@ -418,7 +418,9 @@ async def sales_report(
                 "settlements_total": str(settled_total),
                 "settlements_tax": str(settled_tax),
                 # What the bucket said when it closed: the live figure plus what moved it.
-                "total_as_announced": str(_q2(row["total"] - settled_total)),
+                # Decimal(str(...)) because the bucket dict is typed dict[str, object] and the
+                # subtraction is what the typing ratchet named; the value is a Decimal at runtime.
+                "total_as_announced": str(_q2(Decimal(str(row["total"])) - settled_total)),
             }
         )
 

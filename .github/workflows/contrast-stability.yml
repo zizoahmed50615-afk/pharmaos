@@ -157,7 +157,13 @@ jobs:
           # the previous record tree, keeping every earlier verdict and adding this one, and every path
           # outside the record directories is dropped - so no workflow file can ever be in it again.
           git fetch -q origin contrast-record || true
-          prev="$(git rev-parse origin/contrast-record 2>/dev/null || true)"
+          # `git rev-parse <ref>` ECHOES ITS ARGUMENT AND EXITS NON-ZERO when the ref is absent, so
+          # `rev-parse origin/contrast-record 2>/dev/null || true` put the STRING "origin/contrast-record"
+          # into $prev rather than nothing. The `[ -n "$prev" ]` guard below then passed, `git read-tree`
+          # died with "Not a valid object name" and exit 128, and the record was never published. Measured
+          # on 716911fa, run 52588014021: the first run in this repository where the ref did not exist yet,
+          # which is why the path had never been exercised. `--verify --quiet` prints nothing and exits 1.
+          prev="$(git rev-parse --verify --quiet origin/contrast-record || true)"
           export GIT_INDEX_FILE="${RUNNER_TEMP:-/tmp}/contrast-record.index"
           if [ -n "$prev" ]; then git read-tree "$prev"; else git read-tree --empty; fi
           # THE GENERAL RULE, FOR THE NEXT PIPELINE ANYONE READS: under `pipefail`, a filter that

@@ -86,7 +86,6 @@ export default function PeriodsPage() {
 
   const closeMutation = useMutation({
     mutationFn: async () => {
-      const reading = readingQuery.data;
       if (!closing || !reading) throw new Error('no reading');
       const parts = closing.period_start.split('-');
       const year = Number(parts[0] ?? 0);
@@ -130,6 +129,10 @@ export default function PeriodsPage() {
   const unclosed = periodsQuery.data?.unclosed ?? [];
   const periods = useMemo(() => periodsQuery.data?.periods ?? [], [periodsQuery.data]);
   const reading = readingQuery.data;
+  // A 403 IS A REFUSAL, NOT A FAILURE TO LOAD: the server is saying this role does not hold
+  // finance.expenses, and no retry changes that.
+  const periodsRefused =
+    periodsQuery.error instanceof ApiRequestError && periodsQuery.error.status === 403;
   const drawersOpen = (reading?.open_drawers ?? []).length > 0;
 
   return (
@@ -174,7 +177,6 @@ export default function PeriodsPage() {
       <QueryState
         isLoading={periodsQuery.isLoading || branchesQuery.isLoading}
         isError={periodsQuery.isError}
-        onRetry={() => void periodsQuery.refetch()}
         isEmpty={periods.length === 0 && unclosed.length === 0}
         emptyText={t('periods.empty')}
         // A REFUSAL IS NOT A FAILURE TO LOAD. Both reads carry finance.expenses on the server
@@ -182,10 +184,15 @@ export default function PeriodsPage() {
         // an error card saying "could not load the periods" sends that person to retry a read that
         // will refuse them every time, and reads as a broken screen rather than a missing grant.
         errorText={
-          periodsQuery.error instanceof ApiRequestError && periodsQuery.error.status === 403
+          periodsRefused
             ? t('periods.no_permission')
             : formatApiErrorMessage(errCode(periodsQuery.error), t('periods.load_failed'))
         }
+        // A REFUSAL GETS NO RETRY. The button would invite the same read that just refused, every
+        // time, beside a sentence saying it will - a control that cannot succeed is a control that
+        // lies about the screen. A transient failure keeps its retry, which is why the two states
+        // are told apart by the STATUS and not by the sentence.
+        onRetry={periodsRefused ? undefined : () => void periodsQuery.refetch()}
         retryLabel={t('common.retry')}
       >
         <Card>

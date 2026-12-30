@@ -174,6 +174,9 @@ export const periodsStates = {
     plant: 'branches-error',
     assert: `(() => {
       ${VIS}
+      // NO RETRY, EITHER. A permission refusal is not a transient failure: a retry beside a sentence
+      // saying the read will refuse this person every time is a control that cannot succeed. The
+      // state asserts its ABSENCE, so the next person cannot put it back without turning this red.
       const retry = buttons.filter((b) => (b.textContent || '').includes(say('common.retry')));
       const rows = Array.from(document.querySelectorAll('[data-periods-row]')).filter(vis);
       const heading = Array.from(document.querySelectorAll('h1')).filter(vis).some((h) => (h.textContent || '').includes(say('periods.title')));
@@ -223,7 +226,7 @@ export const periodsStates = {
           unclosed.length === 0 &&
           close.length === 0 &&
           reopen.length === 0 &&
-          retry.length >= 1 &&
+          retry.length === 0 &&
           body.includes('finance.expenses'),
         heading,
         rows: rows.length,

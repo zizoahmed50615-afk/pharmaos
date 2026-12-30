@@ -12,7 +12,10 @@ export interface QueryStateProps {
   /** The list query failed — renders a translated error + retry instead of
    * an "empty" state (network failure must never look like no-data). */
   isError: boolean;
-  onRetry: () => void;
+  // OPTIONAL, BECAUSE SOME FAILURES HAVE NOTHING TO RETRY. A permission refusal is the case that
+  // forced it: the screen used to offer a retry beside a sentence saying the read will refuse this
+  // person every time, which is a control that lies about what the screen can do.
+  onRetry?: () => void;
   /** Data arrived but the list is empty. */
   isEmpty: boolean;
   emptyText: string;
@@ -77,9 +80,11 @@ export function QueryState({
             target size is recorded rather than failed. Fixed here, in the rule, not per screen.
             These four lines were written as a `//` comment in this children position, so JSX read them
             as literal text and every failed list in the product printed them above the retry button. */}
-        <Button variant="outline" size="sm" className="max-lg:h-11" onClick={onRetry}>
-          {retryLabel}
-        </Button>
+        {onRetry ? (
+          <Button variant="outline" size="sm" className="max-lg:h-11" onClick={onRetry}>
+            {retryLabel}
+          </Button>
+        ) : null}
       </div>
     );
   }

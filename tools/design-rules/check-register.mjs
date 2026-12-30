@@ -155,7 +155,20 @@ if (flag('--inventory')) {
 
 if (ratchetPath) {
   const file = resolve(ROOT, ratchetPath);
-  const recorded = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  // A RATCHET THAT COULD NOT BE READ IS NOT AN EMPTY RATCHET. This used to fall back to `{}` when the
+  // path did not resolve - and the path resolves against the REPO ROOT, so running the gate from
+  // apps/web with a `../../` path read a file that does not exist and printed "NEW sentences in a
+  // non-MSA register (30)" exit 1: a confident red about the gate's own argument, nearly written up as
+  // a defect in the tree. Measured 30 Dec 2026, in the hands of the person who had just widened this
+  // gate's marker list. A missing ratchet refuses with exit 2 and says which path it looked at.
+  if (!existsSync(file)) {
+    console.error(
+      `register: refusing to judge against a ratchet that is not there: ${file} does not exist. ` +
+        `--ratchet resolves against the repo root (${ROOT}), not against the directory you ran from.`,
+    );
+    process.exit(2);
+  }
+  const recorded = JSON.parse(readFileSync(file, 'utf8'));
   const known = new Set(Object.keys(recorded));
   const fresh = findings.filter((f) => !known.has(f.key));
   const fixed = [...known].filter((k) => !findings.some((f) => f.key === k));

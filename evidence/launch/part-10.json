@@ -1,13 +1,14 @@
 {
   "part": "10",
-  "measured_at": "2026-12-30T02:50:58.606649+02:00",
+  "measured_at": "2026-12-30T02:54:48.029285+02:00",
   "kind": "test-run",
   "command": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q",
-  "git_sha": "0cb4d5be4e27c5824794ff503d4f28b3a27af379",
+  "git_sha": "fb6537e70699be77647d378f9a2017bc88b4510f",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-10.junit.xml",
-  "junit_sha256": "0f0eec5c086ec12ec87d8dc9e2dd581b972481f9826c69986bbaaffc911a3301",
+  "junit_sha256": "9b54381265c1ce32e9e0dffd15c1680445fb1a08f6a9a3fe6f69477fc561f47b",
   "passed": [
+    "test_a_code_commit_after_the_measurement_is_not_measured",
     "test_a_hand_edited_evidence_file_stops_matching_its_run",
     "test_a_missing_measurement_is_not_measured_and_never_green",
     "test_a_name_typed_into_the_evidence_cannot_make_a_part_green",
@@ -16,14 +17,16 @@
     "test_an_assertion_that_does_not_hold_is_red",
     "test_an_empty_population_refuses_to_answer",
     "test_an_unreadable_measurement_is_not_a_pass",
+    "test_committing_the_record_does_not_invalidate_the_measurement",
     "test_evidence_from_another_tree_is_not_measured_here",
     "test_green_everywhere_is_the_only_way_to_launch",
     "test_the_conditions_are_read_from_the_plan_itself",
     "test_the_interaction_check_is_printed_as_not_a_gate_with_its_reason",
     "test_the_owner_stopped_runner_is_blocked_and_quoted_not_green",
     "test_the_producer_refuses_a_part_with_no_proofs",
+    "test_the_record_alone_does_not_count_as_a_code_change",
     "test_the_same_binding_accepts_a_real_measurement"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q — 15 passed, 0 failed, 2026-12-30T02:50:58.606649+02:00 (git 0cb4d5be4e27)"
+  "source": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q — 18 passed, 0 failed, 2026-12-30T02:54:48.029285+02:00 (git fb6537e70699)"
 }

@@ -1,12 +1,12 @@
 {
   "part": "5",
-  "measured_at": "2026-12-30T02:50:48.465231+02:00",
+  "measured_at": "2026-12-30T02:54:36.413339+02:00",
   "kind": "test-run",
   "command": "python -m pytest tests/test_numbering_idempotency.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q",
-  "git_sha": "0cb4d5be4e27c5824794ff503d4f28b3a27af379",
+  "git_sha": "fb6537e70699be77647d378f9a2017bc88b4510f",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-5.junit.xml",
-  "junit_sha256": "c90b32f62c24475ff61740ba0b2a772261973d3b9cb211f5c3969f733074cacf",
+  "junit_sha256": "688f10c7c0a1363b833c70c95a47f3292ac91e8855db9c245d6e8ae8492fbdfa",
   "passed": [
     "test_a_correction_reverses_the_row_and_the_ledger_nets",
     "test_a_delete_is_a_reversal_and_the_row_stays",
@@ -34,5 +34,5 @@
     "test_valuation_moves_by_exactly_the_implied_amount"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_numbering_idempotency.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q — 24 passed, 0 failed, 2026-12-30T02:50:48.465231+02:00 (git 0cb4d5be4e27)"
+  "source": "python -m pytest tests/test_numbering_idempotency.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q — 24 passed, 0 failed, 2026-12-30T02:54:36.413339+02:00 (git fb6537e70699)"
 }

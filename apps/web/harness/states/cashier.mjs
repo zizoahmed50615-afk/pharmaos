@@ -1,4 +1,89 @@
 export const cashierStates = {
+  // THE MORNING AFTER THE CLOSE (part 3's exit condition, seen by the person who has to explain it).
+  // One invoice cancelled after its drawer closed: the day's COMPLETED sales fall by 30.00 and the
+  // announced figure does not move, and a settlement of -30.00 is the document that names the change.
+  // The assertion is the pair itself - the two tiles must show DIFFERENT figures, the announced one
+  // must be the larger, and the settlement line must be present with its count - because a screen
+  // that shows one number under two labels is the defect this row exists for.
+  // A DAY WITH NOTHING TO RECONCILE. The settlement line must be PRESENT and say there are none -
+  // a line that vanishes when it has nothing to report and a line that reports zero are different
+  // facts, and a reader who cannot tell them apart cannot tell "nothing happened after the close"
+  // from "this screen does not tell me about the close". The two figures must also agree here: on a
+  // day nobody cancelled anything, what the drawer announced and what is completed now are one number.
+  CASHday: {
+    page: 'cashier',
+    assert: `(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const tile = (hook) => Array.from(document.querySelectorAll('[data-cashier-stat="' + hook + '"]')).filter(vis)[0] || null;
+      const text = (el) => (el ? (el.textContent || '').trim() : '');
+      const num = (el) => {
+        const m = text(el).match(/-?[0-9,]+[.][0-9]{2}/);
+        return m ? Number(m[0].replace(/,/g, '')) : null;
+      };
+      const completed = tile('sales-completed-now');
+      const announced = tile('sales-announced-at-close');
+      const settlements = tile('settlements-after-close');
+      const card = document.querySelector('[data-ov-zreport]');
+      if (card) card.scrollIntoView({ block: 'start' });
+      const none = window.say('cashier.settlements_none');
+      return {
+        ok:
+          !!completed &&
+          !!announced &&
+          !!settlements &&
+          num(completed) !== null &&
+          num(completed) === num(announced) &&
+          num(settlements) === null &&
+          text(settlements).includes(none),
+        completed: num(completed),
+        announced: num(announced),
+        settlements: text(settlements).slice(0, 80),
+      };
+    })()`,
+  },
+  CASHannounced: {
+    page: 'cashier',
+    query: 'announced',
+    assert: `(() => {
+      const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+      const tile = (hook) => Array.from(document.querySelectorAll('[data-cashier-stat="' + hook + '"]')).filter(vis)[0] || null;
+      const text = (el) => (el ? (el.textContent || '').trim() : '');
+      const completed = tile('sales-completed-now');
+      const announced = tile('sales-announced-at-close');
+      const settlements = tile('settlements-after-close');
+      const num = (el) => {
+        const m = text(el).match(/-?[0-9,]+[.][0-9]{2}/);
+        return m ? Number(m[0].replace(/,/g, '')) : null;
+      };
+      // THE FRAME HAS TO SHOW THE CARD, NOT THE SHELL. At 1440 the Z report sits below the fold and the
+      // app shell is the viewport height, so a "full page" capture is the shell. The card's own top is
+      // the scroll position that shows the title and the first tile rows at both widths; centring the
+      // card (the harness's ?scroll=target:) puts the narrow frame's figures above their labels.
+      const card = document.querySelector('[data-ov-zreport]');
+      if (card) card.scrollIntoView({ block: 'start' });
+      const c = num(completed);
+      const a = num(announced);
+      const st = num(settlements);
+      return {
+        ok:
+          !!completed &&
+          !!announced &&
+          !!settlements &&
+          c !== null &&
+          a !== null &&
+          st !== null &&
+          a > c &&
+          st === -30 &&
+          text(settlements).includes(window.say('cashier.settlements_after_close')) &&
+          text(completed).includes(window.say('cashier.total_sales_completed_now')) &&
+          text(announced).includes(window.say('cashier.total_sales_as_announced')),
+        completed: c,
+        announced: a,
+        settlements: st,
+        tiles: { completed: !!completed, announced: !!announced, settlements: !!settlements },
+      };
+    })()`,
+  },
   // THE FAILED BRANCH READ KEEPS THE PAGE'S NAME. One switch (`?query=branches-error`) makes the branch
   // read fail on any screen, so this is a state rather than a fixture. The assertion is the whole point of
   // the row: the page's own heading has to be in the viewport while the read has failed, because a reader

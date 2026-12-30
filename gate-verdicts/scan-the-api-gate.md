@@ -97,3 +97,25 @@ Three defects made the gate's numbers unreadable, and all three are now fixed an
 
 The gate's own reading machinery was therefore answering questions it could not answer. That is the state
 this row started in, and it is the reason the plan puts this row before every other.
+
+## 6. An anchor has to exist before the clone, and a refusal is repaired by a re-run
+
+Four measurements were lost in one evening to a rule nobody had written down, so it is written here.
+
+**The anchor must exist before the run's clone.** `record_gate_verdict.py` reads the record ref in the
+checkout the run made at its start. A tag pushed afterwards is invisible to that run for its whole life: it
+will refuse to call the record sound because a verdict names a commit its clone cannot resolve, and it will
+keep refusing however long it runs. Anchoring a sha whose branch is about to be deleted is therefore a step
+that belongs BEFORE the sweep, not after the red.
+
+**A refusal is repaired by re-running the job, not by sweeping again.** The measurement was made; only the
+carrying-back failed. Re-running the carry-back job on the completed run replays the same log, so the verdict
+it publishes is for a tree that was genuinely measured - which is the whole point of the record. Measured
+30 December 2026: `POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun` returns 201 on a completed-failure
+run and the run comes back at `run_attempt: 2`. Dispatching a fresh sweep instead costs fifty minutes and
+produces a second, later verdict about a tree nobody asked about.
+
+**A run that measured nothing has nothing to carry.** Run 52807331224 for `7d523aa` failed in its
+"Is this run still relevant?" job (163489905808) and its gate job (163490028012) reads `skipped`, so there is
+no log to replay and a re-run there would publish an empty verdict. Check which job failed before re-running
+one: a relevance refusal is not a recorder refusal.

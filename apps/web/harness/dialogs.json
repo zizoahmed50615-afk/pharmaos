@@ -129,9 +129,9 @@
    "name": "privacy/erase",
    "page": "privacy",
    "open": "[\"#privacy-confirm-box\",\"[data-privacy-erase-button]\"]",
-   "state": "router=1&id=cus-harness-0007&tab=erasure",
-   "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens. Two steps, not a click chain: the trigger is disabled until the pharmacist ticks that they read what survives, so the row ticks the box and then presses - a parallel click= chain ran on its own timer and set data-open-missing before the card had rendered, which is how this row first read NOT RUN.",
-   "panel": "هل تمسح هوية"
+   "state": "router=1&route=%2Fprivacy&id=cus-harness-0007&tab=erasure&role=pharmacist",
+   "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens. What the row needs and the first attempt missed: the pharmacist role (privacy.view is not the default harness role), route=/privacy (with router=1 and no route the harness renders its default page - the frame was «نقطة البيع»), and two steps rather than a click chain (the trigger is disabled until the box is ticked, and a parallel click= chain ran on its own timer before the card had rendered).",
+   "panel": "هل تمسح هوية هدى شعبان عبد الرحمن السيد، وهاتفها 01001234567"
   }
  ]
 }

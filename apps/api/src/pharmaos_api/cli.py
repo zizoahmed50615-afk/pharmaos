@@ -149,7 +149,7 @@ def _backup_create(backup_dir: Path, *, cloud: bool) -> int:
         from pharmaos_api.security import keystore
 
         if not keystore.recovery_kit_confirmed():
-            print(RECOVERY_KIT_REMINDER, file=sys.stderr)
+            print(_kit_copy(RECOVERY_KIT_REMINDER, RECOVERY_KIT_REMINDER_EN), file=sys.stderr)
         if result["pruned_count"]:
             print(
                 f"retention: pruned {result['pruned_count']} old backup(s) "
@@ -205,6 +205,51 @@ def _backup_import_key(*, use_stdin: bool) -> int:
     return 0
 
 
+_CONSOLE_UTF8 = True
+
+
+def _prepare_console() -> bool:
+    """Make the console and the two streams able to carry Arabic, and say whether they can.
+
+    Windows gives a process the console's legacy code page, and Python encodes stdout/stderr with it;
+    when a character does not fit, stderr substitutes backslash escapes. The result is that the one
+    sentence telling a pharmacist to print their recovery key arrives as "\\u062a\\u0646..." - a
+    remedy that cannot be read. That is every Arabic string the CLI emits, not one message, so the
+    fix belongs here rather than in the message.
+
+    Best effort by design: an old console may refuse the code page, a redirected stream may refuse
+    reconfiguration, and a device with neither must still run every command. The return value tells
+    the caller whether Arabic will survive, and only the recovery-kit copy falls back to English.
+    """
+    global _CONSOLE_UTF8
+    ok = True
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            # 65001 is UTF-8. A zero return means the console refused it.
+            if ctypes.windll.kernel32.SetConsoleOutputCP(65001) == 0:
+                ok = False
+        except Exception:
+            ok = False
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            ok = False
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except Exception:
+            ok = False
+    _CONSOLE_UTF8 = ok
+    return ok
+
+
+def _kit_copy(arabic: str, english: str) -> str:
+    """The Arabic sentence when the console can carry it, the English floor when it cannot."""
+    return arabic if _CONSOLE_UTF8 else english
+
+
 RECOVERY_KIT_WARNING = (
     "احتفظ بهذه الورقة في مكان آمن. إذا فُقدت، لا يمكن استعادة النسخ الاحتياطية على جهاز جديد:"
     " المفتاح الذي يفتح مفاتيح النسخة موجود على هذه الورقة فقط."
@@ -212,6 +257,21 @@ RECOVERY_KIT_WARNING = (
 RECOVERY_KIT_REMINDER = (
     "تنبيه: نسخك الاحتياطية محمية بمفتاح استعادة لم تؤكد بعد أنك تحتفظ به."
     " اطبعه بـ backup export-recovery-kit ثم أكّد بـ backup confirm-recovery-kit."
+)
+
+# THE SAME TWO SENTENCES IN ENGLISH, USED ONLY WHEN THE CONSOLE CANNOT SHOW ARABIC. A pharmacy
+# operator on a legacy console was being shown "\u062a\u0646\u0628\u064a\u0647: ..." instead of
+# their own language, because Python's stderr falls back to backslashreplace when the encoding cannot
+# carry the characters (seen in installer drill run 52745291855). The layer is fixed first - see
+# _prepare_console - and these are the floor under it, never the design: the product is Arabic-first
+# and an operator should not be handed English because the console is old.
+RECOVERY_KIT_WARNING_EN = (
+    "Keep this sheet somewhere safe. If it is lost, backups cannot be restored on a new device: "
+    "the key that opens the archive's keys exists only on this sheet."
+)
+RECOVERY_KIT_REMINDER_EN = (
+    "Reminder: your backups are protected by a recovery key you have not yet confirmed you hold. "
+    "Print it with: backup export-recovery-kit  then confirm with: backup confirm-recovery-kit"
 )
 
 
@@ -238,7 +298,7 @@ def _backup_export_recovery_kit() -> int:
         print(f"cannot print a recovery kit: {exc}", file=sys.stderr)
         return 1
     print(key)
-    print(RECOVERY_KIT_WARNING, file=sys.stderr)
+    print(_kit_copy(RECOVERY_KIT_WARNING, RECOVERY_KIT_WARNING_EN), file=sys.stderr)
     print(
         "After printing: backup confirm-recovery-kit (the reminder stops only when you say so).",
         file=sys.stderr,
@@ -2350,6 +2410,9 @@ def _doctor_report() -> dict[str, object]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Before any output: the console has to be able to carry Arabic, or the recovery-kit copy falls
+    # back to English. See _prepare_console for why this is a layer and not a message fix.
+    _prepare_console()
     parser = build_parser()
     args = parser.parse_args(argv)
 

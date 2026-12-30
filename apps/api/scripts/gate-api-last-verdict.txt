@@ -1,17 +1,17 @@
-59830d71c6c0fcd6e6bb46b5e6bc470b1716b795
+01a9ec245c4d1c4c1eb10554d92c2ee8b8ebdc30
 verdict: red
-red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail), 117 (FAILED tests/test_maintenance_gate_during_restore.py::test_a_normal_request_is_refused_while_a_restore_is_active), 149 (FAILED tests/test_powershell_encoding.py::test_every_powershell_script_with_non_ascii_has_a_bom), 208 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite)
+red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail)
 skipped: 15
 
-# Written 2026-12-30T15:57:26.007011+00:00 by the run that completed the sweep on this commit: 229 green, 4 red, 233 of 233 chunks with a result.
+# Written 2026-12-30T15:59:03.306734+00:00 by the run that completed the sweep on this commit: 231 green, 1 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
-# The chunks that were red in that run: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail), 117 (FAILED tests/test_maintenance_gate_during_restore.py::test_a_normal_request_is_refused_while_a_restore_is_active), 149 (FAILED tests/test_powershell_encoding.py::test_every_powershell_script_with_non_ascii_has_a_bom), 208 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite).
+# The chunks that were red in that run: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail).
 # 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
-# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 205, 214 - a chunk that skipped is a chunk that measured less than its count says
+# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says
 # The tests that did not run, named by the gate itself:
 #   tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
 #   tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY

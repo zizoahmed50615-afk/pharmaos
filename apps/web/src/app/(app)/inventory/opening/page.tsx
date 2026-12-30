@@ -9,36 +9,34 @@
  * approve it, and the reversal of an approved balance is one button and a reason
  * here - not an API call nobody makes.
  *
- * FIVE SIDES (plan 5.14, migration 20261230000900). The API has returned five sides
- * since the constraint was widened; this screen labelled every one that was not a
- * customer "supplier account", so the cash in the safe, the stock on the shelves and
- * the capital printed under the suppliers' heading with the suppliers' words. They
- * are two different kinds of fact and they are drawn as two sections:
+ * FIVE SIDES (plan 5.14, migration 20261230000900). The API returns five sides and
+ * this screen drew every one that was not a customer as "supplier account". They are
+ * two kinds of fact and they are drawn as two sections:
  *
  *   حساب العملاء والموردين  a party with a balance: approving it posts opening entries
  *                            to that party's ledger, and the lines come from the cutover
  *                            file - one per party - because a balance owed by fifty
  *                            customers is fifty facts, not one.
- *   أرقام الفرع              cash, stock and capital: ONE figure each, the branch's own.
- *                            Recorded as operational data and not posted, and entered
- *                            here - a pharmacy with no import file still has a safe, a
- *                            shelf and a capital.
+ *   أرقام الفرع              cash, stock and capital: ONE figure each, the branch's own,
+ *                            recorded as operational data and not posted - and entered
+ *                            here, because a pharmacy with no import file still has a
+ *                            safe, a shelf and a capital.
  *
- * THE SUMMARY COMES FIRST (round 2, 30 Dec). Five equal cards ran 2,450px at 1440 and
- * 3,050px at 390 with the capital - the figure that ties the screen together - as the
- * last card two thousand pixels down. The summary states the five figures once, with
- * capital as a total row and the identity written beside it, so a reader can answer
- * "what did we state" before scrolling. A draft prints no number there: a figure in a
- * column of approved ones reads as a balance whatever the label says.
+ * THE SUMMARY COMES FIRST and carries every figure, drafts included, with the state in
+ * the next column: the numbers a person needs in order to decide what to approve are the
+ * numbers themselves. Capital is the total row, with the four terms and their signs on
+ * one line when all four are signed, because the identity is the one relationship this
+ * screen exists to make visible.
  *
- * The stock card also carries the comparison the API computes - the shelves at cost on
- * the switch date beside the recorded figure, and the difference - because the plan's
- * done-when is that the recorded figures MATCH the operational balances, and a figure
- * compared with itself proves nothing. Cash and capital say there is no such comparison
- * rather than showing a zero that would read as agreement.
+ * MONEY IS PRINTED WITHOUT ITS SYMBOL AND THE CURRENCY IS STATED ONCE. `formatMoney`
+ * puts the symbol after the amount in an isolated run, and the same value still came out
+ * with the symbol on the other side in one place and this one in another - a flip a
+ * reader sees and a code review does not. `formatAmount` plus one stated currency removes
+ * the class: every figure on the page is a bare number in a tabular, end-aligned run, so
+ * the decimals line up in the summary and in the stock comparison.
  *
  * The copy for each state comes from lib/opening-balance.ts, which is where the
- * "a draft never renders as an amount" rule is tested.
+ * "a draft never renders as a balance" rule is tested.
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -54,7 +52,7 @@ import {
   type OpeningSideState,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
-import { formatDateTimeAbsolute, formatMoney } from '@/lib/format';
+import { currencySymbol, formatAmount, formatDateTimeAbsolute } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import {
   OPENING_OPERATIONAL_SIDES,
@@ -62,6 +60,7 @@ import {
   describeOpeningSide,
   hasUnapprovedDraft,
   isZeroAmount,
+  openingCountsInCapital,
   openingSideFamily,
   openingSummaryFigure,
   type OpeningCopy,
@@ -83,6 +82,7 @@ import {
   Select,
   Spinner,
   EmptyState,
+  toDayFirstDisplay,
 } from '@pharmaos/ui';
 
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
@@ -91,6 +91,14 @@ const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
 const SIDE_ORDER: readonly OpeningSideName[] = [
   ...OPENING_PARTY_SIDES,
   ...OPENING_OPERATIONAL_SIDES,
+];
+
+/** The four terms of the capital identity, with the sign each one carries. */
+const CAPITAL_TERMS: readonly { side: OpeningSideName; sign: string }[] = [
+  { side: 'cash', sign: '+' },
+  { side: 'stock', sign: '+' },
+  { side: 'customer', sign: '+' },
+  { side: 'supplier', sign: '−' },
 ];
 
 /** A figure a person types: digits, at most two decimals, no thousands separator, not zero. */
@@ -186,7 +194,7 @@ export default function OpeningBalancesPage() {
         </div>
       </div>
 
-      <p className="text-sm text-ink-muted">{t('opening.intro')}</p>
+      <p className="max-w-prose text-sm text-ink-muted">{t('opening.intro')}</p>
 
       {stateQuery.isLoading ? (
         <Spinner />
@@ -199,9 +207,9 @@ export default function OpeningBalancesPage() {
         <div className="space-y-8">
           <OpeningSummary sides={ordered} currencyCode={currencyCode} />
           <OpeningSection
-            titleKey="opening.section_parties"
-            descriptionKey="opening.section_parties_desc"
-            noteKey="opening.parties_source"
+            title={t('opening.section_parties')}
+            description={t('opening.section_parties_desc')}
+            note={t('opening.parties_source')}
             sides={partySides}
             canApprove={canApprove}
             canAdjust={false}
@@ -215,8 +223,8 @@ export default function OpeningBalancesPage() {
             onSaved={refresh}
           />
           <OpeningSection
-            titleKey="opening.section_operational"
-            descriptionKey="opening.section_operational_desc"
+            title={t('opening.section_operational')}
+            description={t('opening.section_operational_desc')}
             sides={operationalSides}
             canApprove={canApprove}
             canAdjust={canAdjust}
@@ -289,13 +297,38 @@ export default function OpeningBalancesPage() {
   );
 }
 
+/** One figure, printed the one way this screen prints figures: bare, tabular, end-aligned. */
+function Amount({
+  value,
+  tone = 'ink',
+  strong = false,
+}: {
+  value: string;
+  tone?: 'ink' | 'muted' | 'claim';
+  strong?: boolean;
+}) {
+  const colour =
+    tone === 'claim' ? 'text-warning-ink' : tone === 'muted' ? 'text-ink-muted' : 'text-ink';
+  return (
+    <Ltr
+      className={[
+        'block w-full text-end tabular-nums',
+        strong ? 'text-base font-semibold' : 'text-sm',
+        colour,
+      ].join(' ')}
+    >
+      {formatAmount(value)}
+    </Ltr>
+  );
+}
+
 /**
  * THE FIVE FIGURES, ONCE, BEFORE THE CARDS.
  *
- * Capital is the total row and the identity is written beside the heading, so the one relationship a
- * reader has to hold in their head is on the screen instead of in their head. A draft shows its
- * state and no number (see openingSummaryFigure); a side with nothing recorded shows a dash rather
- * than a zero, because zero is a value somebody stated.
+ * Column headers, every figure printed - drafts included, with the state in the next column - and
+ * capital as the total row. When all four terms are signed the identity is written out with its
+ * signs, because a reader who can check the arithmetic trusts the number; when one of them is still
+ * a draft the line says so instead of adding a claim to a fact.
  */
 function OpeningSummary({
   sides,
@@ -310,68 +343,114 @@ function OpeningSummary({
   const bySide = new Map<OpeningSideName, OpeningSideState>();
   for (const side of sides) bySide.set(side.side, side);
   const switchDate = sides.find((side) => side.switch_date !== null)?.switch_date ?? null;
+  const terms = CAPITAL_TERMS.map((term) => ({
+    sign: term.sign,
+    state: bySide.get(term.side),
+  })).filter((term): term is { sign: string; state: OpeningSideState } => term.state !== undefined);
+  const allCounted =
+    terms.length === CAPITAL_TERMS.length &&
+    terms.every((term) => openingCountsInCapital(term.state));
+  const capital = bySide.get('capital');
+  const capitalFigure = capital === undefined ? null : openingSummaryFigure(capital);
+  const capitalCopy =
+    capital === undefined ? null : describeOpeningSide(capital, { canApprove: false });
   return (
     <Card>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-lg font-semibold text-ink">{t('opening.summary_title')}</h2>
-          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            {/* THE SWITCH DATE IS ONE FACT ABOUT THE BRANCH, stated once here instead of repeated in
-              all five cards. */}
+          <h2 className="text-xl font-semibold text-ink">{t('opening.summary_title')}</h2>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-ink-muted">
             {switchDate !== null && (
-              <p className="text-xs text-ink-muted">
-                {t('opening.switch_date')}: <Ltr>{switchDate}</Ltr>
+              <p>
+                {t('opening.switch_date')}: <Ltr>{toDayFirstDisplay(switchDate)}</Ltr>
               </p>
             )}
-            <p className="max-w-prose text-xs text-ink-muted">{t('opening.summary_identity')}</p>
+            <p>{t('opening.currency_note', { code: currencySymbol(currencyCode) })}</p>
           </div>
         </div>
+        <p className="max-w-prose text-xs text-ink-muted">{t('opening.summary_identity')}</p>
+
+        <div className="flex items-center gap-3 border-b border-border pb-1 text-xs text-ink-muted">
+          <span className="flex-1">{t('opening.summary_col_item')}</span>
+          <span className="w-24 text-center">{t('opening.summary_col_state')}</span>
+          <span className="w-32 text-end">{t('opening.summary_col_amount')}</span>
+        </div>
+
         <dl className="divide-y divide-border">
-          {SIDE_ORDER.map((name) => {
+          {SIDE_ORDER.filter((name) => name !== 'capital').map((name) => {
             const side = bySide.get(name);
             if (side === undefined) return null;
             const copy = describeOpeningSide(side, { canApprove: false });
             const figure = openingSummaryFigure(side);
-            const isTotal = name === 'capital';
             return (
-              <div
-                key={name}
-                className={
-                  isTotal
-                    ? 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2'
-                    : 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2'
-                }
-              >
-                <dt className={isTotal ? 'text-sm font-semibold text-ink' : 'text-sm text-ink'}>
+              <div key={name} className="flex items-center gap-3 py-2">
+                <dt className="flex-1 text-sm text-ink">
                   <OpeningSideHeading side={name} />
                 </dt>
-                <dd className="flex items-center gap-2 text-sm">
+                <dd className="w-24 text-center">
                   <Badge tone={copy.badgeTone}>{t(copy.shortKey)}</Badge>
-                  {figure.kind === 'amount' && (
-                    <span className="font-medium text-ink">
-                      <Ltr>{formatMoney(figure.amount, currencyCode)}</Ltr>
-                    </span>
-                  )}
-                  {figure.kind === 'unapproved' && (
-                    <span className="text-ink-muted">{t('opening.figure_unapproved')}</span>
-                  )}
-                  {/* A side with nothing recorded prints no number: the chip already says so, and
-                    a dash in a column of figures is a value the reader has to decode. */}
+                </dd>
+                <dd className="w-32">
+                  {figure.kind === 'amount' && <Amount value={figure.amount} />}
+                  {figure.kind === 'claim' && <Amount value={figure.amount} tone="claim" />}
                 </dd>
               </div>
             );
           })}
+
+          {capital !== undefined && capitalFigure !== null && (
+            <div className="flex items-center gap-3 border-t-2 border-border pt-2">
+              <dt className="flex-1 text-sm font-semibold text-ink">
+                <OpeningSideHeading side="capital" />
+              </dt>
+              <dd className="w-24 text-center">
+                {capitalCopy !== null && (
+                  <Badge tone={capitalCopy.badgeTone}>{t(capitalCopy.shortKey)}</Badge>
+                )}
+              </dd>
+              <dd className="w-32">
+                {capitalFigure.kind === 'amount' && <Amount value={capitalFigure.amount} strong />}
+                {capitalFigure.kind === 'claim' && (
+                  <Amount value={capitalFigure.amount} tone="claim" strong />
+                )}
+              </dd>
+            </div>
+          )}
         </dl>
+
+        {allCounted && capitalFigure !== null && capitalFigure.kind !== 'none' ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+            {terms.map((term) => (
+              <Ltr key={term.state.side} className="whitespace-nowrap tabular-nums">
+                {term.sign} {formatAmount(openingTermAmount(term.state))}
+              </Ltr>
+            ))}
+            <span>=</span>
+            <Ltr className="whitespace-nowrap font-medium tabular-nums text-ink">
+              {formatAmount(capitalFigure.amount)}
+            </Ltr>
+          </p>
+        ) : (
+          <p className="max-w-prose text-xs text-ink-muted">
+            {t('opening.capital_breakdown_pending')}
+          </p>
+        )}
       </CardContent>
     </Card>
   );
 }
 
+/** The figure a term contributes: the signed amount when it is signed, otherwise nothing to add. */
+function openingTermAmount(side: OpeningSideState): string {
+  const figure = openingSummaryFigure(side);
+  return figure.kind === 'none' ? '0.00' : figure.amount;
+}
+
 /** One of the two families, with the sentence that says what makes its figures the same kind of fact. */
 function OpeningSection({
-  titleKey,
-  descriptionKey,
-  noteKey,
+  title,
+  description,
+  note,
   sides,
   canApprove,
   canAdjust,
@@ -381,9 +460,9 @@ function OpeningSection({
   onReverse,
   onSaved,
 }: {
-  titleKey: string;
-  descriptionKey: string;
-  noteKey?: string;
+  title: string;
+  description: string;
+  note?: string;
   sides: OpeningSideState[];
   canApprove: boolean;
   canAdjust: boolean;
@@ -397,9 +476,9 @@ function OpeningSection({
   return (
     <section className="space-y-3">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold text-ink">{t(titleKey)}</h2>
-        <p className="text-sm text-ink-muted">{t(descriptionKey)}</p>
-        {noteKey !== undefined && <p className="text-xs text-ink-muted">{t(noteKey)}</p>}
+        <h2 className="text-xl font-semibold text-ink">{title}</h2>
+        <p className="max-w-prose text-sm text-ink-muted">{description}</p>
+        {note !== undefined && <p className="max-w-prose text-xs text-ink-muted">{note}</p>}
       </div>
       <div className="space-y-3">
         {sides.map((side) => (
@@ -455,14 +534,13 @@ function OpeningSideCard({
   onReverse: () => void;
   onSaved: () => void;
 }) {
-  // THE RECORDED FIGURE BESIDE THE COMPUTED ONE, and only where the API has one to compare with.
-  // A zero here would read as agreement, which is the failure the service refuses to make.
-  const showsComparison = side.side === 'stock' && side.operational_total !== null;
-  const showsNoComparison =
-    !showsComparison &&
-    (side.side === 'cash' || side.side === 'capital') &&
-    side.total_amount !== null;
-  const differenceIsZero = side.difference === null || isZeroAmount(side.difference);
+  // THE COMPARISON, WHERE THE API HAS ONE. Stock compares the recorded figure with the shelves on
+  // the switch date; capital compares it with what the four sides add up to. Cash has neither, and
+  // says so rather than showing a zero that would read as agreement.
+  const showsComparison =
+    (side.side === 'stock' || side.side === 'capital') && side.operational_total !== null;
+  const showsNoComparison = side.side === 'cash' && side.total_amount !== null;
+  const differenceIsZero = side.difference !== null && isZeroAmount(side.difference);
   // ENTRY IS FOR THE FIGURES THAT ARE ONE NUMBER. Cash, stock and capital are one figure for the
   // branch; a customer balance is a list of parties, which is what the cutover file carries.
   const canEnter =
@@ -473,21 +551,25 @@ function OpeningSideCard({
     <Card>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-medium text-ink">
+          <h3 className="text-base font-semibold text-ink">
             <OpeningSideHeading side={side.side} />
           </h3>
           <Badge tone={copy.badgeTone}>{t(copy.headlineKey)}</Badge>
         </div>
 
         {/* THE FIGURE FIRST, AND THE ACTION BESIDE IT. The number a person came to read sat under
-          two paragraphs and the button that acts on it sat ~900px below, at the foot of the card. */}
+          two paragraphs and the button that acts on it sat ~900px below, at the foot of the card.
+          `ms-auto` puts the action at the inline end whatever wraps: one place per card, at every
+          width. */}
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             {copy.showsClaim && (
               <div className="rounded-md bg-warning-soft px-3 py-2">
                 <div className="text-xs text-warning-ink">{t(copy.claimLabelKey)}</div>
                 <div className="text-xl font-semibold text-warning-ink">
-                  <Ltr>{formatMoney(side.total_amount, currencyCode)}</Ltr>
+                  {side.total_amount !== null && (
+                    <Ltr className="tabular-nums">{formatAmount(side.total_amount)}</Ltr>
+                  )}
                 </div>
               </div>
             )}
@@ -495,7 +577,7 @@ function OpeningSideCard({
               <div className="text-sm text-ink">
                 {t(copy.postedLabelKey)}:{' '}
                 <span className="font-medium">
-                  <Ltr>{formatMoney(side.posted_total, currencyCode)}</Ltr>
+                  <Ltr className="tabular-nums">{formatAmount(side.posted_total)}</Ltr>
                 </span>
                 {copy.showsPostedRows && (
                   <>
@@ -506,14 +588,17 @@ function OpeningSideCard({
               </div>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
             {copy.canApprove && (
               <Button type="button" onClick={onApprove}>
                 {t('opening.approve')}
               </Button>
             )}
+            {/* THE DESTRUCTIVE CONTROL IS NOT THE LOUDEST THING ON THE CARD. It was a filled red
+              button at the primary's size and weight; it is an outline secondary now, and the
+              confirmation it opens keeps the danger tone where the decision is actually made. */}
             {copy.canReverse && (
-              <Button type="button" variant="danger" onClick={onReverse}>
+              <Button type="button" variant="outline" onClick={onReverse}>
                 {t('opening.reverse')}
               </Button>
             )}
@@ -531,40 +616,54 @@ function OpeningSideCard({
               line had to be read across the whole card; the pair belongs together until there is
               room for them to face each other. */}
             <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-              {/* THE LABEL CARRIES THE DAY, because the number does. A recorded side compares
-                against the shelf as it stood on the switch date; a side with nothing recorded is a
-                question about today's shelf. One number, one date, and the label says which. */}
               <span className="text-ink-muted">
-                {side.switch_date !== null
-                  ? t('opening.stock_at_cost')
-                  : t('opening.stock_at_cost_today')}
+                {side.side === 'capital'
+                  ? t('opening.capital_computed')
+                  : side.switch_date === null
+                    ? t('opening.stock_at_cost_today')
+                    : t('opening.stock_at_cost')}
               </span>
-              <span className="font-medium text-ink">
-                <Ltr>{formatMoney(side.operational_total, currencyCode)}</Ltr>
+              <span className="w-32">
+                {side.operational_total !== null && <Amount value={side.operational_total} />}
               </span>
             </div>
             {side.difference !== null && (
               <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-                <span className="text-ink-muted">{t('opening.stock_difference')}</span>
-                <span className="font-medium text-ink">
-                  <Ltr>{formatMoney(side.difference, currencyCode)}</Ltr>
+                <span className="text-ink-muted">
+                  {side.side === 'capital'
+                    ? t('opening.capital_difference')
+                    : t('opening.stock_difference')}
+                </span>
+                <span className="w-32">
+                  <Amount value={side.difference} />
                 </span>
               </div>
             )}
-            <p className={differenceIsZero ? 'text-xs text-ink-muted' : 'text-xs text-warning-ink'}>
-              {differenceIsZero ? t('opening.stock_matches') : t('opening.stock_mismatch')}
-            </p>
+            {side.side === 'capital' && side.difference === null && (
+              <p className="max-w-prose text-xs text-ink-muted">
+                {t('opening.capital_breakdown_pending')}
+              </p>
+            )}
+            {side.difference !== null && (
+              <p
+                className={differenceIsZero ? 'text-xs text-ink-muted' : 'text-xs text-warning-ink'}
+              >
+                {differenceIsZero
+                  ? side.side === 'capital'
+                    ? t('opening.capital_matches')
+                    : t('opening.stock_matches')
+                  : t('opening.stock_mismatch')}
+              </p>
+            )}
           </div>
         )}
 
         {showsNoComparison && (
-          <p className="text-xs text-ink-muted">
-            {side.side === 'cash' ? t('opening.comparison_cash') : t('opening.comparison_capital')}
-          </p>
+          <p className="max-w-prose text-xs text-ink-muted">{t('opening.comparison_cash')}</p>
         )}
 
         {side.note !== null && side.note !== '' && (
-          <p className="text-sm text-ink-muted">
+          <p className="max-w-prose text-sm text-ink-muted">
             {t('opening.note')}: {side.note}
           </p>
         )}
@@ -585,25 +684,21 @@ function OpeningSideCard({
               </span>
             )}
             {side.approved_by_name !== null && side.approved_at !== null && ' · '}
-            {side.approved_at !== null && (
-              <span>
-                <Ltr>{formatDateTimeAbsolute(side.approved_at)}</Ltr>
-              </span>
-            )}
+            {side.approved_at !== null && <Ltr>{formatDateTimeAbsolute(side.approved_at)}</Ltr>}
           </p>
         )}
 
-        {/* SEPARATION OF DUTIES IS A WARNING, NOT A TIMESTAMP FRAGMENT. It was appended to the
-          approval line in the same muted grey as the date, where it read as part of the record
-          rather than as the one thing on the card a manager should look at. */}
+        {/* SEPARATION OF DUTIES IS A WARNING, NOT A FOOTNOTE. The surface was right and the type was
+          not: a pale strip in footnote size reads as a note under the record rather than as the one
+          thing on the card a manager should look at. */}
         {side.self_approved && (
-          <p className="max-w-prose rounded-md bg-warning-soft px-3 py-2 text-xs text-warning-ink">
+          <p className="max-w-prose rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning-ink">
             {t('opening.self_approved')}
           </p>
         )}
 
         {side.reversal_reason !== null && (
-          <p className="text-sm text-ink-muted">
+          <p className="max-w-prose text-sm text-ink-muted">
             {t('opening.reversal_reason')}: {side.reversal_reason}
           </p>
         )}
@@ -622,17 +717,22 @@ function OpeningSideCard({
 }
 
 /**
- * ENTERING A FIGURE, WHERE THE FIGURE LIVES.
+ * ENTERING A FIGURE, WHERE THE FIGURE LIVES AND NAMING WHICH SIDE IT IS.
  *
  * The API has accepted a draft since 5.14 landed and `saveOpeningDraft` had zero callers: the only
- * way a balance reached this screen was the cutover import, so a pharmacy without an import file
- * had no path to state its cash, its shelves or its capital. This is that path for the three sides
- * that are one number each. The customer and supplier sides are a list of parties - one line per
- * customer - which is the shape of the cutover file and not of a form, and the section says so.
+ * way a balance reached this screen was the cutover import. This is that path for the three sides
+ * that are one number each, and it says in its own heading which side it is entering - a form with
+ * an amount field and no subject is a form a person fills in wrong.
+ *
+ * CAPITAL IS PREFILLED WITH THE SERVER'S OWN SUM. Capital is derived (cash + stock + customers -
+ * suppliers) and the server already computes it; asking a person to type a number the system knows,
+ * and refusing it when they type another, is a demand, not a question. The field arrives holding
+ * that figure, the hint says what it is, and it can be corrected when one of the four is still a
+ * draft - which is the only case where the derived number is not the answer.
  *
  * Nothing here computes money: the typed text goes to the server as the amount, and the server's
- * rules (no zero, one figure, stock must equal the shelf on the switch date) are the ones that
- * decide. The checks below are about the SHAPE of the input, not about the arithmetic.
+ * rules (no zero, one figure, stock must equal the shelf, capital must equal the identity) decide.
+ * The checks below are about the SHAPE of the input, not about the arithmetic.
  */
 function OpeningEntryForm({
   side,
@@ -645,7 +745,8 @@ function OpeningEntryForm({
   currencyCode: string;
   onSaved: () => void;
 }) {
-  const [amount, setAmount] = useState('');
+  const prefill = side.total_amount ?? side.operational_total ?? '';
+  const [amount, setAmount] = useState(prefill);
   const [switchDate, setSwitchDate] = useState(side.switch_date ?? '');
   const [note, setNote] = useState(side.note ?? '');
   const [problem, setProblem] = useState<string | null>(null);
@@ -692,9 +793,14 @@ function OpeningEntryForm({
   return (
     <form onSubmit={submit} className="space-y-3 rounded-md border border-border p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h4 className="text-sm font-medium text-ink">{t('opening.entry_title')}</h4>
+        <h4 className="text-sm font-semibold text-ink">
+          {t('opening.entry_title')}: <OpeningSideHeading side={side.side} />
+        </h4>
         <span className="text-xs text-ink-muted">{t('opening.entry_hint')}</span>
       </div>
+      {side.side === 'capital' && (
+        <p className="max-w-prose text-xs text-ink-muted">{t('opening.entry_capital_hint')}</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
           <Label htmlFor={`${field}-amount`} className="text-xs">

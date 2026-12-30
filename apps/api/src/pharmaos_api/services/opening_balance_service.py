@@ -124,20 +124,35 @@ _HAS_REFERENCE: dict[str, bool] = {"customer": False, "supplier": True}
 #: "The branch has traded past this figure" for the operational sides, which have no ledger to ask.
 #: Stock moves when stock moves; cash moves when the drawer does; capital is the figure that only
 #: makes sense while both of the others are still correctable.
+#: DID THE BRANCH MOVE ON THE ACCOUNT SINCE THE FIGURE WAS SIGNED? This is what turns an approved
+#: balance into a locked one, so it may only answer yes for a movement that MOVED something.
+#:
+#: A MOVEMENT WITH A ZERO DELTA IS NOT THE BRANCH MOVING (30 Dec 2026, red chunk 134). The expiry
+#: sweep writes a `stock_movements` row with `quantity_delta = 0` - its own comment says the
+#: physical quantity does not move, and the row records that the SELLABLE stock changed - and this
+#: count read it as the branch trading on a signed balance: an approved figure turned `locked`
+#: because a background job ran, which is a screen telling a pharmacist their signed number is
+#: invalid for no reason they caused. The rule is the one the state means: a movement that moves
+#: nothing is not a movement of the balance. The same filter applies to cash, where a zero-amount
+#: movement is equally not a transaction, and to the capital count, which sums the two.
 _OPERATIONAL_LATER_SQL: dict[str, str] = {
     "stock": (
         "SELECT COUNT(*) FROM stock_movements"
         " WHERE branch_id = :b AND NOT is_deleted AND created_at > :t"
+        "   AND quantity_delta <> 0"
     ),
     "cash": (
         "SELECT COUNT(*) FROM cash_movements"
         " WHERE branch_id = :b AND NOT is_deleted AND created_at > :t"
+        "   AND amount <> 0"
     ),
     "capital": (
         "SELECT (SELECT COUNT(*) FROM stock_movements"
-        "         WHERE branch_id = :b AND NOT is_deleted AND created_at > :t)"
+        "         WHERE branch_id = :b AND NOT is_deleted AND created_at > :t"
+        "           AND quantity_delta <> 0)"
         "     + (SELECT COUNT(*) FROM cash_movements"
-        "         WHERE branch_id = :b AND NOT is_deleted AND created_at > :t)"
+        "         WHERE branch_id = :b AND NOT is_deleted AND created_at > :t"
+        "           AND amount <> 0)"
     ),
 }
 
@@ -280,11 +295,11 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         # opening rows in the ledger. Locked, because nobody can say what is right.
         state = "locked"
 
-    # WHAT THE SHELVES ARE WORTH AT COST, BESIDE WHAT WAS RECORDED (5.14). The plan's done-when is
-    # that the recorded figures match the operational balances; a figure compared with itself proves
-    # nothing, so the tree's own stock valuation is reported next to the claim and the difference is
-    # named. None for the sides this tree cannot compute (cash, capital) rather than a zero that
-    # would read as agreement.
+    # WHAT THE TREE COMPUTES, BESIDE WHAT WAS RECORDED (5.14). The plan's done-when is that the
+    # recorded figures match the operational balances; a figure compared with itself proves nothing,
+    # so the tree's own valuation is reported next to the claim and the difference is named: stock
+    # against the shelves on the switch date, capital against what the four sides add up to. None
+    # for cash, which this tree cannot compute, rather than a zero that would read as agreement.
     operational_total: str | None = None
     difference: str | None = None
     if side == "stock":
@@ -296,6 +311,34 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         operational_total = str(at_cost)
         if row is not None and row["status"] == "approved":
             difference = str(_q(Decimal(str(row["total_amount"])) - at_cost))
+    elif side == "capital":
+        # CAPITAL IS DERIVED, SO THE SERVER SAYS WHAT IT DERIVES TO. The identity was computed in
+        # this module only at approval, which left the screen asking a person to type a figure the
+        # system already knew - and refusing it if they typed anything else. Reported beside the
+        # recorded figure, the same way the stock side reports the shelves, so the card can show
+        # "recorded" and "what the four sides add up to" and the person can see the gap before
+        # pressing anything.
+        expected = await _capital_from_operational_sides(session, branch_id=branch_id)
+        operational_total = str(expected)
+        # A VERDICT NEEDS ALL FOUR TERMS. The sum above counts approved rows only, so with a side
+        # still unapproved it is a partial total; reporting a difference against it would say the
+        # recorded figure disagrees when the arithmetic is simply not finished. The partial figure
+        # still travels (the entry form pre-fills from it) and the difference stays None until every
+        # one of the four has a signed row, which is the same condition approval refuses on.
+        if row is not None and row["status"] == "approved":
+            approved_sides = int(
+                (
+                    await session.execute(
+                        text(
+                            "SELECT count(DISTINCT side) FROM opening_balances"
+                            " WHERE branch_id = :b AND status = 'approved' AND NOT is_deleted"
+                            "   AND side IN ('cash', 'stock', 'customer', 'supplier')"
+                        ).bindparams(b=branch_id)
+                    )
+                ).scalar_one()
+            )
+            if approved_sides == 4:
+                difference = str(_q(Decimal(str(row["total_amount"])) - expected))
 
     return {
         "side": side,

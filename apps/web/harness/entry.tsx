@@ -5537,8 +5537,10 @@ if (params.get('returns')) {
 // reverse button (supplier), a side with nothing recorded at all (cash), an approved operational
 // figure with a comparison that does NOT match (stock: recorded 45,000.00, shelves at cost
 // 44,650.00, difference 350.00, so the mismatch sentence is on the frame), and an approved
-// operational figure with no comparison to make (capital). The stock figures are the arithmetic the
-// card prints, not decoration: 45000.00 - 44650.00 = 350.00.
+// operational figure whose comparison cannot be settled yet (capital: cash has no approved row, so the
+// sum of the four is partial and the card says so instead of calling the recorded figure wrong). The
+// figures are the arithmetic the card prints, not decoration: 45000.00 - 44650.00 = 350.00 for the
+// stock, and 45000.00 - 800.00 = 44200.00 for the partial capital sum (cash unrecorded, customer draft).
 fixtures['/api/v1/inventory/opening'] = {
   success: true,
   data: {
@@ -5646,12 +5648,62 @@ fixtures['/api/v1/inventory/opening'] = {
         switch_date: '2026-12-01',
         reversal_reason: null,
         reversed_at: null,
-        operational_total: null,
+        operational_total: '44200.00',
         difference: null,
       },
     ],
   },
 };
+
+// THE FRAME WHERE THE FOUR ADD UP. The resting fixture above leaves cash unrecorded, which is the
+// frame that shows the entry form - and it is also the reason that frame cannot print the capital
+// identity: a total built from an unapproved side is a partial sum, and the screen says so instead of
+// writing the arithmetic. `?query=counted` (the variant axis a state in states.mjs can name) approves
+// all four sides with the owner's own figures, so the summary's identity line, the capital total row
+// and the match sentence all appear on one frame:
+//
+//   cash 18,250.00 + stock 142,900.00 + customer 24,850.00 - supplier 61,400.00 = capital 124,600.00
+//
+// The recorded capital equals the sum and the stock equals the shelves on the switch date, so nothing
+// on this frame is a mismatch: it is the state a branch is in when the opening balances are done.
+if (params.get('query') === 'counted') {
+  const opening = fixtures['/api/v1/inventory/opening'] as {
+    data: { sides: Record<string, unknown>[] };
+  };
+  const counted: Record<string, { total: string; posted_rows: number }> = {
+    cash: { total: '18250.00', posted_rows: 1 },
+    stock: { total: '142900.00', posted_rows: 1 },
+    customer: { total: '24850.00', posted_rows: 1 },
+    supplier: { total: '61400.00', posted_rows: 1 },
+    capital: { total: '124600.00', posted_rows: 1 },
+  };
+  opening.data.sides = opening.data.sides.map((side) => {
+    const row = counted[String(side.side)];
+    if (row === undefined) return side;
+    return {
+      ...side,
+      state: 'approved',
+      id: `ob-counted-${String(side.side)}`,
+      version: 1,
+      currency_code: 'EGP',
+      total_amount: row.total,
+      note: null,
+      posted_total: row.total,
+      posted_rows: row.posted_rows,
+      approved_by: 'u1',
+      approved_by_name: 'مصطفى',
+      approved_at: '2026-12-02T09:20:00+02:00',
+      self_approved: false,
+      locked: false,
+      switch_date: '2026-12-01',
+      reversal_reason: null,
+      reversed_at: null,
+      operational_total:
+        side.side === 'stock' ? '142900.00' : side.side === 'capital' ? '124600.00' : null,
+      difference: side.side === 'stock' || side.side === 'capital' ? '0.00' : null,
+    };
+  });
+}
 // ============================ the exchange tab (الاستبدال) ============================
 //
 // THE TAB THAT HAD NO FRAME. Every other state on this page was photographed and this one was

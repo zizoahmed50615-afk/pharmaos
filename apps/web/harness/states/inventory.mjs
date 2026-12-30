@@ -125,6 +125,47 @@ export const inventoryStates = {
     })()`,
   },
 
+  // THE CAPITAL IDENTITY, WHICH NO FRAME COULD SHOW. The resting opening-balances fixture leaves cash
+  // unrecorded, because that is the state that carries the entry form - and a total built from an
+  // unapproved side is a partial sum, so that frame prints the "not settled yet" sentence instead of
+  // the arithmetic. `?query=counted` approves all four sides with the owner's own figures
+  // (18,250.00 + 142,900.00 + 24,850.00 - 61,400.00 = 124,600.00), which is the one state where the
+  // identity line exists at all.
+  //
+  // The assertion reads STRUCTURE: five amounts on the identity line (four terms and the total), the
+  // minus sign in front of the supplier term, an equals sign, and a capital total row that prints the
+  // same figure the identity line ends on. No sentence is pinned - the wording belongs to the
+  // dictionary and this state would go red the day it improves - and no separator is assumed: the
+  // digits are matched by shape, not by the locale's own thousands mark.
+  InvOpeningCounted: {
+    page: 'opening',
+    query: 'counted',
+    assertionText:
+      'All four sides are approved, the summary writes the capital identity with its signs, and the capital total row prints the figure the identity line ends on.',
+    assert: `(() => {
+      const shape = /\d[\d.,\u066B\u066C]*\.\d{2}/g;
+      const dl = document.querySelector('dl');
+      const identity = dl ? dl.nextElementSibling : null;
+      const text = identity ? (identity.textContent || '').replace(/\s+/g, ' ') : '';
+      const terms = text.match(shape) || [];
+      const rows = dl ? Array.from(dl.children) : [];
+      const last = rows.length ? rows[rows.length - 1] : null;
+      const total = last ? ((last.textContent || '').match(shape) || []) : [];
+      const sign = text.indexOf('\u2212') >= 0;
+      const equals = text.indexOf('=') >= 0;
+      const same = total.length === 1 && text.indexOf(total[0]) >= 0;
+      return {
+        ok: terms.length === 5 && sign && equals && same,
+        terms: terms.length,
+        sign,
+        equals,
+        rows: rows.length,
+        total: total.length === 1 ? total[0] : null,
+        line: text.slice(0, 140),
+      };
+    })()`,
+  },
+
   invReport: {
     page: 'inventory',
     tab: 'report',

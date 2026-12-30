@@ -1,5 +1,5 @@
 {
-  "unaddressed": 10,
+  "unaddressed": 9,
   "pages": [
     "customers",
     "design",
@@ -9,9 +9,8 @@
     "exchange",
     "license",
     "login",
-    "opening",
     "receipt"
   ],
-  "measured_at": "3c85b1a3",
+  "measured_at": "1e8d7a3",
   "why": "Harness pages that declare no state anywhere: a screen with no addressable state cannot be shot, scored or proven, so a sweep that counts screens without counting addressable screens reads better than it is. The number may only fall."
 }

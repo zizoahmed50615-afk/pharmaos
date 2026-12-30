@@ -204,23 +204,16 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'copy.claimLabelKey',
     namespace: 'opening',
   },
-  // The two section headings: one component draws both families, so its title and its description
-  // arrive as the key the caller chose. Both are opening.* keys and the namespace is checked.
+  // The summary draws the capital row's chip from the same state copy as the card.
   {
     file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'titleKey',
+    expr: 'capitalCopy.shortKey',
     namespace: 'opening',
   },
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'descriptionKey',
-    namespace: 'opening',
-  },
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'noteKey',
-    namespace: 'opening',
-  },
+  // The two section headings are resolved where they are written: `t('opening.section_parties')` at
+  // the call site, passed in as a string. One component draws both families, and the first version
+  // handed it the KEY - a dynamic t() the dictionary could not check. A literal at the call site is
+  // both checked and clearer, so the three declarations that used to sit here are gone.
   // identityBasisClaim returns one of pos.ddi_identity_reviewed / _machine /
   // _missing. The namespace is verified in both dictionaries by the gate, so a
   // claim can never point at a key that was renamed or never translated.

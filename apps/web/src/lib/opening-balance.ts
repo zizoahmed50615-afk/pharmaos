@@ -254,23 +254,36 @@ export function hasUnapprovedDraft(sides: readonly OpeningSide[]): boolean {
 
 export type OpeningSummaryFigure =
   | { kind: 'amount'; amount: string }
-  | { kind: 'unapproved' }
+  | { kind: 'claim'; amount: string }
   | { kind: 'none' };
 
 /**
- * What a summary row may print for one side.
+ * What a summary row prints for one side.
  *
- * A DRAFT NEVER PRINTS ITS NUMBER HERE. The card below shows the claim, labelled and apart from the
- * computed balance; a one-line summary has no room for that separation, and a figure sitting in a
- * column beside approved ones reads as a balance whatever the label says. So a draft says it is not
- * approved and shows no number at all.
+ * A DRAFT PRINTS ITS CLAIM, WITH ITS STATE BESIDE IT (round 3, the owner's call, and he is right).
+ * Round 2 withheld the number - a figure in a column of approved ones reads as a balance - but the
+ * three numbers a person needs in order to decide what to approve are exactly the ones that were
+ * missing, and the cards below printed them in the largest type on the page. So the summary shows
+ * the figure and the state together: the chip says what the number is, and the row above says what
+ * the column holds.
  */
 export function openingSummaryFigure(side: OpeningSide): OpeningSummaryFigure {
   if (side.state === 'approved' || side.state === 'locked' || side.state === 'predates_approval') {
     return { kind: 'amount', amount: side.posted_total };
   }
-  if (side.state === 'draft') return { kind: 'unapproved' };
+  if (side.state === 'draft' && side.total_amount !== null) {
+    return { kind: 'claim', amount: side.total_amount };
+  }
   return { kind: 'none' };
+}
+
+/**
+ * Does this figure count in the capital identity? Only a signed one does - the server builds the
+ * identity from approved rows, so a draft in the breakdown would make the arithmetic disagree with
+ * the total beside it.
+ */
+export function openingCountsInCapital(side: OpeningSide): boolean {
+  return side.state === 'approved' || side.state === 'locked' || side.state === 'predates_approval';
 }
 
 /**

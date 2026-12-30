@@ -138,3 +138,68 @@ environment still cannot build the app.
 
 Still owed after this round: fresh frames at 1440 and 390 from the release lane, the same three
 judges scoring again, and the contrast item above as its own measured token change.
+
+## Round 3 - the owner's ten (30 Dec 20:15)
+
+The owner read the round-2 frames himself and wrote ten defects. Every one of them is a thing a
+reader sees, not a thing a linter sees, and nine of the ten are fixed here. The work is a patch:
+this environment cannot build the app, so every line below says what was parsed and formatted, not
+what was rendered.
+
+| #   | the finding, in the owner's terms                                                                                                                                          | what the tree does now                                                                                                                                                                                                                                                                                                                                                                                |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | the entry form could not say which side it was entering: one form sat outside the cards and the amount field had no subject                                               | the form is inside each operational card, its heading names the side (`تسجيل رقم: النقد`), and the field labels are attached with `htmlFor`/`id` pairs keyed on the side. The capital form carries one extra line saying what the prefilled figure is                                                                                                                                                |
+| 2   | the summary withheld the numbers it summarised: a draft printed no figure, and the row said "not approved" where a reader wanted the number                                  | every row prints its figure - a draft prints its claim, in the warning colour, with the state chip in the next column - under three column headers (البند / الحالة / الرقم). Capital is the total row, and when all four terms are signed the identity is written out with its signs: `+ 18,250.00 + 142,900.00 + 24,850.00 − 61,400.00 = 124,600.00`                                                |
+| 3   | the screen asked for a number it had already computed, then refused it if the person typed another                                                          | capital is derived, not typed. The server computes the identity (`_capital_from_operational_sides`) and returns it as the capital side's `operational_total`; the capital card prints it as the comparison, the entry form arrives prefilled with it, and the hint says to change it only when one of the four is still a draft. Nothing on the client adds money                                                                                                     |
+| 4   | the currency order still flipped between two figures in one card                                                                                                          | no figure on the page carries a symbol. `formatAmount` prints the bare number and the currency is stated once, in the summary header (`المبالغ بعملة الفرع: ج.م`)                                                                                                                                                                                                                                     |
+| 5   | three date formats on one screen                                                                                                                                          | one: the switch date is shown once, in the summary header, as `DD/MM/YYYY` through `toDayFirstDisplay`; the approval moment is `DD/MM/YYYY HH:MM` absolute through `formatDateTimeAbsolute`; the input is `DayFirstDateInput`, which takes and returns ISO and shows day-first                                                                                                                          |
+| 6   | the primary action changed place between 1440 and 390                                                                                                                     | the card's action bar is `ms-auto` inside a `flex-wrap` row whose first item is the figure: the action sits at the inline end at every width, and wraps under the figure rather than moving to the other side of it                                                                                                                                                                                     |
+| 7   | the destructive control was the loudest thing on the card                                                                                                                  | `reverse` is `variant="outline"`; the danger tone stays where the decision is made, in the confirmation dialog                                                                                                                                                                                                                                                                                        |
+| 8   | money did not align on the decimal                                                                                                                                        | every figure is `tabular-nums` in a `text-end` run of fixed width (`w-32` in the summary and the comparison, `w-24` for the state column), so the decimals line up down the column                                                                                                                                                                                                                     |
+| 9   | the self-approval warning had surface but no weight                                                                                                                       | `text-sm font-medium` on `bg-warning-soft`, a paragraph of its own, not a footnote under the timestamp                                                                                                                                                                                                                                                                                                |
+| 10  | section headers and card titles were within a pixel of each other                                                                                                         | the two levels are two steps apart: section headings `text-xl`, card titles `text-base`. The intro and every descriptive paragraph are `max-w-prose`, which is ~150 characters at this measure rather than the ~230 the intro ran at                                                                                                                                                                |
+
+**One thing the owner did not ask for, and why it is here.** The capital comparison needed a
+decision the round-2 tree never made: a sum built from approved rows only is a *partial* sum while
+one of the four sides is still unapproved, and printing a difference against it says the recorded
+figure disagrees when the arithmetic is merely unfinished. The service now reports the partial
+figure (the entry form needs it) and reports `difference` only when all four sides have a signed
+row - the same condition approval refuses on. The card says "not counted yet, approve the four
+first" instead of a verdict. It also fixes a sentence that was already wrong in round 2: a side
+with nothing recorded printed "the recorded figure matches", because a null difference was read as
+zero. A verdict now needs a difference to have been reported at all.
+
+**A frame that did not exist.** The resting fixture leaves cash unrecorded, which is the frame that
+shows the entry form - and it is therefore the one frame that cannot print the capital identity.
+`?query=counted` (the variant axis a state can already name) answers all five sides approved with
+the owner's own figures, and `InvOpeningCounted` declares it in `harness/states/inventory.mjs`. Its
+assertion reads structure, not copy: five amounts on the identity line, the minus sign, the equals
+sign, and a capital total row printing the figure the line ends on. This is the first state the
+`opening` page has ever had, so `state-pages.ratchet.json` falls from 10 to 9.
+
+**Also in this patch, because the gates ask for it in the same commit:** `date-render.ratchet.json`
+falls from 2 to 1 (the last raw date render on this screen is gone, and a ratchet may only fall),
+and `opening.comparison_capital` / `opening.figure_unapproved` are deleted from both dictionaries
+now that nothing reads them. The opening screen's copy stays MSA, so the copy ratchet - which
+records colloquial strings per key - gains nothing for it.
+
+**Red chunk 134, and the rule behind it.** The sweep found the screen telling a pharmacist that a
+signed figure was invalid because a background job ran. `_OPERATIONAL_LATER_SQL` counted every
+`stock_movements` row created after approval with no quantity filter, so the expiry sweep's
+`quantity_delta = 0` row - the row that records the sellable stock changing while the physical
+quantity does not - flipped an approved stock balance to `locked`. The count now excludes a zero
+delta, and the same filter applies to a zero-amount cash movement and to the capital count that sums
+the two: a movement that moves nothing is not the branch moving on the account. The test that caught
+it stays as written, because it is asserting that decision. Its sibling test also had a fixture
+defect of its own - it wrote `movement_type="sale"`, which `chk_movement_type` has never allowed;
+the value is `sale_out`.
+
+**Not done, and named rather than hidden:**
+
+- the chip's text contrast (round 2, item 13) is still 4.48:1. It is a shared token
+  (`--warning-ink` on `--warning-soft`) and the change has to be measured by
+  `check:contrast-rendered` across every page that uses a warning chip, which needs a build. It
+  stays open as its own token commit.
+- frames at 1440 and 390 for the new state, and the judges' scores, are the release lane's to take:
+  `check:target-size`, `check:overflow`, `check:below-fold` and `check:contrast-rendered` all need a
+  rendered build, and this environment has none.

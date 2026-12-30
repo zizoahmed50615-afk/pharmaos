@@ -3255,8 +3255,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'الرقم المسجَّل لا يطابق تكلفة الرفوف. الفرق مكتوب أعلاه، والتصحيح بعكس الرصيد وتسجيل رقم جديد.',
     'opening.comparison_cash':
       'لا يوجد رقم تشغيلي في النظام تُقارن به النقد؛ المقارنة متاحة للمخزون وحده.',
-    'opening.comparison_capital':
-      'لا يوجد رقم تشغيلي تُقارن به رأس المال. يُتحقَّق منه عند الاعتماد: النقد + المخزون + حساب العملاء − حساب الموردين.',
     'opening.note': 'ملاحظة',
     'opening.posted_total': 'المحسوب في الحساب',
     'opening.posted_rows': 'عدد القيود',
@@ -3279,6 +3277,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.nav_link': 'الأرصدة الافتتاحية',
     'opening.draft_badge': 'رصيد افتتاحي في انتظار الاعتماد',
     'opening.summary_title': 'ملخّص الأرصدة',
+    'opening.summary_col_item': 'البند',
+    'opening.summary_col_state': 'الحالة',
+    'opening.summary_col_amount': 'الرقم',
+    'opening.currency_note': 'المبالغ بعملة الفرع: {code}',
+    'opening.capital_computed': 'المحسوب من الأربعة',
+    'opening.capital_difference': 'الفرق بين المسجَّل والمحسوب',
+    'opening.capital_matches': 'المسجَّل يطابق مجموع الأربعة.',
+    'opening.capital_breakdown_pending':
+      'لا يُحسب رأس المال إلا من الأرقام المعتمدة؛ اعتمد الأطراف الأربعة أولًا.',
     'opening.summary_identity':
       'رأس المال هو مجموع النقد والمخزون وحساب العملاء، ناقصًا حساب الموردين.',
     'opening.short_none': 'غير مسجَّل',
@@ -3287,7 +3294,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.short_locked': 'مقفول',
     'opening.short_predates': 'قبل الاعتماد',
     'opening.short_reversed': 'معكوس',
-    'opening.figure_unapproved': 'لم يُعتمد',
     'opening.capital_claim_label': 'قيمة رأس المال المقترحة (لم تُعتمد)',
     'opening.state_draft_detail_capital':
       'هذا هو الرقم المقترح لرأس المال. لا يُحتسب في أي حساب قبل الاعتماد، ويُرفض اعتماده إذا خالف المجموع المذكور أعلاه.',
@@ -3295,6 +3301,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'أرصدة العملاء والموردين تأتي من ملف الترحيل، سطرًا لكل طرف. تصحيحها بعكس الرصيد ثم استيراد ملف جديد.',
     'opening.entry_title': 'تسجيل رقم',
     'opening.entry_hint': 'يُسجَّل الرقم مسوّدة حتى تعتمده.',
+    'opening.entry_capital_hint':
+      'هذا هو الرقم المحسوب من الأربعة. عدّله فقط إذا كان أحد الأرقام لم يُعتمد بعد.',
     'opening.entry_amount': 'المبلغ',
     'opening.entry_submit': 'حفظ المسوّدة',
     'opening.entry_saved': 'حُفظت المسوّدة',
@@ -8411,8 +8419,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The recorded figure does not match the shelves at cost. The difference is above; the correction is a reversal and a new figure.',
     'opening.comparison_cash':
       'This build has no operational cash figure to compare against; the comparison exists for stock only.',
-    'opening.comparison_capital':
-      'This build has no operational figure to compare capital against. It is checked at approval: cash + stock + customer account - supplier account.',
     'opening.note': 'Note',
     'opening.posted_total': 'Counted in the ledger',
     'opening.posted_rows': 'Entries',
@@ -8435,6 +8441,15 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.nav_link': 'Opening balances',
     'opening.draft_badge': 'Opening balance awaiting approval',
     'opening.summary_title': 'Balances at a glance',
+    'opening.summary_col_item': 'Item',
+    'opening.summary_col_state': 'State',
+    'opening.summary_col_amount': 'Figure',
+    'opening.currency_note': 'Amounts in the branch currency: {code}',
+    'opening.capital_computed': 'What the four sides add up to',
+    'opening.capital_difference': 'Recorded figure against the sum',
+    'opening.capital_matches': 'The recorded figure matches the sum of the four.',
+    'opening.capital_breakdown_pending':
+      'Capital is counted only from approved figures; approve the four sides first.',
     'opening.summary_identity':
       'Capital is the cash and the stock and what customers owe, less what suppliers are owed.',
     'opening.short_none': 'Not recorded',
@@ -8443,7 +8458,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.short_locked': 'Locked',
     'opening.short_predates': 'Before approval',
     'opening.short_reversed': 'Reversed',
-    'opening.figure_unapproved': 'Not approved',
     'opening.capital_claim_label': 'Proposed capital (not approved)',
     'opening.state_draft_detail_capital':
       'This is the proposed capital figure. Nothing counts on it before approval, and it is refused if it disagrees with the sum above.',
@@ -8451,6 +8465,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'Customer and supplier balances come from the cutover file, one line per party. To correct one, reverse the balance and import a new file.',
     'opening.entry_title': 'Record a figure',
     'opening.entry_hint': 'The figure is saved as a draft until it is approved.',
+    'opening.entry_capital_hint':
+      'This is the figure the four sides add up to. Change it only if one of those figures is not approved yet.',
     'opening.entry_amount': 'Amount',
     'opening.entry_submit': 'Save draft',
     'opening.entry_saved': 'Draft saved',

@@ -373,7 +373,7 @@ async def test_the_comparison_is_the_shelf_on_the_switch_date_not_today(
         StockMovement(
             branch_id=branch.id,
             batch_id=on_shelf.id,
-            movement_type="sale",
+            movement_type="sale_out",
             quantity_delta=Decimal("-3"),
             reference_type="invoice",
         )

@@ -21,6 +21,7 @@ import {
   hasUnapprovedDraft,
   isZeroAmount,
   openingSideFamily,
+  openingCountsInCapital,
   openingSummaryFigure,
   type OpeningSide,
 } from './opening-balance';
@@ -263,7 +264,8 @@ describe('the summary and the chips (round 2)', () => {
 
   it('a draft prints no number in the summary, and a signed figure prints the recorded one', () => {
     expect(openingSummaryFigure(side({ state: 'draft', total_amount: '1200.00' }))).toEqual({
-      kind: 'unapproved',
+      kind: 'claim',
+      amount: '1200.00',
     });
     expect(openingSummaryFigure(side({ state: 'approved', posted_total: '800.00' }))).toEqual({
       kind: 'amount',
@@ -277,5 +279,16 @@ describe('the summary and the chips (round 2)', () => {
     expect(openingSummaryFigure(side({ state: 'reversed', posted_total: '0.00' }))).toEqual({
       kind: 'none',
     });
+  });
+});
+
+describe('what counts in the capital identity (round 3)', () => {
+  it('counts a signed figure and not a draft', () => {
+    expect(openingCountsInCapital(side({ state: 'approved' }))).toBe(true);
+    expect(openingCountsInCapital(side({ state: 'locked' }))).toBe(true);
+    expect(openingCountsInCapital(side({ state: 'predates_approval' }))).toBe(true);
+    expect(openingCountsInCapital(side({ state: 'draft' }))).toBe(false);
+    expect(openingCountsInCapital(side({ state: 'none' }))).toBe(false);
+    expect(openingCountsInCapital(side({ state: 'reversed' }))).toBe(false);
   });
 });

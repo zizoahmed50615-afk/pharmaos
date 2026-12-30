@@ -291,3 +291,74 @@ changes, both small, neither urgent:
 
 The alternative the owner offered - firing the nightly at a quieter hour - hides the queue rather than
 fixing it: a quiet hour is still an hour when a push can land.
+
+## The checks that need an environment, and what each actually needs
+
+Recorded 2026-12-30, while closing the orphan-gate inventory. Nine check scripts cannot run in a
+plain source checkout. Reading every caller rather than the file names changed the answer for five
+of them: the inventory called them orphans because it looked for a package script, a wrapper and a
+workflow, and it did not read `apps/api/scripts/gate-api.sh` or `tools/preflight/pre-push.sh`.
+
+**Already invoked, and where.** `check_models_match_migrations.py` is not a script of its own: it is
+the checker `check:models-match-migrations` runs (tools/design-rules/check-models-match-migrations.mjs
+resolves it by path), so it runs in `check:all`. `check-arabic-search.sh`,
+`check-xfail-reaches-assertion.py` and `check-money-rounding.py` run inside
+`apps/api/scripts/gate-api.sh`, which gate-image.yml runs on a push. `check-schema-parity.py` runs in
+`tools/preflight/pre-push.sh --stage db`. `pre-push.sh` also runs `check-migration-ids`,
+`check-sale-session`, `check-test-isolation`, `check_duplicate_definitions`, `check-null-on-error`,
+`check-numeric-isolation` and `check-error-subjects`.
+
+**The gap that remains is pre-push.sh itself.** It is a command a person types, not a hook: `.husky`
+carries `pre-commit` and `commit-msg` and no `pre-push`. So every check whose only home is
+pre-push.sh runs when somebody remembers, which is the defect the orphan work was about. The ones
+that can run on plain node or plain Python are steps of `check:all` or of the CI lint job now
+(check:migration-ids, check:sale-session, check:test-seeds, check:error-subjects,
+check:null-on-error, check:numeric-isolation, check:small-type-content, check:compliance-adapters,
+check:ratchet-hygiene, check:duplicate-definitions, check:test-isolation). The rest are below.
+
+- **check-schema-parity.py** - needs a migrated PostgreSQL database and SQLAlchemy; asks whether the
+  live database has the schema the models declare. `pre-push.sh --stage db` runs it against
+  `$PHARMAOS_SCHEMA_DSN`. Not wired into CI because gate-api.sh builds its own cluster and this
+  check wants a *fresh* database migrated from this tree, which is a different database from the one
+  the suite runs against; wiring it means adding a migrate-then-compare step to gate-api.sh after
+  its `initdb`, and that step has never been run once, so it would land as an unproven gate.
+  Done means: gate-api.sh creates a second empty database, migrates it, runs this check against it,
+  and the gate is proved red by dropping one column from a migration.
+
+- **check-arabic-search.sh** - needs the database the installer built, with `pharmaos_search_key`.
+  It runs inside gate-api.sh against `$TEST_DATABASE_URL --layers`, so it is wired; it is not in
+  this list for wiring, it is here because a source checkout cannot run it and a reader should not
+  conclude it is unmeasured.
+
+- **check-xfail-reaches-assertion.py** - runs the suite with `--runxfail`, so it needs the API's
+  dependencies, a database and the whole test tree. gate-api.sh runs it with a time budget and a
+  `--self-test` first. Nothing to wire; the cost is a second pass over the tests and it is already
+  paid inside the 34-minute gate.
+
+- **check-money-rounding.py** - a static scan of the API source; it runs in gate-api.sh and in
+  pre-push.sh, and it fails on this box only because it parses the tree with Python 3.10 and the API
+  source uses PEP 695 generics (3.12). It could join the CI lint job beside the other Python guards;
+  not done on 30 Dec because the lint job's Python is 3.12 and this file was not run there even once,
+  and a gate added without one run is a gate whose first run is its proof.
+
+- **check-line-elements.mjs** - reads the rendered cart line from the LIVE app at 390 and 1440 and
+  takes an access token and a CSRF token on the command line. A gate that needs a credential is not
+  a gate until the harness can mint its own session. Declared manual in check-gate-manifest with
+  that reason; may not be deleted (set D shipped a cart line with no name, no remove control and no
+  flags, and no assertion noticed). Done means: the harness mints a session for a seeded cashier and
+  the gate takes `--port` only.
+
+- **check-live-region.mjs** - reads every rendered role=status / role=alert / aria-live region at
+  paint; needs the harness bundle (`HARNESS_BUILD_ONLY=1 node harness/render.mjs` writes it) and a
+  browser. It could be a step of `check:all` beside check:contrast-rendered, which has the same
+  needs; not done because the bundle and the browser are not in this box, so its first run would be
+  its proof. Declared manual in check-gate-manifest with that reason.
+
+- **check-real-route.mjs** - serves a real route from `next start` on a clean build against a real
+  database; a harness frame mounts a page with fixtures, and the whole point is to see the page the
+  build serves. Declared manual; needs a built app, a database and a port.
+
+- **check-settings-scope.mjs** - logs in as six seeded role accounts against a live stack on
+  http://127.0.0.1:3100 and asserts which sections each role sees. Needs the stack and six
+  credentials the runner cannot mint. Declared manual; may not be deleted (the settings/permission
+  boundary it asserts is not something a screenshot can assert).

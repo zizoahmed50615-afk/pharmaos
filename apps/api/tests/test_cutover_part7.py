@@ -619,3 +619,67 @@ def test_the_builtin_map_is_the_documented_format() -> None:
     assert cutover_maps.LEGACY_V1.sheet("Items").columns == cutover_format.ITEM_COLUMNS
     assert cutover_maps.LEGACY_V1.sheet("Items").required == cutover_format.ITEM_REQUIRED_COLUMNS
     assert cutover_maps.LEGACY_V1.slug in cutover_maps.BUILTIN_MAPS
+
+# ---------------------------------------------------------------------------
+# 5.14 - the branch's own three figures arrive with the file
+# ---------------------------------------------------------------------------
+
+
+async def test_a_cutover_records_cash_stock_and_capital_as_drafts(
+    db_session: Any, exported: dict[str, Any]
+) -> None:
+    """The screen states cash, stock and capital, and this import is the only path that
+    puts a figure there: `cutover_import._record_operational_openings`, one `save_draft`
+    per side through the service that owns the rules. A screen that states a figure
+    nothing can record is a viewer for rows no path creates, so the proof is end to
+    end - a real workbook, the real importer, and the three rows read back from the
+    table, one figure each, no party on them and nothing in a ledger.
+    """
+    workbook = load_workbook(str(exported["path"]))
+    sheet = workbook.create_sheet("OpeningBalances")
+    sheet.append(["Side", "Amount", "Status", "ApprovedAt", "Note"])
+    for side, amount in (("cash", "15000.00"), ("stock", "42000.00"), ("capital", "57000.00")):
+        sheet.append([side, amount, "", "", ""])
+    path = exported["path"].with_name("pharmacy-export-with-balances.xlsx")
+    workbook.save(str(path))
+
+    report = await _import(db_session, {**exported, "path": path})
+
+    assert report.opening_balances["recorded"] == [
+        "cash",
+        "stock",
+        "capital",
+    ], report.opening_balances
+    rows = (
+        (
+            await db_session.execute(
+                text(
+                    "SELECT side, status, total_amount, lines FROM opening_balances"
+                    " WHERE branch_id = :br AND side IN ('cash', 'stock', 'capital')"
+                    " ORDER BY side"
+                ).bindparams(br=exported["branch_id"])
+            )
+        )
+        .mappings()
+        .all()
+    )
+    by_side = {row["side"]: row for row in rows}
+    assert set(by_side) == {"cash", "stock", "capital"}, rows
+    for side, amount in (("cash", "15000.00"), ("stock", "42000.00"), ("capital", "57000.00")):
+        assert by_side[side]["status"] == "draft", by_side[side]
+        assert Decimal(str(by_side[side]["total_amount"])) == Decimal(amount), by_side[side]
+        # ONE FIGURE, NO PARTY: an operational side carries no lines, because it names
+        # nobody - the figure belongs to the branch.
+        assert by_side[side]["lines"] == [], by_side[side]
+
+    # ...and none of it reaches a ledger: a party side posts on approval, and these
+    # three never post at all (their entries are 11.9).
+    ledger = (
+        await db_session.execute(
+            text(
+                "SELECT count(*) FROM customer_ledger_entries"
+                " WHERE branch_id = :br AND entry_type = 'opening_balance'"
+            ).bindparams(br=exported["branch_id"])
+        )
+    ).scalar_one()
+    assert ledger == 0

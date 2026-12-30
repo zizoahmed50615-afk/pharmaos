@@ -249,12 +249,32 @@ else {
     Write-Raw -Id 'TG.5b' -Name 'gateway-config-with-allowlist' -Text ('not applicable: LAN access is ' + $lanSwitch + '; it runs after the switch is opened from inside the product')
 }
 
-if (Test-Path -LiteralPath $caddyExe -PathType Leaf) {
-    $validate = & $caddyExe validate --config $configPath --adapter caddyfile 2>&1
-    $valid = $LASTEXITCODE -eq 0
+# NO CONFIG, NOTHING TO VALIDATE. Asking caddy to validate a file that does not exist is not a
+# red about the config; it is the fresh-device state TG.5a already certifies. Measured on run
+# 52651392250: this line ran caddy against a missing Caddyfile and the script died here.
+if (-not $configExists) {
+    Write-Raw -Id 'TG.6' -Name 'gateway-config-validates' -Text 'no Caddyfile to validate: this device has never generated one (TG.5a/TG.5b decide the surface)'
+}
+elseif (Test-Path -LiteralPath $caddyExe -PathType Leaf) {
+    # WINDOWS POWERSHELL 5.1 TURNS A NATIVE COMMAND'S STDERR INTO A TERMINATING ERROR even with
+    # 2>&1 while $ErrorActionPreference is Stop. caddy writes "Error: reading config from file" to
+    # stderr, and on run 52651392250 that killed the script at this line: TG.7a and TG.8 never ran,
+    # and the exit code said 1 for a device that had nothing to validate. A validator that cannot
+    # report "invalid" is not a validator, so the preference is scoped to this one call.
+    $savedEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $validate = & $caddyExe validate --config $configPath --adapter caddyfile 2>&1
+        $valid = $LASTEXITCODE -eq 0
+    }
+    finally {
+        $ErrorActionPreference = $savedEap
+    }
+    $said = (@($validate | ForEach-Object { "$_" } | Select-Object -First 3) -join ' | ')
     Write-Check -Id 'TG.6' -Name 'gateway-config-validates' -Expected 'caddy validate exits 0' `
-        -Actual $(if ($valid) { 'exit 0' } else { 'exit ' + $LASTEXITCODE }) -Pass $valid
-} else {
+        -Actual $(if ($valid) { 'exit 0' } else { 'exit ' + $LASTEXITCODE + ': ' + $said }) -Pass $valid
+}
+else {
     Write-Raw -Id 'TG.6' -Name 'gateway-config-validates' -Text ($caddyExe + ' is missing, so the config could not be validated here')
 }
 

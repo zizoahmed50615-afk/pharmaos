@@ -195,7 +195,16 @@ jobs:
           Write-Host "  - a real EDA connection (no Egyptian Drug Authority endpoint is reachable)"
           Write-Host "  - the commit-failure window (it needs a database intervention mid-sale)"
           Write-Host "Those four are the part that still needs a real device."
-          if ($code -ne 0) {
+          # THE GATE'S EXIT CODE IS THREE-VALUED AND THIS STEP USED TO READ IT AS TWO. 0 is "every
+          # check passed and nothing was left undecided", 1 is "a check failed", 2 is "nothing
+          # failed, and these facts need a human or a real device" (Verify-Common's Write-Summary).
+          # Treating 2 as a failure made this job permanently red for reasons that are not defects:
+          # TG.8 is a judgement call by design and prints RAW on every device, and on a fresh
+          # install TG.5b is undecided because the switch has never been opened. Measured on run
+          # 52651392250: every check that ran passed, TG.5a included, and the job failed anyway.
+          # So 1 still fails the job, and 2 passes it with the undecided facts printed as warnings -
+          # the boundary below is the whole point of this workflow, and it is now stated, not hidden.
+          if ($code -eq 1) {
             # A RED THAT SAYS ONLY "exit code 1" IS THE RED NOBODY CAN ACT ON. The gate's
             # own FAIL lines are printed above, but the job log needs a token to read; a
             # workflow-command annotation is the one part of this output that is visible
@@ -207,5 +216,15 @@ jobs:
               $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
               Write-Host ("::error title=TillGateway::{0}" -f $safe)
             }
+            throw "Verify-TillGateway.ps1 exited $code"
+          }
+          if ($code -eq 2) {
+            foreach ($line in @($out | Select-String -Pattern '^RAW\s+TG\.' | ForEach-Object { $_.Line })) {
+              $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
+              Write-Host ("::warning title=TillGateway::{0}" -f $safe)
+            }
+            Write-Host "gate exit 2: no check failed, and the RAW facts above are what this machine cannot decide. They are the boundary, not a green."
+          }
+          elseif ($code -ne 0) {
             throw "Verify-TillGateway.ps1 exited $code"
           }

@@ -165,6 +165,48 @@ async def _boot_email_drain() -> None:
         logger.exception("email drain at boot skipped (non-fatal)")
 
 
+async def _assert_postgres_durability() -> None:
+    """Refuse to serve on a PostgreSQL that cannot keep a committed sale.
+
+    WHY HERE, AND BEFORE THE MIGRATIONS. This is the first moment on an installed machine when a
+    server is answering: the installer never starts one (install-steps.ps1 stops a previous
+    postmaster and lays out the device; the cluster is created by device-init and started by this
+    process), and device-init initdbs without starting anything. So the first connection a pharmacy
+    install ever makes is this one - and it is made BEFORE the boot migrations, because writing to
+    a cluster whose fsync is off is how a schema change and a day of sales both disappear in the
+    same power cut.
+
+    WHY A REFUSAL AND NOT A WARNING. A product that starts and quietly risks the day's money is the
+    failure this whole check exists for; a product that will not start is loud and fixable in a
+    minute. The sentence is written for the person at the counter (postgres_contract.refusal):
+    which setting, what it found, what it expected, the file, and the lines to change.
+
+    A DATABASE THAT DOES NOT ANSWER IS NOT A VERDICT. The boot migrations already treat an
+    unreachable database as an environment condition rather than a defect, and readiness reports
+    db_unreachable; this check keeps that behaviour instead of turning a down server into a refusal
+    with a settings message nobody could act on.
+    """
+    import asyncpg
+
+    from pharmaos_api import postgres_contract
+    from pharmaos_api.config import default_data_dir, get_settings
+
+    try:
+        actual = await postgres_contract.read(get_settings().resolved_database_url)
+    except (ConnectionError, OSError, asyncpg.PostgresError) as exc:
+        logger.warning(
+            "durability contract not checked, database unavailable (non-fatal): %s", exc
+        )
+        return
+    reason = postgres_contract.refusal(actual, default_data_dir() / "pgdata" / "postgresql.conf")
+    if reason is not None:
+        logger.critical("refusing to serve: %s", reason)
+        raise RuntimeError(reason)
+    logger.info(
+        "postgres durability contract: %s", ", ".join(f"{k}={v}" for k, v in actual.items())
+    )
+
+
 async def _run_boot_migrations() -> None:
     """Run database migrations in-process at boot (decision 7).
 
@@ -808,6 +850,7 @@ async def _lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as exc:  # noqa: BLE001 - boot must never depend on this
         logger.warning("could not record the runtime-role fallback: %s", exc)
 
+    await _assert_postgres_durability()
     await _run_boot_migrations()
     await _apply_pending_restore_review()
     await _close_interrupted_imports()

@@ -8,7 +8,7 @@
 
 | الخطر                                      | ما يفعله الكود                                                                      | الدليل في المستودع                                                                  |
 | ------------------------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| إعدادات PostgreSQL غير مطابقة لعقد المتانة | `pharmaos-api postgres-settings --assert` يرفض المتابعة إذا اختلفت الإعدادات        | `installer/smoke-test.ps1` يستدعيه قبل أي شيء آخر                                   |
+| إعدادات PostgreSQL غير مطابقة لعقد المتانة | `pharmaos-api postgres-settings --assert` يرفض المتابعة إذا اختلفت الإعدادات        | يستدعيه `installer/smoke-test.ps1`، ويستدعيه الـAPI نفسه عند كل إقلاع قبل ترحيلات الإقلاع (main.py `_assert_postgres_durability`) فيرفض أن يخدم                                   |
 | نسخة احتياطية غير متوافقة                  | `pg_dump`/`pg_restore` مقيّدان بالإصدار الرئيسي، والاستعادة ترفض وتقول أي نسخة      | `services/backup_service.py` (رسالة "pg_dump 14 cannot work against PostgreSQL 17") |
 | ترخيص أو جهاز مختلف                        | حالة الترخيص تسقط إلى `read_only` وتظهر في `/api/v1/health`                         | `license_state`، وقيود `chk_license_state_status`                                   |
 | يوم بلا نسخة ناجحة                         | تنبيه في الواجهة بعد 36 ساعة، ومهمة مجدولة بـ `StartWhenAvailable`                  | `RELEASE_REPORT.md`                                                                 |

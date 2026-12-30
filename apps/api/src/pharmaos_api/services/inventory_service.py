@@ -3494,9 +3494,12 @@ async def movement_report(
     """Stock-movement analysis for a branch over an inclusive local-day range:
     totals by movement_type, plus fast/slow movers ranked by 'sale_out' volume
     (pharmaos-phase-3-execution-plan-analytics.md P3-M2: "تحليل الحركة ...
-    وبطيء/سريع الحركة"). Backed by idx_movements_branch_type_created
-    (branch_id, movement_type, created_at) — same half-open local-day window
-    convention as reporting_service.sales_report (P3-M1).
+    وبطيء/سريع الحركة"). Backed by ix_stock_movements_branch_type_day
+    (branch_id, movement_type, business_day) — the day the movement BELONGS to, recorded when it
+    was written, not a day derived from `created_at` at read time (20261229001300). A read-time
+    cast resolves against the connection's timezone, so correcting a pharmacy's zone re-files last
+    month's movements into another month; the stored day cannot be re-filed. Same rule as
+    reporting_service.sales_report (P3-M1), whose window is already the business day.
 
     Fast/slow volume is NET sold units (sale_out minus return_in). Slow movers are
     medications CURRENTLY IN STOCK at this branch
@@ -3505,10 +3508,13 @@ async def movement_report(
     distinct from items simply never stocked here at all.
     """
     _validate_range(date_from, date_to)
+    # BOTH BOUNDS ARE DATES, because the column they bound is a date. `date_to + 1 day` existed to
+    # make a timestamp comparison half-open; a DATE column needs no such trick, and `BETWEEN` on
+    # business_day is inclusive on both ends exactly as the caller's range is.
     p: dict[str, object] = {
         "b": branch_id,
         "f": date_from,
-        "t_excl": date_to + dt.timedelta(days=1),
+        "t": date_to,
     }
 
     # 1) Totals by movement type — the branch's full ledger vocabulary is
@@ -3518,7 +3524,7 @@ async def movement_report(
                 SELECT movement_type, COUNT(*) AS n, COALESCE(SUM(quantity_delta), 0) AS net_qty
                 FROM stock_movements
                 WHERE branch_id = :b AND NOT is_deleted
-                  AND created_at >= :f AND created_at < :t_excl
+                  AND business_day BETWEEN :f AND :t
                 GROUP BY movement_type
                 """).bindparams(**p))).all()
     by_type: dict[str, object] = {t: {"count": 0, "net_quantity": "0.000"} for t in _MOVEMENT_TYPES}
@@ -3540,7 +3546,7 @@ async def movement_report(
                 JOIN medications m ON m.id = b.medication_id
                 WHERE sm.branch_id = :b AND NOT sm.is_deleted AND NOT b.is_deleted
                   AND sm.movement_type IN ('sale_out', 'return_in')
-                  AND sm.created_at >= :f AND sm.created_at < :t_excl
+                  AND sm.business_day BETWEEN :f AND :t
                 GROUP BY b.medication_id, m.trade_name, m.trade_name_ar
                 HAVING SUM(-sm.quantity_delta) > 0
                 ORDER BY qty_sold DESC
@@ -3569,7 +3575,7 @@ async def movement_report(
                     JOIN medication_batches b ON b.id = sm.batch_id
                     WHERE sm.branch_id = :b AND NOT sm.is_deleted AND NOT b.is_deleted
                       AND sm.movement_type IN ('sale_out', 'return_in')
-                      AND sm.created_at >= :f AND sm.created_at < :t_excl
+                      AND sm.business_day BETWEEN :f AND :t
                     GROUP BY b.medication_id
                 ) sold ON sold.medication_id = bi.medication_id
                 WHERE bi.branch_id = :b AND NOT bi.is_deleted AND NOT m.is_deleted
@@ -3638,7 +3644,8 @@ async def expiry_waste_report(
     can NOT be read from SUM(quantity_delta) the way sale_out volume is in
     movement_report — that would always be zero. It is instead the swept
     batches' own stored `quantity x purchase_price`, joined from the movement
-    (which still carries an accurate created_at per batch) to the batch (which
+    (whose `business_day` is the day the write-off belongs to, recorded when it was written) to the
+    batch (which
     still carries the real quantity). The aggregation groups by batch_id BEFORE
     summing, so a batch with more than one expiry_writeoff movement in the
     range (a manual re-activation of an expired batch lets the next sweep
@@ -3665,10 +3672,10 @@ async def expiry_waste_report(
                     JOIN medication_batches b ON b.id = sm.batch_id
                     WHERE sm.branch_id = :b AND NOT sm.is_deleted AND NOT b.is_deleted
                       AND sm.movement_type = 'expiry_writeoff'
-                      AND sm.created_at >= :f AND sm.created_at < :t_excl
+                      AND sm.business_day BETWEEN :f AND :t
                     GROUP BY sm.batch_id
                 ) sub
-                """).bindparams(b=branch_id, f=date_from, t_excl=date_to + dt.timedelta(days=1)))
+                """).bindparams(b=branch_id, f=date_from, t=date_to))
     ).one()
 
     # Forward trend: ACTIVE stock's value by week-of-expiry over the same

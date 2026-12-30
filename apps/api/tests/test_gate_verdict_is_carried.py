@@ -141,9 +141,9 @@ def test_the_judge_waits_instead_of_naming_a_red_it_has_not_read(tmp_path: Path)
     """
     repo, head = _record_repo(tmp_path)
     block = _run_block(CI, "Wait for the gate's own run on this commit, then judge it")
-    assert "deadline=$(( $(date +%s) + 3300 ))" in block, (
-        "the step's deadline line moved: this test shortens it, and it must not stop doing so"
-    )
+    assert (
+        "deadline=$(( $(date +%s) + 3300 ))" in block
+    ), "the step's deadline line moved: this test shortens it, and it must not stop doing so"
     block = block.replace("deadline=$(( $(date +%s) + 3300 ))", "deadline=$(( $(date +%s) - 1 ))")
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -176,9 +176,9 @@ def test_the_judge_waits_instead_of_naming_a_red_it_has_not_read(tmp_path: Path)
         "the judge announced a red certificate for a sha that has none: the false cause it printed "
         f"on 30 Dec 2026, 31 minutes before the sweep it waited for finished. Output: {out}"
     )
-    assert "the wait ran out" in out or "no certificate yet" in out, (
-        f"the judge neither waited nor reported the wait: its output was {out}"
-    )
+    assert (
+        "the wait ran out" in out or "no certificate yet" in out
+    ), f"the judge neither waited nor reported the wait: its output was {out}"
 
 
 def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read_it(
@@ -226,9 +226,9 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
     out = proc.stdout + proc.stderr
     assert proc.returncode != 0, f"a refused pre-check did not fail the gate: {out}"
     assert "NOTHING IS RECORDED BY THIS RUN" in out, out
-    assert "state file: 219 green, 9 red" in out, (
-        f"the counts are gone again, so the log hides what the sweep measured: {out}"
-    )
+    assert (
+        "state file: 219 green, 9 red" in out
+    ), f"the counts are gone again, so the log hides what the sweep measured: {out}"
     assert "  api gate: 9 chunks are red" in out, f"the red chunk names are not in the log: {out}"
     assert "measured none of it" not in out, (
         "the sentence claims the loop did not run, which was false on the run it was written for "
@@ -241,6 +241,6 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
     )
     reds_re = re.compile(r"^api gate: (\d+) chunks are red: (.+)$")
     for line in out.splitlines():
-        assert not summary_re.match(line) and not reds_re.match(line), (
-            f"the line {line!r} is still parseable as this run's verdict"
-        )
+        assert not summary_re.match(line) and not reds_re.match(
+            line
+        ), f"the line {line!r} is still parseable as this run's verdict"

@@ -109,9 +109,9 @@ def test_the_committed_evidence_file_is_complete() -> None:
         return
     for record in raw["chunks"]:
         for field in ("tests", "passed", "seconds", "command", "database", "why"):
-            assert record.get(field), (
-                f"the committed record for {record.get('files')} has no {field}"
-            )
+            assert record.get(
+                field
+            ), f"the committed record for {record.get('files')} has no {field}"
         assert record["passed"] == record["tests"]
         # A command nobody can reproduce is the thing this whole day has been about not producing.
         assert "TEST_DATABASE_URL=" in record["command"]

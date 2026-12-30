@@ -102,9 +102,11 @@ async def test_the_export_carries_all_five_sides_and_reads_back(
 
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
-        assert set(workbook.sheetnames) == {SHEET_ITEMS, SHEET_INFO, SHEET_BALANCES}, (
-            workbook.sheetnames
-        )
+        assert set(workbook.sheetnames) == {
+            SHEET_ITEMS,
+            SHEET_INFO,
+            SHEET_BALANCES,
+        }, workbook.sheetnames
     finally:
         workbook.close()
     parsed = read_workbook(path)
@@ -143,9 +145,7 @@ async def test_the_exported_figures_are_the_recorded_ones(
         for side in state["sides"]
         if side.get("total_amount") is not None
     }
-    payload = await cutover_export.build_opening_balances_workbook(
-        db_session, branch_id=branch.id
-    )
+    payload = await cutover_export.build_opening_balances_workbook(db_session, branch_id=branch.id)
     path = tmp_path / "opening-balances-figures.xlsx"
     path.write_bytes(payload)
     exported = {r["Side"]: Decimal(r["Amount"]) for r in read_balances_sheet(path)}
@@ -193,9 +193,7 @@ async def test_the_export_imports_into_a_second_branch(
     from pharmaos_api.services.cutover_format import read_workbook
 
     await _record_five_sides(db_session, branch, actor)
-    payload = await cutover_export.build_opening_balances_workbook(
-        db_session, branch_id=branch.id
-    )
+    payload = await cutover_export.build_opening_balances_workbook(db_session, branch_id=branch.id)
     path = tmp_path / "opening-balances-into-second-branch.xlsx"
     path.write_bytes(payload)
 
@@ -224,9 +222,11 @@ async def test_the_export_imports_into_a_second_branch(
     # The three the row is about were recorded; the two party sides came in through their own
     # sheets, which this export does not carry, so the writer reports them as absent rather than
     # inventing them.
-    assert report.opening_balances["recorded"] == ["cash", "stock", "capital"], (
-        report.opening_balances
-    )
+    assert report.opening_balances["recorded"] == [
+        "cash",
+        "stock",
+        "capital",
+    ], report.opening_balances
     assert report.opening_balances["skipped_existing"] == 0, report.opening_balances
 
     state = await opening_balance_service.get_state(db_session, branch_id=second.id)
@@ -236,9 +236,9 @@ async def test_the_export_imports_into_a_second_branch(
     assert by_side["capital"]["state"] == "draft", by_side["capital"]
     assert Decimal(str(by_side["cash"]["total_amount"])) == Decimal("1000.00"), by_side["cash"]
     assert Decimal(str(by_side["stock"]["total_amount"])) == Decimal("4000.00"), by_side["stock"]
-    assert Decimal(str(by_side["capital"]["total_amount"])) == Decimal("5250.00"), (
-        by_side["capital"]
-    )
+    assert Decimal(str(by_side["capital"]["total_amount"])) == Decimal("5250.00"), by_side[
+        "capital"
+    ]
 
     # AND NOTHING REACHED A LEDGER: the row's whole point is that these are operational data, not
     # entries. The party sides of the second branch are untouched because the file carried none.

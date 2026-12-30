@@ -383,9 +383,9 @@ def test_the_workflow_does_not_rerun_the_gate_on_a_record_only_commit() -> None:
     push_block = workflow.split("  push:", 1)[1].split("  pull_request:", 1)[0]
     assert "'apps/api/**'" in push_block, "the push trigger must still fire on API code"
     assert "'!apps/api/scripts/gate-api-last-green.txt'" in push_block
-    assert "'!apps/api/scripts/gate-api-last-verdict.txt'" in push_block, (
-        "a verdict-only commit would trigger a run that writes another verdict commit - the loop"
-    )
+    assert (
+        "'!apps/api/scripts/gate-api-last-verdict.txt'" in push_block
+    ), "a verdict-only commit would trigger a run that writes another verdict commit - the loop"
     code = "\n".join(line for line in push_block.splitlines() if not line.strip().startswith("#"))
     assert "paths-ignore" not in code, (
         "GitHub forbids paths and paths-ignore on one event, and paths-ignore would skip whole "

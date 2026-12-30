@@ -274,8 +274,13 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
     day = pharmacy_today()
     session = await open_drawer(db_session, actor, branch.id, opening_float=Decimal("100.00"))
 
-    def insert(date: dt.date, *, amount: str, reversal_of: uuid.UUID | None = None,
-               cash_session_id: uuid.UUID | None = None) -> str:
+    def insert(
+        date: dt.date,
+        *,
+        amount: str,
+        reversal_of: uuid.UUID | None = None,
+        cash_session_id: uuid.UUID | None = None,
+    ) -> str:
         return (
             "INSERT INTO expenses"
             " (branch_id, expense_category_id, amount, currency_code, expense_date,"
@@ -359,9 +364,7 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
         await db_session.execute(
             text(
                 "SELECT COUNT(*) FROM expenses WHERE branch_id = :b AND expense_date = :d"
-            ).bindparams(
-                b=branch.id, d=open_day
-            )
+            ).bindparams(b=branch.id, d=open_day)
         )
     ).scalar_one()
     assert int(landed) == 1, landed

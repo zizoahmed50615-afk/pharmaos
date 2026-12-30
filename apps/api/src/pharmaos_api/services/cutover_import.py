@@ -958,6 +958,8 @@ async def _record_operational_openings(
         )
         recorded.append(row.side)
     return {"recorded": recorded, "skipped_existing": len(skipped), "skipped": skipped}
+
+
 async def _shelf_batches(
     session: Any, *, branch_id: Any, name_keys: list[str]
 ) -> dict[tuple[str, str, str], dict[str, object]]:

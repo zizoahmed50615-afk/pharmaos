@@ -453,16 +453,38 @@ push to a watched branch during that window makes the run refuse, correctly, wit
     SUPERSEDED  this run would have tested <sha>, which <tip> superseded on <branch> before the gate
     started; this run produces NO VERDICT and claims nothing
 
-and the run reads `failure` while nothing has been measured. Measured across 30 December 2026: 81
-`gate-image` runs were created, 43 ended `failure`, and 17 of those 43 were SUPERSEDED with no verdict
-(16 at the relevance job, 1 at claim time). 26 ended measured-and-red, which is a verdict. Six commits
-got a completed success.
+and the run reads `failure` while nothing has been measured.
 
-**The hole has a shape:** 8a14dfcd - "the two failures in the month-close sweep, and the manifest
-entry it was missing" - has never been measured in a container. Both of its completed runs refused
-(52767348758 at claim, 52767360806 at relevance) and its other two were cancelled by the concurrency
-group. Six more commits today had only cancelled runs: 063ccc59, 121be66e, 222413e7, 44c412d9,
-81c0a66d, b243e08a.
+**COUNTED, WITH THE QUERY BESIDE IT** - as counted at 14:43Z on 30 December 2026, from workflow
+`gate-image` (id 473090036),
+`GET /repos/zizoahmed50615-afk/pharmaos/actions/workflows/gate-image.yml/runs?created=>=2026-12-30T00:00:00Z&per_page=100`:
+
+| what                                       |                                                                                  count |
+| ------------------------------------------ | -------------------------------------------------------------------------------------: |
+| runs created                               |                                                                                     81 |
+| distinct commits with any gate run         |                                                                                     38 |
+| `success`                                  | 9 runs, 6 distinct commits: 1d61509d, 61960b10, 7c269c94, b71ccc4c, d94e46e3, fcde5930 |
+| `failure`                                  |                                                                                     45 |
+| ... of those, SUPERSEDED with no verdict   |                                          19 (17 at the relevance job, 2 at claim time) |
+| ... of those, measured-and-red (a verdict) |                                                     26 runs across 24 distinct commits |
+| `cancelled`                                |                                                                                     26 |
+| `in_progress`                              |                                                             1 (52769215121 on 17c35d9) |
+
+These numbers move while the day runs: a count written in prose is stale by the next push, which is why
+the query and the hour are above rather than a sentence asking to be trusted. An earlier version of
+this section said 43 failures; the API said 45 ten minutes later, and both were true when counted.
+
+**THE CANCELLED THIRD, NAMED.** 26 of the 81 runs were cancelled, and they are cancelled by the
+workflow's own concurrency group: a newer push to the same branch starts a run and cancels the older
+one for that branch, so a cancelled run is the price of pushing twice. **None of them hid a
+measurement**: checked one by one, no cancelled run has a completed gate job - every one is either
+cancelled at the job or has no gate job at all. A cancelled run is therefore not a lost verdict, it is
+a verdict that was never started, and it is the cheapest of the three ways to learn nothing.
+
+**THE SENTENCE FOR THE LAUNCH FILE, PRECISE:** on the six completed sweeps of 30 December 2026, chunk
+24 and chunk 207 were red every time; the commit that claims to fix them (8a14dfcd) has never been
+swept, and the first sweep that names it is 52769215121 on 17c35d9. "Fixed in 8a14dfcd" is not a
+statement any run has made.
 
 **WHY THEY WERE SUPERSEDED, from the commits rather than from memory** (each superseded run paired
 with the first commit pushed after it started): 13 of the 17 were superseded by a genuine product
@@ -501,3 +523,14 @@ repair for each class is different: a pin that does not resolve is re-measured a
 that exists; a ratchet with no `max` needs the number it governs named; a pinless ratchet is either
 given a pin or declared as a ratchet with no floor to reproduce. Until then the floors above are
 claims, and `check:ratchet-pins` says so on every push and every nightly rather than passing quietly.
+
+## The API gate's claim now records whether it was the tip when it claimed (fixed 30 December 2026)
+
+`apps/api/scripts/write_gate_claim.py` writes `sha`, `run_id`, `written_at`, `expires_at` - and, since
+30 December 2026, `tip_at_claim` and `tip_checked_at` beside them. Before that, a claim could not
+distinguish "claimed while this was the tip" from "claimed after the branch had moved", which is
+exactly the distinction a superseded sweep turns on: the run that refuses with SUPERSEDED refuses
+because it compared the tip at claim time, and until the claim recorded that comparison a reader had to
+take the refusal's word for it. This is a fix, not a fragility: it is written down here because the
+next person to read a claim file should know which fields can be trusted to answer that question, and
+because a field that answers "was this the tip" only started existing today.

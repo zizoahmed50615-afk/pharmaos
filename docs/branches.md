@@ -7,6 +7,13 @@
 > `curl -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/zizoahmed50615-afk/pharmaos/actions/workflows/gate-image.yml/dispatches -d '{"ref":"main","inputs":{"workers":"1"}}'`
 >
 > - and say so in the landing note. A dispatch of a sha that is not the tip ends itself in seconds.
+>
+> **And a second line, learned the hard way at 16:29 on 30 December 2026.** Artifact and documentation
+> commits go in BEFORE a dispatch, never during one. A docs-only commit (3dc6712, the frames commit)
+> landed while the design register was running for 17c35d9 and superseded it before a single quarter
+> started: the run reads `failure` and its verdict job printed "THIS RUN MEASURED NOTHING: superseded by
+> 3dc67128... before the quarters ran". The frames were worth landing; the timing cost the tip its
+> design verdict, and the verdict had to be re-run.
 
 Part 1, tasks ١.١ and ١.٣ of `docs/erp-plan-v5.md`: every branch's state in one table, the unique
 branches archived rather than deleted, and their names collected here. Nothing in this file is a

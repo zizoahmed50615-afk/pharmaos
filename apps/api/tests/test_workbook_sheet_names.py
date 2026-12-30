@@ -140,3 +140,110 @@ def test_the_screen_names_the_columns_the_importer_reads() -> None:
                 f"the setup screen does not name the required column {column!r}, which the "
                 f"importer reads. Screen text: {value!r}"
             )
+
+
+# --------------------------------------------------------------------------------------------------
+# THE PATH THE SCREEN ACTUALLY DRIVES. Everything above measures the staged pipeline's reader
+# (`catalog_workbook_import.read_workbook`), which is reachable only from the CLI. The pharmacist's
+# setup wizard uploads through `POST /catalog/import`, and that route had its own reader which took
+# `wb.worksheets[0]` - so the sentence on the screen ("the sheet must be named Items or
+# Inventory_Import") described a rule the product did not enforce on the only path a pharmacist
+# uses, and a workbook whose first sheet was a price list was read as items with no complaint. These
+# tests bind the route's reader to the same list, so the screen, the template, the export and both
+# readers answer "which sheet?" the same way.
+# --------------------------------------------------------------------------------------------------
+
+
+def _items_payload(sheet_names: list[str], *, name: str = "Paracetamol 500mg") -> bytes:
+    """A workbook with one sheet per name; the LAST one carries the real items header.
+
+    Every sheet before the last carries a header that is not the import format, so a reader that
+    falls back to the first worksheet fails loudly instead of passing by luck.
+    """
+    import io
+
+    from pharmaos_api.services.catalog_io_service import IMPORT_COLUMNS
+
+    workbook = Workbook()
+    default = workbook.active
+    workbook.remove(default)
+    for index, sheet_name in enumerate(sheet_names):
+        sheet = workbook.create_sheet(sheet_name)
+        if index == len(sheet_names) - 1:
+            sheet.append(list(IMPORT_COLUMNS))
+            sheet.append([name] + [""] * (len(IMPORT_COLUMNS) - 1))
+        else:
+            sheet.append(["Name", "Balance"])
+            sheet.append(["صيدلية النور", "1500"])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("sheet_name", ACCEPTED_ITEM_SHEETS)
+def test_the_pharmacys_route_reads_each_accepted_sheet_name(sheet_name: str) -> None:
+    """A file named the way the screen says is read - on the route the screen drives."""
+    from pharmaos_api.routers.catalog import _rows_from_xlsx_bytes
+
+    rows = _rows_from_xlsx_bytes(_items_payload([sheet_name]))
+
+    assert [row["trade_name_en"] for row in rows] == ["Paracetamol 500mg"], rows
+
+
+def test_the_pharmacys_route_refuses_a_workbook_with_neither_name() -> None:
+    """Neither accepted name is a refusal that names both, not a guess at the first sheet."""
+    from pharmaos_api.routers.catalog import _rows_from_xlsx_bytes
+
+    with pytest.raises(ValueError) as raised:
+        _rows_from_xlsx_bytes(_items_payload(["Suppliers"], name="x"))
+
+    message = str(raised.value)
+    for sheet in ACCEPTED_ITEM_SHEETS:
+        assert sheet in message, f"the refusal does not name {sheet!r} as accepted: {message!r}"
+    assert (
+        "Suppliers" in message
+    ), f"the refusal does not say which sheets the file actually has: {message!r}"
+
+
+def test_the_pharmacys_route_does_not_read_the_first_sheet_by_position() -> None:
+    """An instructions sheet in front of the items sheet is skipped, not imported as items."""
+    from pharmaos_api.routers.catalog import _rows_from_xlsx_bytes
+
+    rows = _rows_from_xlsx_bytes(_items_payload(["تعليمات", CUTOVER_ITEM_SHEET]))
+
+    assert [row["trade_name_en"] for row in rows] == ["Paracetamol 500mg"], rows
+
+
+def test_the_preference_order_is_the_one_module_and_it_wins_a_collision() -> None:
+    """A workbook carrying both names is read from `Inventory_Import`, on both readers."""
+    from pharmaos_api.routers.catalog import _rows_from_xlsx_bytes
+
+    rows = _rows_from_xlsx_bytes(
+        _items_payload([CUTOVER_ITEM_SHEET, PIPELINE_ITEM_SHEET], name="From The Pipeline Name")
+    )
+
+    assert [row["trade_name_en"] for row in rows] == ["From The Pipeline Name"], rows
+
+
+def test_the_template_the_screen_offers_carries_an_accepted_name() -> None:
+    """The file the product hands the pharmacist satisfies the rule the screen states.
+
+    The template's items sheet used to be called "القالب": the screen said one name and the
+    template carried another, and only the route's first-sheet fallback made the two meet.
+    """
+    import io
+
+    from openpyxl import load_workbook
+
+    from pharmaos_api.services.catalog_io_service import IMPORT_COLUMNS, build_import_template_xlsx
+
+    workbook = load_workbook(io.BytesIO(build_import_template_xlsx()), read_only=True)
+    chosen = next((n for n in ACCEPTED_ITEM_SHEETS if n in workbook.sheetnames), None)
+    assert chosen is not None, (
+        "the import template's sheets are "
+        f"{workbook.sheetnames}, none of which the importer accepts "
+        f"({', '.join(ACCEPTED_ITEM_SHEETS)}): a pharmacist who downloads the template and "
+        "uploads it back would be refused by the rule the screen states"
+    )
+    header = next(workbook[chosen].iter_rows(values_only=True))
+    assert [str(c).strip().lower() for c in header] == list(IMPORT_COLUMNS), header

@@ -41,6 +41,7 @@ from pharmaos_api.models import (
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.services import catalog_io_service as catalog_io
 from pharmaos_api.services import prescription_service, sales_service
+from pharmaos_api.services.workbook_sheets import PIPELINE_ITEM_SHEET
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_till_printers import _admin_login
 
@@ -136,6 +137,10 @@ async def branch(db_session: AsyncSession) -> Branch:
 def _xlsx(rows: list[dict[str, str]]) -> bytes:
     wb = openpyxl.Workbook()
     ws = wb.active
+    # THE NAME THE SETUP SCREEN ASKS FOR: the pharmacy's import route reads the items sheet by
+    # name, not by position, so a fixture with an anonymous sheet is a fixture that measures a
+    # rule the product does not have.
+    ws.title = PIPELINE_ITEM_SHEET
     ws.append(list(catalog_io._COLUMNS))  # noqa: SLF001 — the shared format contract
     for row in rows:
         ws.append([row.get(c, "") for c in catalog_io._COLUMNS])  # noqa: SLF001
@@ -187,7 +192,11 @@ async def test_template_shape(admin):
     assert r.status_code == 200, r.text
     assert r.headers["content-type"].startswith(XLSX_MIME)
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["القالب", "تعليمات"]
+    # THE ITEMS SHEET IS NAMED WHAT THE SETUP SCREEN TELLS A PHARMACIST TO NAME IT. The template is
+    # the file the screen hands out; a template whose items sheet carried another name only
+    # imported because the route read the first worksheet regardless (see
+    # tests/test_workbook_sheet_names.py).
+    assert wb.sheetnames == [PIPELINE_ITEM_SHEET, "تعليمات"]
     rows = list(wb.worksheets[0].iter_rows(values_only=True))
     assert [c.lower() for c in rows[0]] == list(catalog_io._COLUMNS)  # noqa: SLF001
     assert len(rows) == 1  # header only — nothing importable by accident
@@ -224,6 +233,9 @@ async def test_export_catalog_only_and_with_branch(admin, branch, db_session: As
     r = await client.get(EXPORT)
     assert r.status_code == 200, r.text
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    # AN EXPORTED FILE IS AN IMPORTABLE FILE: the items sheet carries a name the import route
+    # reads, so the round-trip does not depend on the sheet being first.
+    assert wb.sheetnames[0] == PIPELINE_ITEM_SHEET, wb.sheetnames
     rows = list(wb.worksheets[0].iter_rows(values_only=True))
     assert [c.lower() for c in rows[0]] == list(catalog_io._COLUMNS)  # noqa: SLF001
     med_row = next(x for x in rows[1:] if x[0] == med.trade_name)
@@ -1111,6 +1123,9 @@ async def test_import_legacy_headers_without_optional_columns(admin, branch):
 
     wb = openpyxl.Workbook()
     ws = wb.active
+    # The items sheet is named what the screen tells a pharmacist to name it: the route reads by
+    # name now, so an anonymous sheet is a file the product refuses (test_workbook_sheet_names.py).
+    ws.title = PIPELINE_ITEM_SHEET
     ws.append(legacy_cols)
     r_xlsx = _row(f"LegacyXlsx {uuid.uuid4().hex[:6]}", price_egp="5.00")
     ws.append([r_xlsx.get(c, "") for c in legacy_cols])

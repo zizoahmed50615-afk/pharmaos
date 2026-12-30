@@ -67,6 +67,7 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.services import audit_service, ddi_service, inventory_service, seed_service
+from pharmaos_api.services.workbook_sheets import PIPELINE_ITEM_SHEET
 from pharmaos_api.timeutil import pharmacy_today
 
 # The single source of truth for the file format — the template, the export and
@@ -247,7 +248,12 @@ async def export_catalog_xlsx(
     from openpyxl.cell import WriteOnlyCell
 
     wb = openpyxl.Workbook(write_only=True)
-    ws = wb.create_sheet("القالب")
+    # THE ITEMS SHEET CARRIES THE NAME THE SCREEN ASKS FOR. It used to be called "القالب", which the
+    # pharmacy's import route accepted only because that route read the first worksheet whatever it
+    # was called - the screen told the pharmacist one name and the product handed them another. The
+    # name is services/workbook_sheets.py's, so the file this function writes is the file the
+    # screen describes.
+    ws = wb.create_sheet(PIPELINE_ITEM_SHEET)
     ws.append(list(_COLUMNS))
 
     def _text_row(values: list[Any]) -> None:
@@ -319,7 +325,9 @@ def build_import_template_xlsx() -> bytes:
     import openpyxl
 
     wb = openpyxl.Workbook(write_only=True)
-    ws = wb.create_sheet("القالب")
+    # Same name as the template's items sheet: an exported file is an importable file, and the
+    # round-trip contract is measured through the same reader the pharmacist uses.
+    ws = wb.create_sheet(PIPELINE_ITEM_SHEET)
     ws.append(list(_COLUMNS))
 
     doc = wb.create_sheet("تعليمات")
@@ -328,7 +336,8 @@ def build_import_template_xlsx() -> bytes:
     doc.append(
         [
             "1",
-            "اكتب كل دواء في صف واحد ولا تغيّر أسماء الأعمدة الإنجليزية في الصف الأول ولا تحذفها.",
+            "الورقة المسماة Inventory_Import (أو Items) هي ورقة الأصناف، وأي ورقة باسم آخر لا تُقرأ."
+            " اكتب كل دواء في صف واحد ولا تغيّر أسماء الأعمدة الإنجليزية في الصف الأول ولا تحذفها.",
         ]
     )
     doc.append(

@@ -36,6 +36,7 @@ from pharmaos_api.services import (
 from pharmaos_api.services import catalog_io_service as catalog_io
 from pharmaos_api.services import catalog_service as svc
 from pharmaos_api.services.financial_redaction import FINANCIAL_PERMISSION
+from pharmaos_api.services.workbook_sheets import items_sheet_name, missing_items_sheet_message
 from pharmaos_api.timeutil import pharmacy_today
 from pharmaos_api.uploads import read_capped
 from pharmaos_api.validation_text import printable_text
@@ -887,13 +888,27 @@ _io_financial = Depends(require_permission(FINANCIAL_PERMISSION))
 
 
 def _rows_from_xlsx_bytes(raw: bytes) -> list[dict[str, str]]:
-    """Parse the FIRST worksheet (the template sheet — never the instructions
-    sheet). Excel datetime cells are normalized to ISO dates up front so the
-    service never sees '2027-05-31 00:00:00' strings."""
+    """Parse the ITEMS sheet, chosen by the names the setup screen tells a pharmacist to use.
+
+    NOT "THE FIRST WORKSHEET". That was the rule until 2026-12-30, and it made the screen's own
+    sentence false: it names `Items` or `Inventory_Import` as the sheet to use, while this parser
+    read whatever sheet came first - so the requirement was decoration on the screen, and a
+    workbook whose first sheet is a price list or a suppliers sheet was read as items with no
+    complaint. The names and the preference order come from services/workbook_sheets.py, the same
+    module the staged pipeline and the cutover format read, and a file carrying neither name is
+    refused with the names it should have used instead of being guessed at.
+
+    Excel datetime cells are normalized to ISO dates up front so the service never sees
+    '2027-05-31 00:00:00' strings."""
     import openpyxl
 
     wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
-    ws = wb.worksheets[0]
+    sheetnames = list(wb.sheetnames)
+    chosen = items_sheet_name(sheetnames)
+    if chosen is None:
+        wb.close()
+        raise ValueError(missing_items_sheet_message(sheetnames))
+    ws = wb[chosen]
     iterator = ws.iter_rows(values_only=True)
     header = [str(h).strip().lower() if h is not None else "" for h in next(iterator)]
     required = [

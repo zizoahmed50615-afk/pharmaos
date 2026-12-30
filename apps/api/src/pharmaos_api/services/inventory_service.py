@@ -2063,25 +2063,28 @@ async def shelf_stock_summary(session: AsyncSession) -> dict[str, int]:
 
     THE READINESS SCREEN'S QUESTION IS NOT "IS THERE A CATALOGUE". A pharmacy can import thirty
     thousand items and have nothing on a shelf the till can sell, and until 2026-12-29 the
-    first-run screen counted medication rows and called that ready. The setup wizard's importer
-    made that shape concrete: it wrote quantity, batch, expiry and shelf into
-    ``catalog_demo_stock``, which no inventory query reads, so the panel said ready over an
-    install where every sale would have been refused for want of stock.
+    first-run screen counted medication rows and called that ready. The shape it was written from
+    is gone: the wizard imports through ``POST /catalog/import``, which writes real batches
+    (quantity, batch, expiry through ``receive_batch``; the shelf on ``branch_inventory``), so
+    there is no second place a pharmacist's stock can land.
 
     The rule is NOT restated here. ``SELLABLE_BATCH_SQL`` is the till's own predicate (active,
     not deleted, not expired, quantity above what is held), and the packaging EXISTS is the same
     condition ``search_pos_catalog`` applies: an item with no sellable level cannot be priced or
     added to a line, so counting it as sellable stock would be the same lie one layer down.
 
-    Returns three counts, because "zero" has three different causes and the screen has to name
-    the right one:
+    Returns two counts, because "zero" has two different causes and the screen has to name the
+    right one:
 
     * ``sellable_items`` - items the till could add to a line today. Zero means not ready.
     * ``items_with_batches`` - items that have batch rows at all, sellable or not. This is what
       separates "nobody entered stock" from "stock exists but is expired or fully held".
-    * ``imported_but_invisible`` - rows sitting in ``catalog_demo_stock``, the table the wizard's
-      importer writes and no inventory query reads. Non-zero with ``sellable_items == 0`` is the
-      defect in one number: the import ran and the till cannot see what it imported.
+
+    NO THIRD COUNT FROM ``catalog_demo_stock``. This function used to read that table to report
+    ``imported_but_invisible`` - rows the demo importer wrote that no inventory query reads. That
+    made the readiness panel a reader of the one table the stock queries deliberately ignore, and
+    the population rule in ``tests/test_import_stock_population.py`` failed on it. The table is
+    the demo path's alone now, and nothing in the pharmacy's paths reads it.
     """
     today = pharmacy_today()
     row = (
@@ -2107,18 +2110,9 @@ async def shelf_stock_summary(session: AsyncSession) -> dict[str, int]:
             {"today": today},
         )
     ).one()
-    imported_but_invisible = 0
-    demo_table = (
-        await session.execute(text("SELECT to_regclass('public.catalog_demo_stock')"))
-    ).scalar()
-    if demo_table is not None:
-        imported_but_invisible = int(
-            (await session.execute(text("SELECT count(*) FROM catalog_demo_stock"))).scalar_one()
-        )
     return {
         "sellable_items": int(row[0]),
         "items_with_batches": int(row[1]),
-        "imported_but_invisible": imported_but_invisible,
     }
 
 

@@ -19,12 +19,12 @@ import {
   Select,
   Spinner,
 } from '@pharmaos/ui';
+import { BrandMarkMono } from '@/components/brand';
 import { LOYALTY_POINTS_PER_CURRENCY } from '@pharmaos/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
-import Image from 'next/image';
 import Link from 'next/link';
 
 import { BranchReadFailed } from '@/components/branch-read-failed';
@@ -6212,14 +6212,13 @@ export function PrintableReceipt({ receipt }: { receipt: InvoiceReceipt }) {
     // The paper's numbers are the stylesheet's: .receipt-print carries --receipt-* and
     // .receipt-sheet applies them, so this component names no colour, size or margin.
     <div className={`receipt-print receipt-sheet mx-auto ${width}`}>
-      <Image
-        src="/brand/pharmaos-mark-mono.svg"
-        alt="PharmaOS"
-        width={48}
-        height={48}
-        className="mx-auto mb-2"
-        unoptimized
-      />
+      {/* THE MARK IS INLINE, NOT AN <img>. Measured on the printed receipt: the browser's
+          broken-image placeholder sat where the logo belongs, with «urmaOS» beside it - the
+          absolute `/brand/...` URL does not resolve outside a served origin, so the one page a
+          pharmacy hands to a stranger printed a broken logo every time. `BrandMarkMono` is the
+          same artwork as inline SVG, one colour, no request: it prints from a file, from a
+          cached page and from a printer that never sees the network. */}
+      <BrandMarkMono className="mx-auto mb-2 size-12 text-print-ink" />
       <p className="text-lg font-bold">{receipt.pharmacy_name}</p>
       {branchLine(receipt) && <p>{branchLine(receipt)}</p>}
       {receipt.address && <p>{receipt.address}</p>}

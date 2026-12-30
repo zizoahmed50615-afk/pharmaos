@@ -45,8 +45,6 @@ DROP TRIGGER IF EXISTS trg_accounting_periods_no_delete ON accounting_periods;
 DROP FUNCTION IF EXISTS expenses_respect_the_closed_period();
 DROP FUNCTION IF EXISTS forbid_accounting_period_rewrite();
 
-DROP TABLE IF EXISTS accounting_periods;
-
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
@@ -54,3 +52,5 @@ BEGIN
     END IF;
 END;
 $$;
+
+DROP TABLE IF EXISTS accounting_periods;

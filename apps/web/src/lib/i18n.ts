@@ -1564,6 +1564,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'common.no_permission_title': 'صلاحية حسابك لا تسمح بهذا',
     'common.no_permission_body':
       'هذه الشاشة تحتاج صلاحية لا يملكها حسابك. اطلب من المالك أو المدير منحها لك. إعادة المحاولة لن تغيّر النتيجة.',
+    'common.print_no_sheet':
+      'هذه الشاشة لا تُطبع. ما يُطبع: إيصال البيع، وورقة الوصفة، وتقرير Z للوردية، وسجل الخصوصية من شاشة الخصوصية.',
     'common.unexpected_response':
       'تعذر عرض هذه الصفحة لأن رد الخادم لم يكن بالشكل المتوقع. أعد المحاولة، وإن تكرر الخطأ أبلغ المالك أو المدير بما كنت تفعله وقت ظهوره.',
     'date.today': 'اليوم',
@@ -6701,6 +6703,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'common.no_permission_title': 'Your account cannot open this',
     'common.no_permission_body':
       'This screen needs a permission your account does not have. Ask the owner or a manager to grant it. Retrying will not change the answer.',
+    'common.print_no_sheet':
+      'This screen does not print. What does: a sale receipt, a prescription sheet, a shift Z report, and the privacy record from the privacy screen.',
     'common.unexpected_response':
       "This page could not be drawn because the server's response was not the shape it expects. Try again, and if it keeps failing tell the owner or manager what you were doing when it happened.",
     'date.today': 'Today',

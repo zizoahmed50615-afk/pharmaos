@@ -313,6 +313,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <PageBoundary message={t('common.unexpected_response')} retryLabel={t('common.retry')}>
               {children}
             </PageBoundary>
+            {/* THE HONEST PRINTED PAGE. The print block hides every element and un-hides only the
+                printable sheets, so a screen that carries none prints a white page - which reads as
+                a printer fault, a paper fault or the pharmacist's own mistake, and says nothing.
+                This note is in the document on every screen and shown in print media only when the
+                page carries no sheet: one sentence naming what does print, instead of silence. */}
+            <p className="print-no-sheet" data-print-no-sheet="">
+              {t('common.print_no_sheet')}
+            </p>
           </main>
         </div>
       </div>

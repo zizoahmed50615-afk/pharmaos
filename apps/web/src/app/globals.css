@@ -1060,6 +1060,9 @@ input[type='date']::-webkit-calendar-picker-indicator {
    document at all, and in print media it is one of the few things that is. It is a sheet of its
    own rather than a state of the screen, because a record a person is entitled to on paper should
    not depend on which tab happens to be open when someone presses Ctrl+P. */
+.print-no-sheet {
+  display: none;
+}
 .privacy-print {
   display: none;
   color: var(--print-ink);
@@ -1123,8 +1126,20 @@ input[type='date']::-webkit-calendar-picker-indicator {
   .receipt-print,
   .receipt-print *,
   .privacy-print,
-  .privacy-print * {
+  .privacy-print *,
+  .print-no-sheet,
+  .print-no-sheet * {
     visibility: visible;
+  }
+  /* A PAGE WITH NO SHEET SAYS SO. Silence on paper is the one failure a pharmacist cannot read:
+     a white page looks like a printer fault, a paper fault or their own mistake. One sentence,
+     shown only when the page carries none of the three printable blocks. */
+  body:not(:has(.receipt-print)):not(:has(.till-z-print)):not(:has(.privacy-print))
+    .print-no-sheet {
+    display: block !important;
+    padding: 12mm 8mm;
+    font-size: 14px;
+    line-height: 1.8;
   }
   /* THE RECORD IS PAGINATED, SO IT FLOWS. The receipt is absolutely positioned because it is one
      short block that must sit at the top of a roll; a record can run past one page, and an
@@ -1132,6 +1147,9 @@ input[type='date']::-webkit-calendar-picker-indicator {
      other element is display:none below), so the sheet starts at the top of the paper by itself. */
   .privacy-print {
     display: block;
+    /* THE PAPER'S OWN MARGIN. The sheet ran edge to edge in the first A4 capture, which is not
+       something a person hands to anyone. */
+    padding: 10mm 8mm;
   }
   .receipt-print {
     display: block;
@@ -1149,9 +1167,9 @@ input[type='date']::-webkit-calendar-picker-indicator {
   body
     *:not(.receipt-print):not(.receipt-print *):not(.till-z-print):not(.till-z-print *):not(
       .privacy-print
-    ):not(.privacy-print *):not(:has(.receipt-print)):not(:has(.till-z-print)):not(
-      :has(.privacy-print)
-    ) {
+    ):not(.privacy-print *):not(.print-no-sheet):not(:has(.receipt-print)):not(
+      :has(.till-z-print)
+    ):not(:has(.privacy-print)):not(:has(.print-no-sheet)) {
     display: none !important;
   }
   html,

@@ -197,7 +197,15 @@ function Restore-Stopped($Stopped) {
         }
     }
     if ($Stopped.cluster -and (Test-Path -LiteralPath $pgCtl) -and -not (Test-ClusterRunning)) {
-        & $pgCtl -D $pgData -w -t 90 start -l $pgLog
+        # Start-Process, not `&`: this call is inside a function, and PowerShell gives a command in a
+        # function body a PIPE even when nothing captures it. pg_ctl exits, the postmaster it starts
+        # inherits the write end, and the call does not return until the database stops. That is
+        # exactly what hung the backup drill for fifteen minutes in run 52720413766 - and this is the
+        # rollback path of an upgrade, which runs when something has already gone wrong.
+        $pgStartOut = Join-Path $data 'logs\upgrade-pg-start.out.log'
+        $pgStartErr = Join-Path $data 'logs\upgrade-pg-start.err.log'
+        Start-Process -FilePath $pgCtl -ArgumentList @('-D', $pgData, '-w', '-t', '90', 'start', '-l', $pgLog) `
+            -WindowStyle Hidden -Wait -RedirectStandardOutput $pgStartOut -RedirectStandardError $pgStartErr | Out-Null
     }
     # The record is cleared once the restore has been attempted, so the watchdog
     # does not start a second API on top of the one just brought back. If nothing

@@ -105,28 +105,46 @@ powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1
 
 ## قاعدة عند تشغيل أمر أصلي من سكربت (اقرأها قبل ما تكتب سطر `& $exe`)
 
-**ممنوع تعمل pipe على أمر بيسيب عملية شغالة وراه.** لو كتبت `$out = & $exe ... 2>&1` أو `& $exe | Out-Null`
-على `pg_ctl start` أو `pg_ctl stop` أو `pharmaos-api backup restore` — أو أي أمر بيبدأ خدمة أو عملية ويتسيب
-شغالة — العملية الابن بتورث طرف الكتابة في الـpipe، والـpipe ما بيقفلش أبداً، والسكربت يستنى للأبد. العلامة
-المميزة: الخطوة تقعد من غير أي إخراج لحد ما الـtimeout يقتلها، وآخر سطر في اللوج هو الأمر اللي قبلها.
+**ممنوع تاخد إخراج أمر أصلي في pipe، وممنوع تشغّله جوه function.** لو كتبت `$out = & $exe ... 2>&1` أو
+`& $exe | Out-Null` — أو حتى `& $exe` لوحده **جوه function** — على `pg_ctl start` أو `pg_ctl stop` أو
+`pharmaos-api backup restore` أو `device-init` أو أي أمر بيبدأ خدمة أو عملية ويتسيب شغالة، العملية الابن
+بتورث طرف الكتابة في الـpipe، والـpipe ما بيقفلش أبداً، والسكربت يستنى للأبد. العلامة المميزة: الخطوة تقعد
+من غير أي إخراج لحد ما الـtimeout يقتلها، وآخر سطر في اللوج هو الأمر اللي قبلها.
 
-الطريقتان المسموحتان، وموجودتان في الشجرة:
+**والجزء اللي مش بديهي، وهو اللي ضيّع تشغيل رابع:** `& $exe` على مستوى السكربت بيدّي الابن الـconsole،
+لكن **جوه function** PowerShell بيدّي الابن pipe — حتى لو مفيش `|` مكتوب ولا متغير بياخد الناتج — لأن ناتج
+الـfunction لازم يكون قابل للتجميع. `pg_ctl` بيخرج، والـpostmaster اللي بدأه بيفضل ماسك طرف الكتابة،
+فالاستدعاء ما بيرجعش غير لما الداتابيز تقف، أي أبداً. الدليل: التشغيل 52720413766 كان مفيهوش pipe ولا
+`2>&1` ولا capture في الملف كله، وبرضه علّق خمسة عشر دقيقة على `& $pgCtl start` جوه helper — ونفس السطر
+على مستوى السكربت في 52701657885 خلّص في ثواني.
 
-1. **بلا أي إعادة توجيه** — `& $pgCtl -D $PgData start -l $PgLog` ثم اقرأ `$LASTEXITCODE` (كما في
-   `install-steps.ps1` عند إيقاف الـpostmaster سابق).
-2. **`Start-Process` مع `-RedirectStandardOutput` إلى ملف** — كما في `Invoke-RehearsalProcess` في
-   `launch-rehearsal.ps1`، وهي الطريقة اللي تصلح لما محتاج الإخراج فعلاً.
+الطريقة الآمنة الوحيدة اللي بتشتغل في أي مكان (جوه function أو برّاها):
 
-اللي حصل فعلاً: `installer/verify/Test-BackupRestore.ps1` عمل pipe على `pg_ctl start` (في 91ab940)،
-فالتشغيل 52706507726 قعد خمسة عشر دقيقة على أول خطوة وما وصلش للنسخ الاحتياطي أصلاً. وبعدها بـ`device-init`
-في 52713423190، نفس الحكاية بشكل تاني.
+```powershell
+$proc = Start-Process -FilePath $exe -ArgumentList @('device-init') -NoNewWindow -Wait -PassThru `
+    -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+$code = $proc.ExitCode
+Get-Content -LiteralPath $outFile | ForEach-Object { Write-Host ('  | ' + $_) }
+```
 
-**والقاعدة دي مش تعليق في README.** `installer/verify/Assert-NoNativeCapture.ps1` بيقرأ كل ملف `.ps1`
-تحت `installer\` ويفشل على `2>&1` أو `$x = & $exe` أو pipe على أمر أصلي — وبيشتغل في
-`till-gateway-windows.yml` قبل أي خطوة تانية، مع self-test بيثبت إنه بيعرف يبقى أحمر. الاستثناءات
-المسموحة (git، python، `--version`، `caddy validate`، `export-key`) مكتوبة في الملف نفسه بقصد، وأي أمر
-مش منها بيفشل الجيت حتى لو شكله آمن. لو محتاج إخراج أمر فعلاً: `Start-Process -RedirectStandardOutput`
-إلى ملف، واقرأ الملف.
+الابن بياخد **ملفات** مش pipe، فمفيش حاجة ممكن تتعلّق. وده اللي `installer/verify/Test-BackupRestore.ps1`
+بقى بيعمله في كل أمر (دالة `Invoke-Logged`)، وهو نفس اللي `Invoke-RehearsalProcess` في
+`launch-rehearsal.ps1` بيعمله.
+
+البديل التاني مسموح بشرط واحد: **على مستوى السكربت، من غير أي إعادة توجيه ولا pipe** —
+`& $pgCtl -D $PgData start -l $PgLog` ثم اقرأ `$LASTEXITCODE` (زي `install-steps.ps1`). لو السطر ده
+اتنقل جوه function، بيرجع يعلّق.
+
+اللي حصل فعلاً، أربع تشغيلات، كلها في الهارنس ومفيش واحدة فيهم عن النسخ الاحتياطي نفسه:
+`52701657885` (stderr دخل الـpipe تحت `Stop`، فضاع سبب الفشل)، `52706507726` (`& $pgCtl start | Out-Null`)،
+`52713423190` (`device-init` جوه helper)، `52720413766` (`& $pgCtl start` جوه helper، من غير أي pipe).
+
+**والقاعدة دي مش تعليق في README.** `installer/verify/Assert-NoNativeCapture.ps1` بيقرأ الـsyntax tree
+لكل ملف `.ps1` تحت `installer\` ويفشل على أربع أشكال: `2>&1`، وقيمة متخزنة في متغير، وpipe على أمر أصلي،
+وأمر أصلي جوه function — وبيشتغل في `till-gateway-windows.yml` قبل أي خطوة تانية، مع self-test بيثبت إنه
+بيعرف يبقى أحمر (12 حالة). الاستثناءات المسموحة (git، python، node، tar، icacls، `--version`،
+`caddy validate`، `pg_isready`، `export-key`، `powershell -File`) مكتوبة في الملف نفسه بقصد، وأي أمر مش
+منها بيفشل الجيت حتى لو شكله آمن.
 
 ## حدود معروفة
 

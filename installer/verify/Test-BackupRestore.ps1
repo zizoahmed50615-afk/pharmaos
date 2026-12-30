@@ -42,16 +42,39 @@ function Ok($text) { Write-Host "PASS  $text" }
 # it. This drill takes the simplest form of it: every command writes straight to the job log, the exit
 # code comes from $LASTEXITCODE, and anything the script needs to know about the RESULT is read from
 # the filesystem rather than parsed out of a stream.
-# The exit code comes back through a script-scoped variable rather than as a return value, because a
-# return value would mean the caller CAPTURES the function's output - and capturing output is the pipe
-# this file exists not to use. Called without assignment, the command's output goes straight to the
-# job log, where an operator reads it anyway.
+# EVERY COMMAND GOES THROUGH Start-Process WITH ITS OUTPUT TO FILES, AND THE REASON IS RUN 52720413766.
+# That run had no pipe, no 2>&1 and no captured output anywhere in this file, and it still hung for
+# fifteen minutes - on `pg_ctl start`, which is where the postmaster is born. The line was
+# `& $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)` INSIDE A FUNCTION.
+#
+# The lesson the earlier three runs did not teach: `& $exe` is not the same thing at script scope and
+# inside a function. At script scope PowerShell hands the child the console; inside a function it gives
+# it a PIPE, because the function's output has to be collectable. pg_ctl exits, the postmaster it
+# started inherits the write end of that pipe, and PowerShell's read never sees EOF - so the call
+# returns only when the database stops, which is never. Run 52701657885 got past this exact line only
+# because it was at script scope there.
+#
+# Start-Process with -RedirectStandardOutput/-RedirectStandardError hands the child FILES. No pipe
+# exists to be held open, so nothing a child does can block the call. The files are printed to the job
+# log after the process exits, which is why the log still reads like a transcript.
 $script:LastCode = 0
-function Invoke-Checked {
-    param([string]$Exe, [string[]]$Arguments = @())
-    $ErrorActionPreference = 'Continue'
-    & $Exe @Arguments
-    $script:LastCode = $LASTEXITCODE
+$script:LastOut = ''
+$script:LastErr = ''
+function Invoke-Logged {
+    param([string]$Exe, [string[]]$Arguments = @(), [string]$Tag = 'cmd')
+    $out = Join-Path $DataDir ("logs\drill-" + $Tag + ".out.log")
+    $err = Join-Path $DataDir ("logs\drill-" + $Tag + ".err.log")
+    $quoted = @($Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } })
+    $proc = Start-Process -FilePath $Exe -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
+        -RedirectStandardOutput $out -RedirectStandardError $err
+    foreach ($file in @($out, $err)) {
+        if (Test-Path -LiteralPath $file) {
+            Get-Content -LiteralPath $file | ForEach-Object { Say ('  | ' + $_) }
+        }
+    }
+    $script:LastOut = $out
+    $script:LastErr = $err
+    $script:LastCode = $proc.ExitCode
 }
 
 $Root = if ($InstallRoot) { $InstallRoot } else { Join-Path $env:ProgramFiles 'PharmaOS' }
@@ -75,32 +98,32 @@ Get-Process pharmaos-api -ErrorAction SilentlyContinue | Stop-Process -Force -Er
 
 # ---------------------------------------------------------------- 1. a device with a schema
 Say "=== 1. provision, start, migrate ==="
-Invoke-Checked $ApiExe @('device-init')
+Invoke-Logged -Exe $ApiExe -Arguments @('device-init') -Tag 'device-init'
 $deviceInit = $script:LastCode
 if ($deviceInit -ne 0 -and $deviceInit -ne 1) { Fail "device-init exited $deviceInit" }
 if (-not (Test-Path -LiteralPath (Join-Path $PgData 'PG_VERSION'))) { Fail "no cluster after device-init" }
 
 $pgCtl = Join-Path $PgBin 'pg_ctl.exe'
-Invoke-Checked $pgCtl @('-D', $PgData, 'status')
+Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, 'status') -Tag 'pg-status'
 $status = $script:LastCode
 if ($status -ne 0) {
-    $started = Invoke-Checked $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)
+    Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog) -Tag 'pg-start'
+    $started = $script:LastCode
     if ($started -ne 0) { Fail "pg_ctl start exited $started (log: $PgLog)" }
 }
-Invoke-Checked (Join-Path $PgBin 'pg_isready.exe') @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10')
+Invoke-Logged -Exe (Join-Path $PgBin 'pg_isready.exe') -Arguments @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10') -Tag 'pg-isready'
 $ready = $script:LastCode
 if ($ready -ne 0) { Fail "the cluster does not answer pg_isready on $PgPort" }
 Ok "the cluster is running on $PgPort"
 
-Invoke-Checked $ApiExe @('migrate')
+Invoke-Logged -Exe $ApiExe -Arguments @('migrate') -Tag 'migrate'
 $migrate = $script:LastCode
 if ($migrate -ne 0) { Fail "migrate exited $migrate" }
-# The preflight's JSON is the one output the script must read, and it is written to a FILE so that
-# reading it needs no pipe: the CLI prints to stdout, so it is captured by the caller's own redirect.
-$preflightJson = Join-Path $DataDir 'logs\drill-preflight.json'
-& $ApiExe migrate --preflight-only > $preflightJson
-if ($LASTEXITCODE -ne 0) { Fail "migrate --preflight-only exited $LASTEXITCODE" }
-$preflight = Get-Content -LiteralPath $preflightJson -Raw | ConvertFrom-Json
+# The preflight's JSON is the one output the script must read, and it is a FILE: Start-Process wrote
+# the command's stdout there, so reading it needs neither a pipe nor a captured return value.
+Invoke-Logged -Exe $ApiExe -Arguments @('migrate', '--preflight-only') -Tag 'preflight'
+if ($script:LastCode -ne 0) { Fail "migrate --preflight-only exited $script:LastCode" }
+$preflight = Get-Content -LiteralPath $script:LastOut -Raw | ConvertFrom-Json
 if (-not $preflight.database_reachable) { Fail "the database is not reachable after migrate" }
 $appliedBefore = [int]$preflight.applied_count
 if ($appliedBefore -le 0) { Fail "the schema holds no migrations (applied_count=$appliedBefore)" }
@@ -113,13 +136,13 @@ Say "=== 2. write data through the product ==="
 $bytes = New-Object byte[] 18
 [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:PHARMAOS_ADMIN_PASSWORD = 'Drill' + ([Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', '') + '!Aa1'
-Invoke-Checked $ApiExe @('bootstrap-admin', '--username', 'drill-owner', '--full-name', 'Backup Drill')
+Invoke-Logged -Exe $ApiExe -Arguments @('bootstrap-admin', '--username', 'drill-owner', '--full-name', 'Backup Drill') -Tag 'bootstrap-admin'
 $admin = $script:LastCode
 if ($admin -ne 0) { Say "  (bootstrap-admin exited $admin - a device may already have an owner)" }
-Invoke-Checked $ApiExe @('bootstrap-branch', '--name', 'Backup-Drill')
+Invoke-Logged -Exe $ApiExe -Arguments @('bootstrap-branch', '--name', 'Backup-Drill') -Tag 'bootstrap-branch'
 $branch = $script:LastCode
 if ($branch -ne 0) { Say "  (bootstrap-branch exited $branch - the branch may already exist)" }
-Invoke-Checked $ApiExe @('skeleton-demo-data')
+Invoke-Logged -Exe $ApiExe -Arguments @('skeleton-demo-data') -Tag 'demo-data'
 $demo = $script:LastCode
 if ($demo -ne 0) { Say "  (skeleton-demo-data exited $demo)" }
 Remove-Item Env:PHARMAOS_ADMIN_PASSWORD -ErrorAction SilentlyContinue
@@ -130,7 +153,7 @@ Say "=== 3. backup create ==="
 # read from the filesystem, not parsed out of a stream.
 $backupDir = Join-Path $DataDir 'backups'
 $before = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.pharmaos-backup' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-Invoke-Checked $ApiExe @('backup', 'create')
+Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'create') -Tag 'backup-create'
 $backup = $script:LastCode
 if ($backup -ne 0) { Fail "backup create exited $backup; the CLI's own reason is above (it prints 'backup failed: <reason>' to stderr)" }
 $after = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.pharmaos-backup' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
@@ -145,31 +168,31 @@ Ok "an encrypted backup exists ($backupFile, $backupSize bytes)"
 Say "=== 4. backup restore (staging -> verify -> promote) ==="
 # The restore replaces the live cluster, so the server this script started is stopped first; the
 # command brings the promoted cluster up itself.
-Invoke-Checked $pgCtl @('-D', $PgData, '-m', 'fast', '-w', 'stop')
+Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, '-m', 'fast', '-w', 'stop') -Tag 'pg-stop'
 $stopped = $script:LastCode
 if ($stopped -ne 0) { Say "  (pg_ctl stop exited $stopped - continuing; the restore stops it itself)" }
-Invoke-Checked $ApiExe @('backup', 'restore', '--file', $backupFile, '--pgdata', $PgData,
-    '--live-port', "$PgPort", '--staging-port', "$StagingPort")
+Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'restore', '--file', $backupFile, '--pgdata', $PgData,
+    '--live-port', "$PgPort", '--staging-port', "$StagingPort") -Tag 'restore'
 $restore = $script:LastCode
 if ($restore -ne 0) { Fail "backup restore exited $restore" }
 Ok "the restore promoted and verified"
 
 # ---------------------------------------------------------------- 5. the data came back
 Say "=== 5. the restored data is the data that was written ==="
-Invoke-Checked $pgCtl @('-D', $PgData, 'status')
+Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, 'status') -Tag 'pg-status-after'
 $status2 = $script:LastCode
 if ($status2 -ne 0) {
-    $restarted = Invoke-Checked $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)
+    Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog) -Tag 'pg-start-after'
+    $restarted = $script:LastCode
     if ($restarted -ne 0) { Fail "the promoted cluster did not start (log: $PgLog)" }
 }
-Invoke-Checked (Join-Path $PgBin 'pg_isready.exe') @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10')
+Invoke-Logged -Exe (Join-Path $PgBin 'pg_isready.exe') -Arguments @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10') -Tag 'pg-isready-after'
 $ready2 = $script:LastCode
 if ($ready2 -ne 0) { Fail "the promoted cluster does not answer pg_isready" }
 
-$afterJson = Join-Path $DataDir 'logs\drill-preflight-after.json'
-& $ApiExe migrate --preflight-only > $afterJson
-if ($LASTEXITCODE -ne 0) { Fail "migrate --preflight-only exited $LASTEXITCODE after the restore" }
-$after = Get-Content -LiteralPath $afterJson -Raw | ConvertFrom-Json
+Invoke-Logged -Exe $ApiExe -Arguments @('migrate', '--preflight-only') -Tag 'preflight-after'
+if ($script:LastCode -ne 0) { Fail "migrate --preflight-only exited $script:LastCode after the restore" }
+$after = Get-Content -LiteralPath $script:LastOut -Raw | ConvertFrom-Json
 $appliedAfter = [int]$after.applied_count
 if ($appliedAfter -ne $appliedBefore) {
     Fail "the restored schema is not the schema that was backed up (before=$appliedBefore, after=$appliedAfter)"
@@ -179,7 +202,7 @@ Ok "the schema came back (applied=$appliedAfter, was $appliedBefore)"
 # The branch is the marker: it was written by the product before the backup, and the product is the
 # thing that says whether it is still there. bootstrap-branch refuses a second first-branch, which is
 # the signal that the row survived; a device that lost its data would create it happily.
-Invoke-Checked $ApiExe @('bootstrap-branch', '--name', 'Backup-Drill')
+Invoke-Logged -Exe $ApiExe -Arguments @('bootstrap-branch', '--name', 'Backup-Drill') -Tag 'bootstrap-branch-again'
 $branchAgain = $script:LastCode
 if ($branchAgain -eq 0) {
     Fail "the branch written before the backup is gone: the product created it again after the restore"

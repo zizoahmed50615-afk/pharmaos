@@ -1,4 +1,4 @@
--- 20261230000300 — a closed period takes no new expense, and an unclosed month says so
+-- 20261230000400 — a closed period takes no new expense, and an unclosed month says so
 --
 -- Part 5, row 5.3. THE STATE THIS FIXES: the tree has no period at all. There is a DAY lock —
 -- `cashier_service.document_day_is_closed` refuses a new expense into a day whose drawer was

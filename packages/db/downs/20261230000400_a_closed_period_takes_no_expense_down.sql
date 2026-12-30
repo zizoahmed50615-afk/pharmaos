@@ -1,4 +1,4 @@
--- Manual inverse for 20261230000300 (a closed period takes no expense).
+-- Manual inverse for 20261230000400 (a closed period takes no expense).
 --
 -- THE JUDGEMENT, because this one is not symmetrical with the other downs in this directory.
 -- Dropping the table destroys the record of which months were signed, who signed them and when -
@@ -10,7 +10,7 @@
 --
 --     BEGIN;
 --     SET LOCAL pharmaos.allow_guard_reversal = 'yes';
---     \i packages/db/downs/20261230000300_a_closed_period_takes_no_expense_down.sql
+--     \i packages/db/downs/20261230000400_a_closed_period_takes_no_expense_down.sql
 --     COMMIT;
 
 DO $$

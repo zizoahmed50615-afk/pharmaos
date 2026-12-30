@@ -65,7 +65,7 @@ class Expense(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
 
 
 class AccountingPeriod(Base):
-    """One branch's calendar month, and whether somebody signed it (20261230000300).
+    """One branch's calendar month, and whether somebody signed it (20261230000400).
 
     Part 5, row 5.3. A drawer closes every night; a month closes when a figure is read and
     reported. This table is the second kind, and it is a record rather than a setting: the span

@@ -118,10 +118,9 @@ BINDINGS: dict[str, dict[str, object]] = {
     "5": {
         "file": "part-5.json",
         "requires": [
-            "test_a_new_expense_carries_a_number_from_the_one_rule",
-            "test_a_deleted_invoice_never_reissues_its_number",
-        ],
-    },
+            "test_every_document_number_is_allocated_by_the_one_numbering_function",
+            "test_the_supplier_statement_matches_the_ledger_to_the_piastre",
+        ],    },
     "10": {
         "file": "part-10.json",
         "requires": [
@@ -160,7 +159,15 @@ PROOFS: dict[str, list[str]] = {
         "tests/test_input_vat_is_captured.py",
     ],
     "5": [
+        # The numbering test now allocates EVERY kind in numbering.py's own map, including the
+        # three row 5.2 names (EXPENSE, CASH_MOVEMENT, SUPPLIER_PAYMENT) that no proof ever ran.
         "tests/test_numbering_idempotency.py",
+        # The statement the exit condition names by word, read as rows and compared to the ledger
+        # to the piastre - not to another SUM.
+        "tests/test_statements_match_the_ledger.py",
+        # The ageing the exit condition also names, and the opening balances it depends on.
+        "tests/test_debt_ageing.py",
+        "tests/test_opening_balances.py",
         "tests/test_supplier_documents_m12.py",
         "tests/test_receivables_documents_m12.py",
         "tests/test_profit_documents_m12.py",

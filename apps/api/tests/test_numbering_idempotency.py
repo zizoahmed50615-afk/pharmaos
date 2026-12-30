@@ -181,7 +181,24 @@ async def test_every_document_number_is_allocated_by_the_one_numbering_function(
     ]
     await db_session.commit()
 
-    assert [doc_type for doc_type, _ in calls] == [
+    helper_calls = list(calls)
+
+    # EVERY KIND THE MAP DECLARES, not the three that happened to have helpers. The test said
+    # "every document number" and checked three, which is the defect it exists to catch: EXPENSE,
+    # CASH_MOVEMENT and SUPPLIER_PAYMENT - the three Part 5's own row 5.2 names - were never
+    # allocated by a proof at all.
+    allocated: dict[str, str] = {}
+    for doc_type in sorted(numbering._SOURCES):
+        allocated[doc_type] = await numbering.next_number(
+            db_session, branch_id=branch.id, doc_type=doc_type
+        )
+    await db_session.commit()
+    today = pharmacy_today().strftime("%Y%m%d")
+    for doc_type, number in allocated.items():
+        prefix = numbering._SOURCES[doc_type][0]
+        assert number.startswith(f"{prefix}-{today}-"), (doc_type, number)
+    assert set(allocated) == set(numbering._SOURCES)
+    assert [doc_type for doc_type, _ in helper_calls] == [
         numbering.RETURN,
         numbering.PURCHASE_ORDER,
         numbering.INVOICE,

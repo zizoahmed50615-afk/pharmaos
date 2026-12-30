@@ -351,7 +351,7 @@ async def test_a_bounced_cheque_leaves_the_order_owed_again(
     after = await settlement()
     assert after["settled"] == "0.00", "the orders list still counts a reversed payment as paid"
     assert after["outstanding"] == "250.00"
-    assert after["state"] == "unpaid", (
-        "the orders list reads paid after the cheque bounced, so the operator pays twice"
-    )
+    assert (
+        after["state"] == "unpaid"
+    ), "the orders list reads paid after the cheque bounced, so the operator pays twice"
     assert await _balance(db_session, supplier.id) == Decimal("250.00")

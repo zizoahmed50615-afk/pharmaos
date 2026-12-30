@@ -455,15 +455,19 @@ async def reverse_payment(
         )
 
     payment = (
-        await session.execute(
-            text(
-                "SELECT id, branch_id, supplier_id, entry_type, amount, method"
-                " FROM supplier_ledger_entries"
-                " WHERE id = :i AND NOT is_deleted"
-                " FOR UPDATE"
-            ).bindparams(i=entry_id)
+        (
+            await session.execute(
+                text(
+                    "SELECT id, branch_id, supplier_id, entry_type, amount, method"
+                    " FROM supplier_ledger_entries"
+                    " WHERE id = :i AND NOT is_deleted"
+                    " FOR UPDATE"
+                ).bindparams(i=entry_id)
+            )
         )
-    ).mappings().one_or_none()
+        .mappings()
+        .one_or_none()
+    )
     if payment is None or str(payment["supplier_id"]) != str(supplier_id):
         # The supplier in the path and the row's own supplier have to agree: a reversal addressed to
         # the wrong supplier would move another distributor's balance.

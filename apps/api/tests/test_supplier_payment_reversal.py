@@ -501,9 +501,10 @@ async def test_the_backfill_fills_the_pointer_once_and_is_idempotent(
     first_run = [await db_session.execute(text(statement)) for statement in statements]
     # The first run has work to do, and each statement has to say so. Without this the second-run
     # assertion below could pass over a backfill that never matched anything at all.
-    assert [r.rowcount for r in first_run] == [1, 1], (
-        f"the first run matched {[r.rowcount for r in first_run]} row(s), not one per statement"
-    )
+    assert [r.rowcount for r in first_run] == [
+        1,
+        1,
+    ], f"the first run matched {[r.rowcount for r in first_run]} row(s), not one per statement"
 
     row = (
         await db_session.execute(

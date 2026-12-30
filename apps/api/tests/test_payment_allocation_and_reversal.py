@@ -229,9 +229,9 @@ async def test_reversing_a_collection_is_a_movement_and_the_original_stays(
     ).one()
     assert reason_row[0] == "العميل لم يحوّل فعلاً", "the reversal row does not carry its reason"
     assert reason_row[1] == "العميل لم يحوّل فعلاً", "the reversal row lost its note"
-    assert reason_row[0] == reason_row[1], (
-        "reversal_reason and note disagree about why the money went back"
-    )
+    assert (
+        reason_row[0] == reason_row[1]
+    ), "reversal_reason and note disagree about why the money went back"
 
     payload = await receivables_service.ageing(db_session, customer_id=customer.id)
     assert Decimal(payload["outstanding_total"]) == Decimal(payload["balance"]) == Decimal("120.00")

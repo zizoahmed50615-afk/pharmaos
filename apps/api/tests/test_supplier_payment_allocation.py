@@ -121,9 +121,9 @@ async def test_a_payment_settles_its_own_branch_not_the_older_debt_next_door(
     await db_session.commit()
 
     theirs = await _settlement(db_session, next_door.id, supplier.id)
-    assert theirs["state"] == "unpaid", (
-        "the payment taken in branch A settled the branch next door's older debt"
-    )
+    assert (
+        theirs["state"] == "unpaid"
+    ), "the payment taken in branch A settled the branch next door's older debt"
     assert theirs["settled"] == "0.00"
     assert theirs["outstanding"] == "250.00"
 
@@ -142,9 +142,9 @@ async def test_a_payment_settles_its_own_branch_not_the_older_debt_next_door(
             ).bindparams(s=supplier.id)
         )
     ).all()
-    assert [str(row[0]) for row in allocations] == [str(mine)], (
-        "the payment did not record which order it settles"
-    )
+    assert [str(row[0]) for row in allocations] == [
+        str(mine)
+    ], "the payment did not record which order it settles"
     assert str(allocations[0][1]) == str(branch.id)
     assert str(allocations[0][2]) == str(branch.id)
     assert Decimal(str(allocations[0][3])) == Decimal("250.00")

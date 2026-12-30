@@ -23,6 +23,8 @@
 import {
   Badge,
   Button,
+  buttonVariants,
+  cn,
   Card,
   CardContent,
   CardHeader,
@@ -227,16 +229,21 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
           <div className="flex flex-wrap gap-2">
             {/* A LINK, NOT A BUTTON: the API answers a document, so the browser must navigate to
                 it. A Button with an onClick that fetched the file would have to buffer a person's
-                whole record in memory and invent a filename. */}
+                whole record in memory and invent a filename.
+                AND THE LINK WEARS THE BUTTON'S OWN RECIPE rather than a hand-written fill: the
+                classes come from `buttonVariants`, which is where the design system defines what a
+                primary action looks like (and which token carries text on it). Two hand-picked
+                classes - `bg-accent` and `text-accent-ink` - were not tokens at all, so the screen
+                failed check:tokens and the contrast sweep had nothing to measure. */}
             <a
-              className="inline-flex h-9 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-ink"
+              className={cn(buttonVariants({ variant: 'primary' }), 'inline-flex items-center')}
               href={subjectAccessExportUrl(subject.id, 'csv')}
               download
             >
               {t('privacy.export_csv')}
             </a>
             <a
-              className="inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium text-ink"
+              className={cn(buttonVariants({ variant: 'outline' }), 'inline-flex items-center')}
               href={subjectAccessExportUrl(subject.id, 'json')}
               download
             >

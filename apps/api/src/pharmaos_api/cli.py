@@ -1727,30 +1727,23 @@ def _setup_complete() -> int:
 
 
 async def _postgres_settings_async(assert_expected: bool) -> int:
-    """Print and optionally assert the PostgreSQL durability contract."""
-    import asyncpg
+    """Print and optionally assert the PostgreSQL durability contract.
 
-    from pharmaos_api.config import get_settings
+    The contract itself, the decision and the operator's refusal sentence live in
+    pharmaos_api/postgres_contract.py, because the API's startup runs the same check before the boot
+    migrations: one implementation, so the CLI, the smoke test and a pharmacy's first start cannot
+    drift into saying different things about the same server.
+    """
+    from pharmaos_api import postgres_contract
+    from pharmaos_api.config import default_data_dir, get_settings
 
-    expected = {
-        "wal_level": "replica",
-        "synchronous_commit": "on",
-        "fsync": "on",
-        "full_page_writes": "on",
-    }
-    conn = await asyncpg.connect(
-        get_settings().resolved_database_url, server_settings=session_server_settings()
-    )
-    try:
-        actual = {
-            name: str(await conn.fetchval("SELECT current_setting($1)", name)) for name in expected
-        }
-    finally:
-        await conn.close()
-    print(_json.dumps({"actual": actual, "expected": expected}, indent=2))
-    mismatches = {k: (actual[k], v) for k, v in expected.items() if actual[k] != v}
-    if assert_expected and mismatches:
-        print(f"postgres durability contract FAILED: {mismatches}", file=sys.stderr)
+    actual = await postgres_contract.read(get_settings().resolved_database_url)
+    print(_json.dumps({"actual": actual, "expected": postgres_contract.EXPECTED}, indent=2))
+    if not assert_expected:
+        return 0
+    reason = postgres_contract.refusal(actual, default_data_dir() / "pgdata" / "postgresql.conf")
+    if reason is not None:
+        print(reason, file=sys.stderr)
         return 3
     return 0
 

@@ -548,7 +548,11 @@
   "test_wave3_arabic_search.py",
   "test_workbook_sheet_names.py",
   "test_writeoff_never_sellable_m12.py",
-  "test_z_report_vat_m12.py"
+  "test_z_report_vat_m12.py",
+  "test_maintenance_gate_during_restore.py",
+  "test_restore_refuses_a_running_api.py",
+  "test_restore_staging_port.py",
+  "test_postgres_contract.py"
  ],
  "chunks": [
   [
@@ -594,7 +598,10 @@
    "licensing/test_the_clock_correction_window.py"
   ],
   [
-   "licensing/test_a_restore_gets_back_to_selling.py"
+   "licensing/test_a_restore_gets_back_to_selling.py",
+   "test_maintenance_gate_during_restore.py",
+   "test_restore_refuses_a_running_api.py",
+   "test_restore_staging_port.py"
   ],
   [
    "licensing/test_clock_inside_tolerance_is_not_a_verdict.py",
@@ -961,7 +968,8 @@
    "test_mobile_api.py",
    "test_mobile_app_version.py",
    "test_mobile_auth.py",
-   "test_mobile_client_contract.py"
+   "test_mobile_client_contract.py",
+   "test_postgres_contract.py"
   ],
   [
    "test_mobile_error_map.py",

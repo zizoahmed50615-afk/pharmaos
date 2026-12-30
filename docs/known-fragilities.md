@@ -464,6 +464,16 @@ entry it was missing" - has never been measured in a container. Both of its comp
 group. Six more commits today had only cancelled runs: 063ccc59, 121be66e, 222413e7, 44c412d9,
 81c0a66d, b243e08a.
 
+**WHY THEY WERE SUPERSEDED, from the commits rather than from memory** (each superseded run paired
+with the first commit pushed after it started): 13 of the 17 were superseded by a genuine product
+commit - a UI fix, a cutover feature, a merge of a ten-commit lane, a copy rewrite, a test. One was
+superseded by a docs-only commit (`c5891c1`, "docs(part8): the switch-day runbook"), two by
+gate/tooling commits (`fcde593` "fix(gates): a red sweep names its reds where the recorder can read
+them", `2db8283` the installer's UTF-8 BOM), and one by a mixed copy-register reader change. So
+batching the docs and tooling commits would have saved at most three of the seventeen: the cause is the
+commit cadence against a 33-to-51-minute sweep, not the size of the commits. That is why the answer is
+the quiesce rule and not a batching habit.
+
 **The rule for a certification, in one sentence:** a certification is not a commit, it is the last
 commit - quiesce the branch, dispatch the gate on the tip, and do not count any commit whose run was
 superseded or cancelled as measured, whatever the landing note says.

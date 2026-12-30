@@ -1,5 +1,13 @@
 # The branches, what each one holds, and who writes it
 
+> **Two lines before you land a web-only commit.** A push touching only `apps/web` starts **no**
+> container sweep: `gate-image.yml` is the only workflow with a path filter and `apps/web` is not in
+> it. What measures it instead is `ci.yml` and `design-gates.yml`, both filterless. If the commit
+> needs a container measurement, dispatch it -
+> `curl -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/zizoahmed50615-afk/pharmaos/actions/workflows/gate-image.yml/dispatches -d '{"ref":"main","inputs":{"workers":"1"}}'`
+>
+> - and say so in the landing note. A dispatch of a sha that is not the tip ends itself in seconds.
+
 Part 1, tasks ١.١ and ١.٣ of `docs/erp-plan-v5.md`: every branch's state in one table, the unique
 branches archived rather than deleted, and their names collected here. Nothing in this file is a
 branch decision to put to the owner.
@@ -9,17 +17,17 @@ and `git rev-list --count` in both directions. **Nine heads**, not four: the lan
 created after the first version of this file, which is exactly why it now carries a timestamp and a
 measurement rather than a count in prose.
 
-| branch | head | kind | ahead of `plan-execution` | behind it | last commit |
-| --- | --- | --- | --- | --- | --- |
-| `main` | `2cc4cc8` | integration target: receives `plan-execution` by fast-forward only | 0 | 48 | 2026-12-29, "fix(gates): a browser that will not attach is not a failing page" |
-| `plan-execution` | `9fba6da` | **the work branch**, and the only one that lands on `main` | 0 | 0 | 2026-12-30, "docs: the branch inventory..." |
-| `part0-gates` | `ff44235` | lane branch: the gate plumbing (concurrency groups, register, verdict jobs) | 4 | 1 | 2026-12-30, "fix(register): the run-nowhere list names..." |
-| `part2-install-import` | `6e6c967` | lane branch: Part 2, install and import | 2 | 6 | 2026-12-30, "test(api): the staged pipeline's workbook..." |
-| `part3-one-number-for-money` | `d08305b` | lane branch: Part 3, one number for money | 2 | 0 | 2026-12-30, "feat(purchases): input VAT is captured at..." |
-| `part6-installer-machine` | `b307586` | lane branch: Part 6, the installer on another machine | 5 | 6 | 2026-12-30, "docs(ddi): the gate is not a build-time c..." |
-| `api-gate-record` | `7ec549d` | record branch, written by CI | 4 | 48 | 2026-12-29, "chore(gates): the API gate claims 9fba6da..." |
-| `contrast-record` | `3b0322d` | record branch, written by CI | 13 | 57 | 2026-12-29, "chore(gates): the contrast repeat verdict..." |
-| `release-record` | `04644e1` | record branch, written by CI | 3 | 6 | 2026-12-29, "chore(gates): the release record for 9fba..." |
+| branch                       | head      | kind                                                                        | ahead of `plan-execution` | behind it | last commit                                                                    |
+| ---------------------------- | --------- | --------------------------------------------------------------------------- | ------------------------- | --------- | ------------------------------------------------------------------------------ |
+| `main`                       | `2cc4cc8` | integration target: receives `plan-execution` by fast-forward only          | 0                         | 48        | 2026-12-29, "fix(gates): a browser that will not attach is not a failing page" |
+| `plan-execution`             | `9fba6da` | **the work branch**, and the only one that lands on `main`                  | 0                         | 0         | 2026-12-30, "docs: the branch inventory..."                                    |
+| `part0-gates`                | `ff44235` | lane branch: the gate plumbing (concurrency groups, register, verdict jobs) | 4                         | 1         | 2026-12-30, "fix(register): the run-nowhere list names..."                     |
+| `part2-install-import`       | `6e6c967` | lane branch: Part 2, install and import                                     | 2                         | 6         | 2026-12-30, "test(api): the staged pipeline's workbook..."                     |
+| `part3-one-number-for-money` | `d08305b` | lane branch: Part 3, one number for money                                   | 2                         | 0         | 2026-12-30, "feat(purchases): input VAT is captured at..."                     |
+| `part6-installer-machine`    | `b307586` | lane branch: Part 6, the installer on another machine                       | 5                         | 6         | 2026-12-30, "docs(ddi): the gate is not a build-time c..."                     |
+| `api-gate-record`            | `7ec549d` | record branch, written by CI                                                | 4                         | 48        | 2026-12-29, "chore(gates): the API gate claims 9fba6da..."                     |
+| `contrast-record`            | `3b0322d` | record branch, written by CI                                                | 13                        | 57        | 2026-12-29, "chore(gates): the contrast repeat verdict..."                     |
+| `release-record`             | `04644e1` | record branch, written by CI                                                | 3                         | 6         | 2026-12-29, "chore(gates): the release record for 9fba..."                     |
 
 No branch is abandoned and none is deleted. The lane branches are work in progress off
 `plan-execution`; each lands through the execution lane rather than being pushed to `plan-execution`

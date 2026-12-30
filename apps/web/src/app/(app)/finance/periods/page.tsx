@@ -135,7 +135,7 @@ export default function PeriodsPage() {
           <Label htmlFor="period-branch">{t('periods.branch')}</Label>
           <select
             id="period-branch"
-            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+            className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
             value={branchId}
             onChange={(e) => setBranchId(e.target.value)}
           >
@@ -164,7 +164,7 @@ export default function PeriodsPage() {
             {unclosed.length === 0 ? (
               <p className="mt-4 text-sm text-ink-muted">{t('periods.unclosed_none')}</p>
             ) : (
-              <ul className="mt-4 divide-y divide-line">
+              <ul className="mt-4 divide-y divide-border">
                 {unclosed.map((p) => (
                   <li
                     key={p.period_start}
@@ -199,7 +199,7 @@ export default function PeriodsPage() {
                     <th className="py-2 text-start">{t('periods.action')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-border">
                   {periods.map((p) => (
                     <tr key={p.period_start}>
                       <td className="py-2 tabular-nums">{monthLabel(p.period_start)}</td>

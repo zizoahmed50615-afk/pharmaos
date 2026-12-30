@@ -256,18 +256,20 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
 ) -> None:  # type: ignore[no-untyped-def]
     """Written STRAIGHT TO THE TABLE, with no service in the path.
 
-    THE DEFECT THIS WAS WRITTEN FROM, measured 30 Dec 2026: the month rule was doubled - service plus
-    `trg_expenses_respect_the_closed_period` - and the day rule was service only, so a write path that
-    never loaded `expense_service` could date an expense into a day whose drawer was counted and whose
-    totals were reported, while the same row inside a signed month was refused by the database. The
-    argument for doubling one applies to the other verbatim; the migration beside this test says so.
+    THE DEFECT THIS WAS WRITTEN FROM, measured 30 Dec 2026: the month rule was doubled -
+    service plus `trg_expenses_respect_the_closed_period` - and the day rule was service
+    only, so a write path that never loaded `expense_service` could date an expense into a
+    day whose drawer was counted and whose totals were reported, while the same row inside a
+    signed month was refused by the database. The argument for doubling one applies to the
+    other verbatim; the migration beside this test says so.
 
     Three outcomes, because a guard proved only from the refusing side is a guard that might refuse
     everything: refused on a closed day, ACCEPTED on an open one, and ACCEPTED for a reversal on a
     closed day - the exemption is part of the rule, not an accident of the test.
     """
     # TODAY, because a drawer opens on the pharmacy's today. The order matters and it is the whole
-    # point: the original expense is written while the drawer is OPEN, then the drawer is counted and
+    # point: the original expense is written while the drawer is OPEN, then the drawer is
+    # counted and
     # closed, and only then is the closed day asked to take a row it did not have.
     day = pharmacy_today()
     session = await open_drawer(db_session, actor, branch.id, opening_float=Decimal("100.00"))
@@ -280,7 +282,8 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
             "  payment_method, created_by, reverses_expense_id, cash_session_id, reversal_reason)"
             " VALUES (:b, :c, CAST(:a AS NUMERIC), 'EGP', :d, 'cash', :u,"
             "         CAST(:r AS uuid), CAST(:s AS uuid),"
-            "         CASE WHEN CAST(:r AS uuid) IS NULL THEN NULL ELSE 'corrected for the test' END)"
+            "         CASE WHEN CAST(:r AS uuid) IS NULL THEN NULL"
+            " ELSE 'corrected for the test' END)"
         )
 
     params = {"b": branch.id, "c": category.id, "u": actor.id}
@@ -288,7 +291,9 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
     # THE ORIGINAL, WRITTEN BEFORE THE CLOSE. A guard that also refused this would be refusing a row
     # that was legitimately there, so the ordering is part of what the test proves.
     await db_session.execute(
-        text(insert(day, amount="10.00")).bindparams(**params, d=day, r=None, s=session.id, a="10.00")
+        text(insert(day, amount="10.00")).bindparams(
+            **params, d=day, r=None, s=session.id, a="10.00"
+        )
     )
     await db_session.commit()
     original = (
@@ -315,13 +320,16 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
     savepoint = await db_session.begin_nested()
     with pytest.raises(DBAPIError) as closed_day:
         await db_session.execute(
-            text(insert(day, amount="10.00")).bindparams(**params, d=day, r=None, s=session.id, a="10.00")
+            text(insert(day, amount="10.00")).bindparams(
+                **params, d=day, r=None, s=session.id, a="10.00"
+            )
         )
     assert "is closed" in str(closed_day.value), closed_day.value
     await savepoint.rollback()
 
-    # 2) THE REVERSAL IS EXEMPT ON THAT SAME CLOSED DAY - it carries the original's own date, branch,
-    #    currency, category, method and drawer on purpose, and it is the only row a closed day accepts.
+    # 2) THE REVERSAL IS EXEMPT ON THAT SAME CLOSED DAY - it carries the original's own
+    #    date, branch, currency, category, method and drawer on purpose, and it is the only
+    #    row a closed day accepts.
     await db_session.execute(
         text(insert(day, amount="-10.00", reversal_of=original)).bindparams(
             **params, d=day, r=original, s=session.id, a="-10.00"
@@ -342,12 +350,16 @@ async def test_the_database_refuses_a_closed_day_the_way_it_refuses_a_closed_mon
     #    Without this the guard could be refusing every insert and the test would pass on (1) alone.
     open_day = day + dt.timedelta(days=1)
     await db_session.execute(
-        text(insert(open_day, amount="10.00")).bindparams(**params, d=open_day, r=None, s=None, a="10.00")
+        text(insert(open_day, amount="10.00")).bindparams(
+            **params, d=open_day, r=None, s=None, a="10.00"
+        )
     )
     await db_session.commit()
     landed = (
         await db_session.execute(
-            text("SELECT COUNT(*) FROM expenses WHERE branch_id = :b AND expense_date = :d").bindparams(
+            text(
+                "SELECT COUNT(*) FROM expenses WHERE branch_id = :b AND expense_date = :d"
+            ).bindparams(
                 b=branch.id, d=open_day
             )
         )

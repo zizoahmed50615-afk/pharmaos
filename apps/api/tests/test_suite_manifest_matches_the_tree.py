@@ -1,8 +1,11 @@
 """The recorded suite manifest names the suite that is actually on disk.
 
 `tests/suite-manifest.json` is what `scripts/run-suite-manifest.sh` runs, chunk by
-chunk, and resumes after a kill. It is generated (`--write`) and then committed, which
-means it is a recorded fact about the tree that nothing re-checks. On 2026-12-17 it
+chunk, and resumes after a kill. It is HAND-MAINTAINED: `--write` refuses (exit 78)
+because a manifest is a measured budget and the script cannot time the suite, so a new
+test file is added to it by hand, in the chunk that holds files of similar cost, and
+this test is what proves the hand edit was complete. Without that, the file is a
+recorded fact about the tree that nothing re-checks. On 2026-12-17 it
 listed 213 files while the tree held 234: twenty-one test files that the resumable
 runner would never execute, with no line anywhere saying so. A test that never runs
 is indistinguishable from a test that passes, and this file is the reason the other
@@ -60,7 +63,9 @@ def test_the_manifest_lists_exactly_the_suite() -> None:
     detail = (
         f"on disk but not in the manifest: {missing_from_manifest}; "
         f"in the manifest but not on disk: {stale_in_manifest}. "
-        "Regenerate with `bash apps/api/scripts/run-suite-manifest.sh --write`."
+        "Add the missing ones to tests/suite-manifest.json by hand, in the chunk that holds "
+        "files of similar cost, and delete the stale ones: run-suite-manifest.sh --write "
+        "refuses to partition without timings (exit 78), and that refusal is correct."
     )
     assert not missing_from_manifest and not stale_in_manifest, detail
     # AND EVERY FILE IT LISTS IS IN A CHUNK, IN THE SAME TEST.

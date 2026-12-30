@@ -26,7 +26,13 @@ async def test_a_normal_request_is_refused_while_a_restore_is_active(client) -> 
     assert response.status_code == 503
     body = response.json()
     assert body["success"] is False
-    assert body["error"]["code"] == ErrorCode.MAINTENANCE_ACTIVE.value
+    # ErrorCode is a plain class of string constants, not an enum: MAINTENANCE_ACTIVE is
+    # already "E-BKP-005" and a ".value" on it raises AttributeError before the comparison
+    # runs. That is how this line failed on 59830d7 - the 503 and success:false above it had
+    # already passed, so the gate refused and the assertion that names the code never ran.
+    # The same trap is written down in tests/licensing/test_login_confinement_payload.py,
+    # which pins the identical mistake in the product.
+    assert body["error"]["code"] == ErrorCode.MAINTENANCE_ACTIVE
     assert response.headers["retry-after"] == "5"
 
 

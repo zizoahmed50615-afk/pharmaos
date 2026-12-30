@@ -1,4 +1,4 @@
-# Assert-NoNativeCapture.ps1 — the capture class, held shut by a machine instead of a comment.
+﻿# Assert-NoNativeCapture.ps1 — the capture class, held shut by a machine instead of a comment.
 #
 # WHY THIS FILE EXISTS, AND WHY IT IS WRITTEN AGAINST THE SYNTAX TREE. Four hosted runs of the backup
 # drill failed, and every one of them was the same defect wearing a different face: PowerShell gives a

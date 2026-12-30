@@ -1,4 +1,4 @@
-# Test-BackupRestore.ps1 - does a backup made on THIS machine restore on THIS machine?
+﻿# Test-BackupRestore.ps1 - does a backup made on THIS machine restore on THIS machine?
 #
 # WHY THIS EXISTS, AND WHAT IT IS NOT. `installer-windows.yml` is the gate that drives a backup, a
 # restore into a fresh database and the arithmetic that proves the restored data is the data that was

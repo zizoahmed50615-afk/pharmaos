@@ -58,7 +58,10 @@
     "/stocktake": "stocktake",
     "/system-health": "health",
     "/tills": "tills",
-    "/users": "users"
+    "/users": "users",
+    "/finance/periods": {
+      "unreachable": "no harness page yet: the periods screen reads the period list, the reading and the close/reopen endpoints, and each needs its own fixture state before a frame of it means anything. Named here rather than left out of the population - a route in neither column is a screen nothing has ever looked at."
+    }
   },
   "harness_only": [
     "receipt",

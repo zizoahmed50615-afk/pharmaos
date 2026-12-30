@@ -11,7 +11,13 @@ WHAT THIS SERVICE OWNS, and what it deliberately does not:
   month cannot be signed while a shift in it is still counting.
 * `reopen_period` makes a signed month writable again, and requires a reason. The database refuses
   a reopen with no reason; this refuses it earlier with a sentence a person can act on.
-* `period_is_closed` is the question every write path asks before it dates a row.
+* `period_is_closed` is the question the EXPENSE write path asks before it dates a row, and
+  the only one that asks it today. The other documents a person can date - a sale, a
+  purchase, a supplier payment, a drawer movement - are dated by the day rule (3.7) and by
+  `pharmacy_today()` in their own services, and the ledger (part 11, M5) extends this same
+  table to them. Until it does, this lock covers the document 5.3 names. The sentence here
+  says that much and no more, because a docstring that claims a guard the tree does not have
+  is the defect this whole row exists to remove.
 * `unclosed_past_periods` is the answer to "is this lock decoration?" - it names every ended month
   that holds expenses and was never signed. A lock nobody uses is invisible; this makes it visible.
 
@@ -29,8 +35,10 @@ from typing import TypedDict
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import AccountingPeriod, User
+from pharmaos_api.services import audit_service
 
 
 def month_span(day: dt.date) -> tuple[dt.date, dt.date]:
@@ -119,6 +127,22 @@ async def close_period(
     period.closed_by = actor.id
     period.updated_by = actor.id
     await session.flush()
+    # THE ACT, IN THE TRAIL, not only the state of the row. The period row says a month is closed
+    # and who signed it; the audit line says when the act happened and is read by the same trail as
+    # every other money decision. A period row is a record of a period, not of the act.
+    await audit_service.record(
+        session,
+        AuditAction.PERIOD_CLOSED,
+        actor=actor,
+        branch_id=branch_id,
+        entity_type="accounting_period",
+        entity_id=period.id,
+        metadata={
+            "period_start": start.isoformat(),
+            "period_end": end.isoformat(),
+            "closed_at": period.closed_at.isoformat(),
+        },
+    )
     return period
 
 
@@ -147,6 +171,21 @@ async def reopen_period(
     period.reopen_reason = reason.strip()[:500]
     period.updated_by = actor.id
     await session.flush()
+    # A reopen is the decision that a figure somebody reported may change again, and the reason is
+    # the document for it. It belongs in the trail beside every other money decision.
+    await audit_service.record(
+        session,
+        AuditAction.PERIOD_REOPENED,
+        actor=actor,
+        branch_id=period.branch_id,
+        entity_type="accounting_period",
+        entity_id=period.id,
+        metadata={
+            "period_start": period.period_start.isoformat(),
+            "period_end": period.period_end.isoformat(),
+            "reopen_reason": period.reopen_reason,
+        },
+    )
     return period
 
 

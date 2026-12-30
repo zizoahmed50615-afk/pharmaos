@@ -148,6 +148,8 @@ class AuditAction:
     # correction - which reverses the original and books a new row - left the reversal as the only
     # record that anything had moved. `expense.corrected` carries the amounts on BOTH sides, because
     # "corrected" without before and after is a sentence a manager cannot check.
+    PERIOD_CLOSED = "period.closed"
+    PERIOD_REOPENED = "period.reopened"
     EXPENSE_CREATED = "expense.created"
     EXPENSE_CORRECTED = "expense.corrected"
     EXPENSE_DELETED = "expense.deleted"

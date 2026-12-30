@@ -27,6 +27,12 @@ from pharmaos_api.timeutil import pharmacy_today
 router = APIRouter(prefix="/api/v1", tags=["finance"])
 
 _finance = Depends(require_permission("finance.expenses"))
+# CLOSING AND REOPENING A MONTH IS ITS OWN ACT (20261230009000). `finance.expenses` is what a
+# bookkeeper holds - it lets somebody record what was spent. `finance.periods` is the month
+# signature, and it is separate so a pharmacy can give one without the other: the person who
+# enters the expenses is not necessarily the person who signs the month they add up to.
+# Everything else on this router stays behind `finance.expenses`.
+_periods = Depends(require_permission("finance.periods"))
 
 _PAYMENT_METHOD_PATTERN = "^(cash|card|bank_transfer)$"
 
@@ -357,10 +363,11 @@ async def delete_expense(
 
 # ---- The period screen (plan ٥.٣) ----
 #
-# The same permission as the rest of the finance domain (`finance.expenses`): CLAUDE.md does not
-# split this domain into tiers, and inventing a `finance.periods` here would put a second gate in
-# front of one screen. What a cashier may do with a month is decided by that permission, not by
-# this file.
+# READING a month is the same permission as the rest of the finance domain (`finance.expenses`):
+# anybody who can record what was spent can see what the month adds up to. SIGNING it is a second
+# tier, `finance.periods`, added in 20261230009000 - the tier this comment used to argue against,
+# and the argument stopped being true the moment the permission existed. A bookkeeper records
+# expenses; a manager signs the month. A cashier holds neither.
 
 
 class MonthReading(TypedDict):
@@ -485,7 +492,7 @@ async def close_period(
     request: Request,
     session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
-    _: None = _finance,
+    _: None = _periods,
 ) -> dict[str, object]:
     enforce_csrf(request)
     day = dt.date(body.year, body.month, 1)
@@ -528,7 +535,7 @@ async def reopen_period(
     request: Request,
     session: AsyncSession = Depends(get_session, scope="function"),
     user: User = Depends(get_current_user),
-    _: None = _finance,
+    _: None = _periods,
 ) -> dict[str, object]:
     enforce_csrf(request)
     period = await session.get(AccountingPeriod, period_id)

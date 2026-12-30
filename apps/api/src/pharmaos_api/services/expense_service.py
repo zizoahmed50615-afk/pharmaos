@@ -35,6 +35,7 @@ from pharmaos_api.services import (
     numbering,
     period_service,
 )
+from pharmaos_api.timeutil import pharmacy_today
 
 MAX_PAGE_SIZE = 100
 PAYMENT_METHODS = frozenset({"cash", "card", "bank_transfer"})
@@ -381,9 +382,19 @@ async def reverse_expense(
     enforced in the database by expenses_reversal_paired(), so this function is not
     the only thing holding the pair together.
 
-    A cash expense's reversal is money back INTO the drawer that paid it, so it keeps
-    that session and is not re-checked against the live balance: a reversal can only
-    raise a drawer, and the session it belongs to may already be closed.
+    A REVERSAL IS DATED IN THE OPEN PERIOD WHEN THE ROW IT CORRECTS IS IN A CLOSED ONE
+    (plan 5.3, 20261230009000). The closed month's total is what somebody signed, and it
+    stays that: the correction lands in the open month, which then carries both the
+    reversal and the replacement. While the original's month is still open, the reversal
+    keeps the original's own date and drawer, so a correction inside one open month still
+    nets to zero where it was booked.
+
+    A cash expense's reversal is money back INTO a drawer, and cash that comes back has
+    to go into a drawer that is open, because that is where the money physically is. So a
+    cash reversal of a row in a closed month names the actor's OPEN drawer and is refused,
+    with a sentence naming what is missing, when there is none. Linking it to the closed
+    shift instead would leave that shift's frozen `expected_cash` and its live
+    recomputation permanently disagreeing by the reversal.
     """
     if expense.reverses_expense_id is not None:
         raise ApiError(
@@ -406,6 +417,47 @@ async def reverse_expense(
 
     # A REVERSAL IS A DOCUMENT TOO (20261229000800): the paper that takes money back has to be
     # quotable, and reusing the original's number would make one number point at two rows.
+    # WHERE THE CORRECTION LANDS. A row in a closed month is corrected in the OPEN month:
+    # the signed month's total never moves again. A row in an open month keeps its own date
+    # and drawer, which is the behaviour every existing correction already relies on.
+    original_month_is_closed = await period_service.period_is_closed(
+        session, branch_id=expense.branch_id, day=expense.expense_date
+    )
+    reversal_date = expense.expense_date
+    reversal_session_id = expense.cash_session_id
+    if original_month_is_closed:
+        reversal_date = pharmacy_today()
+        if await period_service.period_is_closed(
+            session, branch_id=expense.branch_id, day=reversal_date
+        ):
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message=(
+                    "This expense sits in a closed month, so its reversal has to be dated in an "
+                    f"open one, and {reversal_date:%Y-%m} is closed as well. Reopen that month "
+                    "first (finance > periods > reopen, with a reason), then reverse this expense."
+                ),
+            )
+        if expense.payment_method == "cash" and expense.cash_session_id is not None:
+            open_drawer = await cashier_service.get_open_session(
+                session, branch_id=expense.branch_id, cashier_id=actor.id
+            )
+            if open_drawer is None:
+                raise ApiError(
+                    ErrorCode.VALIDATION_FAILED,
+                    409,
+                    message=(
+                        "No drawer is open to receive this cash. The expense sits in a closed "
+                        "month and was paid out of a drawer that has since been counted, so the "
+                        "money goes back into a drawer that is open now: open a shift "
+                        "(cashier > open session) and reverse the expense again."
+                    ),
+                )
+            reversal_session_id = open_drawer.id
+        else:
+            reversal_session_id = None
+
     reversal = await numbering.insert_numbered(
         session,
         branch_id=expense.branch_id,
@@ -420,10 +472,10 @@ async def reverse_expense(
             expense_category_id=expense.expense_category_id,
             amount=-Decimal(expense.amount),
             currency_code=expense.currency_code,
-            expense_date=expense.expense_date,
+            expense_date=reversal_date,
             description=f"Reversal of {expense.id}",
             payment_method=expense.payment_method,
-            cash_session_id=expense.cash_session_id,
+            cash_session_id=reversal_session_id,
             reverses_expense_id=expense.id,
             reversal_reason=reason[:500],
             created_by=actor.id,

@@ -99,9 +99,17 @@ async def test_a_closed_period_refuses_a_new_expense(
     assert accepted.expense_date == open_day
 
 
-async def test_a_reversal_is_the_only_row_a_closed_month_accepts(
+async def test_a_reversal_has_nowhere_to_go_while_every_month_is_closed(
     db_session: AsyncSession, owner: User, branch: Branch, category
 ) -> None:
+    """20261230009000 changed this answer, and the change is the point of the row.
+
+    A reversal used to carry the original's date, so it netted to zero inside the closed month.
+    That made the signature meaningless: the figure somebody signed could still move. Now the
+    correction is dated in the OPEN period - so when the open period is the closed one, there is
+    nowhere to post it, and the refusal says which month to reopen rather than writing into a
+    month that was reported.
+    """
     today = pharmacy_today()
     original = await _expense(db_session, owner=owner, branch=branch, category=category, day=today)
     await db_session.commit()
@@ -109,22 +117,28 @@ async def test_a_reversal_is_the_only_row_a_closed_month_accepts(
     await period_service.close_period(db_session, actor=owner, branch_id=branch.id, day=today)
     await db_session.commit()
 
+    with pytest.raises(ApiError) as refused:
+        await expense_service.reverse_expense(
+            db_session, actor=owner, expense=original, reason="فئة خاطئة"
+        )
+    assert refused.value.http_status == 409
+    assert f"{today:%Y-%m}" in refused.value.message
+    assert "reopen" in refused.value.message.lower()
+
+    # The way out it names: reopen, reverse, and the reversal lands in that same month because it
+    # is open again.
+    period = await period_service.period_for(db_session, branch_id=branch.id, day=today)
+    assert period is not None
+    await period_service.reopen_period(
+        db_session, actor=owner, period=period, reason="فاتورة وصلت متأخرة"
+    )
+    await db_session.commit()
     reversal = await expense_service.reverse_expense(
         db_session, actor=owner, expense=original, reason="فئة خاطئة"
     )
     await db_session.commit()
-
     assert reversal.reverses_expense_id == original.id
-    assert reversal.expense_date == original.expense_date, "the reversal carries the original day"
     assert reversal.amount == -original.amount
-
-    # The replacement the correction posts belongs to the open period, not to the closed month.
-    open_day = period_service.month_span(today)[1] + dt.timedelta(days=1)
-    replacement = await _expense(
-        db_session, owner=owner, branch=branch, category=category, day=open_day
-    )
-    await db_session.commit()
-    assert replacement.expense_date == open_day
 
 
 async def test_a_month_nobody_closed_is_reported_unclosed(

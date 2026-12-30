@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 117 gates in this array, 57 of them named by a workflow step, 60 named by no workflow at all; and 8 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:numerals, check:populations, check:table-columns, lint, test, typecheck).
+ * 119 gates in this array, 57 of them named by a workflow step, 62 named by no workflow at all; and 8 more a workflow runs that this array does not describe (check:announced-errors, check:hidden-overlay, check:numerals, check:populations, check:table-columns, lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:body-attr, check:build-id, check:bundle-fresh, check:capture-mode, check:cause-arms, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:current-marker, check:design, check:direction, check:drawer-theme, check:enum-in-dom, check:failure-states, check:fields, check:fixture-money, check:fixtures-shadowed, check:focus-ring, check:font-legibility, check:format, check:frames-provenance, check:i18n, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:migration-versions, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:pos-round1, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:secrets, check:shell-under-500, check:statehierarchy, check:states, check:states-import, check:surface-contrast, check:sweep-verdict, check:tables, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:used-font.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -153,6 +153,23 @@ const GATES = [
   // the verdict the nightly repeat records and never runs the repeat itself. green / red / UNSTABLE,
   // with UNSTABLE on its own exit code 75 so it cannot be read as either of the others.
   'check:contrast-stability',
+  // THE NUMBER A SUPPORT CALL READS OUT LOUD ON INSTALL DAY. installer/check-migration-count.mjs was
+  // written to close task 6.11 and NOTHING RAN IT: its only appearances in the tree were a sentence in
+  // installer/README.md telling a human to type it, and the row in docs/part6-status-ar.md citing it as
+  // the evidence that the row was closed. So the row was closed on a check that runs only when somebody
+  // remembers - the same defect as a gate wired into a list nothing reads, one level up. It is a step of
+  // check:all now, which is the list the register spawns, so the row is closed on a check that runs on
+  // every push. It needs node and no bundle: it reads supabase/migrations and the guide.
+  'check:migration-count',
+  // THE CLASSIFICATION THAT KEEPS THE LANE HARNESS HONEST, RUN BY THE REGISTER. check-preflight-buckets
+  // compares tools/preflight/pre-land.sh's bucket lists with check:all in both directions. It ran only
+  // inside pre-land.sh, so a lane that edited the chain and never ran the harness kept a bucket list that
+  // covered less than the chain and nothing said so. Declared outside the runner on the grounds that "it
+  // reads the land chain, not the tree" - but the chain and the buckets are both in the tree at every
+  // commit the register runs on, and the register is where a step that no bucket runs has to be named
+  // before a land rather than after it. Measured 30 Dec 2026: it was RED (7 uncovered steps) and nothing
+  // ran it on a push.
+  'check:preflight-buckets',
   'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',

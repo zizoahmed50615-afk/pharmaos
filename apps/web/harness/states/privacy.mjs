@@ -271,6 +271,36 @@ export const privacyStates = {
     })()`,
   },
 
+  // THE NETWORK, NOT THE SERVER. There is no service worker and no manifest in this product, so
+  // there is no offline path to shoot: with no network the application cannot load at all. The
+  // nearest thing a pharmacist meets is a read that fails while the rest of the screen is up - the
+  // counter with the connection dropping mid-shift - and that is what this state is.
+  //
+  // It asserts the two ways this can lie: the failure must be visible with a way to retry, and the
+  // page must NOT say «لا شيء محفوظ» while the read is failing, because "we hold nothing" and "we
+  // could not ask" are the same blank space to a reader.
+  PR10readFailed: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    id: PERSON,
+    tab: 'access',
+    fail: '/api/v1/subjects/cus-harness-0007/erasure/preview',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const retry = Array.from(document.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('إعادة'),
+      );
+      const saidNothing = !!document.querySelector('[data-privacy-held-none]');
+      // the rest of the screen is still up: the consents and the retention table did not fail
+      const consents = document.querySelectorAll('[data-privacy-consent]').length;
+      const retention = !!document.querySelector('[data-privacy-retention]');
+      return { ok: retry && !saidNothing && consents > 0 && retention,
+               retry, saidNothing, consents, retention, textLen: text.length };
+    })()`,
+  },
+
   // THE ACCESS SCREEN: what we hold, the notice it was consented under, and the export as a link.
   PR2access: {
     page: 'privacy',

@@ -1287,9 +1287,19 @@ async function captureViaCdp(size, url, png, label) {
   // marks the body when the step has run; the assertion used to run first, so a click-driven state
   // was judged on the pre-click page and the click landed after the verdict. Proved: a selector that
   // matches nothing still wrote a frame.
-  if (process.env.HARNESS_CLICK) {
+  // THE DIALOG IS A STEP TOO. `dialog=` is driven by the same 1600ms handshake as `click=`, and this
+  // wait only knew about the click - so a state that opened a dialog was asserted on the page BEFORE
+  // the dialog opened and reported "no panel" for a panel that arrived a second later. The wait now
+  // covers both, and a step that reports failure (`|0`) is refused with its own reason rather than
+  // photographed.
+  const STEP = process.env.HARNESS_CLICK
+    ? `click=${process.env.HARNESS_CLICK}`
+    : process.env.HARNESS_DIALOG
+      ? `dialog=${process.env.HARNESS_DIALOG}`
+      : null;
+  if (STEP) {
     let done = null;
-    for (let attempt = 0; attempt < 40 && !done; attempt += 1) {
+    for (let attempt = 0; attempt < 60 && !done; attempt += 1) {
       const probe = await tSend('Runtime.evaluate', {
         expression: "document.body.getAttribute('data-open-done')",
         returnByValue: true,
@@ -1299,7 +1309,12 @@ async function captureViaCdp(size, url, png, label) {
     }
     if (!done) {
       throw new Error(
-        `the click never ran at ${label}: HARNESS_CLICK=${process.env.HARNESS_CLICK} was never marked done - the page did not finish its own step, so there is nothing to photograph`,
+        `the step never ran at ${label}: ${STEP} was never marked done - the page did not finish its own step, so there is nothing to photograph`,
+      );
+    }
+    if (String(done).endsWith('|0')) {
+      throw new Error(
+        `the step failed at ${label}: ${STEP} reported ${done} - the control it names was missing or refused, so the frame would have been the resting screen wearing the state's name`,
       );
     }
   }

@@ -1,7 +1,7 @@
 sha: 425dc1e33a076ec9fe3bf13fbcfda8b03a430847
-run_id: 52857546898
-written_at: 2026-12-30T22:59:52+00:00
-expires_at: 2026-12-31T00:29:52+00:00
+run_id: 52857549019
+written_at: 2026-12-30T23:51:41+00:00
+expires_at: 2026-12-31T01:21:41+00:00
 ceiling_minutes: 90
 tip_at_claim: 425dc1e33a076ec9fe3bf13fbcfda8b03a430847
-tip_checked_at: 2026-12-30T22:59:51Z
+tip_checked_at: 2026-12-30T23:51:41Z

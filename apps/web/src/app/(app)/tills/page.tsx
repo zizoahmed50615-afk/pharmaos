@@ -445,6 +445,14 @@ function TillsScreen() {
   const gatewayState = stateOf(status);
   const gatewayReason = reasonOf(status);
   const divergence = divergenceOf(status);
+  // THREE SUB-OBJECTS OF THE STATUS PAYLOAD, BOUND ONCE. `status.divergence.state`,
+  // `status.config.mode`/`status.config.admits` and `status.registry.admits` were read straight off the
+  // payload, so a 200 missing any of them threw on this card - the shape that lost this screen's frame
+  // on 2026-12-19. `tills` is bound inside the list below, where the empty check and the map read it.
+  const divergenceState = status.divergence?.state ?? null;
+  const configMode = status.config?.mode ?? null;
+  const configAdmits = status.config?.admits ?? [];
+  const registryAdmits = status.registry?.admits ?? [];
   const lanOn = status.gateway?.lan_access === 'on';
   const deactivationKind = deactivateTarget
     ? deactivationOf(status, deactivateTarget)
@@ -547,17 +555,10 @@ function TillsScreen() {
             </div>
           ) : null}
 
-          {divergence === null &&
-          (status.divergence.state === 'in_sync' || status.config.mode === 'allowlist') ? (
+          {divergence === null && (divergenceState === 'in_sync' || configMode === 'allowlist') ? (
             <div className="grid items-start gap-4 sm:grid-cols-2">
-              <AddressList
-                title={t('tills.divergence_admitted')}
-                addresses={status.config.admits ?? []}
-              />
-              <AddressList
-                title={t('tills.divergence_expected')}
-                addresses={status.registry.admits}
-              />
+              <AddressList title={t('tills.divergence_admitted')} addresses={configAdmits} />
+              <AddressList title={t('tills.divergence_expected')} addresses={registryAdmits} />
             </div>
           ) : null}
         </CardContent>

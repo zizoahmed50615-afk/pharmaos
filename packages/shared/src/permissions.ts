@@ -208,6 +208,9 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
 
   // =================== المالية ===================
   'finance.expenses': ['super_admin', 'branch_manager'],
+  // SIGNING A MONTH IS NOT RECORDING AN EXPENSE. The bookkeeper records; a manager closes or reopens
+  // the month. 5.3 split the two acts, and the seed is generated from this line.
+  'finance.periods': ['super_admin', 'branch_manager'],
   'finance.reports': ['super_admin'],
 
   // =================== الامتثال (v1.1) ===================

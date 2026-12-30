@@ -243,11 +243,18 @@ jobs:
           # whole sweep's certificate was lost to a file that arrived after the run was handed its input.
           # The guard now reads this sha. A file, not an environment variable: the container gets the tree,
           # and a value in the runner's environment does not travel into it.
+          # OUTSIDE THE WORKTREE, for the same reason the claim is: the certificate step refuses a worktree
+          # that carries anything the commit does not, and it prints exactly that - measured 30 Dec 2026 on
+          # be6910fb, run 52838765473: "this worktree is not the commit the record would name. Not in HEAD:
+          # ?? .record-sha-at-checkout", on a sweep that had measured "234 green, 0 red ... 234 of 234
+          # chunks". A file this run needs for its own bookkeeping has no business being a file in the tree
+          # the image is built from. $RUNNER_TEMP is outside the checkout and the recorder runs on the
+          # runner, not in the container, so an absolute path is enough.
           if git rev-parse --verify --quiet "refs/heads/api-gate-record" > /dev/null 2>&1; then
-            git rev-parse "refs/heads/api-gate-record" > .record-sha-at-checkout
-            echo "record at checkout: $(cat .record-sha-at-checkout)"
+            git rev-parse "refs/heads/api-gate-record" > "${RUNNER_TEMP}/record-sha-at-checkout"
+            echo "record at checkout: $(cat "${RUNNER_TEMP}/record-sha-at-checkout")"
           else
-            : > .record-sha-at-checkout
+            : > "${RUNNER_TEMP}/record-sha-at-checkout"
             echo "record at checkout: ABSENT - the soundness check reads the live ref, as it did before"
           fi
 
@@ -431,7 +438,7 @@ jobs:
             --sha "$GITHUB_SHA" \
             --record apps/api/scripts/gate-api-last-green.txt \
             --repo . \
-            --record-at-checkout .record-sha-at-checkout
+            --record-at-checkout "${RUNNER_TEMP}/record-sha-at-checkout"
           # AND ONE RECORD PER MEASURED COMMIT, on a ref the gate owns (see the red carry-back below
           # for the failure this answers: a branch that moves while the gate measures used to lose the
           # record entirely).
@@ -520,7 +527,7 @@ jobs:
             --sha "$GITHUB_SHA" \
             --record apps/api/scripts/gate-api-last-verdict.txt \
             --repo . \
-            --record-at-checkout .record-sha-at-checkout
+            --record-at-checkout "${RUNNER_TEMP}/record-sha-at-checkout"
           verdict_status=$?
           set -e
           if [ "$verdict_status" = "3" ]; then

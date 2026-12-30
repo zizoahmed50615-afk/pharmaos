@@ -110,7 +110,7 @@ export const privacyStates = {
   // WHAT IT ASSERTS IS THE POINT OF THE DIALOG: it names the person, by the name and the phone the
   // record holds, and its declared action bar is on screen. Those are the fixture's own facts, not
   // dictionary sentences, so improving the wording cannot turn this red.
-  PR4erase-dialog: {
+  PR4eraseDialog: {
     page: 'privacy',
     router: '1',
     route: '/privacy',

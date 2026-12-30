@@ -52,6 +52,22 @@ _USABLE_GTIN_LENGTHS = {8, 12, 13, 14}
 _SHELF_PATTERN = re.compile(r"^[A-Z]{1,2}[1-9][0-9]?$")
 
 
+def is_placeholder_barcode(value: str | None) -> bool:
+    """Does this barcode identify nothing?
+
+    THE ONE DEFINITION, and every write path asks it. It used to be reachable only through
+    `usable_barcode`, which the pilot importer calls - so the importer stored a placeholder as
+    absence while `catalog_service.add_barcode` and the release path stored whatever they were
+    handed. A placeholder that reaches the database is a scan that will silently match the wrong
+    medicine one day, and the rule only works if it is applied where barcodes are written.
+    """
+
+    text = str(value or "").strip()
+    if not text:
+        return False
+    return text in _KNOWN_PLACEHOLDERS or bool(_REPEATED_DIGIT.match(text))
+
+
 def usable_barcode(value: str | None) -> str | None:
     """The barcode, or None when it identifies nothing.
 
@@ -62,7 +78,7 @@ def usable_barcode(value: str | None) -> str | None:
     text = str(value or "").strip()
     if not text:
         return None
-    if text in _KNOWN_PLACEHOLDERS or _REPEATED_DIGIT.match(text):
+    if is_placeholder_barcode(text):
         return None
     if text.isdigit() and len(text) in _USABLE_GTIN_LENGTHS:
         return text

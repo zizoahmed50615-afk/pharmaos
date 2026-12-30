@@ -87,6 +87,14 @@ async def test_a_grant_widens_what_the_api_allows_on_the_next_request(
     """The end-to-end property: refused, granted, allowed - and the client is told too."""
     viewer = await _viewer(db_session)
     viewer_csrf = await _login(client, viewer.username, "viewer-pass-123456")
+    # THE VIEWER'S SESSION, KEPT. The client is one cookie jar and the admin logs in below to grant
+    # the
+    # permission, so without this the two assertions at the end - the ones this test exists for -
+    # were
+    # answered by the ADMIN, who holds settings.roles anyway. The test proved a grant widened what
+    # an
+    # admin could do, which nobody doubted.
+    viewer_cookies = dict(client.cookies)
 
     refused = await client.get("/api/v1/roles", headers={"X-CSRF-Token": viewer_csrf})
     assert refused.status_code == 403, refused.text
@@ -103,7 +111,12 @@ async def test_a_grant_widens_what_the_api_allows_on_the_next_request(
     assert [g["code"] for g in payload["extras"]] == ["settings.roles"]
     assert payload["extras"][0]["reason"] == "بتغطي ورديات المدير في الغياب"
 
-    # The same session, the next request: no re-login, because permissions are read per request.
+    # The same session, the next request: no re-login, because permissions are read per request. The
+    # session is put back rather than re-established - the claim is that the EXISTING session sees
+    # the
+    # new permission, and a fresh login would not test that.
+    client.cookies.clear()
+    client.cookies.update(viewer_cookies)
     allowed = await client.get("/api/v1/roles", headers={"X-CSRF-Token": viewer_csrf})
     assert allowed.status_code == 200, allowed.text
 

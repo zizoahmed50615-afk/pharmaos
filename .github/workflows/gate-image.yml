@@ -223,6 +223,19 @@ jobs:
             fi
           done
 
+          # AND THE ANCHORS, WITHOUT WHICH A VERDICT CAN NAME A COMMIT NOBODY CAN FETCH. Measured 30 Dec
+          # 2026 (chunk 102, run 52769215121): the record carried a verdict for c5194489db26, the probe
+          # branch it was measured on was deleted, and `test_the_record_is_a_commit_this_repository_knows`
+          # went red - the record named a tree that does not exist. The branch deletion was right; what was
+          # missing was an anchor. A tag, not a branch: a branch invites work and a tag says what it is.
+          # Without this fetch the tag is on the remote and still absent from the image, which is the same
+          # red one layer down.
+          if err=$(git fetch --no-tags --force origin "+refs/tags/record-anchor-*:refs/tags/record-anchor-*" 2>&1); then
+            echo "record anchors: $(git tag --list 'record-anchor-*' | wc -l) tag(s) fetched"
+          else
+            echo "record anchors: NONE fetched: $(printf '%s' "$err" | tail -1)"
+          fi
+
       # CLAIM THE SHA BEFORE MEASURING IT, SO THE REGISTER CAN TELL "IN FLIGHT" FROM "NEVER RAN".
       #
       # Measured 28 Dec 2026 on 05b8bfac: the register read the record ref at 18:42-18:53, this gate's
@@ -493,6 +506,10 @@ jobs:
             --repo .
           verdict_status=$?
           set -e
+          if [ "$verdict_status" = "3" ]; then
+            echo "::error title=the record names a commit nobody can fetch::the verdict for ${GITHUB_SHA} was written, but the record it joins carries at least one verdict whose sha this clone cannot resolve - the recorder named it above. Anchor that sha with a tag (git tag record-anchor-<sha> <sha> && git push origin record-anchor-<sha>) before the branch that carried it is deleted. A re-pointed record would name a different tree, which is the defect one level up."
+            exit 1
+          fi
           if [ "$verdict_status" = "2" ]; then
             echo "::error title=no verdict was written::the sweep completed with red chunks and its log named none, so the recorder refused to write 'red: none' under 'verdict: red'. The gate's closing block must print the red chunk names; nothing was carried back for ${GITHUB_SHA}."
             exit 1

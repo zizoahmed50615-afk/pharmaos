@@ -57,16 +57,21 @@ SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*
 # point: a red sweep is a verdict, and refusing to record it is what deadlocked the record.
 # THE COUNTS ARE FOUND WHEREVER THEY SIT ON THE LINE, NOT IMMEDIATELY AFTER THE PREFIX. Run
 # 52709068560 measured every one of its 231 chunks and found five red, and gate-api.sh printed that
-# summary as "api gate: state file: 226 green, 5 red, ... 231 of 231 chunks with a result". The anchor
-# required the counts to begin right after "api gate: ", so a COMPLETE measured sweep read as no sweep
+# summary as "api gate: state file: 226 green, 5 red, ... 231 of 231 chunks with a result". The
+# anchor
+# required the counts to begin right after "api gate: ", so a COMPLETE measured sweep read as no
+# sweep
 # at all: the recorder printed "no completed sweep ... so there is no verdict to record" and NOTHING
-# was carried back for 6a6b2b7. Every red sweep was invisible that way, and only green ones could ever
+# was carried back for 6a6b2b7. Every red sweep was invisible that way, and only green ones could
+# ever
 # produce a verdict - the gate could not report the failures it exists to report.
 SUMMARY = re.compile(
     r"^api gate: .*?(\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result"
 )
-# THE SKIP TOTAL ON THE SUMMARY LINE. A red verdict never sees a COMPLETE line, so its skip count comes
-# from the summary's own tail: "... 344 passed, 2 skipped, 0 xfailed". Absent means the sweep did not
+# THE SKIP TOTAL ON THE SUMMARY LINE. A red verdict never sees a COMPLETE line, so its skip count
+# comes
+# from the summary's own tail: "... 344 passed, 2 skipped, 0 xfailed". Absent means the sweep did
+# not
 # say, and the recorder refuses rather than writing a zero it did not measure.
 SUMMARY_SKIPPED = re.compile(r"^api gate: .*, (\d+) passed, (\d+) skipped, (\d+) xfailed")
 # BOTH NUMBERS. The gate prints "1 chunk is red: 52" for a single red chunk and "9 chunks are
@@ -124,6 +129,58 @@ def head_of(repo: Path) -> str | None:
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def _git(repo: Path, *args: str) -> tuple[int, str]:
+    git = shutil.which("git")
+    if git is None:
+        return 1, ""
+    result = subprocess.run(  # noqa: S603 - resolved path, fixed arguments
+        [git, "-C", str(repo), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    return result.returncode, result.stdout.strip()
+
+
+def unresolvable_record_verdicts(repo: Path, ref: str = "refs/heads/api-gate-record") -> list[str]:
+    """Every verdict on the record ref whose sha this clone cannot resolve.
+
+    THE DEFECT THIS CLOSES, measured 30 Dec 2026 (chunk 102, run 52769215121): the record carried a
+    verdict for c5194489db26, the probe branch it was measured on was deleted, and the record then
+    named a commit that does not exist in the repository - so `test_the_record_is_a_commit_this_
+    repository_knows` went red and the whole sweep read as a product failure. The branch
+    deletion was
+    right; what was missing is that the record DEPENDS on the sha staying reachable.
+
+    So the recorder checks the whole record every time it writes to it, not just the verdict it is
+    about to add: a verdict whose tree nobody can fetch is a claim about a tree that does not exist,
+    and the cheapest moment to say so is while the person who could anchor it is still here. The
+    answer is an anchor tag (`record-anchor-<sha>`), never a re-pointed ref - re-pointing would make
+    the verdict name a different tree, which is the defect one level up.
+    """
+    code, _ = _git(repo, "rev-parse", "--verify", "--quiet", ref)
+    if code != 0:
+        return []
+    code, listing = _git(repo, "ls-tree", "--name-only", ref, "gate-verdicts/")
+    if code != 0:
+        return []
+    missing: list[str] = []
+    for path in listing.splitlines():
+        if not path.endswith(".txt"):
+            continue
+        code, body = _git(repo, "show", f"{ref}:{path}")
+        if code != 0 or not body:
+            continue
+        sha = body.splitlines()[0].strip()
+        if not SHA.match(sha):
+            continue
+        code, _ = _git(repo, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+        if code != 0:
+            missing.append(f"{sha} ({path})")
+    return missing
+
+
 def already_recorded(record: Path, sha: str) -> bool:
     if not record.is_file():
         return False
@@ -152,10 +209,11 @@ def record_text(
         notes.append(f"# Measured outside the sweep, and not excluded from the count: {slow}")
     if skipped:
         notes.append(
-            f"# {skipped} test(s) skipped at runtime in this sweep - counted green by chunk and not "
-            "run by test."
+            f"# {skipped} test(s) skipped at runtime in this sweep - counted green by chunk "
+            "and not run by test."
         )
-        # THE NAMES, IN THE RECORD AND NOT ONLY IN THE LOG. A certificate committed to the tree that says
+        # THE NAMES, IN THE RECORD AND NOT ONLY IN THE LOG. A certificate committed to the tree that
+        # says
         # "15 skipped" without naming them answers a narrower question than the one it is read as
         # answering, and the names were reachable only through an artifact that needs a token.
         if skipped_named:
@@ -210,16 +268,23 @@ def verdict_text(
     lines = [
         sha,
         f"verdict: {colour}",
-        # "red: none" IS A CLAIM, AND IT WAS FALSE ON EVERY RED VERDICT THIS REPOSITORY HAS PRODUCED.
-        # A completed sweep printed its counts and no list of which chunks were red, so this line said
+        # "red: none" IS A CLAIM, AND IT WAS FALSE ON EVERY RED VERDICT THIS REPOSITORY HAS
+        # PRODUCED.
+        # A completed sweep printed its counts and no list of which chunks were red, so this line
+        # said
         # "none" on a record whose own second line says "red" - measured 30 Dec 2026 on d4f08aa4 and
-        # 9fba6da, ten red chunks each and "red: none" in both. There is one source for the names now: the
-        # sweep prints them from its final state (gate-api.sh, after the summary), and the writer below
-        # REFUSES to record a red verdict whose log names none - so this line cannot be reached with red > 0
+        # 9fba6da, ten red chunks each and "red: none" in both. There is one source for the names
+        # now: the
+        # sweep prints them from its final state (gate-api.sh, after the summary), and the writer
+        # below
+        # REFUSES to record a red verdict whose log names none - so this line cannot be reached with
+        # red > 0
         # and an empty list, which is what keeps "none" honest.
         f"red: {reds}" if reds else "red: none",
-        # A SKIP IS A MEASUREMENT THAT DID NOT HAPPEN, and it is on its own line beside the verdict so
-        # a reader cannot take "green" for "everything ran". It is only ever written from a number the
+        # A SKIP IS A MEASUREMENT THAT DID NOT HAPPEN, and it is on its own line beside the verdict
+        # so
+        # a reader cannot take "green" for "everything ran". It is only ever written from a number
+        # the
         # sweep printed: main() refuses a log whose closing line does not say it.
         f"skipped: {skipped}",
         "",
@@ -283,18 +348,25 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         colour, green, red, with_result, plan, reds = verdict
         if red > 0 and not reds:
-            # A RED VERDICT THAT CANNOT NAME ITS REDS IS A DOCUMENT THAT WILL BE MISQUOTED, AND TWO OF THEM
-            # EXIST. d4f08aa4 and 9fba6da both read "verdict: red" on line 2 and "red: none" on line 3,
-            # because the recorder parsed a red list the gate never printed and then wrote "none" for the
-            # absence. The three states are green, red and not measured with a reason; "red: none" printed
-            # under "10 red" is a fourth, and it must not exist. So this refuses rather than writing it,
-            # and the sweep prints the names from its own final state - one source of truth, with this
+            # A RED VERDICT THAT CANNOT NAME ITS REDS IS A DOCUMENT THAT WILL BE MISQUOTED, AND TWO
+            # OF THEM
+            # EXIST. d4f08aa4 and 9fba6da both read "verdict: red" on line 2 and "red: none" on line
+            # 3,
+            # because the recorder parsed a red list the gate never printed and then wrote "none"
+            # for the
+            # absence. The three states are green, red and not measured with a reason; "red: none"
+            # printed
+            # under "10 red" is a fourth, and it must not exist. So this refuses rather than writing
+            # it,
+            # and the sweep prints the names from its own final state - one source of truth, with
+            # this
             # refusal as the check that the source is still there.
             print(
-                f"refusing: the sweep completed with {red} red chunk(s) and the log names none of them, "
-                "so the verdict would say 'red: none' under 'verdict: red'. A red verdict either names "
-                "its reds or is not written; gate-api.sh prints that list from the final state, so a log "
-                "without it means the gate changed under this recorder.",
+                f"refusing: the sweep completed with {red} red chunk(s) and the log names none "
+                "of them, so the verdict would say 'red: none' under 'verdict: red'. A red "
+                "verdict either names its reds or is not written; gate-api.sh prints that list "
+                "from the final state, so a log without it means the gate changed under this "
+                "recorder.",
                 file=sys.stderr,
             )
             return 2
@@ -315,9 +387,9 @@ def main(argv: list[str] | None = None) -> int:
         skip_match = SUMMARY_SKIPPED.match(summary) if summary else None
         if skip_match is None:
             print(
-                "refusing: the sweep's summary does not say how many tests skipped, so this verdict "
-                "cannot carry a skip count. A verdict that writes 'skipped: 0' for a sweep that never "
-                "said it is the defect wearing the fix's clothes.",
+                "refusing: the sweep's summary does not say how many tests skipped, so this "
+                "verdict cannot carry a skip count. A verdict that writes 'skipped: 0' for a "
+                "sweep that never said it is the defect wearing the fix's clothes.",
                 file=sys.stderr,
             )
             return 1
@@ -341,6 +413,23 @@ def main(argv: list[str] | None = None) -> int:
         args.record.parent.mkdir(parents=True, exist_ok=True)
         args.record.write_text(text, encoding="utf-8")
         print(f"recorded the {colour} verdict for {args.sha[:12]} in {args.record}")
+        # THE WHOLE RECORD IS CHECKED WHILE SOMEBODY WHO CAN FIX IT IS STILL HERE. A verdict whose
+        # sha
+        # cannot be resolved is a claim about a tree nobody can fetch, and the moment to say so is
+        # now -
+        # not days later, when a sweep's chunk 102 discovers it and the sweep reads as a product
+        # red.
+        missing = unresolvable_record_verdicts(args.repo)
+        if missing:
+            print(
+                f"refusing to call this record sound: {len(missing)} verdict(s) name a commit "
+                f"this repository cannot resolve - {'; '.join(missing)}. Anchor each one with a "
+                f"tag (`git tag record-anchor-<sha> <sha> && git push origin record-anchor-<sha>`)"
+                f" before the branch that carried it is deleted; a re-pointed record would name a "
+                f"different tree.",
+                file=sys.stderr,
+            )
+            return 3
         return 0
 
     line = complete_line(log)

@@ -470,6 +470,7 @@ async def test_crud_permission_tiers(
     national_id = (
         f"3{born:%y%m%d}" + str(suffix % 100).zfill(2) + str(suffix % 10000).zfill(4) + "1"
     )
+    cashier_cookies = dict(client.cookies)
     created = await client.post(
         "/api/v1/customers",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -491,6 +492,13 @@ async def test_crud_permission_tiers(
     assert forbidden.status_code == 403 and forbidden.json()["error"]["code"] == "E-AUTH-002"
 
     # cashier can VIEW but NOT edit (customers.edit excludes cashier).
+    # AND IT HAS TO BE THE CASHIER ASKING. The client is one cookie jar, so the data_entry login
+    # above
+    # replaced the cashier's session; the two assertions below were being answered by data_entry,
+    # which
+    # happens to fail them the same way - a test measuring the wrong actor and passing.
+    client.cookies.clear()
+    client.cookies.update(cashier_cookies)
     detail = await client.get(f"/api/v1/customers/{cid}")
     assert detail.status_code == 200 and detail.json()["data"]["name"] == "عميل الكاشير"
     cashier_edit = await client.patch(

@@ -301,6 +301,16 @@ async def test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail
     # reached, which reported as a product failure at the wrong line.
     manager = await _seed_user(db_session, "branch_manager", branch.id)
     manager_csrf = await _login(client, manager)
+    # THE CLIENT IS ONE COOKIE JAR, SO THE CASHIER'S LOGIN BELOW SIGNS THE MANAGER OUT. The CSRF
+    # header
+    # names a token, not a person: after the cashier logs in, a request carrying the manager's csrf
+    # is
+    # still sent as the cashier, and the close was refused with 403 finance.periods - which read as
+    # the
+    # product refusing a manager, and was this test talking to itself. The manager's cookies are
+    # kept
+    # here and put back before the signed close.
+    manager_cookies = dict(client.cookies)
     reading = await _screen_total(client, manager_csrf, branch, today)
 
     cashier = await _seed_user(db_session, "cashier", branch.id)
@@ -317,6 +327,9 @@ async def test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail
     )
     assert refused.status_code == 403, refused.text
 
+    # BACK TO THE MANAGER'S OWN SESSION, not just the manager's csrf token.
+    client.cookies.clear()
+    client.cookies.update(manager_cookies)
     signed = await client.post(
         "/api/v1/finance/periods/close",
         headers={"X-CSRF-Token": manager_csrf},

@@ -482,11 +482,60 @@ cancelled at the job or has no gate job at all. A cancelled run is therefore not
 a verdict that was never started, and it is the cheapest of the three ways to learn nothing.
 
 **THE SENTENCE FOR THE LAUNCH FILE, PRECISE:** on the six completed sweeps of 30 December 2026, chunk
-24 and chunk 207 were red every time; the commit that claims to fix them (8a14dfcd) has never been
-swept, and the first sweep whose TREE CONTAINS it is 52769215121 on 17c35d9. "Fixed in 8a14dfcd" is
-not a statement any run has made - and no run ever will name 8a14dfcd, because it is no longer a tip:
-it will read uncertified forever, and what a green 52769215121 certifies is a tree that carries the
-fix, not the commit that wrote it.
+24 and chunk 207 were red every time. Chunk 207's red was the manifest fix that had not landed, and
+52769215121 - the first sweep whose TREE CONTAINS that fix - measures it GREEN (20 passed, including
+tests/test_suite_manifest_matches_the_tree.py). Chunk 24 was never the month-close fix: **it has been
+my own gate since 13:26, and the tree was red on it for six sweeps without anyone reading the line.**
+The gate was right. The failure was that six sweeps said "chunk 24 red" and nobody opened the line.
+"Fixed in 8a14dfcd" is not a statement any run has made - no run will ever name 8a14dfcd, because it is
+no longer a tip; what a green 52769215121 certifies is a tree that contains the fix.
+
+**WHAT THE LINE SAID, once somebody opened it:** `test_a_cashier_cannot_sign_a_month_and_the_close_is_
+in_the_audit_trail` failed at `assert 403 == 200` with `E-AUTH-002 Permission denied: finance.periods`
+
+- on the MANAGER's close, not the cashier's. The client fixture is one cookie jar: the test logged the
+  manager in, read the figure, logged the cashier in to prove the refusal, and then sent the manager's
+  CSRF token on a session that was now the cashier's. The manager's close was refused because it was the
+  cashier asking. The product was correct the whole time.
+
+## A test that logs in twice measures the second actor, and passes for the wrong reason
+
+The cookie-jar defect above is a class, so it was swept rather than fixed once. A scan of every test
+that logs in more than once, flagging any request that carries one actor's CSRF token after another
+actor's login has replaced the session, found THREE in the tree at 1150a1e:
+
+| file                                             | test                                                                     | stale token                                                                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `test_a_reversal_is_dated_in_the_open_period.py` | `test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail` | `manager_csrf` (the red above)                                                                                       |
+| `test_customers_m5.py`                           | `test_crud_permission_tiers`                                             | `cashier_csrf` - "cashier can VIEW but NOT edit" was being answered by `data_entry`, which fails both the same way   |
+| `test_user_permission_grants.py`                 | `test_a_grant_widens_what_the_api_allows_on_the_next_request`            | `viewer_csrf` - the two assertions the test exists for were answered by the ADMIN, who holds `settings.roles` anyway |
+
+The third is the worst of the three: it was green, and it proved that a grant widened what an admin
+could do. The repair in all three is the same and it is not a re-login: the actor's cookie jar is
+saved before the switch and put back before the request, because the claim being tested is that the
+EXISTING session sees the change. After the repair the same scan reports zero.
+
+## A ref whose sha is in the verdict record is never deleted without a permanent anchor
+
+Measured 30 December 2026, run 52769215121, chunk 102: `test_the_record_is_a_commit_this_repository_
+knows` failed with "the record ref names c5194489db26, which is not a commit in this repository: the
+record was copied from another tree, or the branch was rewritten. Re-run the gate." The sha was a
+probe branch's, its red verdict had been carried back to `api-gate-record`, and deleting the probe
+branch made the record name a tree nobody can fetch. The deletion was right; what was missing is that
+the record depends on the sha staying reachable.
+
+Three things now hold it:
+
+- **The anchor.** `git tag record-anchor-c5194489db26 c5194489db26 && git push origin
+record-anchor-c5194489db26` - a tag, not a branch, because a branch invites work and a tag says what
+  it is. The record keeps naming the tree it measured; re-pointing it at a different commit would be
+  the same defect one level up.
+- **The fetch.** `gate-image.yml` fetches `+refs/tags/record-anchor-*` into the clone beside the record
+  refs, because a tag on the remote and absent from the image is the same red one layer down.
+- **The check at write time.** `record_gate_verdict.py` now walks every verdict on the record ref and
+  resolves each sha before it calls the record sound, exiting 3 with the names when one does not
+  resolve - so the person who can anchor it is told while they are still there, instead of a sweep
+  discovering it days later.
 
 **WHY THEY WERE SUPERSEDED, from the commits rather than from memory** (each superseded run paired
 with the first commit pushed after it started): 13 of the 17 were superseded by a genuine product

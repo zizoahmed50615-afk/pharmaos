@@ -2604,6 +2604,19 @@ export interface DayZReport {
   card_outside_sessions: { count: number; total: string };
   invoice_count: number;
   total_sales: string;
+  /**
+   * THE DAY'S SALES AS THEY WERE ANNOUNCED WHEN ITS DRAWER CLOSED - and it is NOT `total_sales`.
+   *
+   * `total_sales` is the day's COMPLETED sales right now, so it DROPS when an invoice is cancelled
+   * after the close (the verifier measured 30.00 -> 0.00). `total_sales_as_announced` is the figure
+   * that must not move, and `settlements` is the document that names the change. One letter apart in
+   * meaning and seven in spelling: a client that reads only `total_sales` shows a pharmacy's
+   * yesterday falling with nothing to explain it, which is the one thing part 3's exit condition
+   * forbids.
+   */
+  total_sales_as_announced: string;
+  /** What was posted against the closed day afterwards: the settlement documents, and their sum. */
+  settlements: { count: number; total: string };
   refunds_cash: { count: number; total: string };
   refunds_card: { count: number; total: string };
   refunds_store_credit: { count: number; total: string };

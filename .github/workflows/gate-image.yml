@@ -236,6 +236,21 @@ jobs:
             echo "record anchors: NONE fetched: $(printf '%s' "$err" | tail -1)"
           fi
 
+          # THE RECORD AS THIS RUN CLONED IT, WRITTEN DOWN BEFORE ANYTHING CAN ADD TO IT. Measured 30 Dec
+          # 2026 (run 52826201846): the recorder's soundness check read the record at the END of the sweep,
+          # found a verdict a sibling run had written during it, could not resolve that verdict's sha in a
+          # clone made before it existed, and refused to publish a verdict it had measured correctly - so a
+          # whole sweep's certificate was lost to a file that arrived after the run was handed its input.
+          # The guard now reads this sha. A file, not an environment variable: the container gets the tree,
+          # and a value in the runner's environment does not travel into it.
+          if git rev-parse --verify --quiet "refs/heads/api-gate-record" > /dev/null 2>&1; then
+            git rev-parse "refs/heads/api-gate-record" > .record-sha-at-checkout
+            echo "record at checkout: $(cat .record-sha-at-checkout)"
+          else
+            : > .record-sha-at-checkout
+            echo "record at checkout: ABSENT - the soundness check reads the live ref, as it did before"
+          fi
+
       # CLAIM THE SHA BEFORE MEASURING IT, SO THE REGISTER CAN TELL "IN FLIGHT" FROM "NEVER RAN".
       #
       # Measured 28 Dec 2026 on 05b8bfac: the register read the record ref at 18:42-18:53, this gate's
@@ -415,7 +430,8 @@ jobs:
             --log "$GITHUB_WORKSPACE/gate-log.txt" \
             --sha "$GITHUB_SHA" \
             --record apps/api/scripts/gate-api-last-green.txt \
-            --repo .
+            --repo . \
+            --record-at-checkout .record-sha-at-checkout
           # AND ONE RECORD PER MEASURED COMMIT, on a ref the gate owns (see the red carry-back below
           # for the failure this answers: a branch that moves while the gate measures used to lose the
           # record entirely).
@@ -503,7 +519,8 @@ jobs:
             --log "$GITHUB_WORKSPACE/gate-log.txt" \
             --sha "$GITHUB_SHA" \
             --record apps/api/scripts/gate-api-last-verdict.txt \
-            --repo .
+            --repo . \
+            --record-at-checkout .record-sha-at-checkout
           verdict_status=$?
           set -e
           if [ "$verdict_status" = "3" ]; then

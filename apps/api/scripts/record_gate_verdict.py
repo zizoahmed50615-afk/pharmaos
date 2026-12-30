@@ -143,7 +143,9 @@ def _git(repo: Path, *args: str) -> tuple[int, str]:
     return result.returncode, result.stdout.strip()
 
 
-def unresolvable_record_verdicts(repo: Path, ref: str = "refs/heads/api-gate-record") -> list[str]:
+def unresolvable_record_verdicts(
+    repo: Path, ref: str = "refs/heads/api-gate-record", at_sha: str | None = None
+) -> list[str]:
     """Every verdict on the record ref whose sha this clone cannot resolve.
 
     THE DEFECT THIS CLOSES, measured 30 Dec 2026 (chunk 102, run 52769215121): the record carried a
@@ -159,17 +161,29 @@ def unresolvable_record_verdicts(repo: Path, ref: str = "refs/heads/api-gate-rec
     answer is an anchor tag (`record-anchor-<sha>`), never a re-pointed ref - re-pointing would make
     the verdict name a different tree, which is the defect one level up.
     """
-    code, _ = _git(repo, "rev-parse", "--verify", "--quiet", ref)
+    # THE RECORD AS THIS RUN CLONED IT, NOT AS IT STANDS WHEN THE SWEEP ENDS. Measured 30 Dec 2026:
+    # a verdict written to the record DURING a sweep - by the run's own claim, by a sibling run on
+    # another sha - was read back by this guard, and its sha could not be resolved because the clone
+    # was made before that commit existed. The run then refused to publish a verdict it had measured
+    # correctly, and the certificate was lost. `at_sha` is the record's sha captured at checkout; the
+    # files it lists are the record this run was handed. Anything written after that is another run's
+    # business, and that run's own guard judges it.
+    base = ref
+    if at_sha:
+        at_sha = at_sha.strip()
+        if at_sha and _git(repo, "rev-parse", "--verify", "--quiet", f"{at_sha}^{{commit}}")[0] == 0:
+            base = at_sha
+    code, _ = _git(repo, "rev-parse", "--verify", "--quiet", base)
     if code != 0:
         return []
-    code, listing = _git(repo, "ls-tree", "--name-only", ref, "gate-verdicts/")
+    code, listing = _git(repo, "ls-tree", "--name-only", base, "gate-verdicts/")
     if code != 0:
         return []
     missing: list[str] = []
     for path in listing.splitlines():
         if not path.endswith(".txt"):
             continue
-        code, body = _git(repo, "show", f"{ref}:{path}")
+        code, body = _git(repo, "show", f"{base}:{path}")
         if code != 0 or not body:
             continue
         sha = body.splitlines()[0].strip()
@@ -415,6 +429,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=Path("."), type=Path, help="the checkout the run tested")
     parser.add_argument("--check", action="store_true", help="print, do not write")
     parser.add_argument(
+        "--record-at-checkout",
+        default=None,
+        help=(
+            "the record ref's sha captured when this run cloned (a sha, or a file holding one). The "
+            "soundness check reads the record as it was at that sha, so a verdict written during the "
+            "sweep cannot refuse this run's own verdict"
+        ),
+    )
+    parser.add_argument(
         "--verdict",
         action="store_true",
         help="record what the gate SAID (green or red), not a certificate",
@@ -517,7 +540,10 @@ def main(argv: list[str] | None = None) -> int:
         # now -
         # not days later, when a sweep's chunk 102 discovers it and the sweep reads as a product
         # red.
-        missing = unresolvable_record_verdicts(args.repo)
+        at_checkout = args.record_at_checkout
+        if at_checkout is not None and Path(at_checkout).is_file():
+            at_checkout = Path(at_checkout).read_text(encoding="utf-8").strip()
+        missing = unresolvable_record_verdicts(args.repo, at_sha=at_checkout)
         if missing:
             print(
                 f"refusing to call this record sound: {len(missing)} verdict(s) name a commit "

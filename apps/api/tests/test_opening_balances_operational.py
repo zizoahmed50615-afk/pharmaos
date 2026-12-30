@@ -78,9 +78,7 @@ async def _shelf_worth(db_session: AsyncSession, branch: Branch, total: str) -> 
     Since the stock identity landed, a stock draft that the shelves do not support is refused at
     approval - so every test that approves one needs a shelf behind it. 100 units at total/100.
     """
-    medication = Medication(
-        trade_name=f"رف {uuid.uuid4().hex[:6]}", trade_name_ar="رف اختبار"
-    )
+    medication = Medication(trade_name=f"رف {uuid.uuid4().hex[:6]}", trade_name_ar="رف اختبار")
     db_session.add(medication)
     await db_session.flush()
     db_session.add(
@@ -262,6 +260,7 @@ async def test_the_export_carries_every_side_with_its_state(
     assert cash["state"] == "approved", cash
     assert cash["total_amount"] == "1500.00", cash
 
+
 async def test_an_expiry_sweep_after_approval_does_not_move_the_difference(
     db_session: AsyncSession, branch: Branch, actor
 ) -> None:
@@ -314,9 +313,9 @@ async def test_an_expiry_sweep_after_approval_does_not_move_the_difference(
     stock = next(s for s in state["sides"] if s["side"] == "stock")
     assert stock["state"] == "approved", stock
     assert stock["operational_total"] == "250.00", stock
-    assert (
-        stock["difference"] == "0.00"
-    ), "an approved stock figure went red because a sweep ran afterwards: " f"{stock}"
+    assert stock["difference"] == "0.00", (
+        "an approved stock figure went red because a sweep ran afterwards: " f"{stock}"
+    )
 
 
 async def test_the_comparison_is_the_shelf_on_the_switch_date_not_today(
@@ -386,6 +385,7 @@ async def test_the_comparison_is_the_shelf_on_the_switch_date_not_today(
     assert stock["operational_total"] == "80.00", stock
     assert stock["difference"] == "0.00", stock
 
+
 async def test_a_stock_figure_the_shelves_do_not_support_is_refused(
     db_session: AsyncSession, branch: Branch, actor
 ) -> None:
@@ -416,4 +416,3 @@ async def test_a_stock_figure_the_shelves_do_not_support_is_refused(
     approved = await _approve(db_session, branch, actor, "stock")
     assert approved["state"] == "approved", approved
     assert approved["difference"] == "0.00", approved
-

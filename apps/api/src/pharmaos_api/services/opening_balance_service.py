@@ -199,8 +199,9 @@ async def _stock_at_cost(session: AsyncSession, *, branch_id: uuid.UUID, as_of: 
     return _q(
         Decimal(
             str(
-                (await session.execute(text(_STOCK_AT_COST_SQL).bindparams(b=branch_id, d=as_of)))
-                .scalar_one()
+                (
+                    await session.execute(text(_STOCK_AT_COST_SQL).bindparams(b=branch_id, d=as_of))
+                ).scalar_one()
             )
         )
     )

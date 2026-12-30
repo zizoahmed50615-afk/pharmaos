@@ -42,6 +42,13 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'fieldKey(field.field)',
     namespace: 'privacy.field',
   },
+  // The preview's field state agrees with the field: «الملاحظات» is a feminine plural and takes
+  // «غير مسجَّلة», and one string for every field said «غير مسجَّل» over it.
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'fieldStateKey(field.field, field.present)',
+    namespace: 'privacy.field',
+  },
   {
     file: 'app/(app)/privacy/page.tsx',
     expr: 'purposeKey(consent.purpose)',

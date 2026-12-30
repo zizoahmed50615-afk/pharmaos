@@ -60,6 +60,40 @@ export const privacyStates = {
     })()`,
   },
 
+  // THE FRAME THAT PROVES THE PRESS DID WHAT THE SCREEN SAID. Without it the preview is an
+  // assertion: three sentences about what will survive, and nothing showing that the erasure then
+  // left exactly that. The identity has to be gone from the page - her name and her phone both -
+  // while the record classes keep their end dates and the allergy marker keeps its words with
+  // nobody attached to them.
+  PR3erased: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    id: 'cus-harness-erased',
+    tab: 'erasure',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const erased = ${FACT('هوية هذا الشخص مسحوبة منذ')};
+      const nameGone = !text.includes('هدى شعبان');
+      const phoneGone = !text.includes('01001234567');
+      const unnamed = ${FACT('شخص محذوف الهوية')};
+      const keep = ${FACT('سيبقى')};
+      const rows = ${FACT('7 سجلات')};
+      const until = ${FACT('2031')};
+      const marker = ${FACT('حساسية مسجَّلة — هوية مسحوبة')};
+      const logged = ${FACT('سجل المحو')};
+      const noButton = !Array.from(document.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('امسح الهوية'),
+      );
+      const scrubList = ${FACT('سيُمسح')};
+      return { ok: erased && nameGone && phoneGone && unnamed && keep && rows && until && marker &&
+                   logged && noButton && !scrubList,
+               erased, nameGone, phoneGone, unnamed, keep, rows, until, marker, logged, noButton,
+               scrubList };
+    })()`,
+  },
+
   // THE ACCESS SCREEN: what we hold, the notice it was consented under, and the export as a link.
   PR2access: {
     page: 'privacy',

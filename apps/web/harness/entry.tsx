@@ -1124,6 +1124,27 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
+  // THE SAME PERSON, AFTER THE PRESS. The erasure state has to render a person whose identity is
+  // gone - no name, no phone - because that is what the record looks like once erase_subject has
+  // run, and a fixture that still carried a name would photograph a preview of a screen that
+  // cannot exist.
+  if (path === '/api/v1/customers/cus-harness-erased') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          id: 'cus-harness-erased',
+          name: null,
+          phone: null,
+          loyalty_points: 0,
+          is_active: false,
+          has_national_id: false,
+          has_insurance_number: false,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
   if (path === '/api/v1/privacy/notices') {
     return new Response(
       JSON.stringify({
@@ -1207,13 +1228,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     );
   }
   if (path.startsWith('/api/v1/subjects/') && path.endsWith('/erasure/preview')) {
+    // The erased person answers the same preview with `already_erased`, which is what the API does:
+    // the counts stay, the identity does not.
+    const erased = path.includes('cus-harness-erased');
     return new Response(
       JSON.stringify({
         success: true,
         data: {
           subject_token: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
-          already_erased: false,
-          anonymised_at: null,
+          already_erased: erased,
+          anonymised_at: erased ? '2026-12-30T02:10:00+00:00' : null,
           will_scrub: [
             { field: 'full_name', present: true },
             { field: 'phone', present: true },
@@ -1256,8 +1280,23 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     );
   }
   if (path.startsWith('/api/v1/subjects/') && path.endsWith('/erasure')) {
+    // THE ERASED PERSON HAS ONE ROW, and it is completed - the only state the API writes. A fixture
+    // with an empty log would make the erased frame claim an erasure nothing recorded.
+    const erasedLog = path.includes('cus-harness-erased')
+      ? [
+          {
+            id: 'er-1',
+            received_at: '2026-12-30T02:10:00+00:00',
+            channel: 'in_person',
+            reference: null,
+            note: null,
+            status: 'completed',
+            completed_at: '2026-12-30T02:10:00+00:00',
+          },
+        ]
+      : [];
     return new Response(
-      JSON.stringify({ success: true, data: { requests: [], events: [] } }),
+      JSON.stringify({ success: true, data: { requests: erasedLog, events: [] } }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }

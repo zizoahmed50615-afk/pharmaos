@@ -619,6 +619,38 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     );
   }
 
+  // THE ASSERTION AND bodyText ABOVE ARE READ BEFORE THIS POINT, AND THAT WAS A DEFECT.
+  // Measured 31 Dec 2026: auditPage() runs before REAL_JS/REAL_FILL/REAL_CLICK, so --assert and the
+  // sidecar's bodyText describe the page BEFORE the interaction the frame exists to show. A
+  // reverse-confirm shot recorded `passed: false` for a dialog that is plainly in the pixels, and a
+  // judge reading only the sidecar would have called the state missing. Worse in the other
+  // direction: an assertion could pass on a pre-click page while the frame showed something else.
+  // Both readings are kept - the first because packs compare against it - and the second is labelled
+  // for what it is: the page as the shutter saw it.
+  let afterAssertion = null;
+  const assertAfter = opt('assert', process.env.REAL_ASSERT ?? '');
+  if (assertAfter) {
+    const rechecked = await send('Runtime.evaluate', {
+      expression: `(() => { try { return { value: (${assertAfter}) }; } catch (e) { return { error: String(e) }; } })()`,
+      returnByValue: true,
+    });
+    const seen = rechecked.result?.value ?? {};
+    afterAssertion = {
+      expr: assertAfter,
+      value: seen.value === undefined ? null : seen.value,
+      passed: seen.error ? false : seen.value === true,
+      ...(seen.error ? { error: seen.error } : {}),
+    };
+  }
+  const afterBody = await send('Runtime.evaluate', {
+    expression: `(document.body.innerText || '').slice(-4000)`,
+    returnByValue: true,
+  });
+  const afterInteraction = {
+    assertion: afterAssertion,
+    bodyTextTail: afterBody.result?.value ?? null,
+  };
+
   // Viewport capture only. captureBeyondViewport re-lays the page out and the frame then
   // shows a layout the clip was not computed from - see harness/capture.mjs.
   const shot = await send('Page.captureScreenshot', {
@@ -699,6 +731,9 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     controls: audit.controls,
     clipped: audit.clipped,
     assertion: audit.assertion,
+    // THE PAGE AS THE SHUTTER SAW IT, after REAL_JS / REAL_FILL / REAL_CLICK. `assertion` and
+    // `bodyText` above describe the page before those ran; this is the state the PNG shows.
+    afterInteraction,
   };
   // THE SIDECAR IS A FILE, not only a line of stdout. A pack whose facts exist only in the
   // terminal scrollback is a pack that cannot be scanned later; the seat reads files.

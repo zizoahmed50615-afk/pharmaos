@@ -51,6 +51,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/license/activate \
 `status: active` is the answer you want. `needs_activation: true` means the licence verified but
 was not accepted; `E-LIC-007` means the process does not trust the key that signed it.
 
+**A licence does not travel between sandboxes.** The `LIC-...` file and the vendor key live on the
+machine that minted them, so a new box mints its own from the vault rather than copying a file. The
+five commands above are the whole procedure; `tools/license-cli` needs its own venv because it pins
+cryptography 49 while the API venv has 50.
+
 Two licence facts that cost hours, and both are about the DATABASE rather than the licence:
 
 - **A stale tamper flag in the QA database traps every activation.** Activation answers `tamper`
@@ -101,15 +106,23 @@ The rig therefore reads the flag from the sign-in answer (`/auth/me` as the fall
 the change only while it is true, which makes the step idempotent: run it twice and the second run
 logs in, reads false, and changes nothing.
 
-### The login limiter counts successes
+### Three throttles, and they are not the same throttle
 
-`LoginRateLimitMiddleware` allows `login_rate_limit_per_minute` (5 by default) `POST
-/api/v1/auth/login` calls inside a 60-second window, and it spends a slot on every attempt that
-reaches the route - a successful sign-in costs one exactly like a wrong password. Four accounts plus
-one retry each is seven, so the fourth account is answered 429 "Too many login attempts" although
-nothing was ever guessed wrong. `dev_seed_stores_rig.py` paces itself under the limit and remembers
-its attempts in `/tmp/rig-logins.json` so the window is respected across runs; a 429 that still
-happens (another process on the box shares the bucket) is waited out once, not fatal.
+- **The IP window** (`middleware.py`, `LoginRateLimitMiddleware`): `POST /api/v1/auth/login` is
+  counted per (client address, path) in a 60-second sliding window, limit
+  `settings.login_rate_limit_per_minute` (5, `config.py:300`). It counts requests, and it counts
+  successes: four accounts plus one retry each is seven, so the fourth account is answered 429 "Too
+  many login attempts" although nothing was ever guessed wrong. The rig paces itself under the limit
+  and remembers its attempts in `/tmp/rig-logins.json`, because the window belongs to the server and
+  not to the process; a 429 that still happens (another process on the box shares the bucket) is
+  waited out once rather than retried into the same bucket.
+- **The per-account lock** (`max_login_attempts` 5, then `lockout_minutes`): every WRONG password
+  spends it and five cost fifteen minutes plus a durable row on the user. This is the expensive one,
+  which is why the candidate list leads with the password the rig last left behind and the
+  administrator-set password comes before any fallback guess.
+- **The change endpoint's own guard** (`auth_service._password_change_guard`, 5 per 900 s per user):
+  it appends on every call, so a successful change does not clear it. Nothing should probe it - read
+  the flag instead.
 
 ## 3. The shelf
 
@@ -127,6 +140,16 @@ has not had `supabase/migrations/20261220000900_maintenance_runs.sql` applied, t
 `UndefinedTableError` - which reads as a broken patch and is not one. Apply the migrations to the
 database first (`apps/api/scripts/gate-api-migrate.py <dsn> <repo>`), or the error will send you
 looking in the code for a table the database simply does not have yet.
+
+### Start from a fresh database
+
+A database an older rig has touched is not repairable by hand. Measured on 31 Dec 2026 in a QA
+database seeded by the version of this rig that changed every password unconditionally: `owner` and
+`cashier1` hashed to neither of the two known passwords (they carried a `-<timestamp>` suffix no
+later run could compute), `pharmacist1` was on the final one and `manager1` on the administrator
+one. Nothing could sign in as the first two, and the refusal reads like a limiter or a lock when it
+is neither. Create the database empty (262 migrations) and let the rig bootstrap it; repairing costs
+more than the migrations do.
 
 The rig keeps two files under `/tmp` so a second run costs one login per account and no password
 guessing: `/tmp/rig-state.json` (the password each account was last left on) and

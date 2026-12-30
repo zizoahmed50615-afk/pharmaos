@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, Supplier, User
-from pharmaos_api.services import supplier_service
+from pharmaos_api.services import receivables_service, supplier_service
 from pharmaos_api.timeutil import pharmacy_today
 
 
@@ -86,3 +86,56 @@ async def test_the_supplier_statement_matches_the_ledger_to_the_piastre(
     assert [str(r["business_day"])[:10] for r in rows] == sorted(
         str(r["business_day"])[:10] for r in rows
     )
+
+
+async def test_the_customer_statement_matches_the_ledger_to_the_piastre(
+    db_session: AsyncSession, branch: Branch, actor: User
+) -> None:
+    """The second statement the exit condition names by word.
+
+    `test_receivables_documents_m12.py` compares `balance` (a SUM) to debtors (another SUM), so the
+    function the condition names - `receivables_service.statement` - was never called by a bound
+    proof. This one calls it and reads the rows.
+    """
+    from pharmaos_api.models import Customer, DataSubject
+
+    subject = DataSubject(full_name=f"عميل ك {uuid.uuid4().hex[:6]}", phone="01000000000")
+    db_session.add(subject)
+    await db_session.flush()
+    customer = Customer(subject_id=subject.id)
+    db_session.add(customer)
+    await db_session.flush()
+    today = pharmacy_today()
+
+    # An opening balance and a collection: the two rows a customer account can hold with no sale
+    # behind them, which is what makes this a statement test rather than a sale test.
+    for entry_type, amount, method in (
+        ("opening_balance", Decimal("100.00"), None),
+        ("collection", Decimal("-40.25"), "cash"),
+    ):
+        await db_session.execute(
+            text(
+                "INSERT INTO customer_ledger_entries"
+                " (branch_id, customer_id, entry_type, amount, method, business_day, note)"
+                " VALUES (:b, :c, :t, :a, :m, :d, 'كشف')"
+            ),
+            {"b": branch.id, "c": customer.id, "t": entry_type, "a": amount, "m": method, "d": today},
+        )
+    await db_session.commit()
+
+    ledger_sum = Decimal(
+        (
+            await db_session.execute(
+                text(
+                    "SELECT COALESCE(SUM(amount), 0) FROM customer_ledger_entries"
+                    " WHERE customer_id = :c"
+                ),
+                {"c": customer.id},
+            )
+        ).scalar_one()
+    )
+    assert ledger_sum == Decimal("59.75")
+
+    statement = await receivables_service.statement(db_session, customer_id=customer.id)
+    assert Decimal(str(statement["balance"])) == ledger_sum
+    assert len(statement["entries"]) == 2, statement

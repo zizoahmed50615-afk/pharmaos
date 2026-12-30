@@ -120,6 +120,7 @@ BINDINGS: dict[str, dict[str, object]] = {
         "requires": [
             "test_every_document_number_is_allocated_by_the_one_numbering_function",
             "test_the_supplier_statement_matches_the_ledger_to_the_piastre",
+            "test_the_customer_statement_matches_the_ledger_to_the_piastre",
         ],    },
     "10": {
         "file": "part-10.json",

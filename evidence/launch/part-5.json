@@ -1,12 +1,12 @@
 {
   "part": "5",
-  "measured_at": "2026-12-30T02:58:06.238786+02:00",
+  "measured_at": "2026-12-30T02:59:25.339846+02:00",
   "kind": "test-run",
   "command": "python -m pytest tests/test_numbering_idempotency.py tests/test_statements_match_the_ledger.py tests/test_debt_ageing.py tests/test_opening_balances.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q",
-  "git_sha": "15001a00e46e139edad847ed132a923d6f1ac1c1",
+  "git_sha": "b7eb1830d12b63cd6ea342fed9e3f4cf69dfe1f2",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-5.junit.xml",
-  "junit_sha256": "f6ed57375009b8c0ef4cc71d08f50aede83b02d39b7c88c339bf2d946b7f7919",
+  "junit_sha256": "aeb2130bde9e4525dff39bb40de391b97bd97e19f535b3eca68c5ce3d2ac0454",
   "passed": [
     "test_a_balance_posted_before_the_states_existed_reads_as_predates_approval",
     "test_a_converted_opening_balance_is_its_own_document_with_no_seller",
@@ -42,6 +42,7 @@
     "test_same_key_is_scoped_to_cashier",
     "test_same_key_with_different_sale_is_rejected",
     "test_supplier_payable_reproduces_from_the_ledger",
+    "test_the_customer_statement_matches_the_ledger_to_the_piastre",
     "test_the_database_refuses_a_delete",
     "test_the_database_refuses_an_edit_of_a_money_column",
     "test_the_debt_endpoint_returns_the_same_figures",
@@ -51,5 +52,5 @@
     "test_valuation_moves_by_exactly_the_implied_amount"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_numbering_idempotency.py tests/test_statements_match_the_ledger.py tests/test_debt_ageing.py tests/test_opening_balances.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q — 41 passed, 0 failed, 2026-12-30T02:58:06.238786+02:00 (git 15001a00e46e)"
+  "source": "python -m pytest tests/test_numbering_idempotency.py tests/test_statements_match_the_ledger.py tests/test_debt_ageing.py tests/test_opening_balances.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q — 42 passed, 0 failed, 2026-12-30T02:59:25.339846+02:00 (git b7eb1830d12b)"
 }

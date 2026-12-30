@@ -86,8 +86,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // Absence, stated in words in the slot it belongs to. The row line used to print a bare
     // «—» for a missing actor and nothing at all for a missing branch, which is two
     // conventions for the same fact in one line.
-    'audit.actor_missing': 'المستخدم مش مسجّل',
-    'audit.branch_missing': 'الفرع مش مسجّل',
+    'audit.actor_missing': 'المستخدم غير مسجَّل',
+    'audit.branch_missing': 'الفرع غير مسجَّل',
     'audit.family': 'نوع العملية',
     'audit.family_all': 'كل الأنواع',
     'audit.search': 'بحث',
@@ -100,12 +100,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // empty state printed 0 beside a list of four. The label carries the population.
     'audit.actors_label': 'مستخدمون في القائمة',
     'audit.head_seq': 'آخر قيد',
-    'audit.head_none': 'مفيش',
+    'audit.head_none': 'لا يوجد',
     // THE SAME NULL, TWO DIFFERENT FACTS. With no filters, a missing newest position means the
     // period holds no entries at all. With a filter on, it means nothing matched - and printing
     // «لا قيود» there tells a reader the pharmacy has no history when the only thing wrong is
     // their search. Same slot, same null, two sentences.
-    'audit.head_none_filtered': 'مفيش مطابق',
+    'audit.head_none_filtered': 'لا يوجد مطابق',
     'audit.chain_title': 'سلسلة السجل',
     // WHAT THE CHAIN PROVES, AND NOTHING MORE. The sentence used to say any deletion shows.
     // A hash chain bound to the row before it catches an edit and a deletion in the MIDDLE;
@@ -119,17 +119,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.chain_intact': 'السلسلة سليمة',
     'audit.chain_intact_detail': 'اتفحص {entries} قيد، ومفيش قيد مكسور أو متعدّل.',
     'audit.chain_broken': 'السلسلة مكسورة',
-    'audit.chain_seals_missing': 'سلسلة القيود سليمة، وملف الأختام مش موجود',
+    'audit.chain_seals_missing': 'سلسلة القيود سليمة، وملف الأختام غير موجود',
     'audit.chain_seals_missing_desc':
-      'القيود نفسها مترابطة وسليمة، لكن ملف الأختام اللي بيتحقق منه على القرص مش موجود،' +
+      'القيود نفسها مترابطة وسليمة، لكن ملف الأختام الذي يُتحقَّق منه على القرص غير موجود،' +
       ' فالأختام ما اتحققتش. ده مش «صفر مشاكل»، ده فحص ما اتعملش.',
     'audit.chain_problem_hash': 'محتوى القيد اتغيّر بعد ما اتكتب',
-    'audit.chain_problem_link': 'القيد مش متصل بالذي قبله',
-    'audit.chain_problem_gap': 'رقم القيد مش متتابع: في قيد ناقص',
-    'audit.chain_problem_seal': 'ختم الوردية مش بينطبق على القيود',
+    'audit.chain_problem_link': 'القيد غير متصل بالذي قبله',
+    'audit.chain_problem_gap': 'رقم القيد غير متتابع: هناك قيد مفقود',
+    'audit.chain_problem_seal': 'ختم الوردية لا ينطبق على القيود',
     'audit.chain_broken_entries': 'قيود مكسورة: {count}',
     'audit.chain_broken_seals': 'أختام لم تعد تنطبق: {count}',
-    'audit.chain_seals_unread': 'وملف الأختام مش موجود، فالأختام ما اتحققتش',
+    'audit.chain_seals_unread': 'وملف الأختام غير موجود، فالأختام لم تُتحقَّق',
     'audit.chain_seals_problems': 'ومشاكل في ملف الأختام: {count}',
     'audit.chain_problem_at': 'القيد {seq}: {problem}',
     'audit.chain_open_entry': 'اعرضه في القائمة',
@@ -141,17 +141,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.chain_gap_sealed':
       'آخر ختم عند القيد {seq}، وآخر السجل داخل في الختم، فمفيش حاجة تتشال من آخره من غير ما تبان.',
     'audit.chain_gap_open':
-      'آخر ختم عند القيد {seq}، و{count} قيد بعده مش مختومين: لو اتشال منهم قيد، مفيش حاجة تكشفه.',
+      'آخر ختم عند القيد {seq}، و{count} قيد بعده غير مختومة: إذا حُذف أحدها فلا شيء يكشفه.',
     'audit.chain_gap_no_seal':
-      'مفيش ختم واحد في السجل، فآخر السجل مش محمي: لو اتشال منه قيد، مفيش حاجة تكشفه.',
-    'audit.chain_check_failed': 'تعذّر فحص السلسلة. ده مش معناه إنها سليمة.',
+      'لا يوجد ختم واحد في السجل، فآخر السجل غير محمي: إذا حُذف منه قيد فلا شيء يكشفه.',
+    'audit.chain_check_failed': 'تعذّر فحص السلسلة. هذا لا يعني أنها سليمة.',
     'audit.empty_title': 'لا توجد قيود في هذه الفترة',
-    'audit.empty_filtered': 'مفيش قيد مطابق للفلتر',
-    'audit.empty_desc': 'من {from} إلى {to} مفيش قيد واحد. غيّر الفترة من الحقلين اللي فوق.',
+    'audit.empty_filtered': 'لا يوجد قيد مطابق للفلتر',
+    'audit.empty_desc': 'من {from} إلى {to} لا يوجد قيد واحد. غيّر الفترة من الحقلين أعلاه.',
     'audit.empty_filtered_desc':
       'الفلترة على {from} إلى {to}، ومفيش قيد مطابق. الفترة نفسها فيها قيود، فجرّب تمسح الفلاتر.',
     'audit.error': 'تعذّر قراءة السجل',
-    'audit.retry': 'حاول تاني',
+    'audit.retry': 'حاول مرة أخرى',
     'audit.load_more': 'اعرض الأقدم',
     'audit.loading_more': 'جارٍ التحميل…',
     'audit.showing': 'معروض {shown} من {total}',
@@ -179,10 +179,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.export_window': 'النافذة: من {from} إلى {to}',
     'audit.export_filters': 'الفرع: {branch} · المستخدم: {actor} · النوع: {family} · بحث: {search}',
     'audit.export_any': 'الكل',
-    'audit.export_not_recorded': 'تصدير من الشاشة، التصدير نفسه مش مسجّل في السجل',
+    'audit.export_not_recorded': 'تصدير من الشاشة، والتصدير نفسه غير مسجَّل في السجل',
     'audit.export_recorded': 'التصدير مسجّل في السجل، القيد {seq}',
     'audit.export_recorded_no_seq': 'التصدير مسجّل في السجل',
-    'audit.export_failed': 'التصدير مش مسجّل، فما خرجش ملف',
+    'audit.export_failed': 'التصدير غير مسجَّل، فلم يخرج ملف',
     'audit.action.audit.exported': 'تصدير سجل التدقيق',
     'audit.scroll_hint': '{count} أعمدة، اسحب',
     'audit.gloss_failed_attempts': '{count} محاولة فاشلة',
@@ -192,7 +192,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.col_action': 'نوع العملية',
     'audit.col_reference': 'المرجع',
     'audit.col_amount': 'المبلغ',
-    'audit.reference_missing': 'المرجع مش مسجّل',
+    'audit.reference_missing': 'المرجع غير مسجَّل',
     'audit.col_seq': 'رقم القيد',
     'audit.col_source': 'من العنوان',
     'audit.row_show': 'اعرض',
@@ -207,7 +207,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.entity_id': 'معرّف الكيان',
     'audit.no_permission_title': 'سجل التدقيق للمالك',
     'audit.no_permission_desc':
-      'الشاشة دي بتفتح بصلاحية «تقرير التدقيق»، وهي للمالك. لو محتاجها، خلّي المالك يديك الصلاحية.',
+      'هذه الشاشة تُفتح بصلاحية «تقرير التدقيق»، وهي للمالك. إذا احتجتها فاطلب من المالك أن يمنحك الصلاحية.',
     'audit.unknown_action': 'عملية غير معروفة ({code})',
     'audit.action.unknown': 'عملية غير معروفة',
     'audit.family.other': 'أخرى',
@@ -382,7 +382,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'audit.meta.paid': 'المدفوع',
     'audit.meta.due': 'المتبقي',
     'audit.meta.unknown': 'بيان إضافي',
-    'audit.meta.currency_missing': 'العملة مش مسجّلة',
+    'audit.meta.currency_missing': 'العملة غير مسجَّلة',
     'app.name': 'PharmaOS',
     'common.not_selected': 'غير محدد',
     // THE SEPARATOR BETWEEN LIST ITEMS IS PART OF THE LANGUAGE, NOT OF THE SCREEN. The tamper
@@ -1036,7 +1036,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'nav.cashier': 'ورديات الكاشير',
     'nav.roles': 'الأدوار والصلاحيات',
     'roles.title': 'الأدوار والصلاحيات',
-    'roles.empty': 'مفيش مستخدمين في الصيدلية دي',
+    'roles.empty': 'لا يوجد مستخدمون في هذه الصيدلية',
     'roles.empty_desc': 'أضف أول مستخدم من شاشة المستخدمين، وبعدين ارجع هنا تظبط صلاحياته.',
     'roles.subtitle':
       'صلاحيات الأدوار المبنية تأتي من الكود وتُكتب من جديد مع كل تحديث، فلا يمكن تعديلها من هنا. لو محتاج تغيير صلاحية في دور مبني، كلّم الدعم. الأدوار المخصّصة: علّم الصلاحيات واحفظ.',
@@ -1144,37 +1144,38 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.permsSaved': 'تم حفظ الصلاحيات',
     'roles.deleteRole': 'حذف الدور',
     'roles.deleteTitle': 'حذف الدور؟',
-    'roles.deleteBody': 'هيتشال الدور «{name}» خالص. القرارات القديمة بتفضل في سجل التدقيق.',
+    'roles.deleteBody': 'سيُحذف الدور «{name}» بالكامل. القرارات القديمة تبقى في سجل التدقيق.',
     'roles.roleDeleted': 'تم حذف الدور «{name}»',
-    'roles.deleteBlocked': 'الدور ده مستخدم من {count} مستخدم، انقلهم على دور تاني الأول.',
+    'roles.deleteBlocked': 'هذا الدور مستخدم من {count} مستخدم، انقلهم إلى دور آخر أولاً.',
     'roles.createRole': 'إنشاء الدور',
     'roles.extraChoose': 'اختار صلاحية',
     'roles.extraCode': 'الصلاحية',
     'roles.extraCurrent': 'الصلاحيات الإضافية الحالية',
     'roles.extraExpiry': 'تنتهي في (اختياري)',
-    'roles.extraExpiryBad': 'التاريخ لازم يكون بالشكل ده: 31/01/2027 (يوم/شهر/سنة).',
+    'roles.extraExpiryBad': 'يجب أن يكون التاريخ بهذا الشكل: 31/01/2027 (يوم/شهر/سنة).',
     'roles.extraExpiryHint': '31/01/2027',
     'roles.extraGrant': 'أضف الصلاحية',
     'roles.extraGranted': 'تمت إضافة الصلاحية',
-    'roles.extraNone': 'مفيش صلاحيات إضافية لهذا المستخدم.',
+    'roles.extraNone': 'لا توجد صلاحيات إضافية لهذا المستخدم.',
     'roles.extraReason': 'السبب: {reason}',
     'roles.extraReasonLabel': 'السبب (مطلوب)',
     'roles.extraRevoke': 'اسحب',
     'roles.revokeTakesEffect':
-      'السحب بيسري على الخادم فوراً: أول طلب بعد السحب مش هيلاقي الصلاحية. وصلاحيات المستخدم نفسه بتتحدّث أول ما جلسته تتحدّث.',
+      'السحب يسري على الخادم فوراً: أول طلب بعد السحب لن يجد الصلاحية. وصلاحيات المستخدم نفسه تتحدّث فور تحديث جلسته.',
     'roles.extraRevoked': 'تم سحب الصلاحية',
     'roles.extraUntil': 'لحد {date}',
     'roles.extrasHint':
-      'من غير ما تعلّم هنا، مفيش صلاحية إضافية بتتضاف. الصلاحية الإضافية بتتسجل بسببها.',
+      'دون التعليم هنا، لا تُضاف أي صلاحية إضافية. الصلاحية الإضافية تُسجَّل بسببها.',
     'roles.extrasToggle': 'صلاحيات إضافية',
     'roles.loadFailed': 'تعذر تحميل الأدوار والصلاحيات.',
     'roles.loadFailedHint':
-      'الخدمة ما ردّتش على الطلب ده. جرّب تاني، ولو المشكلة استمرت كلّم الدعم.',
+      'الخدمة لم تردّ على هذا الطلب. حاول مرة أخرى، وإذا استمرت المشكلة فتواصل مع الدعم.',
     'roles.newRole': 'دور جديد',
     'roles.noPermsWarning':
-      'الدور ده من غير أي صلاحية: هيتعمل، ومش هيقدر يعمل حاجة لحد ما تضيف له صلاحيات.',
-    'roles.noPerson': 'مفيش مستخدم مطابق للبحث ده.',
-    'roles.empty_filtered': 'مفيش مستخدم بالاسم «{term}». جرّب اسم تاني، أو امسح البحث تشوف الكل.',
+      'هذا الدور بلا أي صلاحية: سيُنشأ، ولن يستطيع فعل شيء حتى تضيف له صلاحيات.',
+    'roles.noPerson': 'لا يوجد مستخدم مطابق لهذا البحث.',
+    'roles.empty_filtered':
+      'لا يوجد مستخدم بالاسم «{term}». جرّب اسماً آخر، أو امسح البحث لترى الكل.',
     'roles.clearSearch': 'امسح البحث',
     'roles.noRole': 'بدون دور',
     'roles.permCount': '{count} صلاحية',
@@ -1184,7 +1185,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'roles.roleCode': 'الكود',
     'roles.roleName': 'اسم الدور',
     'roles.rolePerms': 'صلاحيات الدور',
-    'roles.rolesHint': 'الدور بيتعرّف هنا وبيتسند للمستخدمين من الأجزاء اللي فوق.',
+    'roles.rolesHint': 'الدور يُعرَّف هنا ويُسند إلى المستخدمين من الأجزاء أعلاه.',
     'roles.rolesTitle': '4. الأدوار وصلاحياتها',
     'roles.sourceGrant': 'إضافية',
     'roles.sourceRole': 'من الدور',
@@ -1315,10 +1316,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // THE ONE PLAIN SENTENCE, colloquial on purpose: this is the moment a pharmacist cannot open the
     // till, and the first thing they fear is that the day's sales are gone.
     'shell.license_reassure':
-      'اطمن، بياناتك كلها محفوظة ومفيش حاجة اتمسحت. اللي محتاجينه حاجة واحدة: كود الجهاز اللي تحت، يتبعت للدعم، ويرجعلك ملف ترخيص تحمّله هنا ويفتح البرنامج.',
+      'اطمئن، بياناتك كلها محفوظة ولم يُحذف شيء. المطلوب أمر واحد: كود الجهاز أدناه، يُرسَل إلى الدعم، ويعود إليك ملف ترخيص تحمّله هنا فيفتح البرنامج.',
     'shell.license_send_code': 'ابعت كود الجهاز للدعم، وزرار النسخ جنبه.',
-    'shell.license_support_issues': 'الدعم يعمل ملف ترخيص مربوط بالكود ده، ويبعتهولك.',
-    'shell.license_load_file': 'حمّل الملف من الزرار اللي تحت، والبرنامج يفتح من غير ما تفقد حاجة.',
+    'shell.license_support_issues': 'الدعم يُنشئ ملف ترخيص مربوطاً بهذا الكود، ويرسله إليك.',
+    'shell.license_load_file': 'حمّل الملف من الزر أدناه، فيفتح البرنامج دون أن تفقد شيئاً.',
     'shell.license_tech_summary': 'للدعم الفني',
     'shell.license_tech_body':
       'لو الملف وصل معاك على الجهاز نفسه: حِط الملف جنب البرنامج، وشغّل الأداة، ثم اضغط إعادة المحاولة.',
@@ -1970,18 +1971,18 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'about.version': 'الإصدار',
     'about.build': 'رقم البناء',
     'about.build_unknown': 'يُحدَّد عند بناء نسخة التثبيت',
-    'about.build_hint': 'الرقمين دول أول حاجة المطور بيسأل عنها لما تكلّمه عن مشكلة.',
+    'about.build_hint': 'هذان الرقمان أول ما يسأل عنه المطوّر عند إبلاغه بمشكلة.',
     'about.license_title': 'الترخيص والجهاز',
     'about.license_state': 'حالة الترخيص',
     'about.license_valid_until': 'صالح حتى',
     'about.license_expired_at': 'انتهى في',
     'about.license_days_left': 'باقي',
     'about.license_device': 'كود الجهاز',
-    'about.license_na': 'مش متاح',
+    'about.license_na': 'غير متاح',
     'about.license_device_hint': 'ابعت كود الجهاز لما تطلب ملف ترخيص أو تجديد.',
-    'about.license_read_failed': 'حالة الترخيص مش ظاهرة دلوقتي.',
-    'about.license_mismatch': 'الترخيص صادر لجهاز تاني. راجع المطور.',
-    'about.license_mismatch_deadline': 'الترخيص صادر لجهاز تاني، وبيقف في {date}. راجع المطور.',
+    'about.license_read_failed': 'حالة الترخيص غير ظاهرة الآن.',
+    'about.license_mismatch': 'الترخيص صادر لجهاز آخر. راجع المطوّر.',
+    'about.license_mismatch_deadline': 'الترخيص صادر لجهاز آخر، ويتوقف في {date}. راجع المطوّر.',
     // THE WINDOW A CORRECTED CLOCK IS GRANTED, said out loud with the date it ends: a pharmacy that
     // finds out by being refused a sale has been told too late.
     'settings.software_license.clock_correction_banner':
@@ -1990,8 +1991,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'about.license_copy': 'نسخ كود الجهاز',
     'about.build_copy': 'نسخ الإصدار ورقم البناء',
     'about.license_renew':
-      'الترخيص منتهي. التجديد بيتعمل من الإعداد ← الترخيص، وبيحتاج صلاحية إعدادات، فلو مش عندك الصلاحية دي اطلبها من المالك.',
-    'about.license_read_failed_hint': 'جرّب تاني، ولو فضلت مش ظاهرة قول للمالك أو المدير.',
+      'الترخيص منتهٍ. التجديد يُجرى من الإعدادات ← الترخيص، ويحتاج صلاحية إعدادات، فإن لم تكن لديك هذه الصلاحية فاطلبها من المالك.',
+    'about.license_read_failed_hint': 'حاول مرة أخرى، وإن بقيت غير ظاهرة فأبلغ المالك أو المدير.',
     'settings.branch': 'بيانات الفرع',
     'my_settings.account_title': 'حسابك',
     'my_settings.account_hint':
@@ -2401,7 +2402,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.on_hand': 'المتوفر',
     'inventory.reorder_point': 'اطلب عند',
     'inventory.shelf': 'الرف',
-    'inventory.no_shelf_yet': 'لسه مفيش رف، هيتحدد بعدين',
+    'inventory.no_shelf_yet': 'لا يوجد رف بعد، وسيُحدَّد لاحقاً',
     'inventory.shelf_history': 'آخر نقلات الرف',
     'inventory.shelf_contents': 'محتويات الرف',
     'inventory.shelf_contents_basis':
@@ -2468,7 +2469,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // THE COUNT IS A LABEL, NOT A DECLENSION. «3 إيصالاً» is wrong Arabic for a count of three to ten -
     // the plural there is إيصالات, and إيصالاً belongs to eleven and above. A label form is right for
     // every count and does not need a plural helper to stay right.
-    'inventory.trace_header': 'الإيصالات: {invoices}، منها {walk_in} بيعاً نقدياً بلا عميل مسجَّل.',
+    'inventory.trace_header': 'الإيصالات: {invoices}، منها {walk_in} بيع نقدي بلا عميل مسجَّل.',
     'inventory.trace_header_all_named': 'الإيصالات: {invoices}، كلها بأسماء عملاء.',
     'inventory.trace_walk_in': 'بيع نقدي بلا عميل',
     'inventory.trace_qty': 'الكمية المباعة',
@@ -2590,7 +2591,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-STK-009': 'هذا المنتج لم يُستلم في هذا الفرع بعد. استلم الشحنة أولًا ثم يمكن بيعه',
     'errors.E-STK-002': 'التشغيلة منتهية الصلاحية أو محجورة، فمش ممكن تستلمها ولا تبيعها.',
     'errors.E-STK-008':
-      'سجلات المخزون والرف مختلفين على الصنف ده: الشاشة بتقول فيه رصيد، والكاشير مش قادر يبيع منه. أعد بناء رصيد المخزون من شاشة المخزون، أو أعد جرد الصنف، وبعدها جرّب تاني.',
+      'سجلات المخزون والرف مختلفة على هذا الصنف: الشاشة تقول إن هناك رصيداً، والكاشير غير قادر على البيع منه. أعد بناء رصيد المخزون من شاشة المخزون، أو أعد جرد الصنف، ثم حاول مرة أخرى.',
     'errors.E-STK-005':
       'اعتماد مرفوض: أسطر بحاجة لإعادة عدّ. علاماتها محفوظة، أعد عدّها ثم أعد الاعتماد',
     'errors.E-CAT-001': 'الباركود مسجّل بالفعل',
@@ -2599,8 +2600,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // A LINE BELOW WHAT THE BATCH COST. E-POS-002 is the cashier's decision; E-POS-003 is the
     // branch's policy, and the two sentences must not read alike or the first becomes a habit.
     'errors.E-POS-002':
-      'سعر صنف في السلة أقل من تكلفة الدفعة. راجع السطر واعتمده لو البيع ماشي بالسعر ده.',
-    'errors.E-POS-003': 'الفرع مش بيبيع بأقل من التكلفة. صحّح السعر أو اسأل صاحب الصيدلية.',
+      'سعر صنف في السلة أقل من تكلفة الدفعة. راجع السطر واعتمده إذا كان البيع جارياً بهذا السعر.',
+    'errors.E-POS-003': 'الفرع لا يبيع بأقل من التكلفة. صحّح السعر أو اسأل صاحب الصيدلية.',
     // A SALE'S TOTAL MOVED, which is not the invoice-number conflict above: the advice is to
     // re-quote the customer, never to retry the sale.
     'errors.E-PRC-001':
@@ -2645,13 +2646,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // customer has already been told, so each one says what changed and what happens next.
     'pos.below_cost_title': 'صنف أقل من تكلفته',
     'pos.below_cost_body':
-      'لو تم البيع بالسعر ده، الفرق هيتسجل باسمك كمصروف على الفرع. راجع السطر الأول.',
+      'إذا تم البيع بهذا السعر، يُسجَّل الفرق باسمك كمصروف على الفرع. راجع السطر الأول.',
     'pos.below_cost_confirm': 'اعتمد السعر وكمّل',
     'pos.below_cost_line': 'السعر {price}',
     'pos.below_cost_line_loss': 'السعر {price}، والخسارة {loss}',
     'pos.below_cost_policy_title': 'الفرع لا يبيع بأقل من التكلفة',
     'pos.below_cost_policy_body':
-      'ده إعداد الفرع، ومفيش اعتماد بيعده. صحّح سعر السطر أو كلّم صاحب الصيدلية قبل ما تبيع.',
+      'هذا إعداد الفرع، ولا يوجد اعتماد يتجاوزه. صحّح سعر السطر أو راجع صاحب الصيدلية قبل البيع.',
     'pos.price_changed_title': 'السعر اتغير قبل الدفع',
     'pos.price_changed_body':
       'تغيّر سعر صنف في السلة بعد حساب الإجمالي. لن يُخصم أي مبلغ قبل مراجعة الفرق وتأكيده.',
@@ -2954,7 +2955,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // re-sent answers with the invoice it already made - so that is what the line promises.
     'pos.server_busy_safe':
       'السلة كما هي. وإن كان البيع قد سُجّل، يعود بنفس الفاتورة لا بفاتورة أخرى.',
-    'pos.server_busy_retrying': 'بنحاول تلقائي مرة واحدة كمان.',
+    'pos.server_busy_retrying': 'نحاول تلقائياً مرة أخرى واحدة.',
     'pos.server_busy_retry_spent': 'أعد المحاولة بـ«إتمام البيع» بعد قليل.',
     'pos.sale_done': 'تم البيع',
     'pos.invoice_no': 'رقم الفاتورة',
@@ -3386,7 +3387,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.stock_disposition': 'المصير في المخزون',
     'returns.disposition_restocked': 'رجع للمخزون',
     'returns.disposition_damaged_not_sellable': 'لم يرجع، تالف',
-    'returns.disposition_held_for_inspection': 'محتجز للمعاينة، مش للبيع',
+    'returns.disposition_held_for_inspection': 'محتجز للمعاينة، غير مخصص للبيع',
     'returns.disposition_not_restocked_unbatched': 'بلا دفعة، المخزون ما اتحركش',
     'returns.disposition_unrecorded': 'غير مسجّل',
     'returns.date_time': 'التاريخ والوقت',
@@ -3402,7 +3403,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.override_reason': 'سبب موافقة المدير',
     'returns.lot': 'التشغيلة',
     'returns.expiry': 'الانتهاء',
-    'returns.lot_none': 'بلا دفعة، سطر البيع ده مكنش له رصيد دفعة',
+    'returns.lot_none': 'بلا دفعة، سطر البيع هذا لم يكن له رصيد دفعة',
     'prescriptions.title': 'الوصفات الطبية',
     'prescriptions.tab_list': 'الوصفات',
     'prescriptions.tab_log': 'سجل المواد الخاضعة للرقابة',
@@ -3823,7 +3824,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // label, so a reader met «مصروفات نقدية من الدرج» twice with two numbers under it and had to work out
     // which was which. The day's copies now name their period.
     'cashier.day_chain_mismatch':
-      'أرقام اليوم مش متطابقة: مجموع البنود {gross} والصافي {net}، والشاشة بتعرض {shownGross} و{shownNet}. فيه رقم واحد على الأقل مش من نفس الحسبة.',
+      'أرقام اليوم غير متطابقة: مجموع البنود {gross} والصافي {net}، والشاشة تعرض {shownGross} و{shownNet}. هناك رقم واحد على الأقل ليس من الحسبة نفسها.',
     'cashier.till_z_day_expected': 'النقدية المتوقعة بالدرج',
     'cashier.till_z_strip_scope': 'اليوم، هذه النقطة',
     // THE THREE CELLS THAT STOOD BESIDE THE SCOPED ONES WITH NO SCOPE OF THEIR OWN. On a card

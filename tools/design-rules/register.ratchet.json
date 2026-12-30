@@ -3,7 +3,6 @@
   "alerts.msg.ereceipt_rejected": 1,
   "cashier.empty_day": 1,
   "cashier.no_session": 1,
-  "cashier.till_z_no_seal": 1,
   "cashier.till_z_no_tills": 1,
   "cashier.till_z_unattributed": 1,
   "errors.E-CSH-007": 1,

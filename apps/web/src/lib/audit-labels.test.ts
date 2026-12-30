@@ -56,7 +56,7 @@ describe('the audit details block', () => {
   it('keeps a figure whose currency nobody recorded, and says what is missing', () => {
     // The API's own rule: money without a currency travels as written instead of posing as an
     // amount. The screen follows it rather than inventing a unit.
-    expect(metaValueText('total', '12.00', null)).toBe('12.00 (العملة مش مسجّلة)');
+    expect(metaValueText('total', '12.00', null)).toBe('12.00 (العملة غير مسجَّلة)');
   });
 
   it('leaves every other value exactly as it was stored', () => {

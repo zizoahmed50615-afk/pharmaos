@@ -61,7 +61,7 @@
     "zeroHitCheck": false
   },
   "register.ratchet.json": {
-    "gate": "check:copy-register",
+    "gate": "check:arabic-register",
     "shape": "opaque",
     "zeroHitCheck": false
   },

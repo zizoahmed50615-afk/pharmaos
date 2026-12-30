@@ -198,6 +198,7 @@ const GATES = [
   'check:numeric-isolation',
   'check:ratchet-hygiene',
   'check:copy-register',
+  'check:arabic-register',
   'check:label-parentheticals',
   'check:enum-in-dom',
   // A LIST THAT CANNOT SHOW ITS LAST ROW IS BROKEN AND LOOKED FINE. The gate scrolls each page's own
@@ -1071,6 +1072,7 @@ if (process.argv.includes('--self-test')) {
 const NEEDS = {
   // Measured: pre-push runs these today, on this box, without a browser or a database.
   'check:copy-register': [],
+  'check:arabic-register': [],
   'check:frames-provenance': [],
   'check:i18n': [],
   'check:lock-matches-manifest': [],

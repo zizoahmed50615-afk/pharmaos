@@ -144,18 +144,19 @@ check-sale-session, check-schema-parity, check:models-match-migrations, check-nu
 check-numeric-isolation, check-error-subjects, the ten API invariants, and harness lint+parse.
 
 WHAT THE CI `js` JOB RUNS, step by step, and whether pre-push does it:
-  1. The release ref the trust-set gate reads          NO  - a git fetch of a named ref; pre-push reads the local tree
-  2. Design gates (34 distinct check:* gates)          PARTLY - 6 of them: api-contract, copy-register, manifest,
-                                                       perm-coverage, permission-strings, three-states
-  3. The secret scanner proves it can fail             NO  - tools/guards/secret-scan.py --plant
-  4. The gates the register does not run (20 gates)    PARTLY - the same 6 are the overlap; 47 of the 53 distinct
-                                                       gates in steps 2 and 4 are not run before a push
-  5. PowerShell parses (every tracked .ps1)            NO  - needs pwsh
-  6. Render the harness bundle the rendered gates use   NO  - needs the bundle build
-  7. pnpm test under UTC, Africa/Cairo, Kiritimati      NO  - pre-push runs the ten API invariants, not the JS suite
-  8. The Arabic font the app declares                   NO  - needs the font installed
-  9. Icon side check                                    NO  - renders
- 10. Receipt print gate                                NO  - renders
+
+1. The release ref the trust-set gate reads NO - a git fetch of a named ref; pre-push reads the local tree
+2. Design gates (34 distinct check:\* gates) PARTLY - 6 of them: api-contract, copy-register, manifest,
+   perm-coverage, permission-strings, three-states
+3. The secret scanner proves it can fail NO - tools/guards/secret-scan.py --plant
+4. The gates the register does not run (20 gates) PARTLY - the same 6 are the overlap; 47 of the 53 distinct
+   gates in steps 2 and 4 are not run before a push
+5. PowerShell parses (every tracked .ps1) NO - needs pwsh
+6. Render the harness bundle the rendered gates use NO - needs the bundle build
+7. pnpm test under UTC, Africa/Cairo, Kiritimati NO - pre-push runs the ten API invariants, not the JS suite
+8. The Arabic font the app declares NO - needs the font installed
+9. Icon side check NO - renders
+10. Receipt print gate NO - renders
 
 THE COUNT, so the next green reads honestly: pre-push covers 6 of the 53 register gates CI runs in its two gate
 steps, and 0 of CI's other eight steps. A green pre-push means "the cheap gates and the ten API invariants pass",
@@ -225,12 +226,13 @@ not written yet: every event is refused and stays queued". Since 28 Dec 2026 the
 reader can do (ask the supplier to activate the channel).
 
 WHAT IS NOT DECIDED, and is the owner's: whether a pharmacist should see that message at all.
-  - (a) Keep it on the compliance screen as it is now. Cost: a pharmacist reads a fact about missing
-    infrastructure that is not theirs to fix. Benefit: nobody mistakes a queued e-receipt for a reported one.
-  - (b) Move it to a setup-time message plus a status chip on the compliance header. Cost: the message is
-    one navigation away from the screen where a sale is refused. Benefit: the compliance screen stays about
-    the sale, and setup is where an owner acts on it.
-This is parked behind the EDA legal work the owner deferred; it is recorded, not raised.
+
+- (a) Keep it on the compliance screen as it is now. Cost: a pharmacist reads a fact about missing
+  infrastructure that is not theirs to fix. Benefit: nobody mistakes a queued e-receipt for a reported one.
+- (b) Move it to a setup-time message plus a status chip on the compliance header. Cost: the message is
+  one navigation away from the screen where a sale is refused. Benefit: the compliance screen stays about
+  the sale, and setup is where an owner acts on it.
+  This is parked behind the EDA legal work the owner deferred; it is recorded, not raised.
 
 ## 4. The per-chunk verdict cache: a paragraph, not a project
 
@@ -242,6 +244,7 @@ declared list is a claim, and the first file a chunk reads without declaring it 
 prove itself: a changed input forces a re-run, a deleted chunk invalidates rather than disappears, and the
 key includes the tree hash so a rebase cannot inherit a verdict. Until then, 43 minutes is cheap enough
 that the loop is closed by having the verdict land on the sha the push produced, not by caching it.
+
 ## 5. A floor splits by width, and a fact list splits the same way
 
 The bidi gate learned this twice. A floor applied to both widths either explains itself or splits (the cart
@@ -251,15 +254,16 @@ replaces the cart the floor was measured on). The 33 default-state rows learned 
 draws one, and purchases say «الإجمالي:» at 390 and stand alone at 1440. A single list reported a layout as a
 missing fact, which is the same false alarm a shared floor gives - so a fact list is declared per width, and
 the reason goes beside the second list, not in a commit message.
+
 ## 6. Fourteen dialog rows nothing has ever opened
 
 check:dialog-reach refuses the register on 8618a94f: 12 passed, 0 failed, 14 not run of 26 declared rows
 over 13 dialogs and 2 widths, every one of them "no visible, enabled trigger matched (no panel)".
 
-  cashier/close-session @320, @390        cashier/cash-in @320, @390
-  pos/below-cost @320, @390               pos/price-changed @320, @390
-  pos/sale-unresolved @320, @390          purchases/plan-change @320, @390
-  purchases/plan-reject @320, @390
+cashier/close-session @320, @390 cashier/cash-in @320, @390
+pos/below-cost @320, @390 pos/price-changed @320, @390
+pos/sale-unresolved @320, @390 purchases/plan-change @320, @390
+purchases/plan-reject @320, @390
 
 This is a harness gap with a count, not a broken gate. Each row declares a dialog and an action inside it;
 none of those dialogs is reachable from the frame the harness mounts, so the row has nothing to look at and
@@ -270,6 +274,7 @@ not by the row turning green.
 The order to take them in is the order a shift meets them: cashier/close-session, cashier/cash-in, then the
 three POS dialogs, then the two purchases ones. Until each lands the register stays red on this row, which is
 the correct state: a declared row nobody can reach is a promise, not a measurement.
+
 ## 7. The scheduled gate that held the runner for a run nobody needed
 
 Measured 28 Dec 2026, in one afternoon's numbers: the scheduled API gate fired at 07:05Z on 891f4c78, which
@@ -319,7 +324,7 @@ check:ratchet-hygiene, check:duplicate-definitions, check:test-isolation). The r
 - **check-schema-parity.py** - needs a migrated PostgreSQL database and SQLAlchemy; asks whether the
   live database has the schema the models declare. `pre-push.sh --stage db` runs it against
   `$PHARMAOS_SCHEMA_DSN`. Not wired into CI because gate-api.sh builds its own cluster and this
-  check wants a *fresh* database migrated from this tree, which is a different database from the one
+  check wants a _fresh_ database migrated from this tree, which is a different database from the one
   the suite runs against; wiring it means adding a migrate-then-compare step to gate-api.sh after
   its `initdb`, and that step has never been run once, so it would land as an unproven gate.
   Done means: gate-api.sh creates a second empty database, migrates it, runs this check against it,
@@ -362,3 +367,24 @@ check:ratchet-hygiene, check:duplicate-definitions, check:test-isolation). The r
   http://127.0.0.1:3100 and asserts which sections each role sees. Needs the stack and six
   credentials the runner cannot mint. Declared manual; may not be deleted (the settings/permission
   boundary it asserts is not something a screenshot can assert).
+
+## The orphan number is 2, and the method that produced it
+
+Measured on d9275313 by walking reachability from the 18 workflow and pre-push entry points, with
+workflow and shell comments stripped (a mention in a comment is not an invocation) and backslashes
+normalised: `installer-windows.yml` runs `powershell -File installer\build-installer.ps1`, and a
+matcher that drops Windows paths reports every script reached that way as an orphan. Of 180
+check-named files, 174 are invoked. The six that are not: three pytest files the suite runs, one
+capture copy under evidence/, and TWO gate scripts - `tools/design-rules/check-register.mjs` (the
+Arabic register, which nothing else in the tree covers) and `tools/design-rounds/rigcheck.mjs` (a
+manual rig that was only ever named like a gate).
+
+So the number is 2, not the 22 the first inventory reported. That scan searched names instead of
+following callers, and it treated an indirection as a leaf three different ways: a step of
+`check:all`, a spawn from `apps/api/scripts/gate-api.sh`, and a Windows path inside a workflow.
+
+Both are closed in the same push, and neither by deletion. The Arabic register check is
+`check:arabic-register`, a step of `check:all`, with its ratchet at the 30 sentences the tree
+carries after 54 were rewritten from Egyptian colloquial to MSA. The rig is
+`tools/design-rounds/page-rig.mjs`, renamed so it stops reading as a gate and not wired to anything.
+The count of orphan gate scripts is 0.

@@ -1,6 +1,6 @@
 // Round 12 rig: edges, fields and arithmetic as numbers.
-//   node rigcheck.mjs widths      -> edge + field matrix at 320/390/768/1024/1440, plus reconciliations
-//   node rigcheck.mjs plant       -> same page with one figure altered in the DOM; the reconciliations MUST fail
+//   node page-rig.mjs widths      -> edge + field matrix at 320/390/768/1024/1440, plus reconciliations
+//   node page-rig.mjs plant       -> same page with one figure altered in the DOM; the reconciliations MUST fail
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 const pw = readFileSync('/tmp/admin.pw', 'utf8').trim();

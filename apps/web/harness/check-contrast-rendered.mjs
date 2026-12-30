@@ -254,20 +254,26 @@ const probe = (hookSelector) => `(() => {
 })()`;
 
 const CHROME_BIN = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
-const ATTACH_ATTEMPTS = 2;
 const ATTACH_POLL_MS = 200;
-const ATTACH_POLLS = 150; // 150 x 200ms = 30s per attempt, the budget check:labels uses
+// THE RETRY BUDGET IS SPENT ONCE, AT THE START OF A RUN, NOT ON EVERY ROW. Two attempts of 30s over 36
+// rows and 5 runs is three hours against this job's 45-minute ceiling, and the arithmetic alone says the
+// shape is wrong: a browser is up or it is not, and it does not come up for row 31 after failing rows 1
+// and 2. So a run opens with a warm-up attach that may take 30s and retry twice, and every row after it
+// takes one attempt with a short wait. A run therefore either has a browser for all its rows or it stops
+// in its first minute with a named reason.
+//
+// THE WARM-UP'S OWN NUMBER IS THE POINT. "browser attached at 412ms on attempt 1" and "no browser after
+// 2 attempt(s) in 60310ms - attempt 1 on port 9451: ..." are different facts, and only the second is a
+// runner. Without that line a NOT RUN cannot be told from a page that does not render, which is how run
+// 52644445115 (30 Dec 2026, home/default at 1440px) had to be diagnosed by hand.
+const WARMUP_ATTEMPTS = 2;
+const WARMUP_POLLS = 150; // 150 x 200ms = 30s per warm-up attempt, the budget check:labels uses
+const ROW_POLLS = 50; // 50 x 200ms = 10s for one row, once the browser is known to be up
 
-// A BROWSER THAT NEVER CAME UP IS NOT A FINDING ABOUT A PAGE, AND ONE MISS IS NOT A VERDICT. Measured 30
-// Dec 2026, run 52644445115 (design gates, push of b795ed4): over five runs of 36 rows each, one row -
-// home/default at 1440px - did not attach in any of the five, and the whole sweep answered NOT RUN. The
-// cause is a cold start, not the page: the fourteen rendered gates passed on the same image in the same
-// run. The old attach waited 15s once per row (60 polls of 250ms) with stdio 'ignore', so the log could
-// not say why it failed; this waits 30s per attempt, twice, on a different port each time, and keeps
-// chrome's stderr so the sentence can quote it. check:labels got the same treatment (commit 43f1f9f).
-async function attach(W, H, page, state) {
+async function attach({ url, W, H, attempts, polls }) {
   const said = [];
-  for (let attempt = 1; attempt <= ATTACH_ATTEMPTS; attempt += 1) {
+  const startedAt = Date.now();
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const PORT = 9450 + Math.floor(Math.random() * 40) + attempt;
     const chrome = spawn(
       CHROME_BIN,
@@ -278,17 +284,25 @@ async function attach(W, H, page, state) {
         '--disable-dev-shm-usage',
         `--remote-debugging-port=${PORT}`,
         `--window-size=${W},${H}`,
-        `file:///tmp/harness/dist/page.html?theme=light&page=${page}${state.suffix}`,
+        url,
       ],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     );
     const stderr = [];
     chrome.stderr.on('data', (chunk) => stderr.push(String(chunk)));
-    for (let i = 0; i < ATTACH_POLLS; i += 1) {
+    for (let i = 0; i < polls; i += 1) {
       try {
         const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
         const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-        if (target) return { chrome, ws: new WebSocket(target.webSocketDebuggerUrl), said: '' };
+        if (target) {
+          return {
+            chrome,
+            ws: new WebSocket(target.webSocketDebuggerUrl),
+            said: '',
+            attempt,
+            ms: Date.now() - startedAt,
+          };
+        }
       } catch {
         // chrome is not listening yet
       }
@@ -297,15 +311,60 @@ async function attach(W, H, page, state) {
     chrome.kill();
     said.push(
       `attempt ${attempt} on port ${PORT}: ${
-        stderr.join('').trim() || `no DevTools target in ${(ATTACH_POLLS * ATTACH_POLL_MS) / 1000}s`
+        stderr.join('').trim() || `no DevTools target in ${(polls * ATTACH_POLL_MS) / 1000}s`
       }`,
     );
   }
-  return { chrome: null, ws: null, said: said.join('; ') };
+  return {
+    chrome: null,
+    ws: null,
+    said: said.join('; '),
+    attempt: attempts,
+    ms: Date.now() - startedAt,
+  };
+}
+
+async function warmUp() {
+  const attached = await attach({
+    url: 'about:blank',
+    W: 1440,
+    H: 900,
+    attempts: WARMUP_ATTEMPTS,
+    polls: WARMUP_POLLS,
+  });
+  if (attached.ws) {
+    // THE SOCKET OUTLIVES ITS USE FOR ONE LINE, AND AN UNHANDLED 'error' ON A SOCKET WHOSE CHROME WAS JUST
+    // KILLED IS A CRASH IN AN INSTRUMENT THAT WAS ABOUT TO SAY "attached at 400ms". Close it first, absorb
+    // the error, then kill the browser.
+    attached.ws.addEventListener('error', () => {});
+    try {
+      attached.ws.close();
+    } catch {
+      // a socket that never opened has nothing to close
+    }
+    attached.chrome.kill();
+  }
+  return {
+    ok: Boolean(attached.ws),
+    ms: attached.ms,
+    attempt: attached.attempt,
+    said: attached.said,
+    line: attached.ws
+      ? `browser attached at ${attached.ms}ms on attempt ${attached.attempt}`
+      : `no browser after ${attached.attempt} attempt(s) in ${attached.ms}ms${
+          attached.said ? ` - ${attached.said}` : ''
+        }`,
+  };
 }
 
 async function measure(page, W, H, state) {
-  const attached = await attach(W, H, page, state);
+  const attached = await attach({
+    url: `file:///tmp/harness/dist/page.html?theme=light&page=${page}${state.suffix}`,
+    W,
+    H,
+    attempts: 1,
+    polls: ROW_POLLS,
+  });
   if (!attached.ws) return { error: 'no chrome target', why: attached.said };
   const chrome = attached.chrome;
   const ws = attached.ws;
@@ -424,6 +483,26 @@ const PAPER_ONLY = new Map([
 // REGISTER CAN READ: every place that charges a row records the row, and the verdict names them.
 async function sweepOnce() {
   console.log(measuredOn('contrast rendered'));
+  const warm = await warmUp();
+  console.log(`  ${warm.line}`);
+  if (!warm.ok) {
+    // EVERY ROW IS UNMEASURED, AND SAYING SO BY NAME IS CHEAPER THAN GRINDING. The rows are a declared
+    // list, so the record can name all of them without rendering any: none of them attached, and the
+    // reason is the warm-up's own sentence.
+    const all = PAGES.flatMap((page) =>
+      statesFor(page).flatMap((state) => WIDTHS.map((W) => `${page}/${state.name} at ${W}px`)),
+    );
+    return {
+      failures: 0,
+      rows: 0,
+      totalMeasured: 0,
+      totalUnverified: 0,
+      failedRows: [],
+      unmeasuredRows: all,
+      warm,
+      aborted: warm.line,
+    };
+  }
   let rows = 0;
   let totalUnverified = 0;
   let failures = 0;
@@ -560,6 +639,7 @@ async function sweepOnce() {
     totalUnverified,
     failedRows: [...failedRows].sort(),
     unmeasuredRows: [...unmeasuredRows].sort(),
+    warm,
     aborted,
   };
 }
@@ -625,9 +705,14 @@ if (unmeasured.length) {
               return 'unknown';
             }
           })(),
-          runs: REPEAT,
+          runs: runs.length,
           verdict: 'not_run',
           unmeasured,
+          // WHY NOTHING WAS MEASURED, IN THE RECORD AND NOT ONLY IN THE LOG: a browser that attached and
+          // a page that did not render are different facts, and the next reader has only this file.
+          browser:
+            runs.map((r) => r.warm?.line).filter(Boolean)[0] ?? 'browser warm-up not recorded',
+          aborted: runs.find((r) => r.aborted)?.aborted ?? null,
           sets: [...new Set(runs.map((r) => r.failedRows.join(' | ')))],
         },
         null,
@@ -644,13 +729,14 @@ const signatures = runs.map((r) => r.failedRows.join(' | '));
 const distinct = [...new Set(signatures)];
 const verdict = classifyVerdict(signatures);
 
+const warmLine = runs.map((r) => r.warm?.line).filter(Boolean)[0] ?? 'browser warm-up not recorded';
 if (verdict === 'green') {
   console.log(
-    `\nPASS  every page-state-width row measured clean over ${REPEAT} run(s) - ${faceLine}`,
+    `\nPASS  every page-state-width row measured clean over ${REPEAT} run(s) - ${faceLine} - ${warmLine}`,
   );
 } else if (verdict === 'red') {
   console.log(
-    `\nFAIL  ${runs[0].failures} page-state-width row(s) refused, the same set in all ${REPEAT} run(s):`,
+    `\nFAIL  ${runs[0].failures} page-state-width row(s) refused, the same set in all ${REPEAT} run(s) - ${warmLine}:`,
   );
   for (const row of runs[0].failedRows) console.log(`  ${row}`);
 } else {
@@ -658,7 +744,7 @@ if (verdict === 'green') {
   // reported as red teaches the reader to fix the wrong screens.
   console.log(
     `\nUNSTABLE  the same tree produced ${distinct.length} different failing set(s) over ${REPEAT} run(s); ` +
-      'this row is not red and it is not green, it is an instrument that cannot repeat itself:',
+      `this row is not red and it is not green, it is an instrument that cannot repeat itself - ${warmLine}:`,
   );
   distinct.forEach((signature, i) => {
     const n = signatures.filter((x) => x === signature).length;

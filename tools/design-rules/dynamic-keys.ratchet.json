@@ -37,6 +37,6 @@
     "apps/web/src/lib/alert-message.ts": 1,
     "apps/web/src/lib/i18n.ts": 1
   },
-  "measured_at": "unrecorded",
+  "measured_at": "5a86040",
   "why": "Every entry is a t() call with a template literal: a key no author can see fail, because t() returns the key and the key ships. The number may only fall. The fix per site is a resolver that answers null and lets the generic sentence stand, as errorTextForCode does."
 }

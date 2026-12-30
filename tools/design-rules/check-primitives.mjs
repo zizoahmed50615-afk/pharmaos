@@ -45,7 +45,12 @@ const RULES = [
   {
     name: 'raw-checkbox',
     re: /type="checkbox"/,
-    why: "there is no Checkbox primitive yet, so this boundary is the browser's and no token reaches it",
+    // THE MESSAGE ASSERTED A STATE THE TREE DID NOT HAVE. It said "there is no Checkbox primitive yet" long
+    // after packages/ui/src/checkbox.tsx existed - written for the POS customer line - and the lane building
+    // the privacy screen read it, nearly built a second Checkbox, and only caught it by looking. A gate
+    // message that describes the tree wrongly is the same defect as a verdict that names nothing: the
+    // reader trusts it instead of the code.
+    why: 'a checkbox belongs to the Checkbox primitive (packages/ui/src/checkbox.tsx), which owns the box, the size, the focus ring and the accent; a raw type="checkbox" is a control boundary no token change reaches',
   },
 ];
 

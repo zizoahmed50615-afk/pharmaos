@@ -24,7 +24,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -158,6 +158,17 @@ if (process.argv.includes('--write-ratchet')) {
   );
   console.log(`state pages: ratchet written at ${unaddressed.length} page(s) with no state`);
   process.exit(0);
+}
+// A RATCHET THAT CANNOT BE DATED IS NOT A BASELINE. The write side already refuses when git cannot name the
+// commit (gitSha, line 77), but the read side accepted a file whose measured_at was missing or blank and
+// compared against it anyway - a green row off a number nobody can attribute to a tree. The four gates that
+// already refuse this are check-target-size.mjs:1460, sweep-nested-reads.mjs:142, check-title-facts.mjs:140
+// and check-three-states.mjs:325.
+if (ratchet && !ratchet.measured_at) {
+  console.error(
+    `\nstate pages: the ratchet at ${relative(HERE, RATCHET_FILE)} carries no measured_at, so this run would be green off a baseline nobody can date. Re-record it with --write-ratchet on a commit.`,
+  );
+  process.exit(2);
 }
 console.log(
   `state pages: ${names.length} declared state(s) over ${harnessPages.size} harness page(s); ${names.length - noPage.length - unknownPage.length} name a page the harness has, ${onPrintOnly.length} on a print-only page, ${noPage.length} with no page, ${unknownPage.length} naming a page the harness does not have, ${unreachable.length} naming a page no sweep reaches`,

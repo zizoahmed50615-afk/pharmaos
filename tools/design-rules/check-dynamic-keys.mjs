@@ -19,6 +19,7 @@
  *
  * Usage: node tools/design-rules/check-dynamic-keys.mjs [--plant] [--write-ratchet]
  */
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, writeFileSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve, relative } from 'node:path';
@@ -27,6 +28,24 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
 const SRC = join(ROOT, 'apps/web/src');
 const RATCHET = join(HERE, 'dynamic-keys.ratchet.json');
+
+// A RECORD WITHOUT A DATE IS NOT A RECORD. This wrote `process.env.GATE_SHA ?? 'unrecorded'`, and nothing
+// in the repository ever set GATE_SHA - so every record this gate has written says "unrecorded", and the
+// read path then called it "an unknown sha". Four gates in this tree already refuse a record that cannot
+// name the commit it was measured at (check-target-size.mjs:1460, sweep-nested-reads.mjs:142,
+// check-title-facts.mjs:140, check-three-states.mjs:325); this is the same refusal, on both sides: the
+// write falls back to the commit git can name, and a record that still carries no date is refused instead
+// of being read as a number.
+const gitSha = () => {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch (error) {
+    console.error(
+      `dynamic-keys: NOT RUN - cannot read the commit (git: ${String(error.message).split('\n')[0]}), and a record with no sha is a number without provenance`,
+    );
+    process.exit(78);
+  }
+};
 
 const walk = (dir, out = []) => {
   for (const name of readdirSync(dir)) {
@@ -107,7 +126,7 @@ if (process.argv.includes('--write-ratchet')) {
         // file, or concludes the fix did not work and reverts it. The per-file counts are what let a run
         // name the file whose number rose.
         by_file: Object.fromEntries([...byFile.entries()].sort(([a], [b]) => a.localeCompare(b))),
-        measured_at: process.env.GATE_SHA ?? 'unrecorded',
+        measured_at: process.env.GATE_SHA ?? gitSha(),
         why: 'Every entry is a t() call with a template literal: a key no author can see fail, because t() returns the key and the key ships. The number may only fall. The fix per site is a resolver that answers null and lets the generic sentence stand, as errorTextForCode does.',
       },
       null,
@@ -121,6 +140,15 @@ if (process.argv.includes('--write-ratchet')) {
 if (!recorded) {
   console.log(
     `${summary}\nREFUSING: no ${relative(ROOT, RATCHET)} - record the count with --write-ratchet before this row can pass`,
+  );
+  process.exit(2);
+}
+
+// A RECORD THAT CANNOT BE DATED IS NOT A BASELINE. 'unrecorded' is the value this gate used to write when
+// nothing set GATE_SHA, and reading it back as a comparison is a green row nobody can attribute to a tree.
+if (!recorded.measured_at || recorded.measured_at === 'unrecorded') {
+  console.error(
+    `\ndynamic-keys: the record carries no measured_at (it says ${JSON.stringify(recorded.measured_at ?? null)}). A count without the commit it was measured at is a number without provenance, and this row would be green off it. Re-record with --write-ratchet on a commit.`,
   );
   process.exit(2);
 }
@@ -146,7 +174,7 @@ if (findings.length > recorded.count) {
     );
   } else {
     console.log(
-      `  NEW SINCE THE RECORD: cannot say - the record at ${recorded.measured_at ?? 'an unknown sha'} carries no per-file counts, so no file can be named. Re-record with --write-ratchet to make the next run name them.`,
+      `  NEW SINCE THE RECORD: cannot say - the record at ${recorded.measured_at} carries no per-file counts, so no file can be named. Re-record with --write-ratchet to make the next run name them.`,
     );
   }
   console.log(

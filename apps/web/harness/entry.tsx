@@ -546,6 +546,15 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         Number(sumMoney('card_total')) +
         Number(REFUNDS_CARD)
       ).toFixed(2),
+      // The announced figure and the settlement line exist on every day, not only on a cancelled
+      // one: a field the resting state omits is a field the screen renders as undefined.
+      total_sales_as_announced: (
+        Number(sumMoney('cash_total')) +
+        Number(REFUNDS_CASH) +
+        Number(sumMoney('card_total')) +
+        Number(REFUNDS_CARD)
+      ).toFixed(2),
+      settlements: { count: 0, total: '0.00' },
       refunds_cash: { count: 1, total: BRANCH_REFUNDS },
       refunds_card: { count: 1, total: REFUNDS_CARD },
       refunds_store_credit: zero,
@@ -1855,6 +1864,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     !new URLSearchParams(url.split('?')[1] ?? '').get('till_id')
   ) {
     const zero = { count: 0, total: '0.00' };
+    // THE MORNING AFTER THE CLOSE (part 3's exit condition). `query=announced` is the same day with
+    // one invoice cancelled after its drawer closed: a 30.00 cash sale stops being a COMPLETED sale,
+    // so the completed figure and the cash bucket fall by 30.00, the invoice count falls by one, and
+    // the two figures the API carries to explain that - `total_sales_as_announced` and `settlements`
+    // - are the ones this state exists to make visible. Without this state the screen that shows
+    // them has no frame, and a field nobody can photograph is a field nobody has read.
+    const announced = params.get('query') === 'announced';
+    const cancelled = 30;
+    const drop = (value: string) =>
+      (Number(value) - cancelled).toFixed(2);
     return new Response(
       JSON.stringify({
         success: true,
@@ -1867,8 +1886,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           // plus the refunds taken out of it. Read the other way this payload printed a gross of
           // 5,100.00 over a net of 5,000.00 and the screen said so in its own warning.
           cash_in_session: {
-            count: 4,
-            total: (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2),
+            count: announced ? 3 : 4,
+            total: announced
+              ? drop((Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2))
+              : (Number(sumMoney('cash_total')) + Number(REFUNDS_CASH)).toFixed(2),
           },
           card_in_session: {
             count: 2,
@@ -1876,13 +1897,25 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           },
           cash_outside_sessions: zero,
           card_outside_sessions: zero,
-          invoice_count: 6,
+          invoice_count: announced ? 5 : 6,
           // gross = the buckets above; net = gross - refunds, which is the counter's net tiles exactly.
-          total_sales: (
+          total_sales: (() => {
+            const gross = (
+              Number(sumMoney('cash_total')) +
+              Number(sumMoney('card_total')) +
+              Number(BRANCH_REFUNDS)
+            ).toFixed(2);
+            return announced ? drop(gross) : gross;
+          })(),
+          // THE TWO FIGURES THAT EXPLAIN A CANCELLATION, and the reason this state exists: the
+          // announced total does NOT move when an invoice is cancelled after the close, and the
+          // settlement is the document that names the change.
+          total_sales_as_announced: (
             Number(sumMoney('cash_total')) +
             Number(sumMoney('card_total')) +
             Number(BRANCH_REFUNDS)
           ).toFixed(2),
+          settlements: announced ? { count: 1, total: '-30.00' } : zero,
           refunds_cash: { count: 1, total: REFUNDS_CASH },
           refunds_card: { count: 1, total: REFUNDS_CARD },
           refunds_store_credit: zero,
@@ -1892,9 +1925,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           collections_cash: zero,
           collections_card: zero,
           total_refunds: BRANCH_REFUNDS,
-          net_total_sales: (
-            Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
-          ).toFixed(2),
+          net_total_sales: (() => {
+            const net = (
+              Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
+            ).toFixed(2);
+            return announced ? drop(net) : net;
+          })(),
           // THE SAME DERIVATION AS THE PLANTED DAY. This was a typed 150.00 beside session rows whose
           // cash expenses sum to 180.00, so the branch card printed 150.00 over the point card's 180.00
           // for the same day - a seat read it as the guard failing, and the guard was simply absent from

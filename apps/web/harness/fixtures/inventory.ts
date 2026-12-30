@@ -182,6 +182,16 @@ export const inventoryFixtures: Record<string, unknown> = {
   // WHERE THE SOLD UNITS WENT. Two deliveries of one lot and three receipts, one of them walk-in: the
   // panel's header sentence and its per-receipt rows both need a real answer, and a fixture with one
   // batch could not show the case the panel exists for - a lot that arrived twice.
+  // THE BATCHES OF ONE MEDICINE. Without this the batch sheet cannot open in a capture at all - it was
+  // never fixtured - and the trace panel lives inside that sheet. Two lots, one of them received twice.
+  '/api/v1/inventory/batches': {
+    success: true,
+    data: [
+      { id: 'b-1', branch_id: 'b1', medication_id: 'm1', trade_name_ar: 'باراسيتامول 500 مجم', held_quantity: '0', batch_number: 'LOT-2291', expiry_date: '2026-11-30', quantity: '6', purchase_price: '8.00', supplier_id: null, status: 'active', received_at: '2026-12-01T09:00:00+02:00' },
+      { id: 'b-2', branch_id: 'b1', medication_id: 'm1', trade_name_ar: 'باراسيتامول 500 مجم', held_quantity: '0', batch_number: 'LOT-2291', expiry_date: '2027-04-30', quantity: '10', purchase_price: '8.00', supplier_id: null, status: 'active', received_at: '2026-12-10T09:00:00+02:00' },
+    ],
+    meta: { total: 2 },
+  },
   '/api/v1/inventory/lots/trace': {
     success: true,
     data: {

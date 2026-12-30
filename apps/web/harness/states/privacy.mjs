@@ -213,7 +213,8 @@ export const privacyStates = {
       // hook carries it so the assertion does not depend on the sentence around it.
       const hook = document.querySelector('[data-require-permission]');
       const named = hook ? hook.getAttribute('data-require-permission') || '' : '';
-      const namesPermission = named.includes('privacy.view') && text.includes(named.trim());
+      const codes = named.split(/\s+/).filter(Boolean);
+      const namesPermission = codes.includes('privacy.view') && codes.every((c) => text.includes(c));
       return {
         ok: refused && noTabs && noForm && namesPermission,
         refused, noTabs, noForm, namesPermission, named, textLen: text.length,
@@ -228,6 +229,8 @@ export const privacyStates = {
     router: '1',
     route: '/privacy',
     role: 'pharmacist',
+    nameless:
+      'the search answered a list and nothing is chosen yet, so no record name exists for a tab to carry - the list itself is the subject',
     // THE STEP THE DRIVER READS. `type: '#privacy-search|هدى'` was a key nothing consumed - render.mjs
     // drives `clicks`, one step per entry, and a typing step is `type=<css selector>::<value>`. The
     // first frame was the resting page wearing this state's name.

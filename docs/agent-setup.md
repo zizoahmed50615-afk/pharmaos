@@ -17,7 +17,14 @@ through `tools workspace put --path FILE`.
 
 ## Clone
 
-The repository is private, so the clone needs the token:
+The repository is **public, by the owner's decision** (25 December 2026). Reading it needs no
+credentials at all - `git clone --depth 1 https://github.com/zizoahmed50615-afk/pharmaos.git /tmp/work`
+is the whole of it - and an agent that reports it cannot read the code because it has no token is
+reporting a problem that does not exist. This is not a leak and not a mistake: he chose it, and a
+later reader who finds the source of a pharmacy system on the public internet should check this
+paragraph before raising it.
+
+Writing is the part that needs the push token, and only writing does:
 
 1. In the tools box, get the token path:
    `tools vault write-file --name 'GitHub - PharmaOS push token' --key password --return-channel app_chat`
@@ -29,7 +36,8 @@ The repository is private, so the clone needs the token:
    SH
    chmod +x /tmp/askpass.sh
    ```
-3. Clone, and set the identity for commits:
+3. Clone with the askpass in place - this clone is the one that will push - and set the identity for
+   commits:
    ```sh
    GIT_ASKPASS=/tmp/askpass.sh GIT_TERMINAL_PROMPT=0 \
      git clone https://github.com/zizoahmed50615-afk/pharmaos.git /tmp/work

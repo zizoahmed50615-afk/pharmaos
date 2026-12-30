@@ -95,6 +95,8 @@ were given, score it 1 and say so - that is a fact about the evidence, not about
    themes for the figures and for the text that says what they mean, and no caption is long enough
    to move the figure under it.
 
+A screen that shows any of the decorative anti-patterns in `docs/design-contract.md` item 13 - ornament rules, invented marks, eyebrows, card trios, badges, glow, preset purple or neon, multi-colour icons - cannot score 10 on criterion 7, and a finding that names one is a finding like any other.
+
 Then give an **overall** score from 0 to 10 for the screen as a whole, as the person using it would
 experience it, and a one-sentence **verdict** in plain words.
 

@@ -1,6 +1,6 @@
 # skills/
 
-Two skill families the owner made part of how this programme works. They live in the repo so a
+Three skill families the owner made part of how this programme works. They live in the repo so a
 fresh sandbox reads them instead of a chat message it never saw.
 
 ## design-hillclimb/
@@ -31,3 +31,19 @@ reviews every diff, and the lane lands what passes. It does not let a delegate l
 
 Source: https://github.com/amElnagdy/delegate-skills, `skills/`, copied verbatim including each
 skill's scripts. That repo's LICENSE is at `skills/DELEGATE-SKILLS-LICENSE`.
+
+## grilling/
+
+`grilling/SKILL.md` - the interview that settles a decision before work starts: map it as a design
+tree, ask the whole frontier of open questions in one round with a recommended answer under each,
+look up every fact yourself, and take the technical decisions under the owner's standing delegation
+instead of parking the work on a question.
+
+A lane uses it when a plan or a screen has decisions that hang off each other, and not for a request
+whose path is already settled. It never asks for a fact it can read, and it never fills a decision the
+owner owns with a guess.
+
+Source: https://github.com/mattpocock/skills, `skills/productivity/grilling`, MIT, adapted rather than
+copied: the source's confirm-first ending is replaced by the owner's standing delegation (take the
+decision by the long-term-best rule, record it as a Ruling, ask only what only he can answer).
+`docs/agent-skills-review.md` records what was taken and what was left.

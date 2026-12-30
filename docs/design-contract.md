@@ -97,6 +97,9 @@ _Owner, dated (Dec 2, 2026, WhatsApp):_ paid, for pharmacies; the alternatives h
 **12. A viewer who can see cost price or value-at-cost is a HIGH finding.**
 _Settled scoring ruling._ The exact condition — which viewer, on which screen — is not recorded where this contract was written, so it is stated here in the form it was given. It should be sharpened in this file before a lane relies on it.
 
+**13. A screen does not decorate to look designed.** No decorative rules or dividers, no invented marks, no routine arrows, no repeated giant headings, no accent italics, no `01/02` numbering used as ornament, no eyebrow labels, no uppercase monospace labels, no trio of identical cards, no badges, no glow, and no preset purple or neon. Icons are one colour. Nothing on a screen may claim a fact, a command, a feature or a success the product does not have.
+_Adopted, not owner-voiced (30 Dec 2026)._ The owner asked for the twelve agent skills he sent to be used and not merely downloaded, and these are the anti-patterns from the Taste Skill (`docs/agent-skills-review.md` §3). They are another product's aesthetic written as prohibitions, not his own words, so a lane that finds one wrong on a real screen says so with the screen and the reason, and the line changes here - the same path every settled ruling takes. The photographic and cream-surface lines of that skill are not here: they describe a marketing page, and this product's screens are dense Arabic data.
+
 ## How these are enforced
 
 **This file is the authority, and the scorer's rubric derives from it, not the other way round. A rubric that disagrees with the contract is a rubric bug.**

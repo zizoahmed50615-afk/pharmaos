@@ -546,6 +546,16 @@ def self_test() -> int:
         # A FILE, not only a directory: git tracks no empty directory, so without this the apps/api tree
         # does not exist at the base commit and the ancestor arm has nothing to compare.
         Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 1\n")
+        # EVERY MEASURED PATH MUST EXIST AT THE BASE COMMIT, or the ancestor comparison cannot resolve a
+        # tree id and answers "cannot answer" instead of "identical" - which is the right answer for a real
+        # tree and a false one for this fixture. MEASURED_PATHS grew from apps/api alone to four entries on
+        # 30 Dec 2026 (21a5094) and these two arms went red with it: the fixture built one of the four and
+        # the reader correctly refused to compare the other three. The fixture is what was wrong.
+        Path(tmp, "Dockerfile.gate").write_text("FROM scratch\n")
+        Path(tmp, ".github", "workflows").mkdir(parents=True, exist_ok=True)
+        Path(tmp, ".github", "workflows", "gate-image.yml").write_text("name: gate\n")
+        Path(tmp, "supabase", "migrations").mkdir(parents=True, exist_ok=True)
+        Path(tmp, "supabase", "migrations", "0001_init.sql").write_text("select 1;\n")
         # the record's directory has to exist in the base commit, or `git reset --hard` removes it and every
         # later arm fails on a missing directory rather than on the thing it was built to test.
         Path(tmp, RECORD_REL).write_text("")

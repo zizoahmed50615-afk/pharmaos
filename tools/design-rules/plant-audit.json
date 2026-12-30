@@ -1112,5 +1112,9 @@
   "check:cash-movements": {
     "script": "node harness/check-cash-movements.mjs",
     "plant": "PROVEN 2026-12-28 on feat/enterprise-transformation. `node harness/check-cash-movements.mjs --plant` serves one more payment than the parts can explain, through the payload, and the gate must catch it on its own sum: it exits 0 printing 'CAUGHT  closed: terms sum to 20, the sentence prints 19', and exits 1 with 'FAIL  the plant was not caught: one extra payment changed nothing the gate reads' if the planted defect ever stops being detected. The unplanted arm on the same bundle: 'cash movements: the sentence adds up in both states, and each traceable term matches its badge', exit 0."
+  },
+  "check:error-subjects": {
+    "script": "node tools/design-rules/check-error-subjects.mjs",
+    "plant": "PROVEN 2026-12-30 on 121be66e+7277cbd. It arrived RED: `node tools/design-rules/check-error-subjects.mjs` printed \"FAIL: 2 failure message(s) name no subject\" for periods.close_failed and periods.reopen_failed and exited 1. After the two fixes it printed \"error-subjects gate OK: 199 failure message(s), every one names what failed\" and exited 0. Planted again on the real tree: replacing the new periods.load_failed copy with «تعذر إتمام العملية.» made it exit 1 naming that key and the sentence to write instead; restoring the file made it exit 0. The self-test arms inside the gate (--self-test) cover the field, subject, pointer and exemption verdicts."
   }
 }

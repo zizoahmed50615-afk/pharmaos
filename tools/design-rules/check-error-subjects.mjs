@@ -177,6 +177,12 @@ const SUBJECTS = [
   'رصيد',
   'تحصيل',
   'تسوية',
+  // A FINANCIAL PERIOD IS A THING THE READER POINTS AT, and the finance screen closes and reopens one by
+  // name. It was missing from this lexicon, so «لم يُقفل الشهر» - which does name its subject - was
+  // reported as naming none. Measured 30 Dec 2026: the two finance keys were the only failures left in
+  // 198 judged messages, and the gate was telling the truth about the lexicon rather than about the copy.
+  'شهر',
+  'فترة',
   'طباعة',
   'أرقام',
   'افتتاح',

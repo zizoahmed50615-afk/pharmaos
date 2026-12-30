@@ -626,7 +626,26 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --quiet "pyyaml==6.0.2" "pytest==9.1.1"
-          python -m pytest -q tools/tests/test_workflow_triggers.py
+          # THE WHOLE DIRECTORY, NOT ONE FILE. Naming a single test here is how the next one written in
+          # tools/tests goes unrun - the same orphan defect this step exists to close, one level up. Every
+          # test under tools/tests runs, including the pre-push hook's three states.
+          python -m pytest -q tools/tests/
+          # AND "RUN THE DIRECTORY" STILL HAS A HOLE: a file pytest cannot collect is a file that silently
+          # does not run, and the directory run is green while it is skipped. So the population is counted
+          # both ways - the test files on disk and the test files pytest actually collected - and the step
+          # fails when the first is greater than the second, naming the files that vanished. This is the
+          # apps/api suite-manifest check applied to tools/tests, because it is the same defect: a green
+          # that is about a smaller population than the tree.
+          on_disk=$(find tools/tests -maxdepth 1 -name 'test_*.py' | sort)
+          collected=$(python -m pytest -q --collect-only tools/tests/ 2>/dev/null | sed -n 's/::.*//p' | sort -u)
+          disk_n=$(printf '%s\n' "$on_disk" | grep -c . || true)
+          coll_n=$(printf '%s\n' "$collected" | grep -c . || true)
+          echo "tools/tests: ${disk_n} test file(s) on disk, ${coll_n} collected"
+          if [ "$disk_n" -gt "$coll_n" ]; then
+            echo "::error title=tools tests did not all run::${disk_n} test file(s) on disk and ${coll_n} collected. These did not run:"
+            comm -23 <(printf '%s\n' "$on_disk") <(printf '%s\n' "$collected") | sed 's/^/  /'
+            exit 1
+          fi
 
       - name: Python lint ratchet (ruff)
         # THE NUMBER IS ANNOTATED, NOT ONLY PRINTED. The first run of this job failed

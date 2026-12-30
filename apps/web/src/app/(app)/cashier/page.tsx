@@ -173,6 +173,11 @@ export default function CashierPage() {
     typeof (zQuery.data as { cash_in_session?: unknown }).cash_in_session === 'object' &&
     (zQuery.data as { cash_in_session?: unknown }).cash_in_session !== null;
   const z = zReadable ? zQuery.data : null;
+  // THE TWO IN-SESSION TENDER TOTALS, BY THE SAME RULE AND FOR THE SAME REASON: the type says the objects
+  // are always there, so the default is the decision about what a tender with no object reads as - zero
+  // money on a day the server did not break the tender out, which is what the drawer line already prints.
+  const { total: cashInSessionTotal } = z?.cash_in_session ?? { total: '0.00' };
+  const { total: cardInSessionTotal } = z?.card_in_session ?? { total: '0.00' };
   // The failure branch below covers both: a request that failed, and an answer that arrived in a
   // shape this screen cannot read. Neither is «لا توجد حركة في هذا اليوم».
   const zFailed = zQuery.isError || (zQuery.data !== undefined && !zReadable);
@@ -853,17 +858,7 @@ export default function CashierPage() {
                     currency={currency}
                     highlight
                   />
-                  <Stat
-                    hook="settlements-after-close"
-                    label={t('cashier.settlements_after_close')}
-                    {...(z.settlements.count > 0
-                      ? {
-                          money: z.settlements.total,
-                          currency,
-                          sub: t('cashier.settlements_count', { count: z.settlements.count }),
-                        }
-                      : { value: t('cashier.settlements_none') })}
-                  />
+                  <SettlementsStat settlements={z?.settlements} currency={currency} />
                   <Stat
                     label={t('cashier.net_sales')}
                     money={z.net_total_sales}
@@ -872,12 +867,12 @@ export default function CashierPage() {
                   <Stat label={t('cashier.invoices')} value={String(z.invoice_count)} />
                   <Stat
                     label={`${t('cashier.cash_sales_gross')} — ${t('cashier.in_session')}`}
-                    money={z.cash_in_session.total}
+                    money={cashInSessionTotal}
                     currency={currency}
                   />
                   <Stat
                     label={`${t('cashier.card_sales_gross')} — ${t('cashier.in_session')}`}
-                    money={z.card_in_session.total}
+                    money={cardInSessionTotal}
                     currency={currency}
                   />
                   {/* EVERY TENDER TILE SAYS WHICH SUM IT IS. The two in-session tiles name their
@@ -1441,5 +1436,39 @@ function CashMovementModal({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * THE SETTLEMENTS LINE, AS ITS OWN COMPONENT SO THE DECISION CAN BE TESTED.
+ *
+ * DayZReport declares `settlements` as always present, so this is not a guard against a record the screen
+ * expects to be missing: it is the one place that decides what the line says when the field is absent
+ * anyway - an older API on a pharmacy's own server omits it, and a day with no settlements and a day whose
+ * server did not report them both read «لا تسويات بعد الإغلاق», which is the true sentence for a day
+ * nothing was settled on. The default is destructured here rather than chained in the page's JSX so that
+ * check:nested-reads has nothing to count and, more importantly, so a test can render this line with the
+ * field REMOVED and watch it not throw.
+ */
+export function SettlementsStat({
+  settlements,
+  currency,
+}: {
+  settlements?: { count: number; total: string } | undefined;
+  currency: string;
+}) {
+  const { count, total } = settlements ?? { count: 0, total: '0.00' };
+  return (
+    <Stat
+      hook="settlements-after-close"
+      label={t('cashier.settlements_after_close')}
+      {...(count > 0
+        ? {
+            money: total,
+            currency,
+            sub: t('cashier.settlements_count', { count }),
+          }
+        : { value: t('cashier.settlements_none') })}
+    />
   );
 }

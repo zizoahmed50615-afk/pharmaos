@@ -154,10 +154,24 @@ run() {  # run <label> <dir> <command...>
 # own, and inside the tree stage it pushed that stage past a call budget - the same defect this file
 # was split to remove, one level down. Measured 28 Dec 2026: tree 42s without the loop, the loop ~60s.
 if want gates; then
-cheap_report="$( cd "$WEB" && node scripts/gate.mjs --needs --json 2>/dev/null )"
-if [ -z "$cheap_report" ]; then
+# THE STDERR IS KEPT, BECAUSE THE SENTENCE BELOW COMPLAINS ABOUT SILENCE. This line used to be
+# `node scripts/gate.mjs --needs --json 2>/dev/null`, and two lines later the stage printed "the register's
+# needs report printed nothing" - so the reason was thrown away immediately before the check reported that
+# it had no reason. A failure whose explanation is discarded one line above the complaint cannot be
+# diagnosed on any machine, and that is the same defect this repository keeps finding: an instrument
+# reporting its own silence as the finding.
+needs_err="$(mktemp)"
+if ! cheap_report="$( cd "$WEB" && node scripts/gate.mjs --needs --json 2>"$needs_err" )"; then
   check "cheap gates (from the register)"
-  echo "FAIL (the register's needs report printed nothing; nothing below it could be run)"
+  echo "FAIL (the register's needs report itself failed; its own output follows)"
+  sed 's/^/    /' "$needs_err" | tail -20
+  rm -f "$needs_err"
+  fail=1
+elif [ -z "$cheap_report" ]; then
+  check "cheap gates (from the register)"
+  echo "FAIL (the register's needs report printed nothing and exited 0; nothing below it could be run)"
+  if [ -s "$needs_err" ]; then echo "  it said, on stderr:"; sed 's/^/    /' "$needs_err" | tail -20; fi
+  rm -f "$needs_err"
   fail=1
 else
   cheap_here="$(printf '%s' "$cheap_report" | jq -r '
@@ -166,6 +180,7 @@ else
     [ -n "$gate" ] || continue
     run "$gate" "$WEB" env PHARMAOS_PYTHON="$PY" npm run --silent "$gate"
   done <<< "$cheap_here"
+  rm -f "$needs_err"
 fi
 fi
 

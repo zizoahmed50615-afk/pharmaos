@@ -39,8 +39,10 @@
 # THE ESCAPE HATCH IS GIT'S OWN: `git push --no-verify`. There is no environment variable that turns
 # this hook off, because a documented bypass becomes the default within a week.
 #
-# Exit: 0 the stages that ran are green and the skipped ones are named; 1 a stage that ran is red, or
-# the tools it needs are absent and nothing was measured.
+# Exit: 0 the stages that ran are green and the skipped ones are named; 1 a stage that RAN is red, or the
+# tools a stage needs are absent and nothing was measured. ON A CI RUNNER the hook skips its stages and says
+# so - keyed on GITHUB_ACTIONS/CI, never on a tool being missing. tools/tests/test_pre_push_hook.py drives
+# every branch, including the one that used to discard the register's stderr and then report its silence.
 
 set -u
 
@@ -60,6 +62,21 @@ skipped=""
 red=""
 
 # --- the tools the stages need ---------------------------------------------------------------
+# A RUNNER IS A FACT, NOT AN ABSENCE, AND THE TWO ARE NOT THE SAME BRANCH. On a CI runner these stages
+# cannot be green by construction: the checkout is shallow (check:migration-immutability answers "history is
+# shallow here" and refuses) and the API is not installed into an interpreter (check:api-contract refuses).
+# That is the workflow's job - CI runs the same checks on the same commit - so a runner skips the stages and
+# SAYS SO, in this file's own voice. THE SKIP IS KEYED ON THE ENVIRONMENT GITHUB SETS, NEVER ON A TOOL BEING
+# MISSING: a hook that infers "I am on a runner" from "something is not installed" lets through the laptop
+# with the broken install, which is exactly the machine that most needs stopping.
+if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${CI:-}" ]; then
+  echo "  NOT RUN  gates, lint  - this is a CI runner (GITHUB_ACTIONS/CI is set): a runner's gates are the" >&2
+  echo "           workflow's job, not this hook's, and CI runs the same checks on the same commit." >&2
+  echo "           NOT RUN here, all of them: gates, lint, tree, db, web. Nothing failed, nothing is claimed." >&2
+  echo "pre-push: NOT RUN - runner; the workflow's gates measure this commit, this hook did not" >&2
+  exit 0
+fi
+
 if [ ! -d apps/web/node_modules ]; then
   echo "  NOT RUN  gates, lint  - apps/web/node_modules is absent; run: pnpm install --frozen-lockfile" >&2
   echo "pre-push: REFUSED - the two stages this hook exists for could not run" >&2

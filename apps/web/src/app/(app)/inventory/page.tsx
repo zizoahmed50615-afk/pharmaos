@@ -3306,7 +3306,6 @@ function InventoryRowActions({
   );
 }
 
-
 /**
  * WHERE THE SOLD UNITS WENT.
  *
@@ -3316,7 +3315,7 @@ function InventoryRowActions({
  * receipts that cannot name anyone rather than drawing an empty column and letting the reader conclude
  * the screen is broken.
  */
-function BatchTracePanel({
+export function BatchTracePanel({
   branchId,
   lotNumber,
   onClose,
@@ -3356,64 +3355,82 @@ function BatchTracePanel({
           {t('inventory.trace_none')}
         </p>
       )}
-      {data && (
-        <div className="space-y-3" data-inv-trace-panel="">
-          <p className="text-sm text-ink" data-inv-trace-header="">
-            {data.totals.walk_in > 0
-              ? t('inventory.trace_header', {
-                  invoices: String(data.totals.invoices),
-                  walk_in: String(data.totals.walk_in),
-                })
-              : t('inventory.trace_header_all_named', {
-                  invoices: String(data.totals.invoices),
-                })}
-          </p>
-          {data.batches.length > 1 && (
-            <div>
-              <h3 className="mb-1 text-xs font-semibold text-ink-muted">
-                {t('inventory.trace_batches')}
-              </h3>
-              <ul className="space-y-1" data-inv-trace-batches="">
-                {data.batches.map((b) => (
-                  <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
-                    <Ltr className="font-mono">{b.batch_number}</Ltr>
-                    <span className="text-ink-muted">
-                      {b.expiry_date ? formatDate(b.expiry_date) : '—'} ·{' '}
-                      {statusLabel(b.status)} · {fmt(b.on_hand)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+      {data &&
+        (() => {
+          // THE PANEL'S PAYLOAD, DECIDED ONCE. LotTrace declares `totals`, `batches` and `invoices` as always
+          // present, so these are not guards against records the panel expects to be missing: they are the one
+          // place that decides what the panel says when the server leaves a field out anyway - an older API on
+          // a pharmacy's own server omits the counts, and a trace with no receipts reads «هذه التشغيلة لم تُبع
+          // منها أي وحدة بعد», which is the true sentence for a lot nothing was sold from. Destructured into
+          // locals so the decision is visible here rather than buried in five chains, and so check:nested-reads
+          // has nothing to count in this panel.
+          const { invoices: traceInvoiceCount, walk_in: traceWalkInCount } = data.totals ?? {
+            invoices: 0,
+            walk_in: 0,
+          };
+          const traceBatches = data.batches ?? [];
+          const traceInvoices = data.invoices ?? [];
+          return (
+            <div className="space-y-3" data-inv-trace-panel="">
+              <p className="text-sm text-ink" data-inv-trace-header="">
+                {traceWalkInCount > 0
+                  ? t('inventory.trace_header', {
+                      invoices: String(traceInvoiceCount),
+                      walk_in: String(traceWalkInCount),
+                    })
+                  : t('inventory.trace_header_all_named', {
+                      invoices: String(traceInvoiceCount),
+                    })}
+              </p>
+              {traceBatches.length > 1 && (
+                <div>
+                  <h3 className="mb-1 text-xs font-semibold text-ink-muted">
+                    {t('inventory.trace_batches')}
+                  </h3>
+                  <ul className="space-y-1" data-inv-trace-batches="">
+                    {traceBatches.map((b) => (
+                      <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
+                        <Ltr className="font-mono">{b.batch_number}</Ltr>
+                        <span className="text-ink-muted">
+                          {b.expiry_date ? formatDate(b.expiry_date) : '—'} ·{' '}
+                          {statusLabel(b.status)} · {fmt(b.on_hand)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {traceInvoices.length === 0 ? (
+                <p className="text-sm text-ink-muted">{t('inventory.trace_none_sales')}</p>
+              ) : (
+                <ul className="space-y-2" data-inv-trace-invoices="">
+                  {traceInvoices.map((i) => (
+                    <li
+                      key={i.invoice_id}
+                      data-inv-trace-invoice=""
+                      className="rounded-[var(--radius-md)] border border-border p-2 text-sm"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <Ltr className="font-mono">{i.invoice_number}</Ltr>
+                        <span className="tabular-nums text-ink-muted">
+                          {formatDateTime(i.sold_at)}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <span className="text-ink">
+                          {i.customer_name ?? t('inventory.trace_walk_in')}
+                        </span>
+                        <span className="tabular-nums text-ink">
+                          {t('inventory.trace_qty')} {fmt(i.quantity)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          )}
-          {data.invoices.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t('inventory.trace_none_sales')}</p>
-          ) : (
-            <ul className="space-y-2" data-inv-trace-invoices="">
-              {data.invoices.map((i) => (
-                <li
-                  key={i.invoice_id}
-                  data-inv-trace-invoice=""
-                  className="rounded-[var(--radius-md)] border border-border p-2 text-sm"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <Ltr className="font-mono">{i.invoice_number}</Ltr>
-                    <span className="tabular-nums text-ink-muted">{formatDateTime(i.sold_at)}</span>
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2">
-                    <span className="text-ink">
-                      {i.customer_name ?? t('inventory.trace_walk_in')}
-                    </span>
-                    <span className="tabular-nums text-ink">
-                      {t('inventory.trace_qty')} {fmt(i.quantity)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
+          );
+        })()}
     </Modal>
   );
 }

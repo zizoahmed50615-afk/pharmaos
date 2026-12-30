@@ -236,3 +236,18 @@ asyncpg connection error that looked like a product defect and was not.
 Give an ad-hoc session its own database (create it, migrate it, drop it), or wait for the
 chunk run to finish. `apps/api/scripts/run-suite-manifest.sh` says the same thing in its
 header, where someone about to run one chunk at a time will read it.
+
+## A sha with no release record, and why (30 Dec 2026)
+
+`f59dad9b01c7f7b0baa76f35ffb0efa0e06254a7` was main, integration and plan-execution for fifteen minutes and
+has NO entry on `refs/heads/release-record`. Its own Release record run wrote the record, uploaded it as an
+artifact, and then could not publish it: the repository's pre-push hook ran on the publishing `git push` and
+refused it, because a runner has no node_modules and no Python toolchain and the hook's gates stage exits 1
+there. A dispatch of Release record against that sha failed the same way, for the same reason - the hook is
+in that tree.
+
+The hole is left as a hole rather than filled with a hand-written entry. The fix is in the workflow: the
+record publish now pushes with `--no-verify`, which is the hook's own documented escape and the right one
+here, because a record publish is not a person pushing a tree. A second defect was fixed beside it: any push
+failure used to be reported as "the lease was refused", and the failure it actually met was the hook - the
+step now reads git's output and only calls a lease mismatch a lease mismatch.

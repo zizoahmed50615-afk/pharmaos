@@ -132,6 +132,13 @@
    "state": "router=1&route=%2Fprivacy&id=cus-harness-0007&tab=erasure&role=pharmacist",
    "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens. What the row needs and the first attempt missed: the pharmacist role (privacy.view is not the default harness role), route=/privacy (with router=1 and no route the harness renders its default page - the frame was «نقطة البيع»), and two steps rather than a click chain (the trigger is disabled until the box is ticked, and a parallel click= chain ran on its own timer before the card had rendered).",
    "panel": "هل تمسح هوية هدى شعبان عبد الرحمن السيد، وهاتفها 01001234567"
+  },
+  {
+   "name": "inventory/lot-trace",
+   "page": "inventory",
+   "open": "[data-inv-trace]",
+   "why": "where a sold batch went: the panel that answers the shelf's question. A new call site on 30 Dec 2026, added by 9c9a878 (the lot number in the trace title made one token), and it appeared undeclared - 9 call sites in inventory/page.tsx against a baseline of 8. Declared rather than removed because the control is the way out of the shelf and into the record: every other control on that row is about the box that is here. The trigger is the trace control under the first batch number in the stock table (inventory/page.tsx:1129), which is the default tab, so no state is needed.",
+   "panel": "أين ذهبت وحدات هذه التشغيلة"
   }
  ]
 }

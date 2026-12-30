@@ -75,6 +75,66 @@ let faceLine = '';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, '..');
 const DIST = process.env.HARNESS_DIST || '/tmp/harness/dist';
+
+/* THE RATCHET'S DECISION, AS A PURE FUNCTION OF FOUR NUMBERS AND A MAP. `--self-test-ratchet` drives it
+   without a browser, because the three cases that matter here are arithmetic and a browser would only make
+   them slower to check: a declaration that pays for a new call site passes, an undeclared call site fails,
+   and a per-file rise nobody declared fails. */
+function ratchetVerdict(declaredNow, byFile, baseline, baselineFiles) {
+  const declaredThen = baseline.declared ?? 0;
+  const newDeclarations = Math.max(0, declaredNow - declaredThen);
+  const deltas = Object.entries(byFile).map(([file, n]) => [file, n - (baselineFiles[file] ?? 0)]);
+  const riseBy = deltas.filter(([, d]) => d > 0);
+  const fellBy = deltas.filter(([, d]) => d < 0);
+  const totalRise = riseBy.reduce((n, [, d]) => n + d, 0);
+  return {
+    declaredNow,
+    newDeclarations,
+    riseBy,
+    fellBy,
+    totalRise,
+    unaccounted: Math.max(0, totalRise - newDeclarations),
+  };
+}
+
+if (process.argv.includes('--self-test-ratchet')) {
+  const baseline = { undeclared: 68, declared: 14, files: { 'a.tsx': 8, 'b.tsx': 2 } };
+  const files = baseline.files;
+  const cases = [
+    {
+      name: 'a new call site that arrives with its declaration passes',
+      declaredNow: 15,
+      byFile: { 'a.tsx': 9, 'b.tsx': 2 },
+      want: 0,
+    },
+    {
+      name: 'a new call site with no declaration is unaccounted and fails',
+      declaredNow: 14,
+      byFile: { 'a.tsx': 9, 'b.tsx': 2 },
+      want: 1,
+    },
+    {
+      name: 'a file that loses a site and another that gains an undeclared one still fails',
+      declaredNow: 14,
+      byFile: { 'a.tsx': 9, 'b.tsx': 1 },
+      want: 1,
+    },
+  ];
+  let bad = 0;
+  for (const c of cases) {
+    const v = ratchetVerdict(c.declaredNow, c.byFile, baseline, files);
+    const ok = v.unaccounted === c.want;
+    if (!ok) bad++;
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${c.name} - unaccounted ${v.unaccounted}, wanted ${c.want}`);
+  }
+  console.log(
+    bad === 0
+      ? `self-test-ratchet PASS  ${cases.length} case(s)`
+      : `self-test-ratchet FAIL  ${bad} of ${cases.length}`,
+  );
+  process.exit(bad === 0 ? 0 : 1);
+}
+
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome-stable';
 const WIDTHS = [320, 390];
 const BAR = '[data-dialog-actions]';
@@ -569,34 +629,57 @@ const byFile = callSiteList.reduce((acc, s) => {
   return acc;
 }, {});
 const baselineFiles = baseline.files ?? {};
-const roseFiles = Object.entries(byFile).filter(([file, n]) => n > (baselineFiles[file] ?? 0));
-const fellFiles = Object.entries(byFile).filter(([file, n]) => n < (baselineFiles[file] ?? 0));
+// A RISE PER FILE IS A FAILURE UNLESS A DECLARATION PAID FOR IT. This block used to fail on any per-file
+// rise at all, and the baseline's own note promises the opposite: "a declared dialog spends no debt". The
+// two cannot both be true - a new dialog is a new call site, so a per-file map that counts every call site
+// makes declaring one a red, and the only way to satisfy it is never to declare anything. The debt is the
+// UNDECLARED count; a new call site that arrives with its declaration is measured, not owed. So a rise is
+// unaccounted only by the amount the declarations did not grow by, and an undeclared addition still fails on
+// the total before this is consulted.
+const { declaredNow, newDeclarations, riseBy, fellBy, totalRise, unaccounted } = ratchetVerdict(
+  declared.length,
+  byFile,
+  baseline,
+  baselineFiles,
+);
 console.log(
-  `  ${callSites} call site(s), ${declared.length} declared, ${undeclared} undeclared; baseline allows ${baseline.undeclared}. ` +
-    'Every call site is listed below - a declared dialog is one of these, and matching them automatically would ' +
-    'be a guess about which entry owns which site.',
+  `  ${callSites} call site(s), ${declaredNow} declared, ${undeclared} undeclared; baseline allows ${baseline.undeclared} ` +
+    `and recorded ${declaredThen} declared. Every call site is listed below - a declared dialog is one of these, ` +
+    'and matching them automatically would be a guess about which entry owns which site.',
 );
 for (const site of callSiteList) console.log(`  ${site.file}:${site.line} <${site.tag}>`);
-if (undeclared > baseline.undeclared || roseFiles.length > 0) {
-  console.error(
-    `\n✖ ${undeclared} undeclared call site(s), baseline allows ${baseline.undeclared}. ${undeclared - baseline.undeclared} new ` +
-      'dialog(s) appeared without a reach assertion. Declare each one in dialogs.json or the ratchet goes up - and ' +
-      'it may not go up.',
+if (riseBy.length || fellBy.length) {
+  console.log(
+    `  per file: ${riseBy.length} file(s) gained call site(s) totalling ${totalRise}, ${fellBy.length} lost some, ` +
+      `and ${newDeclarations} new declaration(s) - the per-file map is a population, and a rise it shows is a ` +
+      'failure only when no declaration paid for it.',
   );
-  for (const [file, n] of roseFiles) {
-    console.error(
-      `    ${file}: ${n} call site(s), baseline ${baselineFiles[file] ?? 0} - ${n - (baselineFiles[file] ?? 0)} new`,
-    );
+  for (const [file, d] of riseBy) {
+    console.log(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0} - ${d} new`);
+  }
+  for (const [file, d] of fellBy) {
+    console.log(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0} - ${-d} fewer`);
+  }
+}
+if (undeclared > baseline.undeclared || unaccounted > 0) {
+  console.error(
+    `\n\u2716 ${undeclared} undeclared call site(s), baseline allows ${baseline.undeclared}` +
+      (unaccounted > 0
+        ? `, and ${unaccounted} call site(s) appeared with no declaration to pay for them. Declare each one in dialogs.json or the ratchet goes up - and it may not go up.`
+        : `. ${undeclared - baseline.undeclared} new dialog(s) appeared without a reach assertion. Declare each one in dialogs.json or the ratchet goes up - and it may not go up.`),
+  );
+  for (const [file, d] of riseBy) {
+    console.error(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0} - ${d} new`);
   }
   process.exit(1);
 }
 if (undeclared < baseline.undeclared) {
   console.error(
-    `\n✖ STALE  ${undeclared} undeclared call site(s), baseline says ${baseline.undeclared}. Lower it to ${undeclared} in the ` +
+    `\n\u2716 STALE  ${undeclared} undeclared call site(s), baseline says ${baseline.undeclared}. Lower it to ${undeclared} in the ` +
       'same commit as the dialogs you declared: a baseline that only ever holds is a budget nobody is spending down.',
   );
-  for (const [file, n] of fellFiles) {
-    console.error(`    ${file}: ${n} call site(s), baseline ${baselineFiles[file] ?? 0}`);
+  for (const [file, d] of fellBy) {
+    console.error(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0}`);
   }
   process.exit(3);
 }

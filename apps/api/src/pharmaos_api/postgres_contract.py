@@ -97,8 +97,7 @@ async def read(dsn: str) -> dict[str, str]:
     conn = await asyncpg.connect(dsn, server_settings=session_server_settings())
     try:
         return {
-            name: str(await conn.fetchval("SELECT current_setting($1)", name))
-            for name in EXPECTED
+            name: str(await conn.fetchval("SELECT current_setting($1)", name)) for name in EXPECTED
         }
     finally:
         await conn.close()

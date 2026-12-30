@@ -25,6 +25,8 @@ export const privacyStates = {
   // THE ERASURE SCREEN, PREVIEW FIRST.
   PR1preview: {
     page: 'privacy',
+    router: '1',
+    route: '/privacy',
     id: PERSON,
     tab: 'erasure',
     assert: `(() => {
@@ -58,6 +60,8 @@ export const privacyStates = {
   // THE ACCESS SCREEN: what we hold, the notice it was consented under, and the export as a link.
   PR2access: {
     page: 'privacy',
+    router: '1',
+    route: '/privacy',
     id: PERSON,
     assert: `(() => {
       const text = document.body.innerText;

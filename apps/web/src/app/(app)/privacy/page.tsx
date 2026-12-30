@@ -43,6 +43,7 @@ import { RequirePermission } from '@/components/require-permission';
 import {
   type CustomerSummary,
   eraseSubject,
+  getCustomer,
   getErasureHistory,
   getErasurePreview,
   getRetentionStatus,
@@ -153,6 +154,22 @@ function PrivacyScreens() {
       has_insurance_number: false,
     });
   }, []);
+
+  // A LINK THAT CARRIES ONLY AN ID STILL NAMES THE PERSON. `?id=` is how the customer list opens a
+  // record and how the harness mounts a state, and a tab called «الخصوصية» twice over is exactly the
+  // confusion this screen exists to prevent - so the name is read from the record rather than
+  // required in the link. The read is skipped when the address already carried the name.
+  const named = useQuery({
+    queryKey: ['privacy-person', subject?.id],
+    queryFn: () => getCustomer((subject as CustomerSummary).id),
+    enabled: subject !== null && !subject.name,
+  });
+  useEffect(() => {
+    if (named.data?.name && subject && !subject.name) {
+      setSubject({ ...subject, name: named.data.name });
+      useTabs.getState().setTabName('/privacy', named.data.name);
+    }
+  }, [named.data, subject]);
 
   const search = useQuery({
     queryKey: ['privacy-customers', term],

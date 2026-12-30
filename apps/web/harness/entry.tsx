@@ -1104,6 +1104,26 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // preview that proves nothing about the sentence the screen has to say. The invoice count and the
   // end date are real numbers from the same rules the API reads (5 years from today), so the frame
   // shows a date a reader can check against the retention table on the other tab.
+  // THE PERSON THE PRIVACY SCREENS ARE ABOUT, addressed by id the way the customer list opens a
+  // record. The name is the long one on purpose: the tab strip has to hold it at 390 without the
+  // chip growing a second line, and a short fixture name would never show that.
+  if (path === '/api/v1/customers/cus-harness-0007') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          id: 'cus-harness-0007',
+          name: 'هدى شعبان عبد الرحمن السيد',
+          phone: '01001234567',
+          loyalty_points: 0,
+          is_active: true,
+          has_national_id: true,
+          has_insurance_number: false,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
   if (path === '/api/v1/privacy/notices') {
     return new Response(
       JSON.stringify({

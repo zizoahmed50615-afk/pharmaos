@@ -279,7 +279,7 @@ function PrivacyScreens() {
               last place on the page that was a phone layout stretched across a desktop. Beside it,
               the card's width is used by the two things it actually holds. Below lg they stack, in
               the order they were. */}
-          <div className="lg:flex lg:items-start lg:gap-4">
+          <div className="lg:flex lg:items-center lg:gap-4">
           <div className="lg:flex-1">
           {/* WHO IS CHOSEN, IN THE BODY OF THE PAGE. The tab strip names them too, but a
               pharmacist about to erase an identity has to read whose identity it is from the
@@ -289,7 +289,7 @@ function PrivacyScreens() {
             <div
               data-privacy-chosen=""
               data-privacy-named={subject.name ? 'true' : 'false'}
-              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface-2 px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface-2 px-3 py-2 lg:min-h-[var(--control-h-md)] lg:py-1"
             >
               <span className="text-sm font-semibold text-ink">
                 {subject.name || t('privacy.chosen_unnamed')}
@@ -638,6 +638,75 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
   const refusal = preview.isError ? preview.error : null;
   const ready = preview.data !== undefined && preview.data.already_erased === false;
 
+  // ONE MEASURE, ONE PLACE FOR EACH FACT. The three blocks below are built once and placed by the
+  // grid, because the two states want them in different cells: before the press, «سيُمسح» beside
+  // «سيبقى» with the warning under it; after the press there is nothing to scrub, so the records
+  // that stay take the first cell and the warning the second. Building them twice would let the two
+  // states drift apart in wording, which is the defect the preview exists to prevent.
+  const scrubBlock = preview.data ? (
+    <div>
+      <h3 className="text-sm font-semibold text-ink">{t('privacy.will_scrub')}</h3>
+      <ul className="mt-1 space-y-1 text-sm">
+        {preview.data.will_scrub.map((field) => (
+          <li key={field.field} data-privacy-scrub-row="" className="text-ink">
+            {t(fieldKey(field.field))}
+            <span className="ms-2 text-ink-muted">
+              {t(fieldStateKey(field.field, field.present))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+
+  const keptBlock = preview.data ? (
+    <div>
+      <h3 className="text-sm font-semibold text-ink">{t('privacy.will_keep')}</h3>
+      <ul className="mt-1 space-y-1 text-sm">
+        {preview.data.will_keep.map((row) => (
+          <li
+            key={row.code}
+            data-privacy-keep-row=""
+            data-privacy-keep-until={row.retention_until ?? ''}
+            data-privacy-keep-rows={String(row.rows ?? 0)}
+            className="text-ink"
+          >
+            {row.data_class}
+            <span className="ms-2 text-ink-muted">
+              {row.retention_until
+                ? t('privacy.kept_until', {
+                    date: formatDate(row.retention_until),
+                    records: recordsPhrase(row.rows ?? 0),
+                  })
+                : t('privacy.kept_open_question')}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
+
+  const warningBlock =
+    preview.data && preview.data.clinical_flags.kept_as_warning > 0 ? (
+      /* WARNING WEIGHT, NOT INFORMATION WEIGHT. The sentence says giving the wrong drug is worse
+         than being forgotten; a neutral band reads as a footnote, and at 390 it is the last thing
+         above the fold. */
+      <p
+        data-privacy-safety-band=""
+        role="note"
+        className="flex items-start gap-2 rounded-[var(--radius-sm)] bg-warning-soft p-3 text-sm leading-6 text-warning-ink"
+      >
+        <Icon name="tone_error" className="mt-0.5 shrink-0" />
+        {t('privacy.warning_stays', {
+          count: String(preview.data.clinical_flags.kept_as_warning),
+          marker:
+            preview.data.clinical_flags.marker.allergy ??
+            preview.data.clinical_flags.marker.condition ??
+            '',
+        })}
+      </p>
+    ) : null;
+
   return (
     <div className="space-y-4">
       <Card>
@@ -670,68 +739,18 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                   short, stacked in a 1326 card, is the composition the scorer withheld the point for:
                   a phone layout stretched across a desktop. Side by side they fill the width they are
                   given, and each keeps its own measure so a line stays readable. */}
-              <div className="grid gap-6 lg:grid-cols-2">
-              {preview.data.already_erased ? null : (
-              <div className="max-w-prose">
-                <h3 className="text-sm font-semibold text-ink">{t('privacy.will_scrub')}</h3>
-                <ul className="mt-1 space-y-1 text-sm">
-                  {preview.data.will_scrub.map((field) => (
-                    <li key={field.field} data-privacy-scrub-row="" className="text-ink">
-                      {t(fieldKey(field.field))}
-                        <span className="ms-2 text-ink-muted">
-                        {t(fieldStateKey(field.field, field.present))}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+              {/* TWO CELLS, AND THE SAME GAP AS EVERY OTHER PAIR ON THE PAGE: the access screen's
+                  two cards and the person row and field are 655 and 655 with 16 between, so a heading
+                  in one section starts at the same x as the heading in the next. Before the press the
+                  cells are «سيُمسح» and «سيبقى» with the warning under it; after it, the records that
+                  stay and the warning share the width instead of leaving half the card empty. */}
+              <div className="grid gap-4 lg:grid-cols-2">
+                {preview.data.already_erased ? keptBlock : scrubBlock}
+                <div className="space-y-3">
+                  {preview.data.already_erased ? null : keptBlock}
+                  {warningBlock}
+                </div>
               </div>
-              )}
-
-              <div className="max-w-prose">
-                <h3 className="text-sm font-semibold text-ink">{t('privacy.will_keep')}</h3>
-                <ul className="mt-1 space-y-1 text-sm">
-                  {preview.data.will_keep.map((row) => (
-                    <li
-                      key={row.code}
-                      data-privacy-keep-row=""
-                      data-privacy-keep-until={row.retention_until ?? ''}
-                      data-privacy-keep-rows={String(row.rows ?? 0)}
-                      className="text-ink"
-                    >
-                      {row.data_class}
-                      <span className="ms-2 text-ink-muted">
-                        {row.retention_until
-                          ? t('privacy.kept_until', {
-                              date: formatDate(row.retention_until),
-                              records: recordsPhrase(row.rows ?? 0),
-                            })
-                          : t('privacy.kept_open_question')}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              </div>
-
-              {preview.data.clinical_flags.kept_as_warning > 0 ? (
-                /* WARNING WEIGHT, NOT INFORMATION WEIGHT. The sentence says giving the wrong drug
-                   is worse than being forgotten; a neutral band reads as a footnote, and at 390 it
-                   is the last thing above the fold. */
-                <p
-                  data-privacy-safety-band=""
-                  role="note"
-                  className="flex max-w-prose items-start gap-2 rounded-[var(--radius-sm)] bg-warning-soft p-3 text-sm leading-6 text-warning-ink"
-                >
-                  <Icon name="tone_error" className="mt-0.5 shrink-0" />
-                  {t('privacy.warning_stays', {
-                    count: String(preview.data.clinical_flags.kept_as_warning),
-                    marker:
-                      preview.data.clinical_flags.marker.allergy ??
-                      preview.data.clinical_flags.marker.condition ??
-                      '',
-                  })}
-                </p>
-              ) : null}
 
               {preview.data.legal_question ? (
                 <p className="text-xs text-ink-muted">{preview.data.legal_question}</p>

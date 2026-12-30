@@ -175,17 +175,42 @@ async def _item_id(db_session: AsyncSession, prescription_id: uuid.UUID) -> uuid
 # ------------------------------- 1. the reference -------------------------------
 
 
+#: The characters a check group is drawn from (Crockford's alphabet: no 1/I/l, 0/O or 5/S), so a
+#: reference can be read off the paper and typed from a phone call without a guess.
+_CHECK_ALPHABET = set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+
+
+def _number_and_check(reference: str) -> tuple[str, str]:
+    """The allocated number and the check group of a printed reference.
+
+    A REFERENCE IS NOT A SEQUENCE (plan 4.9, decided 30 Dec 2026): `RX-20261230-0007` says out loud
+    that -0006 and -0008 exist, so the register could be walked with a for-loop and the till's
+    lookup answers whether a paper is real. The number stays - it keeps the document ordering and
+    the daily count a pharmacist says out loud - and four characters from the check alphabet make
+    one guess cost 32^4 tries against a number the attacker also has to get right.
+    """
+    number, _, check = reference.rpartition("-")
+    return number, check
+
+
 async def test_reference_is_allocated_per_branch_and_local_day(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
-    """RX-YYYYMMDD-NNNN, counted per branch, restarting on a new branch."""
+    """RX-YYYYMMDD-NNNN-XXXX: counted per branch, restarting on a new branch, check group random."""
     med_id, pkg_id = await _make_med(db_session)
     first = await _make_prescription(db_session, actor, branch, med_id, pkg_id)
     second = await _make_prescription(db_session, actor, branch, med_id, pkg_id)
 
     day = pharmacy_today()
-    assert first.reference == f"RX-{day:%Y%m%d}-0001", first.reference
-    assert second.reference == f"RX-{day:%Y%m%d}-0002", second.reference
+    first_number, first_check = _number_and_check(first.reference)
+    second_number, second_check = _number_and_check(second.reference)
+    assert first_number == f"RX-{day:%Y%m%d}-0001", first.reference
+    assert second_number == f"RX-{day:%Y%m%d}-0002", second.reference
+    # The check group is four characters of the alphabet, and it is not the number repeated.
+    for check in (first_check, second_check):
+        assert len(check) == 4, check
+        assert set(check) <= _CHECK_ALPHABET, check
+    assert first.reference != second.reference
 
     # A second branch has its own sequence: the number is unique INSIDE a branch, which is the
     # scope a till resolves in.
@@ -193,8 +218,10 @@ async def test_reference_is_allocated_per_branch_and_local_day(
     db_session.add(other)
     await db_session.commit()
     elsewhere = await _make_prescription(db_session, actor, other, med_id, pkg_id)
-    assert elsewhere.reference == f"RX-{day:%Y%m%d}-0001", elsewhere.reference
-    assert elsewhere.reference == first.reference  # same string, different branch
+    other_number, other_check = _number_and_check(elsewhere.reference)
+    assert other_number == f"RX-{day:%Y%m%d}-0001", elsewhere.reference
+    assert other_number == first_number  # same number, different branch
+    assert len(other_check) == 4 and set(other_check) <= _CHECK_ALPHABET, elsewhere.reference
 
 
 async def test_concurrent_creates_take_distinct_references(
@@ -231,9 +258,15 @@ async def test_concurrent_creates_take_distinct_references(
     ), f"duplicate references: {sorted(references)}"
 
     day = pharmacy_today()
-    suffixes = sorted(int(ref.rsplit("-", 1)[1]) for ref in references)
+    # THE NUMBER IS THE THIRD FIELD, not the last: the check group rides after it, so a reader that
+    # splits on the final dash reads four random characters as a sequence.
+    suffixes = sorted(int(_number_and_check(ref)[0].rsplit("-", 1)[1]) for ref in references)
     assert suffixes == list(range(1, _CONCURRENT_CREATES + 1)), suffixes
     assert all(ref.startswith(f"RX-{day:%Y%m%d}-") for ref in references), references
+    assert all(
+        len(check) == 4 and set(check) <= _CHECK_ALPHABET
+        for _number, check in (_number_and_check(ref) for ref in references)
+    ), references
 
     rows = (
         await db_session.execute(

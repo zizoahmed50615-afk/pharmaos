@@ -78,9 +78,9 @@ def test_a_red_with_no_certificate_is_not_announced_as_a_red_certificate():
         "the judge has no arm for a red that names no certificate: it will call an unmeasured "
         "tree a red certificate, which is the false cause it printed on 30 Dec 2026"
     )
-    assert red != -1 and not_triggered < red, (
-        "the 'no certificate' arm must come before the RED arm, or RED swallows it"
-    )
+    assert (
+        red != -1 and not_triggered < red
+    ), "the 'no certificate' arm must come before the RED arm, or RED swallows it"
 
 
 def test_a_refused_pre_check_says_what_the_state_file_holds_and_the_recorder_cannot_read_it():
@@ -107,9 +107,9 @@ def test_a_refused_pre_check_says_what_the_state_file_holds_and_the_recorder_can
         "  api gate: 9 chunks are red: 42 branch_isolation",
     )
     for line in lines:
-        assert not summary.match(line) and not reds.match(line), (
-            f"the attributed line {line!r} is still parseable as this run's verdict"
-        )
+        assert not summary.match(line) and not reds.match(
+            line
+        ), f"the attributed line {line!r} is still parseable as this run's verdict"
 
 
 def test_a_declared_boundary_is_also_in_the_ratchet():

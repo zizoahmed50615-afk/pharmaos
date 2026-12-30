@@ -218,6 +218,7 @@
     "test_gate_external_chunks.py",
     "test_gate_last_green.py",
     "test_gate_records_are_dated.py",
+    "test_gate_verdict_is_carried.py",
     "test_hardening_m11.py",
     "test_hardening_m8.py",
     "test_harness_contract.py",
@@ -1227,6 +1228,9 @@
     ],
     [
       "test_readiness_identity_ignores_a_deleted_branch.py"
+    ],
+    [
+      "test_gate_verdict_is_carried.py"
     ]
   ],
   "meta": {

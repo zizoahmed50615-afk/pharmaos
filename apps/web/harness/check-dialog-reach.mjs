@@ -76,66 +76,58 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = resolve(HERE, '..');
 const DIST = process.env.HARNESS_DIST || '/tmp/harness/dist';
 
-/* THE RATCHET'S DECISION, AS A PURE FUNCTION OF FOUR NUMBERS AND A MAP. `--self-test-ratchet` drives it
-   without a browser, because the three cases that matter here are arithmetic and a browser would only make
-   them slower to check: a declaration that pays for a new call site passes, an undeclared call site fails,
-   and a per-file rise nobody declared fails. */
-function ratchetVerdict(declaredNow, byFile, baseline, baselineFiles) {
-  const declaredThen = baseline.declared ?? 0;
-  const newDeclarations = Math.max(0, declaredNow - declaredThen);
-  const deltas = Object.entries(byFile).map(([file, n]) => [file, n - (baselineFiles[file] ?? 0)]);
-  const riseBy = deltas.filter(([, d]) => d > 0);
-  const fellBy = deltas.filter(([, d]) => d < 0);
-  const totalRise = riseBy.reduce((n, [, d]) => n + d, 0);
-  return {
-    declaredNow,
-    declaredThen,
-    newDeclarations,
-    riseBy,
-    fellBy,
-    totalRise,
-    unaccounted: Math.max(0, totalRise - newDeclarations),
-  };
-}
-
 if (process.argv.includes('--self-test-ratchet')) {
-  const baseline = { undeclared: 68, declared: 14, files: { 'a.tsx': 8, 'b.tsx': 2 } };
-  const files = baseline.files;
+  // THE FOUR CASES THE REWRITE HAS TO HOLD, the laundering case first - it is the one the counting version
+  // passed and the one that made it worthless.
+  const site = (file, line, attr) => ({ file, line, tag: 'Modal', tagText: `<Modal ${attr || ''} open>` });
+  const decl = (name, file, attr) => ({ name, file, selector: `[${attr}]` });
+  const base = [site('a.tsx', 1, 'data-dialog-a'), site('b.tsx', 1, 'data-dialog-b')];
+  const baseDecls = [decl('a', 'a.tsx', 'data-dialog-a'), decl('b', 'b.tsx', 'data-dialog-b')];
   const cases = [
     {
-      name: 'a new call site that arrives with its declaration passes',
-      declaredNow: 15,
-      byFile: { 'a.tsx': 9, 'b.tsx': 2 },
-      want: 0,
+      name: 'LAUNDERING: a new undeclared site plus an unrelated declaration elsewhere FAILS',
+      sites: [...base, site('a.tsx', 9, '')],
+      decls: [...baseDecls, decl('b2', 'b.tsx', 'data-dialog-b')],
+      want: (r) => r.duplicateDeclarations.length === 1 && r.undeclared === 1,
+      why: 'the unrelated declaration names a site that is already declared, so it is a duplicate, and the new site is still undeclared',
     },
     {
-      name: 'a new call site with no declaration is unaccounted and fails',
-      declaredNow: 14,
-      byFile: { 'a.tsx': 9, 'b.tsx': 2 },
-      want: 1,
+      name: 'declaring the site it actually is PASSES',
+      sites: [...base, site('a.tsx', 9, 'data-dialog-a9')],
+      decls: [...baseDecls, decl('a9', 'a.tsx', 'data-dialog-a9')],
+      want: (r) => r.undeclared === 0 && !r.staleDeclarations.length && !r.duplicateDeclarations.length,
+      why: 'every site is named, nothing is stale, nothing is doubled',
     },
     {
-      name: 'a file that loses a site and another that gains an undeclared one still fails',
-      declaredNow: 14,
-      byFile: { 'a.tsx': 9, 'b.tsx': 1 },
-      want: 1,
+      name: 'a declaration naming no call site FAILS as stale',
+      sites: base,
+      decls: [...baseDecls, decl('ghost', 'a.tsx', 'data-dialog-ghost')],
+      want: (r) => r.staleDeclarations.length === 1,
+      why: 'a name with no element is a dialog nobody measures',
+    },
+    {
+      name: 'a rising file with no declaration FAILS',
+      sites: [...base, site('a.tsx', 9, '')],
+      decls: baseDecls,
+      want: (r) => r.undeclared === 1 && !r.staleDeclarations.length,
+      why: 'the count rises by exactly one and nothing names it',
     },
   ];
   let bad = 0;
   for (const c of cases) {
-    const v = ratchetVerdict(c.declaredNow, c.byFile, baseline, files);
-    const ok = v.unaccounted === c.want;
+    const r = matchDeclarations(c.sites, c.decls);
+    const ok = c.want(r);
     if (!ok) bad++;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${c.name} - unaccounted ${v.unaccounted}, wanted ${c.want}`);
+    console.log(
+      `${ok ? 'PASS' : 'FAIL'}  ${c.name} - undeclared ${r.undeclared}, stale ${r.staleDeclarations.length}, ` +
+        `duplicate ${r.duplicateDeclarations.length} (${c.why})`,
+    );
   }
   console.log(
-    bad === 0
-      ? `self-test-ratchet PASS  ${cases.length} case(s)`
-      : `self-test-ratchet FAIL  ${bad} of ${cases.length}`,
+    bad === 0 ? `self-test-ratchet PASS  ${cases.length} case(s)` : `self-test-ratchet FAIL  ${bad} of ${cases.length}`,
   );
   process.exit(bad === 0 ? 0 : 1);
 }
-
 const CHROME = process.env.CHROME || '/usr/bin/google-chrome-stable';
 const WIDTHS = [320, 390];
 const BAR = '[data-dialog-actions]';
@@ -193,7 +185,12 @@ const callSiteList = sourceFiles.flatMap((f) => {
   const out = [];
   for (const m of text.matchAll(/<(Modal|ConfirmDialog)\b/g)) {
     const line = text.slice(0, m.index).split('\n').length;
-    out.push({ file: relative(APP, f), line, tag: m[1] });
+    // THE OPENING TAG'S OWN TEXT, so a declaration can be matched to the element it names. Bounded at the
+    // next `>` - a JSX opening tag ends there - and whitespace-collapsed so an attribute split across lines
+    // still reads as one string.
+    const close = text.indexOf('>', m.index);
+    const tagText = text.slice(m.index, close === -1 ? m.index + 400 : close).replace(/\s+/g, ' ');
+    out.push({ file: relative(APP, f), line, tag: m[1], tagText });
   }
   return out;
 });
@@ -617,19 +614,43 @@ console.log(
 // ones, fewer fails as a stale baseline that must be lowered in the same commit, equal passes. A hard zero
 // would turn the tip red with work nobody can do tonight, and a red gate that cannot be closed gets bypassed -
 // which teaches the fleet that red is survivable.
+/* THE MATCHER, AS A PURE FUNCTION OF TWO LISTS. A call site is declared when a dialogs.json entry names its
+   file and a selector that appears in that element's own opening tag; a declaration naming no call site is
+   stale; two declarations naming one site is a duplicate. */
+function matchDeclarations(sites, declarations) {
+  const declaredSites = [];
+  const used = new Set();
+  const staleDeclarations = [];
+  const duplicateDeclarations = [];
+  for (const d of declarations) {
+    const attr = (d.selector || '').replace(/^\[|\]$/g, '');
+    const site = sites.find((x) => x.file === d.file && attr && x.tagText.includes(attr));
+    if (!site) {
+      staleDeclarations.push(d);
+      continue;
+    }
+    if (used.has(site)) {
+      duplicateDeclarations.push({ name: d.name, site });
+      continue;
+    }
+    used.add(site);
+    declaredSites.push({ name: d.name, site });
+  }
+  return {
+    declaredSites,
+    staleDeclarations,
+    duplicateDeclarations,
+    undeclared: sites.length - declaredSites.length,
+  };
+}
+
 const BASELINE_FILE = join(HERE, 'dialog-reach.baseline.json');
 const baseline = JSON.parse(readFileSync(BASELINE_FILE, 'utf8'));
-const undeclared = callSites - declared.length;
 // THE BASELINE CARRIES THE LIST, NOT ONLY THE COUNT. On 24 Dec the baseline said "69 undeclared" and the tree
 // said 73, and this file could print all 73 and name none of them: the four new call sites had to be found by
 // diffing the 2026-12-20 tree against HEAD in git. A ratchet that can only say "four more than before" is a
 // number, not a population. `files` holds the call sites per file, so a rise names the file that gained one -
 // the same shape as the ruff and type ratchets, which compare per file for the same reason.
-const byFile = callSiteList.reduce((acc, s) => {
-  acc[s.file] = (acc[s.file] ?? 0) + 1;
-  return acc;
-}, {});
-const baselineFiles = baseline.files ?? {};
 // A RISE PER FILE IS A FAILURE UNLESS A DECLARATION PAID FOR IT. This block used to fail on any per-file
 // rise at all, and the baseline's own note promises the opposite: "a declared dialog spends no debt". The
 // two cannot both be true - a new dialog is a new call site, so a per-file map that counts every call site
@@ -637,51 +658,53 @@ const baselineFiles = baseline.files ?? {};
 // UNDECLARED count; a new call site that arrives with its declaration is measured, not owed. So a rise is
 // unaccounted only by the amount the declarations did not grow by, and an undeclared addition still fails on
 // the total before this is consulted.
-const { declaredNow, declaredThen, newDeclarations, riseBy, fellBy, totalRise, unaccounted } = ratchetVerdict(
-  declared.length,
-  byFile,
-  baseline,
-  baselineFiles,
+// A CALL SITE IS DECLARED WHEN A dialogs.json ENTRY NAMES ITS FILE AND ITS SELECTOR. The counting rule that
+// stood here could be paid off by a declaration anywhere: a new undeclared site in one file plus one
+// unrelated declaration in another returned unaccounted = 0 and both checks passed. Two numbers that can
+// cancel are not a check; a name that has to match is. The count stays as a summary - a reader wants to know
+// how much debt is left - but it no longer decides.
+const { undeclared, staleDeclarations, duplicateDeclarations, declaredSites } = matchDeclarations(
+  callSiteList,
+  declared,
 );
 console.log(
-  `  ${callSites} call site(s), ${declaredNow} declared, ${undeclared} undeclared; baseline allows ${baseline.undeclared} ` +
-    `and recorded ${declaredThen} declared. Every call site is listed below - a declared dialog is one of these, ` +
-    'and matching them automatically would be a guess about which entry owns which site.',
+  `  ${callSites} call site(s), ${declared.length} declared, ${undeclared} undeclared ` +
+    `(${declaredSites.length} named by a declaration); baseline records ${baseline.undeclared}.`,
 );
-for (const site of callSiteList) console.log(`  ${site.file}:${site.line} <${site.tag}>`);
-if (riseBy.length || fellBy.length) {
-  console.log(
-    `  per file: ${riseBy.length} file(s) gained call site(s) totalling ${totalRise}, ${fellBy.length} lost some, ` +
-      `and ${newDeclarations} new declaration(s) - the per-file map is a population, and a rise it shows is a ` +
-      'failure only when no declaration paid for it.',
-  );
-  for (const [file, d] of riseBy) {
-    console.log(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0} - ${d} new`);
-  }
-  for (const [file, d] of fellBy) {
-    console.log(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0} - ${-d} fewer`);
-  }
+for (const site of callSiteList) {
+  const named = declaredSites.find((d) => d.site === site);
+  console.log(`  ${site.file}:${site.line} <${site.tag}>${named ? ` = ${named.name}` : ''}`);
 }
-if (undeclared > baseline.undeclared || unaccounted > 0) {
+if (staleDeclarations.length) {
   console.error(
-    `\n\u2716 ${undeclared} undeclared call site(s), baseline allows ${baseline.undeclared}` +
-      (unaccounted > 0
-        ? `, and ${unaccounted} call site(s) appeared with no declaration to pay for them. Declare each one in dialogs.json or the ratchet goes up - and it may not go up.`
-        : `. ${undeclared - baseline.undeclared} new dialog(s) appeared without a reach assertion. Declare each one in dialogs.json or the ratchet goes up - and it may not go up.`),
+    `\n\u2716 STALE  ${staleDeclarations.length} declaration(s) name a call site that is not there: ` +
+      staleDeclarations.map((d) => `${d.name} (${d.file} ${d.selector || 'no selector'})`).join(', ') +
+      '. A declaration that names nothing is a dialog nobody is measuring, and it is how a rename becomes a silent gap.',
   );
-  for (const [file, d] of riseBy) {
-    console.error(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0} - ${d} new`);
-  }
+  process.exit(1);
+}
+if (duplicateDeclarations.length) {
+  console.error(
+    `\n\u2716 DUPLICATE  ${duplicateDeclarations.length} call site(s) are named by more than one declaration: ` +
+      duplicateDeclarations.map((d) => `${d.site.file}:${d.site.line}`).join(', ') +
+      '. One call site, one declaration: a second name for the same element pays for nothing.',
+  );
+  process.exit(1);
+}
+if (undeclared > baseline.undeclared) {
+  console.error(
+    `\n\u2716 ${undeclared} undeclared call site(s), baseline records ${baseline.undeclared} - ` +
+      `${undeclared - baseline.undeclared} new dialog(s) appeared with no declaration naming them. Declare each ` +
+      'one in dialogs.json with its file and a selector, or the ratchet goes up - and it may not go up.',
+  );
   process.exit(1);
 }
 if (undeclared < baseline.undeclared) {
   console.error(
-    `\n\u2716 STALE  ${undeclared} undeclared call site(s), baseline says ${baseline.undeclared}. Lower it to ${undeclared} in the ` +
-      'same commit as the dialogs you declared: a baseline that only ever holds is a budget nobody is spending down.',
+    `\n\u2716 STALE  ${undeclared} undeclared call site(s), baseline says ${baseline.undeclared}. Lower it to ` +
+      `${undeclared} in the same commit as the dialogs you declared: a baseline that only ever holds is a budget ` +
+      'nobody is spending down.',
   );
-  for (const [file] of fellBy) {
-    console.error(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0}`);
-  }
   process.exit(3);
 }
 

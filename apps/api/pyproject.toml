@@ -1,3 +1,7 @@
+# A DELIBERATE TOUCH SO THIS PUSH IS MEASURED. gate-image.yml triggers on apps/api/**, so a commit that
+# touches this file gets a sweep of its own instead of answering through an ancestor - and because the
+# carry rule now compares every measured tree, it also becomes the ancestor later web-only commits can
+# answer through. The change is this comment and nothing else.
 [project]
 name = "pharmaos-api"
 version = "1.1.0"

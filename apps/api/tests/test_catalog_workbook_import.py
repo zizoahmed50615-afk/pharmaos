@@ -268,12 +268,24 @@ async def test_the_import_quarantines_nulls_barcodes_and_keeps_demo_stock_apart(
     assert fake == 0, f"this import stored the placeholder as a barcode ({fake} row(s))"
 
     # Demo quantities are not stock: no batch row was created for them.
+    # SCOPED FOR THE SAME REASON AS THE ASSERTION ABOVE, and this one was still unscoped. Every run
+    # of this fixture writes the literal batch numbers SAMPLE-B1, SAMPLE-B2, so a count over the
+    # whole table counts every previous run's demo rows in the same database - and the gate runs
+    # many chunks against one, and retried this one. Measured 30 Dec 2026 on f6651e3: it read 12 and
+    # the artifact could only print "assert 12 == 0" - chunk 52's second red, one assertion below
+    # the first, from the same defect: a claim about THIS import that the query did not scope to it.
     demo_batches = (
         await db_session.execute(
-            text("SELECT COUNT(*) FROM medication_batches WHERE batch_number LIKE 'SAMPLE-B%'")
+            text(
+                "SELECT COUNT(*) FROM medication_batches b"
+                " JOIN medications m ON m.id = b.medication_id"
+                " WHERE b.batch_number LIKE 'SAMPLE-B%' AND m.trade_name LIKE :like"
+            ).bindparams(like=f"%{nonce}%")
         )
     ).scalar_one()
-    assert demo_batches == 0
+    assert demo_batches == 0, (
+        f"this import turned a demo quantity into stock ({demo_batches} batch row(s))"
+    )
     demo_rows = (
         await db_session.execute(
             text("SELECT COUNT(*) FROM catalog_demo_stock WHERE batch_id = :b").bindparams(

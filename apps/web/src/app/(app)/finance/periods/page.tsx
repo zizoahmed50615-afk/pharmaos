@@ -174,139 +174,140 @@ export default function PeriodsPage() {
         </QueryState>
       ) : null}
 
-      <QueryState
-        isLoading={periodsQuery.isLoading || branchesQuery.isLoading}
-        isError={periodsQuery.isError}
-        isEmpty={periods.length === 0 && unclosed.length === 0}
-        emptyText={t('periods.empty')}
-        // A REFUSAL IS NOT A FAILURE TO LOAD. Both reads carry finance.expenses on the server
-        // (routers/finance.py:424 and :475), so a role without it is told WHICH permission it needs -
-        // an error card saying "could not load the periods" sends that person to retry a read that
-        // will refuse them every time, and reads as a broken screen rather than a missing grant.
-        errorText={
-          periodsRefused
-            ? t('periods.no_permission')
-            : formatApiErrorMessage(errCode(periodsQuery.error), t('periods.load_failed'))
-        }
-        // A REFUSAL GETS NO RETRY. The button would invite the same read that just refused, every
-        // time, beside a sentence saying it will - a control that cannot succeed is a control that
-        // lies about the screen. A transient failure keeps its retry, which is why the two states
-        // are told apart by the STATUS and not by the sentence.
-        onRetry={periodsRefused ? undefined : () => void periodsQuery.refetch()}
-        retryLabel={t('common.retry')}
-      >
-        <Card>
-          <CardContent className="pt-6">
-            <h2 className="text-sm font-semibold text-ink">{t('periods.unclosed_title')}</h2>
-            <p className="mt-1 text-xs text-ink-muted">{t('periods.unclosed_hint')}</p>
-            {unclosed.length === 0 ? (
-              <p className="mt-4 text-sm text-ink-muted">{t('periods.unclosed_none')}</p>
-            ) : (
-              <ul className="mt-4 divide-y divide-border">
-                {unclosed.map((p) => (
-                  <li
-                    key={p.period_start}
-                    data-periods-unclosed
-                    data-periods-month={monthLabel(p.period_start)}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div>
-                      <div className="text-sm font-medium text-ink">
-                        {monthLabel(p.period_start)}
+      {/* A REFUSAL IS THE CONTENT OF THE SCREEN, NOT AN ERROR INSIDE IT. Through the failed-list
+          primitive it sat centred in the space the table used to fill: a mostly empty page with the
+          reason a third of the way down, which on a phone reads as a blank screen until the eye finds
+          the sentence. It starts where the reading starts now, directly under the intro, and carries
+          no retry - the read will refuse this role every time, and a control that cannot succeed is a
+          control that lies about what the screen can do. */}
+      {periodsRefused ? (
+        <p role="alert" className="text-sm font-medium text-danger" data-periods-refused>
+          {t('periods.no_permission')}
+        </p>
+      ) : null}
+      {periodsRefused ? null : (
+        <QueryState
+          isLoading={periodsQuery.isLoading || branchesQuery.isLoading}
+          isError={periodsRefused ? false : periodsQuery.isError}
+          isEmpty={periods.length === 0 && unclosed.length === 0}
+          emptyText={t('periods.empty')}
+          errorText={formatApiErrorMessage(errCode(periodsQuery.error), t('periods.load_failed'))}
+          onRetry={() => void periodsQuery.refetch()}
+          retryLabel={t('common.retry')}
+        >
+          <Card>
+            <CardContent className="pt-6">
+              <h2 className="text-sm font-semibold text-ink">{t('periods.unclosed_title')}</h2>
+              <p className="mt-1 text-xs text-ink-muted">{t('periods.unclosed_hint')}</p>
+              {unclosed.length === 0 ? (
+                <p className="mt-4 text-sm text-ink-muted">{t('periods.unclosed_none')}</p>
+              ) : (
+                <ul className="mt-4 divide-y divide-border">
+                  {unclosed.map((p) => (
+                    <li
+                      key={p.period_start}
+                      data-periods-unclosed
+                      data-periods-month={monthLabel(p.period_start)}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    >
+                      <div>
+                        <div className="text-sm font-medium text-ink">
+                          {monthLabel(p.period_start)}
+                        </div>
+                        <div className="text-xs text-ink-muted">
+                          {t('periods.expenses_held')}: {p.expenses_count}
+                        </div>
                       </div>
-                      <div className="text-xs text-ink-muted">
-                        {t('periods.expenses_held')}: {p.expenses_count}
-                      </div>
-                    </div>
-                    {canSign ? (
-                      <Button variant="outline" data-periods-close onClick={() => setClosing(p)}>
-                        {t('periods.close_month')}
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+                      {canSign ? (
+                        <Button variant="outline" data-periods-close onClick={() => setClosing(p)}>
+                          {t('periods.close_month')}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardContent className="pt-6">
-            <h2 className="text-sm font-semibold text-ink">{t('periods.months_title')}</h2>
-            <DataTable
-              stickyHeader={false}
-              rows={periods}
-              rowKey={(p) => p.period_start}
-              caption={t('periods.months_title')}
-              rowAttributes={(p) => ({
-                'data-periods-row': '',
-                'data-periods-status': p.status,
-                'data-periods-month': monthLabel(p.period_start),
-              })}
-              columns={[
-                {
-                  key: 'month',
-                  header: t('periods.month'),
-                  cellClassName: 'tabular-nums',
-                  cell: (p) => monthLabel(p.period_start),
-                },
-                {
-                  key: 'status',
-                  header: t('periods.status'),
-                  cell: (p) => (
-                    <Badge tone={p.status === 'closed' ? 'success' : 'warning'}>
-                      {p.status === 'closed' ? t('periods.signed') : t('periods.open')}
-                    </Badge>
-                  ),
-                },
-                {
-                  key: 'expenses_total',
-                  header: t('periods.expenses_total'),
-                  cellClassName: 'tabular-nums',
-                  cell: (p) => (
-                    <span data-periods-total>{formatMoney(p.expenses_total, 'EGP')}</span>
-                  ),
-                },
-                // A COLUMN CALLED "ACTION" OVER NOTHING IS THE SAME DEFECT ONE STEP QUIETER. A reader
-                // without `finance.periods` gets no act and therefore no column: the header goes with
-                // the controls, and the twelve months, their totals and their statuses stay.
-                ...(canSign
-                  ? [
-                      {
-                        key: 'action',
-                        header: t('periods.action'),
-                        // The type is written out because a conditional spread is not a place TypeScript
-                        // infers the DataTable's row type from: without it the parameter is `any` and the
-                        // whole array stops being checked.
-                        cell: (p: PeriodMonth) =>
-                          p.status === 'closed' ? (
-                            <Button
-                              variant="ghost"
-                              data-periods-reopen
-                              onClick={() => {
-                                setReopening(p);
-                                setReason('');
-                              }}
-                            >
-                              {t('periods.reopen')}
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="ghost"
-                              data-periods-close
-                              onClick={() => setClosing(p)}
-                            >
-                              {t('periods.close_month')}
-                            </Button>
-                          ),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </CardContent>
-        </Card>
-      </QueryState>
+          <Card>
+            <CardContent className="pt-6">
+              <h2 className="text-sm font-semibold text-ink">{t('periods.months_title')}</h2>
+              <DataTable
+                stickyHeader={false}
+                rows={periods}
+                rowKey={(p) => p.period_start}
+                caption={t('periods.months_title')}
+                rowAttributes={(p) => ({
+                  'data-periods-row': '',
+                  'data-periods-status': p.status,
+                  'data-periods-month': monthLabel(p.period_start),
+                })}
+                columns={[
+                  {
+                    key: 'month',
+                    header: t('periods.month'),
+                    cellClassName: 'tabular-nums',
+                    cell: (p) => monthLabel(p.period_start),
+                  },
+                  {
+                    key: 'status',
+                    header: t('periods.status'),
+                    cell: (p) => (
+                      <Badge tone={p.status === 'closed' ? 'success' : 'warning'}>
+                        {p.status === 'closed' ? t('periods.signed') : t('periods.open')}
+                      </Badge>
+                    ),
+                  },
+                  {
+                    key: 'expenses_total',
+                    header: t('periods.expenses_total'),
+                    cellClassName: 'tabular-nums',
+                    cell: (p) => (
+                      <span data-periods-total>{formatMoney(p.expenses_total, 'EGP')}</span>
+                    ),
+                  },
+                  // A COLUMN CALLED "ACTION" OVER NOTHING IS THE SAME DEFECT ONE STEP QUIETER. A reader
+                  // without `finance.periods` gets no act and therefore no column: the header goes with
+                  // the controls, and the twelve months, their totals and their statuses stay.
+                  ...(canSign
+                    ? [
+                        {
+                          key: 'action',
+                          header: t('periods.action'),
+                          // The type is written out because a conditional spread is not a place TypeScript
+                          // infers the DataTable's row type from: without it the parameter is `any` and the
+                          // whole array stops being checked.
+                          cell: (p: PeriodMonth) =>
+                            p.status === 'closed' ? (
+                              <Button
+                                variant="ghost"
+                                data-periods-reopen
+                                onClick={() => {
+                                  setReopening(p);
+                                  setReason('');
+                                }}
+                              >
+                                {t('periods.reopen')}
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                data-periods-close
+                                onClick={() => setClosing(p)}
+                              >
+                                {t('periods.close_month')}
+                              </Button>
+                            ),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </CardContent>
+          </Card>
+        </QueryState>
+      )}
 
       <Modal
         data-dialog-finance-periods-close

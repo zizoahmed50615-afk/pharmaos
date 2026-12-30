@@ -178,6 +178,18 @@ export const periodsStates = {
       // saying the read will refuse this person every time is a control that cannot succeed. The
       // state asserts its ABSENCE, so the next person cannot put it back without turning this red.
       const retry = buttons.filter((b) => (b.textContent || '').includes(say('common.retry')));
+      // WHERE IT SITS, NOT ONLY THAT IT IS THERE. Through the failed-list primitive the refusal was
+      // centred in the space the table used to fill: a mostly empty page with the reason a third of
+      // the way down, which on a phone reads as a blank screen. It sits under the intro now, and the
+      // state asserts that so a layout change cannot move it back into the void silently. It also
+      // asserts NO EMPTY STATE: with the refusal rendered and the list suppressed, an "no periods
+      // yet" box appeared beside the refusal for two minutes, which reads as "there are none".
+      const refusedEl = document.querySelector('[data-periods-refused]');
+      const refusedTop = refusedEl ? Math.round(refusedEl.getBoundingClientRect().top) : null;
+      const nearTop = refusedTop !== null && refusedTop < window.innerHeight * 0.45;
+      const emptyBox = Array.from(document.querySelectorAll('*')).filter(
+        (el) => vis(el) && (el.textContent || '').trim() === say('periods.empty'),
+      );
       const rows = Array.from(document.querySelectorAll('[data-periods-row]')).filter(vis);
       const heading = Array.from(document.querySelectorAll('h1')).filter(vis).some((h) => (h.textContent || '').includes(say('periods.title')));
       return { ok: retry.length >= 1 && rows.length === 0 && heading, retry: retry.length, rows: rows.length, heading };
@@ -227,6 +239,8 @@ export const periodsStates = {
           close.length === 0 &&
           reopen.length === 0 &&
           retry.length === 0 &&
+          nearTop &&
+          emptyBox.length === 0 &&
           body.includes('finance.expenses'),
         heading,
         rows: rows.length,
@@ -234,6 +248,9 @@ export const periodsStates = {
         close: close.length,
         reopen: reopen.length,
         retry: retry.length,
+        refusedTop,
+        nearTop,
+        emptyBox: emptyBox.length,
         namesPermission: body.includes('finance.expenses'),
       };
     })()`,

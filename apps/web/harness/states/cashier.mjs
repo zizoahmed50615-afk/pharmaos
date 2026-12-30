@@ -23,6 +23,15 @@ export const cashierStates = {
       const completed = tile('sales-completed-now');
       const announced = tile('sales-announced-at-close');
       const settlements = tile('settlements-after-close');
+      // ONE ORDER AT EVERY WIDTH. In RTL the first tile in the DOM is the rightmost, so completed sits
+      // to the right of announced and the pair reads completed-then-announced. A grid that reflowed the
+      // pair the other way at some width would show the same two figures in the opposite order to the
+      // same person on two devices - the smallest version of the confusion this screen exists to end -
+      // and no static check would see it, because both orders are correct on their own.
+      const rb = completed ? completed.getBoundingClientRect() : null;
+      const ab = announced ? announced.getBoundingClientRect() : null;
+      const sameRow = !!rb && !!ab && Math.abs(rb.top - ab.top) < 8;
+      const orderHolds = !!rb && !!ab && (sameRow ? rb.right > ab.right + 1 : rb.top < ab.top - 1);
       const card = document.querySelector('[data-ov-zreport]');
       if (card) card.scrollIntoView({ block: 'start' });
       const none = window.say('cashier.settlements_none');
@@ -34,10 +43,12 @@ export const cashierStates = {
           num(completed) !== null &&
           num(completed) === num(announced) &&
           num(settlements) === null &&
+          orderHolds &&
           text(settlements).includes(none),
         completed: num(completed),
         announced: num(announced),
         settlements: text(settlements).slice(0, 80),
+        order: orderHolds ? (sameRow ? 'row' : 'stack') : 'WRONG',
       };
     })()`,
   },
@@ -55,6 +66,15 @@ export const cashierStates = {
         const m = text(el).match(/-?[0-9,]+[.][0-9]{2}/);
         return m ? Number(m[0].replace(/,/g, '')) : null;
       };
+      // ONE ORDER AT EVERY WIDTH. In RTL the first tile in the DOM is the rightmost, so completed sits
+      // to the right of announced and the pair reads completed-then-announced. A grid that reflowed the
+      // pair the other way at some width would show the same two figures in the opposite order to the
+      // same person on two devices - the smallest version of the confusion this screen exists to end -
+      // and no static check would see it, because both orders are correct on their own.
+      const rb = completed ? completed.getBoundingClientRect() : null;
+      const ab = announced ? announced.getBoundingClientRect() : null;
+      const sameRow = !!rb && !!ab && Math.abs(rb.top - ab.top) < 8;
+      const orderHolds = !!rb && !!ab && (sameRow ? rb.right > ab.right + 1 : rb.top < ab.top - 1);
       // THE FRAME HAS TO SHOW THE CARD, NOT THE SHELL. At 1440 the Z report sits below the fold and the
       // app shell is the viewport height, so a "full page" capture is the shell. The card's own top is
       // the scroll position that shows the title and the first tile rows at both widths; centring the
@@ -74,12 +94,14 @@ export const cashierStates = {
           st !== null &&
           a > c &&
           st === -30 &&
+          orderHolds &&
           text(settlements).includes(window.say('cashier.settlements_after_close')) &&
           text(completed).includes(window.say('cashier.total_sales_completed_now')) &&
           text(announced).includes(window.say('cashier.total_sales_as_announced')),
         completed: c,
         announced: a,
         settlements: st,
+        order: orderHolds ? (sameRow ? 'row' : 'stack') : 'WRONG',
         tiles: { completed: !!completed, announced: !!announced, settlements: !!settlements },
       };
     })()`,

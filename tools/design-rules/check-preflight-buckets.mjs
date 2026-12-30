@@ -158,6 +158,30 @@ const KNOWN_UNCOVERED = new Map([
     'check:target-size',
     'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
   ],
+  [
+    'check:app-serves',
+    'needs the product actually served from this tree (next start plus a live page): the design-gates workflow runs it inside check:register, where the app is built',
+  ],
+  [
+    'check:text',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:bidi',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:fixture-subjects',
+    'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
+  ],
+  [
+    'check:api-gate-fresh',
+    'reads the api-gate-record ref for a certificate naming HEAD; a lane clone usually does not carry the ref, and the gate refuses (78) rather than passing: the design-gates workflow runs it inside check:register, where the ref is fetched',
+  ],
+  [
+    'check:contrast-stability',
+    'reads the nightly contrast repeat record; it measures nothing itself and a lane has no record to read: the design-gates workflow runs it inside check:register',
+  ],
 ]);
 // AND EVERY OTHER FORM THE FILE INVOKES A GATE BY. The buckets are not the only place a gate is named here:
 // `run "js: lint" bash -c "cd ... && pnpm run lint"` runs lint with no list, and reading only the lists
@@ -172,6 +196,20 @@ const direct = new Set([...text.matchAll(/(?:pnpm|npm)\s+run\s+([a-z][\w:-]*)/g)
 // `npx vitest run` IS the register's `test` step in another spelling, and a reader that knows only `npm run`
 // would report the suite as uncovered by the harness that runs it.
 if (/npx\s+vitest\s+run/.test(text)) direct.add('test');
+// A GATE INVOKED BY ITS PATH IS STILL RUN. pre-land.sh runs this very gate as
+// `node tools/design-rules/check-preflight-buckets.mjs`, before any bucket, so that an uncovered step is
+// named before the land rather than after it. The moment the gate became a step of check:all, a reader
+// that knew only `pnpm run <name>` and `for gate in ...` reported IT as uncovered - the same one-form
+// blindness the comment above records for `lint`, `typecheck` and `test`. Any package script whose
+// command names a path this file contains is a script this file runs.
+for (const [name, command] of Object.entries(pkg)) {
+  const path = String(command).match(/node\s+([\w./-]+\.(?:mjs|js|cjs))/);
+  // The script's own path is relative to apps/web (`../../tools/...`); pre-land.sh writes it from the
+  // repository root (`tools/...`). Both spellings name the same file, so compare them without the
+  // leading `../` runs rather than requiring one spelling in a file that uses the other.
+  const fromRoot = path ? path[1].replace(/^(\.\.?\/)+/, '') : null;
+  if (fromRoot && text.includes(fromRoot)) direct.add(name);
+}
 const covered = (step) => buckets.has(step) || direct.has(step);
 const missing = chain.filter((step) => !covered(step) && !KNOWN_UNCOVERED.has(step));
 const uncovered = chain.filter((step) => !covered(step));

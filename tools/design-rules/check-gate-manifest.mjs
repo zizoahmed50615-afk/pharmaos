@@ -312,14 +312,6 @@ const declaredManual = {
     'named outside the pattern the manifest walks: it existed, nothing invoked it, and the manifest could not see it ' +
     '- a naming convention deciding what gets audited. render.mjs records the absence in its provenance as ' +
     '"not called by any gate", which is a note, not an audit.',
-  'tools/design-rules/check-preflight-buckets.mjs':
-    'node tools/design-rules/check-preflight-buckets.mjs - NOT A GATE IN THE RUNNER, AND NOT A GATE OF THE ' +
-    'PRODUCT: it compares the bucket lists in tools/preflight/pre-land.sh against check:all, both ways, and it ' +
-    'runs first in pre-land.sh so a step that no bucket runs is named before the land rather than after it. It ' +
-    'reads the land chain, not the tree, so it cannot be a row of check:all: inside the register it would run ' +
-    'before the file it audits exists on a lane that has no pre-land step at all. The 18 steps of check:all that ' +
-    'no bucket and no direct call runs are pinned by name in KNOWN_UNCOVERED inside the script, and that list ' +
-    'may only fall.',
   'apps/web/scripts/check-populations.mjs':
     'node scripts/check-populations.mjs [--record <file>] [--only a,b] [--run-the-gates] [--timeout 300] - IT ' +
     "READS THE REGISTER'S RECORD, so it cannot be a row in the runner: a row in the runner would either run " +

@@ -109,6 +109,33 @@ config without an allowlist` تفشل TG.5b). والخطوة نفسها صارت
 **ما بقي:** تشغيل `till-gateway-windows.yml` على هذا الفرع ليُقرأ الحكم على جهاز ويندوز حقيقي (خطوة
 الإثبات ٨/٨، ثم TG.5a PASS وTG.5b RAW وTG.7a PASS لأن المنفذ يرفض)، ويُسجَّل معرّف التشغيل هنا.
 
+## TG.5 مقيسة على ويندوز: تشغيل 52661168124 (sha 96eee81)
+
+الخطوة "Prove the TG.5 split can go red in both halves" نجحت، وآخر سطر فيها: «all 8 cases matched: both
+halves pass where they should and both go red on the planted states». والبوابة نفسها على تثبيت افتراضي:
+
+- `PASS TG.5a gateway-closed-on-a-fresh-device expected=no Caddyfile that admits tills, and LAN access not on
+  actual=no Caddyfile, LAN access absent (switch value: absent)`
+- `RAW  TG.5b ... not applicable: LAN access is absent; it runs after the switch is opened from inside the product`
+- `PASS TG.7a gateway-closed-when-lan-not-on expected=LAN access not on and :9443 refuses actual=refused`
+- `PASS TG.8 gateway-secret-not-readable-by-users ... actual=none; caddy\: Allow NT AUTHORITY\SYSTEM:FullControl
+  | Allow BUILTIN\Administrators:FullControl | Allow <install account>:Modify, Synchronize`
+- `TG DECIDED: 7 of 12 checks decided, 5 undecided (RAW): TG.5b, TG.6, TG.9, TG.10, TG.11`
+- الحكم: `success` — أي أن exit 2 قُرئ كما هو ولم يُقرأ كفشل.
+
+### الخمسة غير المحسومة: ما يحسم كل واحد وأين
+
+| الصف | ما يحسمه | أين |
+| --- | --- | --- |
+| TG.5b | فتح مفتاح الـLAN من داخل المنتج مع عنوان تِلة مسجَّل، فيصير في الملف allowlist حقيقي | على جهاز ٦.٣: تشغيل البوابة بـ`-AdminUser -AllowServiceInterruption` مرة (‏TG.14/TG.15 يفتحان المفتاح ويعيدانه ويتركان allowlist)، ثم تشغيلها مرة ثانية فتقرأ TG.5b allowlist عند أولها. لا يحتاج جهازًا ثانيًا |
+| TG.6 | نفس التشغيل الثاني: `caddy validate` على ملف أنتجته TG.15 | على جهاز ٦.٣ |
+| TG.9 | نصف الـAPI: دخول، إضافة تِلة، إلغاؤها، 409 لآخر تِلة، غياب المساعد، إطفاء/إشعال الـLAN، إعادة التشغيل | على جهاز ٦.٣ بـ`-AdminUser` وحساب المالك الذي ينشئه المعالج؛ يحتاج إنسانًا (كلمة المرور وإعادة التشغيل) |
+| TG.11 | نافذة فشل الالتزام: وصفة في آخر السكربت، تدخّل على قاعدة البيانات أثناء بيع | على جهاز ٦.٣، بيد إنسان يتبع الوصفة؛ لا يحتاج عتادًا إضافيًا |
+| TG.10 | من جهاز ملغى: فتح `https://<server-lan-ip>:9443/` وتوقع 404 | **لا يحسمه ٦.٣**: يحتاج جهازًا ثانيًا على الشبكة. مكانه ف.٢ أو صيدلية الجزء ٨ |
+
+فأربعة من الخمسة يحسمها يوم ٦.٣ نفسه (تشغيلان للبوابة ووصفة يدوية)، ويبقى **TG.10** وحده بلا حاسم حتى
+يوجد جهاز ثانٍ.
+
 ## ما يقوله هذا الملف ولا يقوله
 
 **لا يقول إن المثبّت جاهز.** المثبّت لم يُثبَّت على جهاز نظيف ولا مرة، ولم يُفعَّل بترخيص إنتاجي، ولم يطبع

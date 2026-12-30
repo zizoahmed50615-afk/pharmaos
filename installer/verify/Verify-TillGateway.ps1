@@ -202,7 +202,7 @@ function Get-AceList {
     if (-not (Test-Path -LiteralPath $Path)) { return 'missing' }
     $acl = Get-Acl -LiteralPath $Path
     return (@($acl.Access | ForEach-Object {
-                $_.AccessControlType.ToString().Substring(0, 4) + ' ' + $_.IdentityReference.Value + ':' + $_.FileSystemRights
+                $_.AccessControlType.ToString() + ' ' + $_.IdentityReference.Value + ':' + $_.FileSystemRights
             }) -join ' | ')
 }
 

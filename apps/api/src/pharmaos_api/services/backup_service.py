@@ -2004,8 +2004,8 @@ def _restore_to_cluster_locked(
     # BEFORE ANYTHING ELSE: is the API serving? A restore replaces the database under it, and a
     # server that can open a connection mid-swap writes into a cluster that is being moved away.
     # Refusing costs one command; not refusing costs a mixed state nobody can explain afterwards.
-    # The route passes api_is_caller=True because it IS the API: it disposes its pool and rebuilds it
-    # after the swap, and it cannot refuse a request it is serving.
+    # The route passes api_is_caller=True because it IS the API: it disposes its pool and rebuilds
+    # it after the swap, and it cannot refuse a request it is serving.
     if not api_is_caller and _api_is_serving(settings.api_port):
         raise BackupError(
             "the PharmaOS API is running and answering on 127.0.0.1:"

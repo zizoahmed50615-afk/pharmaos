@@ -296,17 +296,17 @@ def _refuse_secret_regeneration(name: str) -> None:
 
     # A DEVICE THAT REACHES THIS WITH NO RECOVERY KEY HAS NO IN-PRODUCT ROUTE TO A FIRST BACKUP, AND
     # THAT IS A RECORDED DECISION, NOT AN OVERSIGHT (30 December 2026). Since device-init provisions
-    # the recovery key with the other secrets, a fresh device never gets here; the only ways in are a
-    # device provisioned by a build older than that change, or a wiped keystore. No device has
+    # the recovery key with the other secrets, a fresh device never gets here; the only ways in
+    # are a device provisioned by a build older than that change, or a wiped keystore. No device has
     # shipped, so no customer can be in that state, and no escape hatch is built for a state nobody
     # can occupy.
     #
-    # WHEN ONE IS NEEDED - a pilot machine provisioned from an older build, before its first backup -
-    # the route out is an explicitly named operator command in which they state they hold no archive
-    # they need to open, with the consequence printed before it runs. It must never be automatic and
-    # never on a path a normal backup can fall into: a key generated while the cluster exists makes
-    # every off-device archive unopenable, and this device cannot see those archives to warn about
-    # them. That is the whole reason this guard exists.
+    # WHEN ONE IS NEEDED - a pilot machine provisioned from an older build, before its first
+    # backup - the route out is an explicitly named operator command in which they state they hold
+    # no archive they need to open, with the consequence printed before it runs. It must never be
+    # automatic and never on a path a normal backup can fall into: a key generated while the
+    # cluster exists makes every off-device archive unopenable, and this device cannot see those
+    # archives to warn about them. That is the whole reason this guard exists.
     marker = default_data_dir() / "pgdata" / "PG_VERSION"
     if get_settings().is_production and marker.is_file():
         # Say where it looked and what it found, in the one line an operator will
@@ -552,8 +552,9 @@ def get_or_create_clock_hmac_key() -> tuple[bytes | None, str]:
             logger.error("licence clock key file is not a 32-byte key: %s", path)
             return None, "file-corrupt"
         key = secrets.token_bytes(32)
-        # 0o700 on the directory the key lands in: the same intent _dev_set states for the dev store,
-        # and this is the call that creates the data directory on a fresh machine. Without it the
+        # 0o700 on the directory the key lands in: the same intent _dev_set states for the dev
+        # store, and this is the call that creates the data directory on a fresh machine. Without it
+        # the
         # directory that holds the clock key comes out 0755 and any local user can list it.
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

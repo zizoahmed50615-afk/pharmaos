@@ -228,19 +228,26 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
             text=True,
             timeout=60,
         )
-        assert proc.returncode != 0, (
-            f"a refused pre-check ({failing}) did not fail the gate: {proc.stdout}{proc.stderr}"
-        )
+        assert (
+            proc.returncode != 0
+        ), f"a refused pre-check ({failing}) did not fail the gate: {proc.stdout}{proc.stderr}"
         outs.append(proc.stdout + proc.stderr)
     out = outs[0]
-    assert "NOTHING IS RECORDED BY THIS RUN" in out, out
-    assert (
-        "state file: 219 green, 9 red" in out
-    ), f"the counts are gone again, so the log hides what the sweep measured: {out}"
-    assert "  api gate: 9 chunks are red" in out, f"the red chunk names are not in the log: {out}"
-    assert "measured none of it" not in out, (
-        "the sentence claims the loop did not run, which was false on the run it was written for "
-        f"(52659367553 measured 228 of 228): {out}"
+    # NOTHING BELOW ASSERTS A SENTENCE. The first version of this test pinned the guard's own
+    # wording ("NOTHING IS RECORDED BY THIS RUN") and its absence-check on another phrase, so
+    # improving either sentence turned the gate red with the behaviour unchanged - the same trap
+    # that made test_gate_api_closing red. What is asserted is what the guard does: it fails, the
+    # numbers the sweep measured are still in the log, the red chunks are still named together, and
+    # the recorder's line-anchored parsers cannot read any of it as this attempt's verdict.
+    assert "219 green, 9 red" in out, (
+        "the counts the state file holds are not in the log, so the log hides what was measured: "
+        f"{out}"
+    )
+    red_ids = ["42", "52", "99", "100", "101", "125", "135", "159", "174"]
+    named = [line for line in out.splitlines() if all(red in line for red in red_ids)]
+    assert named, (
+        "the red chunk numbers are not printed together on any line: a reader of this log cannot "
+        f"tell which chunks failed. Output was: {out}"
     )
     # The recorder anchors its parsers at line start on the exact closing shapes: an attributed
     # counts line and an indented red list must match neither, or a refused run is recorded.
@@ -249,17 +256,17 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
     )
     reds_re = re.compile(r"^api gate: (\d+) chunks are red: (.+)$")
     for line in out.splitlines():
-        assert not summary_re.match(line) and not reds_re.match(line), (
-            f"the line {line!r} is still parseable as this run's verdict"
-        )
+        assert not summary_re.match(line) and not reds_re.match(
+            line
+        ), f"the line {line!r} is still parseable as this run's verdict"
 
 
 def _judge_block(grace: int, wait: int) -> str:
     """The judge's script with its two timing knobs set, so a wait test does not wait."""
     block = _run_block(CI, "Wait for the gate's own run on this commit, then judge it")
-    assert "appear_grace=900" in block and "wait_seconds=60" in block, (
-        "the judge's timing knobs moved: the tests below set them, and they must not stop doing so"
-    )
+    assert (
+        "appear_grace=900" in block and "wait_seconds=60" in block
+    ), "the judge's timing knobs moved: the tests below set them, and they must not stop doing so"
     return (
         block.replace("appear_grace=900", f"appear_grace={grace}")
         .replace("wait_seconds=60", f"wait_seconds={wait}")
@@ -311,9 +318,9 @@ def test_the_judge_waits_for_a_run_to_appear_when_none_exists_yet(tmp_path: Path
     bindir.mkdir()
     _gh_shim(bindir, ["0", "1"])
     out = _run_judge(tmp_path, repo, head, _judge_block(grace=900, wait=0), bindir)
-    assert "waits for one to appear" in out, (
-        f"the judge did not wait for a run to appear: its output was {out}"
-    )
+    assert (
+        "waits for one to appear" in out
+    ), f"the judge did not wait for a run to appear: its output was {out}"
     assert "nothing is measuring it" not in out, (
         "the judge called the tree unmeasured inside the window where the run does not exist: "
         f"{out}"
@@ -332,6 +339,6 @@ def test_the_judge_names_both_checks_before_it_says_nothing_is_measuring(tmp_pat
     )
     out = _run_judge(tmp_path, repo, head, block, bindir)
     assert "nothing is measuring it" in out, f"the judge never reached its verdict: {out}"
-    assert "two checks" in out and "gate-image.yml has no run of this sha" in out, (
-        f"the sentence does not say which two facts were checked: {out}"
-    )
+    assert (
+        "two checks" in out and "gate-image.yml has no run of this sha" in out
+    ), f"the sentence does not say which two facts were checked: {out}"

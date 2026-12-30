@@ -37,6 +37,11 @@
       "route": "GET /api/v1/reports/analytics/returns",
       "reason": "the returns card's figures are a map keyed by figure name (`params.items()`), same shape as the executive card",
       "label": "permanent: the set of figures is the report's content, not its contract"
+    },
+    {
+      "route": "GET /api/v1/purchases/suppliers/{supplier_id}/statement",
+      "reason": "the statement rows are assembled by supplier_service.statement(...) and this walk does not follow into a service call, so the keys of `data` are not read here; the model declares `data: dict[str, object]` and the service is the only thing that knows its keys",
+      "label": "permanent: `data` is a map whose keys the supplier service decides at run time and the model declares it as `dict[str, object]`, so there is no fixed key set to compare against and nobody should look at it again"
     }
   ],
   "drops": []

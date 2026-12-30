@@ -460,8 +460,23 @@ jobs:
             exit 1
           fi
           if [ "$verdict_status" != "0" ]; then
-            echo "no completed verdict in this run's log; nothing carried back"
-            exit 0
+            # A STEP THAT REPORTS SUCCESS WITHOUT A VERDICT IS THE DEFECT IT WAS BUILT TO PREVENT. This
+            # exited 0 with "no completed verdict in this run's log; nothing carried back", so run
+            # 52659367553's sweep - which measured all 228 chunks, 219 green and 9 red, and then refused
+            # to print a closing line because a pre-check failed - was carried back as SUCCESS by a step
+            # named "Carry the completed verdict back, red or green". Nothing about that run reached the
+            # record, and the landing sha had no verdict and a green step over it.
+            #
+            # The recorder producing nothing means the gate did not answer, and "nothing was measured" is
+            # never a pass. So this fails, and it names the check that refused rather than pointing at the
+            # log: the refusal is the fact, and a reader of the annotations should not have to find it.
+            log="$GITHUB_WORKSPACE/gate-log.txt"
+            failing=""
+            if failing=$(grep '^FAIL ' "$log" 2>/dev/null | head -3 | paste -sd ';' -); then :; else failing=""; fi
+            refusal=""
+            if refusal=$(grep -m1 'NOTHING WAS MEASURED BY THIS RUN' "$log" 2>/dev/null); then :; else refusal=""; fi
+            echo "::error title=no verdict was produced::the recorder found no closing verdict line, so NOTHING was carried back for ${GITHUB_SHA}. A sweep that measured and then refused to say so is a failure of the gate, not a no-op. The gate's own log refuses with: ${refusal:-a closing line this step cannot find, and no refusal sentence either}. FAIL lines in that log: ${failing:-none - the gate refused without naming a FAIL line, which is its own defect}."
+            exit 1
           fi
           cp apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${GITHUB_SHA}.txt"
           # THE REF'S TIP IS THE PARENT, for the reason the green step above records at length: a commit on

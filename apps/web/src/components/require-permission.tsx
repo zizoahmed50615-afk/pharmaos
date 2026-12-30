@@ -42,8 +42,14 @@ export function RequirePermission({
       <p className="text-sm text-ink-muted">{t('require_permission.hint')}</p>
       <p className="text-sm text-ink-muted">
         {list.length > 1 ? t('require_permission.required_any') : t('require_permission.required')}{' '}
-        <span dir="ltr" className="font-mono text-ink">
-          {list.join(' · ')}
+        {/* ONE CODE PER SPAN, AND NO SEPARATOR TO STRAND. Joined into a single string, two codes
+            wrapped at 390 and left «·» hanging at the end of the first line. */}
+        <span className="inline-flex flex-wrap justify-center gap-x-2 align-middle">
+          {list.map((code) => (
+            <span key={code} dir="ltr" className="font-mono text-ink">
+              {code}
+            </span>
+          ))}
         </span>
       </p>
     </div>

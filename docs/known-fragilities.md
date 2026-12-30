@@ -784,3 +784,17 @@ The suite-manifest red stood on six sweeps and 52769215121 - the first sweep who
 8a14dfcd - measured it GREEN: chunk 207 passed, 20 tests including
 `test_suite_manifest_matches_the_tree`. "The manifest fix is unmeasured" was true until that run and is
 not true now. Chunk 207 does not appear in the verdict at all.
+
+## A conflict resolved by rewriting a file the other side also owns is a diff that hides itself
+
+30 December 2026, rebasing `installer-rehearsal-licence` onto main for the restore gate. The one
+conflict was `apps/api/tests/suite-manifest.json`, a 553-entry file both sides had touched. The
+resolution was right in content and wrong in form: the file was loaded as JSON and written back at
+two-space indent, while main's copy uses one space. A four-line addition became a 2,700-line diff, and
+every line of it was whitespace.
+
+Nothing would have failed. The JSON parses, the partition test passes, the gate reads the same chunks.
+What breaks is the next reader: `git log -p` on that file stops being usable, and the next real change
+to it arrives buried in a rewrite that looks like a decision somebody made. The rule is to take their
+bytes, insert yours, and then check that the diff is the size of your change. If the diff is the size
+of the file, nothing was resolved; the file was replaced.

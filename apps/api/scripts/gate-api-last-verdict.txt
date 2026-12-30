@@ -1,9 +1,10 @@
-01a9ec245c4d1c4c1eb10554d92c2ee8b8ebdc30
+d28e7dab4964368f5ec378b9183b68133a59d1d6
 verdict: red
 red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail)
+red tests: none named in the log
 skipped: 15
 
-# Written 2026-12-30T15:59:03.306734+00:00 by the run that completed the sweep on this commit: 231 green, 1 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T16:19:02.785271+00:00 by the run that completed the sweep on this commit: 231 green, 1 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question

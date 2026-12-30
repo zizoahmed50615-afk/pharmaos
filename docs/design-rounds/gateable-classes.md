@@ -905,6 +905,8 @@ path." And the self-test arm was inverted with it: it now requires "NO VERDICT F
 was looked for, "WHAT TO DO", and the ABSENCE of "will ever exist" - both directions, on the sentence that is
 this row's whole subject. Self-test: 14 PASS, exit 0.
 
+_Landed as `d94e46e`; `977143a` was the same commit before the rebase onto the register row. The verdict text above is the one written against the fix and is not edited to match a push._
+
 ### 4. A certificate is inherited only from a tree the gate measured
 
 **The question.** "May this commit carry an ancestor's certificate?" - `certified_ancestor_with_same_api`, reading

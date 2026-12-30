@@ -105,6 +105,11 @@ FILE_RESPONSE_OPERATIONS: dict[str, str] = {
         "One pharmacy day's dispense reconciliation (CsvResponse). It is OUR record, not an EDA "
         "submission format, and the file says so in its first line."
     ),
+    "GET /api/v1/inventory/opening/export": (
+        "The branch's opening balances as a CSV, one row per side, each with the state a reader"
+        " has to see (CsvResponse). 5.14's export: the switch figures leave the product in a file"
+        " an accountant can take away rather than be retyped off a screen."
+    ),
     "GET /api/v1/reports/inventory/stock-level/export": "A CSV download (CsvResponse).",
     "GET /api/v1/reports/profit-loss/export": "A CSV download (CsvResponse).",
     "GET /api/v1/reports/sales/export": "A CSV download (CsvResponse).",

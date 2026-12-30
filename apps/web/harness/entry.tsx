@@ -83,6 +83,7 @@ import AlertsPage from '@/app/(app)/alerts/page';
 import AboutPage from '@/app/(app)/about/page';
 import NotificationsPage from '@/app/(app)/notifications/page';
 import CustomersPage from '@/app/(app)/customers/page';
+import PrivacyPage from '@/app/(app)/privacy/page';
 import CustomerProfilePage from '@/app/(app)/customers/[id]/page';
 import StaffPersonPage from '@/app/(app)/staff/[id]/page';
 import PurchasesPage from '@/app/(app)/purchases/page';
@@ -1096,6 +1097,210 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // reach the answer. Two rules came out of it, and they are the same rule twice: the route belongs in this
   // chain rather than inside a variant block (a fixture inside BRANCH_AXIS answers only branch states), and the
   // body belongs in the envelope the client unwraps.
+  // ------------------------------- /privacy (plan 4.1) -------------------------------
+  //
+  // THE PERSON IN THIS FIXTURE HAS A RECORDED ALLERGY, and that is the whole reason it exists: 4.2's
+  // decision is that the marker survives an erasure, so a fixture person without one renders a
+  // preview that proves nothing about the sentence the screen has to say. The invoice count and the
+  // end date are real numbers from the same rules the API reads (5 years from today), so the frame
+  // shows a date a reader can check against the retention table on the other tab.
+  // THE PERSON THE PRIVACY SCREENS ARE ABOUT, addressed by id the way the customer list opens a
+  // record. The name is the long one on purpose: the tab strip has to hold it at 390 without the
+  // chip growing a second line, and a short fixture name would never show that.
+  if (path === '/api/v1/customers/cus-harness-0007') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          id: 'cus-harness-0007',
+          name: 'هدى شعبان عبد الرحمن السيد',
+          phone: '01001234567',
+          loyalty_points: 0,
+          is_active: true,
+          has_national_id: true,
+          has_insurance_number: false,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  // THE SAME PERSON, AFTER THE PRESS. The erasure state has to render a person whose identity is
+  // gone - no name, no phone - because that is what the record looks like once erase_subject has
+  // run, and a fixture that still carried a name would photograph a preview of a screen that
+  // cannot exist.
+  if (path === '/api/v1/customers/cus-harness-erased') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          id: 'cus-harness-erased',
+          name: null,
+          phone: null,
+          loyalty_points: 0,
+          is_active: false,
+          has_national_id: false,
+          has_insurance_number: false,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/privacy/notices') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          {
+            code: 'pharmacy_privacy_notice',
+            version: 1,
+            summary: 'إشعار الخصوصية',
+            body_ar: 'إشعار الخصوصية',
+            body_en: 'Privacy notice',
+            effective_from: '2026-12-20',
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path === '/api/v1/privacy/retention') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          as_of: '2026-12-30',
+          rules: [
+            {
+              code: 'dispensing_record',
+              data_class: 'فواتير ومرتجعات تخص المريض',
+              retention_days: 1826,
+              basis: 'tax_law_record_keeping',
+              legal_question: null,
+            },
+            {
+              code: 'prescription_record',
+              data_class: 'الوصفات الطبية',
+              retention_days: 731,
+              basis: 'pharmacy_recall_and_repeat_check',
+              legal_question: null,
+            },
+            {
+              code: 'controlled_substance_record',
+              data_class: 'سجل المواد المراقبة',
+              retention_days: 3653,
+              basis: 'controlled_substance_accountability',
+              legal_question: null,
+            },
+            {
+              code: 'subject_identity',
+              data_class: 'بيانات الشخص نفسه',
+              retention_days: 731,
+              basis: 'account_lifetime_then_two_years',
+              legal_question: null,
+            },
+          ],
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path.startsWith('/api/v1/subjects/') && path.endsWith('/consents')) {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: [
+          {
+            id: 'consent-1',
+            purpose: 'processing',
+            notice_code: 'pharmacy_privacy_notice',
+            notice_version: 1,
+            granted_at: '2026-12-20T09:15:00+00:00',
+            granted_via: 'counter',
+            recorded_by: null,
+            evidence_ref: 'توقيع على الإشعار الورقي',
+            withdrawn_at: null,
+            withdrawal_reason: null,
+            live: true,
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path.startsWith('/api/v1/subjects/') && path.endsWith('/erasure/preview')) {
+    // The erased person answers the same preview with `already_erased`, which is what the API does:
+    // the counts stay, the identity does not.
+    const erased = path.includes('cus-harness-erased');
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          subject_token: 'a1b2c3d4e5f60718293a4b5c6d7e8f90',
+          already_erased: erased,
+          anonymised_at: erased ? '2026-12-30T02:10:00+00:00' : null,
+          will_scrub: [
+            { field: 'full_name', present: true },
+            { field: 'phone', present: true },
+            { field: 'address_line', present: true },
+            { field: 'national_id', present: true },
+            { field: 'insurance_number', present: false },
+            { field: 'notes', present: false },
+          ],
+          will_keep: [
+            {
+              code: 'dispensing_record',
+              data_class: 'فواتير ومرتجعات تخص المريض',
+              rows: 7,
+              basis: 'tax_law_record_keeping',
+              retention_until: '2031-12-30',
+              legal_question: null,
+            },
+            {
+              code: 'prescription_record',
+              data_class: 'الوصفات الطبية',
+              rows: 2,
+              basis: 'pharmacy_recall_and_repeat_check',
+              retention_until: '2028-12-29',
+              legal_question: null,
+            },
+          ],
+          accounts_closed: 1,
+          clinical_flags: {
+            kept_as_warning: 1,
+            detail_cleared: 1,
+            marker: { allergy: 'حساسية مسجَّلة — هوية مسحوبة' },
+          },
+          legal_basis: 'tax_law_record_keeping',
+          legal_question: null,
+          retention_until: '2031-12-30',
+          as_of: '2026-12-30',
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+  if (path.startsWith('/api/v1/subjects/') && path.endsWith('/erasure')) {
+    // THE ERASED PERSON HAS ONE ROW, and it is completed - the only state the API writes. A fixture
+    // with an empty log would make the erased frame claim an erasure nothing recorded.
+    const erasedLog = path.includes('cus-harness-erased')
+      ? [
+          {
+            id: 'er-1',
+            received_at: '2026-12-30T02:10:00+00:00',
+            channel: 'in_person',
+            reference: null,
+            note: null,
+            status: 'completed',
+            completed_at: '2026-12-30T02:10:00+00:00',
+          },
+        ]
+      : [];
+    return new Response(
+      JSON.stringify({ success: true, data: { requests: erasedLog, events: [] } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
   if (path === '/api/v1/pos/customers') {
     // THE TERM COMES FROM THE REQUEST, NOT FROM THE PAGE. `params` is the harness page's own URL - the selector
     // a state is opened with - and reading it here made every search answer the same: the first version of this
@@ -3264,6 +3469,8 @@ const PAGES: Record<string, () => React.ReactElement> = {
   health: () => <SystemHealthPage />,
   alerts: () => <AlertsPage />,
   about: () => <AboutPage />,
+  // The two privacy screens (plan 4.1). `?person=` preselects the person the state is about.
+  privacy: () => <PrivacyPage />,
   pos: () => <Pos />,
   returns: () => <Returns />,
   catalog: () => <Catalog />,
@@ -4816,6 +5023,10 @@ const ROUTES: Record<string, () => React.ReactElement> = {
   '/pos': PAGES.pos!,
   '/catalog': PAGES.catalog!,
   '/settings': PAGES.settings!,
+  // The privacy screens at the address that owns a tab: two privacy tabs with no name is the
+  // confusion this screen exists to prevent, so the route has to be reachable in router mode for the
+  // composition gate to have a subject at all.
+  '/privacy': PAGES.privacy!,
   // ONE PERSON'S RECORD, at the address that owns a tab. A static table cannot hold a route with an id
   // in it, and the customer profile is the screen the tab-title round is about: without it the strip
   // was drawn over the home screen, which is a frame that would have "shown" a named tab over a page

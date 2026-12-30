@@ -23,6 +23,15 @@ export type DynamicKeySource = {
 };
 
 export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
+  // The privacy screens resolve a retention rule's basis and period through two functions that name
+  // every code they know (basisKey) and compute the unit the decision was taken in (periodPhrase).
+  // The basis resolver deliberately has NO fallback to the raw code: an unknown code reads as "a
+  // basis this build does not describe" in both languages, and adding the sentence is the fix.
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'basisKey(rule.basis)',
+    namespace: 'privacy.basis',
+  },
   // The privacy screens resolve an API value to a sentence through three exhaustive switches
   // (`fieldKey`, `purposeKey`, `channelKey`), so the call site carries no literal - and the switch
   // is the point: the API can send a channel this build has no words for, and a template would have
@@ -33,6 +42,13 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'fieldKey(field.field)',
     namespace: 'privacy.field',
   },
+  // The preview's field state agrees with the field: «الملاحظات» is a feminine plural and takes
+  // «غير مسجَّلة», and one string for every field said «غير مسجَّل» over it.
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'fieldStateKey(field.field, field.present)',
+    namespace: 'privacy.field',
+  },
   {
     file: 'app/(app)/privacy/page.tsx',
     expr: 'purposeKey(consent.purpose)',
@@ -41,6 +57,11 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
   {
     file: 'app/(app)/privacy/page.tsx',
     expr: 'channelKey(value)',
+    namespace: 'privacy.channel',
+  },
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'channelKey(consent.granted_via)',
     namespace: 'privacy.channel',
   },
   {

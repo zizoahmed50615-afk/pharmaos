@@ -156,6 +156,13 @@ if (STATE_DEF) {
     'id',
     'router',
     'route',
+    // A STATE THAT IS LEGITIMATELY NAMELESS. The composition gate refuses a run with no record name
+    // in a tab because `0 mismatched` over an empty population is not a pass. But one state has no
+    // name to carry on purpose: the person it renders has had their identity erased, so the tab is
+    // «الخصوصية» and the record name is gone from the database. Without a way to say that, the gate
+    // cannot tell a state that abstains from one that has nothing to judge, and the only way past it
+    // would be to give the erased person a name back - which is the defect.
+    'nameless',
   ]) {
     const value = STATE_DEF[key];
     if (value === undefined) continue;
@@ -2536,11 +2543,19 @@ stamp(
 // invoked it - so `0 mismatched` was a statement about an empty population. Refusing here is what makes
 // the number above checkable by a stranger instead of by whoever wrote the gate.
 if (composeNamedFrames === 0) {
+  // DECLARED, OR REFUSED. A state that says why it is nameless is accepted and the reason is printed;
+  // a state that says nothing is still an abstention and still fails. The declaration lives with the
+  // state (harness/states/*.mjs), where the person reading the state can see it.
+  const declared = (process.env.HARNESS_NAMELESS ?? '').trim();
+  if (declared) {
+    stamp(`compose        abstained by declaration: no frame carried a record name, and the state says why - ${declared}`);
+  } else {
   throw new Error(
     `no frame in this run had a record name in a tab, so the composition gate has no subject: ` +
       `${composeFrames} frame(s) judged, none named. Shoot a state whose page publishes a record name ` +
       `(see CtabRecord in harness/states/customers.mjs) or this gate has proved nothing.`,
   );
+  }
 }
 console.log(shots.join('\n'));
 

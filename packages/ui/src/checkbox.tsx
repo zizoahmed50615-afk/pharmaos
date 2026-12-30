@@ -25,14 +25,24 @@ import { cn } from './cn';
 export interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {
   /** The words beside the box. Required: an unlabelled checkbox is not a control a screen reader can name. */
   label: React.ReactNode;
+  /**
+   * The third state a list of records needs - some, not all. `indeterminate` is a DOM property and not
+   * an attribute, so it is set on the node: passing it through as a prop renders nothing at all, which
+   * is how a "select all" box ends up lying about a partly selected list.
+   */
+  indeterminate?: boolean;
 }
 
 export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
-  { label, className, id, ...rest },
+  { label, className, id, indeterminate = false, ...rest },
   ref,
 ) {
   const auto = React.useId();
   const boxId = id ?? auto;
+  const inner = React.useRef<HTMLInputElement | null>(null);
+  React.useEffect(() => {
+    if (inner.current) inner.current.indeterminate = indeterminate;
+  }, [indeterminate]);
   return (
     <label
       htmlFor={boxId}
@@ -43,7 +53,11 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(functi
       )}
     >
       <input
-        ref={ref}
+        ref={(node) => {
+          inner.current = node;
+          if (typeof ref === 'function') ref(node);
+          else if (ref) (ref as React.MutableRefObject<HTMLInputElement | null>).current = node;
+        }}
         id={boxId}
         type="checkbox"
         className={cn(

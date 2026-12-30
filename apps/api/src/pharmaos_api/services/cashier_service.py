@@ -1413,7 +1413,9 @@ async def day_report(
         # single number that adds a 14% line to an exempt one.
         "vat_by_rate": [
             {
-                "rate": str(bucket.rate),
+                # A rate is a number on the wire (2026-12-30); the model says `float` and this is
+                # where the string was built. The amounts beside it stay strings.
+                "rate": float(bucket.rate),
                 "rate_class": vat.rate_class(bucket.rate),
                 "sales_net": str(_q2(bucket.sales_net)),
                 "sales_vat": str(_q2(bucket.sales_vat)),
@@ -1423,8 +1425,12 @@ async def day_report(
             }
             for bucket in vat.by_rate
         ],
-        "standard_vat_rate": str(vat.standard_rate) if vat.standard_rate is not None else None,
-        "medicine_vat_rate": str(vat.medicine_rate) if vat.medicine_rate is not None else None,
+        "standard_vat_rate": (
+            float(vat.standard_rate) if vat.standard_rate is not None else None
+        ),
+        "medicine_vat_rate": (
+            float(vat.medicine_rate) if vat.medicine_rate is not None else None
+        ),
         # What moved this day after it closed, and what it said when it closed.
         "settlements": {"count": settlement_count, "total": str(settlements_total)},
         "total_sales_as_announced": str(_q2(total_sales - settlements_total)),

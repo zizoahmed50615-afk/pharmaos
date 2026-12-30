@@ -137,16 +137,16 @@ async def test_backfill_restores_the_cost_in_force_at_sale_time(
     # files left in the shared QA database, and a deliberately dirty invoice from
     # another file makes the ledger invariant fire on commit — a failure that has
     # nothing to do with the backfill under test.
-    await db_session.execute(
-        text("UPDATE invoice_items SET unit_cost = 999 WHERE invoice_id = ANY(:ids)").bindparams(
-            ids=[inv_a.id, inv_b.id, inv_c.id]
-        )
-    )
-    await db_session.execute(
-        text("UPDATE return_items SET unit_cost = 999 WHERE return_id = ANY(:ids)").bindparams(
-            ids=[credit_id]
-        )
-    )
+    #
+    # THE POISON RUNS WHERE A MIGRATION RUNS, NOT WHERE THE PRODUCT RUNS (30 Dec 2026). A
+    # financial row is append-only and the guard says so: `return_items` refuses an UPDATE
+    # ("correct return_items by a reversing entry, not by UPDATE"), so this test's own setup
+    # was the first thing the guard caught. The guard is right and stays: no product code
+    # path may rewrite a snapshot. But "this row was written before the backfill existed,
+    # with no cost" is a state only a MIGRATION can create, so the test creates it the way
+    # `_backfill_updates` already does its own work — on the owner connection with the
+    # replication role dropped, below. Setup is not an act the product permits; the
+    # assertions after it still read through `db_session`, where the guard is in force.
     # The migration's own statements are global by design (they backfill the whole
     # ledger). Replaying them in a shared QA database can touch rows another file
     # left deliberately inconsistent, so the replay runs the way the migration did:
@@ -159,6 +159,16 @@ async def test_backfill_restores_the_cost_in_force_at_sale_time(
     # reads as a hang, not as an error). Assertions after this read db_session.
     await db_session.commit()
     await owner_session.execute(text("SET LOCAL session_replication_role = replica"))
+    await owner_session.execute(
+        text("UPDATE invoice_items SET unit_cost = 999 WHERE invoice_id = ANY(:ids)").bindparams(
+            ids=[inv_a.id, inv_b.id, inv_c.id]
+        )
+    )
+    await owner_session.execute(
+        text("UPDATE return_items SET unit_cost = 999 WHERE return_id = ANY(:ids)").bindparams(
+            ids=[credit_id]
+        )
+    )
     for statement in _backfill_updates():
         await owner_session.execute(text(statement))
     await owner_session.execute(text("SET LOCAL session_replication_role = origin"))

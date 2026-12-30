@@ -444,12 +444,23 @@ def verdict(
             )
         else:
             where = f"and no ancestor could be named: {said}"
+        # "NO RUN WILL EVER EXIST" IS A CLAIM ABOUT GITHUB'S SCHEDULING, AND THIS READER CANNOT MAKE IT.
+        # It said exactly that until 30 Dec 2026, and it was false within a minute of being printed: a
+        # sweep of bfa27df exists - run 52705239677, created 07:42:40Z - while the reader answered at
+        # 07:42:53Z that no run of its own would ever exist. The cause is a real distinction: a sha's own
+        # diff is not the push's file list, and GitHub decides on the whole push. So the sentence states
+        # what this reader actually looked at, says what is missing, and tells the reader whether to wait
+        # or to act - which is the question a red here is asking.
         return (
             "not triggered",
-            "NO VERDICT IS POSSIBLE FOR THIS SHA: it changes no path the API gate measures "
-            f"({', '.join(MEASURED_PATHS)}), so no run of its own will ever exist - this is not a run that is "
-            f"late. {where[0].upper() + where[1:]}. That is red and not a pass: the API code this commit carries has no certificate of "
-            "its own, and a tree nobody certified is not a green tree.",
+            "NO VERDICT FOUND YET: no certificate on the record ref names this sha, and its own diff "
+            f"changes none of the paths the API gate measures ({', '.join(MEASURED_PATHS)}), so a sweep of "
+            f"its own is not guaranteed. A push can still sweep it, because GitHub decides on the whole push "
+            f"rather than on this commit's diff. {where[0].upper() + where[1:]}. WHAT TO DO: this is red and "
+            "not a pass - the API code this commit carries has no certificate of its own. If a claim for this "
+            "sha or an ancestor with the same trees is on the record ref, wait for that run; if there is none, "
+            "dispatch gate-image.yml for the ref this commit is on, or land a commit that touches a measured "
+            "path so the gate sweeps it.",
         )
     claim = claim_of(repo, head)
     if claim is not None:
@@ -673,10 +684,17 @@ def self_test() -> int:
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a change no measured path matches, on that uncertified tree")
         state_t, sentence_t = verdict(repo, claim_of=lambda _r, _s: None)
+        # THE ARM THAT ASSERTED THE DEFECT. Until 30 Dec 2026 this required "will ever exist" in the
+        # sentence, so the self-test was guarding the false claim rather than the true one. It now
+        # requires the opposite: the reader states what it looked at, says no verdict was found YET, and
+        # tells the reader whether to wait or to act - and it must never claim a run will never exist,
+        # because it cannot see GitHub's scheduling and was wrong about it within a minute on bfa27df.
         arm_t = (
             state_t == "not triggered"
-            and "no path the API gate measures" in sentence_t
-            and "will ever exist" in sentence_t
+            and "NO VERDICT FOUND YET" in sentence_t
+            and "no certificate on the record ref names this sha" in sentence_t
+            and "WHAT TO DO" in sentence_t
+            and "will ever exist" not in sentence_t
         )
         git(tmp, "reset", "-q", "--hard", certified)
         Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 6\n")
@@ -708,7 +726,7 @@ def self_test() -> int:
         ("no claim at all: RED, and it says both files are absent", arm_n, True),
         ("a certificate beside a stale claim: GREEN, the certificate wins", arm_cert, True),
         (
-            "a commit no measured path matches: NOT TRIGGERED, saying no run will ever exist",
+            "a commit no measured path matches: NOT TRIGGERED, saying no verdict was FOUND YET",
             arm_t,
             True,
         ),

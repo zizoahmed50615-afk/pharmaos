@@ -807,15 +807,15 @@ test that carries it, and a verdict of measured, half measured or not measured w
 say plainly that nothing measures them, because a row that overstates itself is the defect this register exists
 to catch.
 
-| row                                                                    | verdict                                                              |
-| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1. the menu gate                                                       | **not measured** - no gate asks whether a menu works                 |
-| 2. the composition gate must judge its own subject                     | **half measured** - the refusal is code, no test carries it          |
-| 3. a check must not declare a run impossible                           | **not measured** - the sentence is still in the tree                 |
-| 4. a certificate is inherited only from a tree the gate measured       | **measured** - by tests, not by a plant in a record                  |
-| 5. the unbounded-subprocess rule cannot see shell, and reads a keyword | **half measured** - the Python half is pinned, the shell half is not |
-| 6. the Arabic detector's word list was narrower than the language      | **measured** - by the self-test, both directions                     |
-| 7. the reader that stopped at a `+`                                    | **measured** - both directions reproduced on this tree               |
+| row                                                                    | verdict                                                                  |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 1. the menu gate                                                       | **not measured** - no gate asks whether a menu works                     |
+| 2. the composition gate must judge its own subject                     | **half measured** - the refusal is code, no test carries it              |
+| 3. a check must not declare a run impossible                           | **measured** in `977143a` - and the self-test had pinned the false claim |
+| 4. a certificate is inherited only from a tree the gate measured       | **measured** - by tests, not by a plant in a record                      |
+| 5. the unbounded-subprocess rule cannot see shell, and reads a keyword | **half measured** - the Python half is pinned, the shell half is not     |
+| 6. the Arabic detector's word list was narrower than the language      | **measured** - by the self-test, both directions                         |
+| 7. the reader that stopped at a `+`                                    | **measured** - both directions reproduced on this tree                   |
 
 ### 1. The menu gate
 
@@ -885,13 +885,25 @@ and a tree nobody certified is not a green tree." It was false within a minute: 
 this row (completed, conclusion failure: it ran). The cause is a distinction the check does not draw: a sha's
 own diff is not the push's file list, and GitHub decides on the whole push.
 
-**The proof, both directions.** None. `gate_last_green.py:447-453` still carries the sentence at `b71ccc4`, and no
-test asserts that a run which exists is never called impossible. The only evidence is the observation above: the
-run's own record from the API, against the reader's sentence.
+**The proof, both directions.** None at `b71ccc4`. `gate_last_green.py:447-453` carried the sentence, and no
+test asserted that a run which exists is never called impossible. The only evidence was the observation above:
+the run's own record from the API, against the reader's sentence.
 
-**The verdict: not measured.** Reason: the sentence is still in the tree. The row needs the distinction the
-reader cannot draw today - "no run found yet" is a question about the record and is answerable; "no run will
-ever exist" is a claim about GitHub's scheduling that this reader has no standing to make.
+**AND A SECOND INSTRUMENT IN THE SAME ROW WAS GUARDING THE DEFECT.** The reader's own `--self-test` had an arm
+that required `"will ever exist" in sentence_t` - so the proof did not merely fail to catch the false claim, it
+DEMANDED it, and a correct fix would have failed the self-test. A test that requires the wrong words is worse
+than no test, because it makes the defect look verified. `git log -S "NO VERDICT IS POSSIBLE FOR THIS SHA"` on
+`gate_last_green.py` returns exactly one commit, the initial import `aa34d5e`: no fix was ever written and lost,
+which is why the sentence and its guard agreed with each other for as long as they did.
+
+**The verdict: measured, in `977143a` (the row-3 commit of 30 Dec 2026).** The sentence now says "NO VERDICT
+FOUND YET: no certificate on the record ref names this sha, and its own diff changes none of the paths the API
+gate measures (...), so a sweep of its own is not guaranteed. A push can still sweep it, because GitHub decides
+on the whole push rather than on this commit's diff. <what it looked for>. WHAT TO DO: ... wait for that run; if
+there is none, dispatch gate-image.yml for the ref this commit is on, or land a commit that touches a measured
+path." And the self-test arm was inverted with it: it now requires "NO VERDICT FOUND YET", the statement of what
+was looked for, "WHAT TO DO", and the ABSENCE of "will ever exist" - both directions, on the sentence that is
+this row's whole subject. Self-test: 14 PASS, exit 0.
 
 ### 4. A certificate is inherited only from a tree the gate measured
 

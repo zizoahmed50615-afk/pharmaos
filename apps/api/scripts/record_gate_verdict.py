@@ -181,6 +181,40 @@ def unresolvable_record_verdicts(repo: Path, ref: str = "refs/heads/api-gate-rec
     return missing
 
 
+def never_green_summary(repo: Path, ref: str = "refs/heads/api-gate-record") -> str:
+    """The tests that have been red in every sweep they appear in, printed with every verdict.
+
+    WHY THIS IS HERE AND NOT IN A GATE OF ITS OWN. Chunk 24 spent a day being red on every sweep,
+    and when it was finally read the failure was `relation "audit_log" does not exist` - behind a
+    403 four lines earlier that had stopped the test before the assertion it is NAMED for had ever
+    run. A test that has always been red looks like an instrument that is working; it may be an
+    instrument whose question has never been asked. The record already carries every verdict and
+    every failing node id, so the list costs one read of a ref this script is already touching, and
+    it lands in the run log of the job that writes the record.
+
+    IT CANNOT FAIL THIS SCRIPT. A verdict that was recorded is recorded; the list is a question for
+    a person, and a broken reader must say so out loud rather than either failing the recording or
+    vanishing.
+    """
+    import importlib.util
+
+    path = Path(__file__).with_name("check-never-green.py")
+    try:
+        spec = importlib.util.spec_from_file_location("check_never_green", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load {path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        verdicts = module.from_ref(repo, ref)
+        if verdicts is None:
+            return module.unreadable(f"{ref} in {repo}")
+        candidates, read, ever_red = module.never_green(verdicts)
+        return module.render(candidates, read, ever_red)
+    except Exception as error:  # noqa: BLE001 - the recording must survive a broken reader
+        return f"api gate: NEVER GREEN - could not be computed: {error}\n"
+
+
 def already_recorded(record: Path, sha: str) -> bool:
     if not record.is_file():
         return False
@@ -444,6 +478,7 @@ def main(argv: list[str] | None = None) -> int:
         args.record.parent.mkdir(parents=True, exist_ok=True)
         args.record.write_text(text, encoding="utf-8")
         print(f"recorded the {colour} verdict for {args.sha[:12]} in {args.record}")
+        sys.stdout.write(never_green_summary(args.repo))
         # THE WHOLE RECORD IS CHECKED WHILE SOMEBODY WHO CAN FIX IT IS STILL HERE. A verdict whose
         # sha
         # cannot be resolved is a claim about a tree nobody can fetch, and the moment to say so is
@@ -530,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
     args.record.parent.mkdir(parents=True, exist_ok=True)
     args.record.write_text(text, encoding="utf-8")
     print(f"recorded {args.sha[:12]} in {args.record}: {line}")
+    sys.stdout.write(never_green_summary(args.repo))
     return 0
 
 

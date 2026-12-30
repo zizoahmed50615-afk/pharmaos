@@ -742,6 +742,34 @@ red. Proven on a synthetic log: the record reads `red: 24, 102` then `red tests:
 tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail;
 tests/test_gate_last_green.py::test_the_record_is_a_commit_this_repository_knows`.
 
+## Three failure messages in one day named a fix that cannot be run
+
+A red is read by somebody who is already having a bad day, and its message is the only instruction
+they get. Three messages in this tree, all found on 30 December 2026, named an action that cannot be
+performed, and in each case the reader's only way forward was to know better than the instrument:
+
+| where                                                     | the message                                                                                      | why it cannot be run                                                                                                                                                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/api/tests/test_gate_last_green.py:323`               | "Re-running the gate will do it - the next run produces the same clone."                          | The word that was lost in a rewrap is `not`. Re-running is the one action that cannot help: the record is stale for that sha and a second sweep of the same tree writes the same verdict.                       |
+| `apps/api/tests/test_suite_manifest_matches_the_tree.py:63` | "Regenerate with `bash apps/api/scripts/run-suite-manifest.sh --write`."                          | `--write` refuses with exit 78, because a manifest is a measured budget and the script cannot time the suite. The same file says the right thing twenty lines later, at the chunk-coverage assertion.           |
+| `apps/api/scripts/check-suite-population.py:145`           | "Regenerate with `scripts/run-suite-manifest.sh --write` in measurement mode, never from a file count." | There is no measurement mode. The writer that would time each file sits behind `if false` in that script, and its refusal text says so.                                                                      |
+
+The repair is not the three sentences. It is the rule they broke: **a failure message is part of the
+instrument, and it is tested by whether the command it names can be run.** Each of these was written
+by somebody who had just discovered why the obvious fix is wrong, and each of them then printed the
+obvious fix anyway. The manifest gate is the clearest case, because the file contradicted itself: line
+63 named the command, line 82 explained that the command refuses.
+
+What to do instead is now stated in both places: add the file to `tests/suite-manifest.json` by hand,
+in the chunk that holds files of similar cost, and let the test prove the hand edit was complete. The
+population check says the same. `test_gate_last_green.py` says the record is stale for that sha and
+only a sweep of a new commit produces a new one.
+
+This sits beside the always-red chunk above because they are the same failure at two removes. A red
+that has been red forever teaches its reader to stop reading the message. A message that recommends
+something impossible teaches the reader to stop believing the instrument. Both end with a gate that is
+still running and nobody listening to it.
+
 ## Three container sweeps can run at once, one per tip, and each is legitimate
 
 Measured 30 December 2026: 52776620910 on 9b3b3dc, 52776983932 on 01a9ec24 and 52777133140 on 59830d71

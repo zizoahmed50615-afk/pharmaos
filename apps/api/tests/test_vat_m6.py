@@ -409,3 +409,17 @@ async def test_tax_profile_read_and_update_api(  # type: ignore[no-untyped-def]
 
     await _login(client, await _seed(db_session, "cashier", branch.id))
     assert (await client.get(f"/api/v1/branches/{branch.id}/tax-profile")).status_code == 403
+
+    # THE THROWAWAY GOES AWAY (30 Dec 2026). It was committed and left behind, so a database that
+    # has run this file carries a second tax profile called "Test VAT" for ever - and any test that
+    # reaches for "the first profile by name" then edits a profile no sale reads. That is not
+    # hypothetical: it is what made test_one_tax_number fail on a fresh database. Deleting it here
+    # keeps the isolation this test's own comment claims.
+    await db_session.delete(throwaway)
+    await db_session.commit()
+    left = (
+        await db_session.execute(
+            text("SELECT count(*) FROM tax_profiles WHERE name = 'Test VAT'")
+        )
+    ).scalar_one()
+    assert left == 0, "the throwaway tax profile was left behind for the next test to trip over"

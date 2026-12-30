@@ -137,11 +137,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100" \
+          # AN EMPTY LIST AND A FAILED QUESTION ARE NOT THE SAME FACT, and this table goes into the record.
+          # `|| true` made a failed API call look like "this sha has no runs", which is a claim the record
+          # would then carry. It says which it is instead.
+          if ! gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${GITHUB_SHA}&per_page=100" \
             --jq '.workflow_runs[] | [.name, (.id|tostring), .status, (.conclusion // "no conclusion yet")] | @tsv' \
-            > /tmp/runs.tsv 2>/tmp/runs.err || true
+            > /tmp/runs.tsv 2>/tmp/runs.err; then
+            echo "THE API COULD NOT BE ASKED: the runs for ${GITHUB_SHA} are unknown to this record - $(tail -1 /tmp/runs.err 2>/dev/null)" > /tmp/runs.tsv
+          fi
           echo "runs for ${GITHUB_SHA}:"
-          cat /tmp/runs.tsv 2>/dev/null || true
+          cat /tmp/runs.tsv
 
       - name: Write the record from the logs, not from memory
         if: always()
@@ -242,14 +247,37 @@ jobs:
             echo "no record file was written, so there is nothing to publish"
             exit 0
           fi
-          git fetch --no-tags origin +refs/heads/release-record:refs/remotes/origin/release-record 2>/dev/null || true
-          parent="$(git rev-parse --verify -q refs/remotes/origin/release-record || git rev-parse HEAD)"
+          # THE FETCH'S FAILURE IS THE SIGNAL, AND IT IS NOT SWALLOWED. This line read
+          # `git fetch ... 2>/dev/null || true` and the next one read
+          # `git rev-parse --verify -q refs/remotes/origin/release-record || git rev-parse HEAD`, which is the
+          # exact shape that deleted api-gate-record's certificates twice on 30 Dec 2026 (gate-image.yml): an
+          # unreadable ref silently became HEAD, the record commit was built on a whole checkout, and the
+          # force-push replaced the archive. This ref is the release evidence, so a rewritten history here is
+          # worse than a rewritten gate record.
+          #
+          # The empty case is real - the first release ever - so it is taken EXPLICITLY and only when the
+          # remote confirms there is nothing to lose: the commit starts from an empty tree, never from HEAD.
+          if ! err=$(git fetch --no-tags origin "+refs/heads/release-record:refs/remotes/origin/release-record" 2>&1); then
+            if git ls-remote --exit-code --heads origin refs/heads/release-record >/dev/null 2>&1; then
+              echo "::error title=the archive could not be read::refs/heads/release-record exists on the remote but this job could not fetch it, so publishing now would start a new history and force it over the archive. Refusing. git said: $(printf '%s' "$err" | tail -1)"
+              exit 1
+            fi
+            echo "refs/heads/release-record does not exist on the remote yet, so this is its first record: the commit starts from an empty tree"
+          fi
+          parent="$(git rev-parse --verify --quiet refs/remotes/origin/release-record || true)"
           blob="$(git hash-object -w "$out")"
-          git read-tree "$parent"
+          if [ -n "$parent" ]; then git read-tree "$parent"; else git read-tree --empty; fi
           git update-index --add --cacheinfo "100644,${blob},gate-verdicts/release-${GITHUB_SHA}.md"
           tree="$(git write-tree)"
           commit="$(git -c user.name='release-record[bot]' -c user.email='release-record@users.noreply.github.com' \
             commit-tree "$tree" -p "$parent" -m "chore(gates): the release record for ${GITHUB_SHA:0:8}")"
           git reset -q
-          git push --force origin "${commit}:refs/heads/release-record"
+          # A LEASE, NOT A BLIND FORCE. Two runs publishing at once would otherwise have the second silently
+          # drop the first: the archive is the thing this ref exists to be, so the push is allowed to fail
+          # when the ref has moved since it was read.
+          if [ -n "$parent" ]; then
+            git push --force-with-lease="refs/heads/release-record:${parent}" origin "${commit}:refs/heads/release-record"
+          else
+            git push --force origin "${commit}:refs/heads/release-record"
+          fi
           echo "published gate-verdicts/release-${GITHUB_SHA}.md to refs/heads/release-record"

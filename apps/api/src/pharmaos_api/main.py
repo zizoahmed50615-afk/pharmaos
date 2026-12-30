@@ -194,9 +194,7 @@ async def _assert_postgres_durability() -> None:
     try:
         actual = await postgres_contract.read(get_settings().resolved_database_url)
     except (ConnectionError, OSError, asyncpg.PostgresError) as exc:
-        logger.warning(
-            "durability contract not checked, database unavailable (non-fatal): %s", exc
-        )
+        logger.warning("durability contract not checked, database unavailable (non-fatal): %s", exc)
         return
     reason = postgres_contract.refusal(actual, default_data_dir() / "pgdata" / "postgresql.conf")
     if reason is not None:

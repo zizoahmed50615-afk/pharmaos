@@ -3332,7 +3332,21 @@ function BatchTracePanel({
   });
   const data = trace.data;
   return (
-    <Modal open onClose={onClose} title={`${t('inventory.trace_title')} — ${lotNumber}`}>
+    // THE LOT NUMBER IS ONE TOKEN. As a plain string the title broke after the hyphen at 390
+    // («LOT-» / «2291»), and the harness's own bidi check caught it: the token's x positions jump from
+    // 114 to 309 with `sameLine: false`. An identifier split in half is two identifiers.
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <>
+          {t('inventory.trace_title')} —{' '}
+          <span className="whitespace-nowrap">
+            <Ltr>{lotNumber}</Ltr>
+          </span>
+        </>
+      }
+    >
       {trace.isPending && <p className="p-2 text-sm text-ink-muted">{t('common.loading')}</p>}
       {trace.isError && (
         <p className="p-2 text-sm font-medium text-danger-ink" role="alert">

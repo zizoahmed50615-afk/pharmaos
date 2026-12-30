@@ -37,7 +37,14 @@ export interface ModalProps {
    * still traps focus: a decision that cannot be dismissed is not a dialog that can be tabbed out of.
    */
   dismissible?: boolean;
-  title?: string;
+  /**
+   * A NODE, NOT A STRING. The title was `string` and every caller passed one, which is fine until the
+   * title carries an identifier: «أين ذهبت وحدات هذه التشغيلة — LOT-2291» broke after the hyphen at
+   * 390 and a lot number split across two lines is two lot numbers to a reader. The fix belongs at the
+   * caller (an `Ltr` span with `whitespace-nowrap`), and a type that only accepts a string forbids it.
+   * A string is still a node, so every existing caller is unchanged.
+   */
+  title?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   /** Width preset (className still wins via tailwind-merge when both set). */

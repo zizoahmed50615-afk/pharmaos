@@ -1,6 +1,7 @@
 # Merge note — `part5-period-lock` (for the writer)
 
-**Branch:** `part5-period-lock`, tip `dbab112` (plus the evidence commit that follows it).
+**Branch:** `part5-period-lock`. The code as measured is `dbab112`: every commit after it on this
+branch is documentation or the evidence record, and no test and no app file moves after `dbab112`.
 **Base:** `plan-execution` `9fba6da`. `git merge-tree` against the integration tip: no conflicts.
 **Merge, do not cherry-pick** — see the migration note at the end.
 

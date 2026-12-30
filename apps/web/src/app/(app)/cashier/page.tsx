@@ -178,6 +178,28 @@ export default function CashierPage() {
   // money on a day the server did not break the tender out, which is what the drawer line already prints.
   const { total: cashInSessionTotal } = z?.cash_in_session ?? { total: '0.00' };
   const { total: cardInSessionTotal } = z?.card_in_session ?? { total: '0.00' };
+  // THE TILES BELOW READ A BUCKET THE PAYLOAD MAY NOT CARRY. Each one is `z.x.total`, so a 200 that
+  // omits a bucket throws in the render rather than dropping a tile - the class that blanked this
+  // screen on 2026-12-19. Each bucket is bound once, here, with the same default the two tender
+  // totals above use: a sum the server did not break out reads as zero money, so the tile that only
+  // appears above zero stays away instead of taking the card with it.
+  const { total: creditSalesTotal } = z?.credit_sales ?? { total: '0.00' };
+  const { total: storeCreditSalesTotal } = z?.store_credit_sales ?? { total: '0.00' };
+  const { total: collectionsCashTotal } = z?.collections_cash ?? { total: '0.00' };
+  const { total: collectionsCardTotal } = z?.collections_card ?? { total: '0.00' };
+  const { total: refundsDebtReliefTotal } = z?.refunds_debt_relief ?? { total: '0.00' };
+  // ONE SIDE OF A MOVEMENT IS NOT A MOVEMENT: the two tiles below are drawn together or not at all,
+  // so the condition is bound once and both tiles read the same counts.
+  const { count: drawerCashInCount, total: drawerCashInTotal } = z?.drawer_cash_in ?? {
+    count: 0,
+    total: '0.00',
+  };
+  const { count: drawerCashOutCount, total: drawerCashOutTotal } = z?.drawer_cash_out ?? {
+    count: 0,
+    total: '0.00',
+  };
+  const anyDrawerMovement = drawerCashInCount > 0 || drawerCashOutCount > 0;
+  const sessions = z?.sessions ?? [];
   // The failure branch below covers both: a request that failed, and an answer that arrived in a
   // shape this screen cannot read. Neither is «لا توجد حركة في هذا اليوم».
   const zFailed = zQuery.isError || (zQuery.data !== undefined && !zReadable);
@@ -917,38 +939,38 @@ export default function CashierPage() {
                       total: closedSessions.length,
                     })}
                   />
-                  {Number(z.credit_sales.total) > 0 && (
+                  {Number(creditSalesTotal) > 0 && (
                     <Stat
                       label={t('cashier.credit_sales')}
-                      money={z.credit_sales.total}
+                      money={creditSalesTotal}
                       currency={currency}
                     />
                   )}
-                  {Number(z.store_credit_sales.total) > 0 && (
+                  {Number(storeCreditSalesTotal) > 0 && (
                     <Stat
                       label={t('cashier.store_credit_sales')}
-                      money={z.store_credit_sales.total}
+                      money={storeCreditSalesTotal}
                       currency={currency}
                     />
                   )}
-                  {Number(z.collections_cash.total) > 0 && (
+                  {Number(collectionsCashTotal) > 0 && (
                     <Stat
                       label={t('cashier.cash_collections')}
-                      money={z.collections_cash.total}
+                      money={collectionsCashTotal}
                       currency={currency}
                     />
                   )}
-                  {Number(z.collections_card.total) > 0 && (
+                  {Number(collectionsCardTotal) > 0 && (
                     <Stat
                       label={t('cashier.card_collections')}
-                      money={z.collections_card.total}
+                      money={collectionsCardTotal}
                       currency={currency}
                     />
                   )}
-                  {Number(z.refunds_debt_relief.total) > 0 && (
+                  {Number(refundsDebtReliefTotal) > 0 && (
                     <Stat
                       label={t('cashier.refunds_debt_relief')}
-                      money={z.refunds_debt_relief.total}
+                      money={refundsDebtReliefTotal}
                       currency={currency}
                     />
                   )}
@@ -971,20 +993,20 @@ export default function CashierPage() {
                       and the variance had no operands a reader could follow. Seat 2 rated it low; a card
                       that shows one side of a movement is the same defect as a formula with the wrong
                       sign, so both are drawn whenever either happened. */}
-                  {z.drawer_cash_in.count > 0 || z.drawer_cash_out.count > 0 ? (
+                  {anyDrawerMovement ? (
                     <Stat
                       label={t('cashier.cash_in')}
-                      money={z.drawer_cash_in.total}
+                      money={drawerCashInTotal}
                       currency={currency}
-                      sub={t('cashier.movement_count', { count: z.drawer_cash_in.count })}
+                      sub={t('cashier.movement_count', { count: drawerCashInCount })}
                     />
                   ) : null}
-                  {z.drawer_cash_in.count > 0 || z.drawer_cash_out.count > 0 ? (
+                  {anyDrawerMovement ? (
                     <Stat
                       label={t('cashier.cash_out')}
-                      money={z.drawer_cash_out.total}
+                      money={drawerCashOutTotal}
                       currency={currency}
-                      sub={t('cashier.movement_count', { count: z.drawer_cash_out.count })}
+                      sub={t('cashier.movement_count', { count: drawerCashOutCount })}
                     />
                   ) : null}
                 </div>
@@ -1017,7 +1039,7 @@ export default function CashierPage() {
                     till card is the counter's day including its sessions, and this card is the
                     branch's day - totals and the variance, nothing per session. Do not put the
                     session table back here; a session figure belongs in the till card above. */}
-                {z.sessions.length === 0 ? (
+                {sessions.length === 0 ? (
                   <EmptyState
                     compact
                     icon="cashier"

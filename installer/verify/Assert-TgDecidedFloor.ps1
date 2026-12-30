@@ -1,4 +1,4 @@
-# Assert-TgDecidedFloor.ps1 — the floor under "exit 2 means nothing failed".
+﻿# Assert-TgDecidedFloor.ps1 — the floor under "exit 2 means nothing failed".
 #
 # WHY THIS FILE EXISTS. Verify-TillGateway.ps1 exits 2 when nothing failed and some facts were left
 # undecided, and the workflow reads 2 as "no defect" and passes the job. That reading is right - the

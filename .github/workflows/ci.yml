@@ -611,6 +611,23 @@ jobs:
       # repository started from already carried 568 against it. Nothing has been
       # rebaselined: the step is here to print the real total, and the decision about
       # which rules to keep comes after it has printed one.
+      - name: The workflow files parse, and none of them is fork-reachable
+        # THE CHECK EXISTED AND NOTHING RAN IT. tools/tests/test_workflow_triggers.py yaml.safe_loads every
+        # *.yml in .github/workflows and refuses a fork-reachable trigger on a self-hosted workflow. It was an
+        # orphan in exactly the sense installer/check-migration-count.mjs was: present, able to speak, never
+        # asked. Measured 30 Dec 2026 - the licence-cli-windows.yml added by bed7e61 carried
+        # `- name: The launch act, in the log: init, issue, verify`, which is not YAML, and this step would
+        # have said so before the push. Instead format:check met it at step 7 of the JS job and every step
+        # after it was SKIPPED, so the tree looked like one failed step when it had stopped testing at seven.
+        #
+        # IT BUYS TWO THINGS. Every workflow file parses before anything depends on it, and no self-hosted
+        # workflow can be made fork-reachable - which matters because that runner is the maintainer's own
+        # machine, holding the build artifacts, the signing keys and the local database.
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet "pyyaml==6.0.2" "pytest==9.1.1"
+          python -m pytest -q tools/tests/test_workflow_triggers.py
+
       - name: Python lint ratchet (ruff)
         # THE NUMBER IS ANNOTATED, NOT ONLY PRINTED. The first run of this job failed
         # with "Process completed with exit code 1" and nothing else - the count was in

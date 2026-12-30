@@ -345,6 +345,10 @@ function StatementModal({ customerId, onClose }: { customerId: string; onClose: 
     queryFn: () => getCustomerLedger(customerId),
   });
   const data = q.data;
+  // THE LEDGER'S LINES, BOUND ONCE. `data.entries.length` and `data.entries.map` were read straight
+  // off the payload, so a 200 whose body carried no `entries` threw in the statement's own empty
+  // check and again in its table. A ledger with no lines draws an empty table, not a dead modal.
+  const entries = data?.entries ?? [];
   const credit = useQuery({
     queryKey: ['store-credit', customerId],
     queryFn: () => getStoreCredit(customerId),
@@ -357,7 +361,7 @@ function StatementModal({ customerId, onClose }: { customerId: string; onClose: 
         onRetry={() => void q.refetch()}
         errorText={q.error ? formatApiErrorMessage(q.error) : ''}
         retryLabel={t('common.retry')}
-        isEmpty={!!data && data.entries.length === 0}
+        isEmpty={!!data && entries.length === 0}
         emptyText={t('receivables.ledger_empty')}
       >
         {data && (
@@ -400,7 +404,7 @@ function StatementModal({ customerId, onClose }: { customerId: string; onClose: 
                   </tr>
                 </thead>
                 <tbody>
-                  {data.entries.map((e) => (
+                  {entries.map((e) => (
                     <tr key={e.id} className="border-t border-border">
                       <td className="p-1.5 text-ink-muted">{formatDateTime(e.created_at)}</td>
                       <td className="p-1.5">{t(`receivables.entry_${e.entry_type}`)}</td>

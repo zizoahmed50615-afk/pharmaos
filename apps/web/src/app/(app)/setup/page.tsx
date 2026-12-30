@@ -198,10 +198,16 @@ export default function SetupPage() {
   // Prefill the printer fields with what the device already has, so a person
   // fixing a typo does not retype the address.
   const printer = printerQuery.data;
+  // THE PRINTER'S TARGET IS A SECOND HOP THE PAYLOAD MAY NOT CARRY. `printer?.target.configured`
+  // stopped at the payload, so a 200 whose body carried no `target` threw in the prefill effect below
+  // and again on the test button - the HALF shape the sweep's header describes, and the one a reader
+  // passes over because the `?.` is there. Bound once, here, where the read is.
+  const printerConfigured = printer?.target?.configured ?? false;
   useEffect(() => {
-    if (printer?.target.configured && !host) {
-      setHost(printer.target?.host ?? '');
-      setPort(String(printer.target?.port ?? 9100));
+    const target = printer?.target ?? null;
+    if (target?.configured && !host) {
+      setHost(target.host ?? '');
+      setPort(String(target.port ?? 9100));
     }
   }, [printer, host]);
 
@@ -624,7 +630,7 @@ export default function SetupPage() {
             <div className="border-t border-border pt-4">
               <Button
                 size="lg"
-                disabled={printTest.isPending || !printer?.target.configured}
+                disabled={printTest.isPending || !printerConfigured}
                 onClick={() => printTest.mutate()}
               >
                 {printTest.isPending ? <Spinner /> : null}

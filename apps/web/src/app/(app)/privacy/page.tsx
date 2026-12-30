@@ -52,6 +52,7 @@ import {
   subjectAccessExportUrl,
 } from '@/lib/api';
 import { formatDate } from '@/lib/format';
+import { useTabs } from '@/lib/tabs-store';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 
@@ -137,6 +138,11 @@ function PrivacyScreens() {
     // `?tab=erasure` opens the second screen directly: a link from a request form or the harness
     // state should land on the screen the person came for, not on the other one.
     if (params.get('tab') === 'erasure') setTab('erasure');
+    // THE TAB NAMES THE PERSON, the same way the customer list names the customer it opens: two
+    // privacy tabs side by side are otherwise two identical tabs, and the one thing a pharmacist
+    // must not confuse here is whose identity is on the screen.
+    const name = params.get('person_name');
+    if (name) useTabs.getState().setTabName('/privacy', name);
     setSubject({
       id,
       name: params.get('person_name') ?? '',

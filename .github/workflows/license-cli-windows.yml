@@ -35,9 +35,19 @@ on:
 permissions:
   contents: read
 
+# ONE RUN PER COMMIT, AND NOTHING KILLED MID-FLIGHT - the same pair the till gateway carried until
+# 30 Dec 2026. Grouped by ref with cancel-in-progress true, this job is a gate that can be starved by a
+# morning of pushes: it takes minutes on a hosted Windows runner, and every later push into the same
+# ref's group kills the run that is still working. The workflow then reports "cancelled", which reads
+# as harmless in every summary and is not - it is a gate that measured nothing. Measured on the till
+# gateway the same afternoon: nine runs cancelled in twenty minutes, none completed, and the acceptance
+# gate had not measured anything for hours while its old green summaries still sat there.
+#
+# A per-sha group also collapses the three runs a single push creates (main, integration and
+# plan-execution carrying one commit) into one run of that commit, and gives every commit its own.
 concurrency:
-  group: license-cli-windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: license-cli-windows-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   windows:

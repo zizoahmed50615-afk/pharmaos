@@ -371,7 +371,12 @@ jobs:
     # that reads half its population.
     timeout-minutes: 30
     concurrency:
-      group: design-gates-register-rendered-${{ github.ref }}
+      # PER SHA, LIKE EVERY OTHER GROUP IN THIS FILE. This one was keyed on github.ref while the
+      # workflow group and the four quarter groups are keyed on github.sha. It could not kill anything
+      # (cancel-in-progress is false), but one group keyed differently in a file where every other one
+      # agrees teaches the next reader that the difference is deliberate, and the rule they learn is
+      # the wrong one.
+      group: design-gates-register-rendered-${{ github.sha }}
       # false for the same reason as the workflow group above: a superseded job must queue, not vanish.
       cancel-in-progress: false
     env:

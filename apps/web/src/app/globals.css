@@ -59,6 +59,15 @@
      surface that goes to paper finds them already here - and if a reader is about to "fix" them into
      foreground/background, this paragraph is the reason not to. */
   --print-ink: #0f172a;
+  /* THE GROUND AND THE RULE, NAMED FOR THE MEDIUM. `--print-bg` is the page a printer prints on
+     and `--print-border` is the line a table or a section draws on it; both are theme-invariant for
+     the same reason `--print-ink` is - a printed document does not have a dark mode. They exist
+     because the print guard has been asking for them (check-print-styles, three findings held in
+     the rescued baseline since the guard was written) and because the privacy record and the
+     no-print sheet are the first documents that need a ground and a rule of their own rather than
+     the screen's `--paper` and `--border`. */
+  --print-bg: #ffffff;
+  --print-border: #cbd5e1;
 
   /* A dialog is capped against the VIEWPORT, not the page: on a 390 phone the shelf-import dialog is the
      whole screen, and a cap written as calc(100dvh - 2rem) inline is a raw value in a component. One name,
@@ -438,6 +447,15 @@ html {
      but the dark block is where a token that exists in light must also exist, or it
      silently keeps its light value everywhere else. Same value as :root, on purpose. */
   --print-ink: #0f172a;
+  /* THE GROUND AND THE RULE, NAMED FOR THE MEDIUM. `--print-bg` is the page a printer prints on
+     and `--print-border` is the line a table or a section draws on it; both are theme-invariant for
+     the same reason `--print-ink` is - a printed document does not have a dark mode. They exist
+     because the print guard has been asking for them (check-print-styles, three findings held in
+     the rescued baseline since the guard was written) and because the privacy record and the
+     no-print sheet are the first documents that need a ground and a rule of their own rather than
+     the screen's `--paper` and `--border`. */
+  --print-bg: #ffffff;
+  --print-border: #cbd5e1;
 
   --primary-50: #172554;
   --primary-500: #60a5fa;
@@ -808,6 +826,8 @@ html {
     --text-faint: #94a3b8;
     --on-primary: #ffffff;
     --on-danger: #0b1220;
+    --print-bg: #ffffff;
+    --print-border: #cbd5e1;
   }
 }
 
@@ -1066,7 +1086,7 @@ input[type='date']::-webkit-calendar-picker-indicator {
 .privacy-print {
   display: none;
   color: var(--print-ink);
-  background: var(--paper);
+  background: var(--print-bg);
   font-size: 12px;
   line-height: 1.7;
 }
@@ -1084,7 +1104,7 @@ input[type='date']::-webkit-calendar-picker-indicator {
 .privacy-print h2 {
   font-size: 14px;
   margin-block: 16px 6px;
-  border-block-end: 1px solid var(--border);
+  border-block-end: 1px solid var(--print-border);
   padding-block-end: 4px;
 }
 .privacy-print ul {
@@ -1109,13 +1129,13 @@ input[type='date']::-webkit-calendar-picker-indicator {
 }
 .privacy-print th,
 .privacy-print td {
-  border: 1px solid var(--border);
+  border: 1px solid var(--print-border);
   padding: 4px 6px;
   text-align: start;
 }
 .privacy-print footer {
   margin-block-start: 18px;
-  border-block-start: 1px solid var(--border);
+  border-block-start: 1px solid var(--print-border);
   padding-block-start: 6px;
 }
 

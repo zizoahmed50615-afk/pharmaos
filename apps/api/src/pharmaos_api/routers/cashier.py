@@ -14,6 +14,7 @@ Mutations enforce CSRF. Audited: cash_session.opened / .closed / .discrepancy.
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Literal
 
@@ -676,7 +677,7 @@ async def list_sessions(
     )
 
 
-def _report_summary(row, live: dict[str, object]) -> dict[str, object]:
+def _report_summary(row, live: Mapping[str, object]) -> dict[str, object]:
     """The Z's summary: the stored sheet when there is one, plus what moved after it.
 
     Both paths print a frozen `expected_cash` beside a live `post_close_cash`; they differ only in
@@ -694,7 +695,7 @@ def _report_summary(row, live: dict[str, object]) -> dict[str, object]:
     return _frozen_summary(row, live)
 
 
-def _frozen_summary(row, summary: dict[str, object]) -> dict[str, object]:
+def _frozen_summary(row, summary: Mapping[str, object]) -> dict[str, object]:
     """A closed drawer reports the expected it was closed against, plus what moved after.
 
     `session_summary` is live by design (it is the drawer's running truth), so printing it beside

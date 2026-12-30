@@ -39,6 +39,7 @@ Rules:
 
 import datetime as dt
 import uuid
+from collections.abc import Mapping
 from decimal import ROUND_HALF_UP, Decimal
 from typing import cast as t_cast
 
@@ -375,7 +376,7 @@ async def closed_by_display(
 
 
 def reported_expected(
-    cash_session: CashSession, summary: dict[str, str | int]
+    cash_session: CashSession, summary: Mapping[str, object]
 ) -> tuple[Decimal, Decimal]:
     """(expected to report, cash that moved after the close) for one drawer.
 

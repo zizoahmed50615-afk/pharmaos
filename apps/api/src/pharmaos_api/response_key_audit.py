@@ -1563,7 +1563,7 @@ def audit(operations: list[Operation]) -> Audit:
         notes = _notes(tree)
         declared = DECLARED_BOUNDARIES.get(operation.key)
         if declared:
-            notes = [*notes, declared]
+            notes = {*notes, declared}
         if notes:
             report.unreadable[operation.key] = "; ".join(sorted(notes))
         members = _response_members(model)

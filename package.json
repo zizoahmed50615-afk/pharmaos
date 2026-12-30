@@ -18,6 +18,8 @@
     "test": "turbo run test",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,yml,yaml,css}\"",
     "format:check": "node tools/design-rules/check-format.mjs",
+    "check:duplicate-definitions": "python3 apps/api/scripts/check_duplicate_definitions.py apps/api/src",
+    "check:test-isolation": "python3 apps/api/scripts/check-test-isolation.py --tests apps/api/tests",
     "prepare": "husky"
   },
   "devDependencies": {

@@ -3248,7 +3248,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.state_locked_detail_operational':
       'تحرّك الفرع في النقد أو المخزون بعد الاعتماد، فأصبح هذا الرقم أول رقم تاريخي. التصحيح بقيد بتاريخ اليوم، لا بإعادة كتابة يوم التشغيل.',
     'opening.recorded_total': 'الرقم المسجَّل',
-    'opening.stock_at_cost': 'الرفوف بالتكلفة الآن',
+    'opening.stock_at_cost': 'الرفوف بالتكلفة يوم التشغيل',
+    'opening.stock_at_cost_today': 'الرفوف بالتكلفة الآن',
     'opening.stock_difference': 'الفرق بين المسجَّل والتكلفة',
     'opening.stock_matches': 'الرقم المسجَّل يطابق تكلفة الرفوف.',
     'opening.stock_mismatch':
@@ -8379,7 +8380,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.state_locked_detail_operational':
       'The branch has moved cash or stock since approval, so this figure is the first, historical term. Corrections are dated today, not written back into switch day.',
     'opening.recorded_total': 'Recorded figure',
-    'opening.stock_at_cost': 'Shelves at cost today',
+    'opening.stock_at_cost': 'Shelves at cost on the switch date',
+    'opening.stock_at_cost_today': 'Shelves at cost today',
     'opening.stock_difference': 'Recorded figure against cost',
     'opening.stock_matches': 'The recorded figure matches the shelves at cost.',
     'opening.stock_mismatch':

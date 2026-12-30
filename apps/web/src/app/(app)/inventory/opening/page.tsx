@@ -374,7 +374,14 @@ function OpeningSideCard({
         {showsComparison && (
           <div className="space-y-1 rounded-md border border-border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-ink-muted">{t('opening.stock_at_cost')}</span>
+              {/* THE LABEL CARRIES THE DAY, because the number does. A recorded side compares
+                against the shelf as it stood on the switch date; a side with nothing recorded is a
+                question about today's shelf. One number, one date, and the label says which. */}
+              <span className="text-ink-muted">
+                {side.switch_date !== null
+                  ? t('opening.stock_at_cost')
+                  : t('opening.stock_at_cost_today')}
+              </span>
               <span className="font-medium text-ink">
                 {formatMoney(side.operational_total, currencyCode)}
               </span>

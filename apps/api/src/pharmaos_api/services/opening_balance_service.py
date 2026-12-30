@@ -141,13 +141,36 @@ _OPERATIONAL_LATER_SQL: dict[str, str] = {
     ),
 }
 
-#: What the branch's shelves are worth at cost, as the tree already computes it: quantity times the
-#: batch's purchase price, over the batches that can still be sold. Reported BESIDE the recorded
-#: figure so a reader sees the difference rather than a number that agrees with itself.
+#: What the branch's shelves were worth at cost ON THE SWITCH DAY: quantity times the batch's
+#: purchase price, over the batches that were sellable stock on that day. Reported BESIDE the
+#: recorded figure so a reader sees the difference rather than a number that agrees with itself.
+#:
+#: WHY A DAY AND NOT "NOW" (30 Dec 2026, found by a real frame and a real seed). This query used to
+#: ask "active batches, this second". The stock figure was approved against a shelf worth 115,620;
+#: an hour later the expiry sweep marked a lot expired, the live query stopped counting it, and the
+#: card showed a 33,300 difference on a balance that had just been signed as correct. Nothing had
+#: moved on the shelf - the instrument had changed its question. So the question is fixed to the
+#: switch date, and the answer is rebuilt from the movement ledger rather than read off the current
+#: row: a batch's quantity ON THAT DAY is its quantity now, minus every movement dated after it.
+#: That single identity is what makes an approved figure stay put when stock is sold, written off,
+#: or swept afterwards, and it needs no initial movement to exist - a batch whose ledger is empty
+#: has its current quantity, which is what it had then.
+#:
+#: Two filters are the population, and both are facts about the switch day, not about now:
+#:   expiry_date >= the day     a lot that had already expired was not sellable stock that day
+#:   NOT is_deleted             a deleted lot was never there
+#: `status` is deliberately NOT one of them: the sweep writes it, so filtering on it is what let a
+#: later run change an earlier answer.
 _STOCK_AT_COST_SQL = (
-    "SELECT COALESCE(SUM(b.quantity * b.purchase_price), 0)"
+    "SELECT COALESCE(SUM(GREATEST(b.quantity - COALESCE(later.moved, 0), 0) * b.purchase_price), 0)"
     " FROM medication_batches b"
-    " WHERE b.branch_id = :b AND NOT b.is_deleted AND b.status = 'active' AND b.quantity > 0"
+    " LEFT JOIN ("
+    "   SELECT m.batch_id, SUM(m.quantity_delta) AS moved"
+    "   FROM stock_movements m"
+    "   WHERE NOT m.is_deleted AND m.business_day > CAST(:d AS date)"
+    "   GROUP BY m.batch_id"
+    " ) later ON later.batch_id = b.id"
+    " WHERE b.branch_id = :b AND NOT b.is_deleted AND b.expiry_date >= CAST(:d AS date)"
 )
 
 
@@ -165,6 +188,22 @@ class OpeningLine:
 
 def _q(value: Decimal) -> Decimal:
     return Decimal(value).quantize(_CENTS, rounding=ROUND_HALF_UP)
+
+
+async def _stock_at_cost(session: AsyncSession, *, branch_id: uuid.UUID, as_of: date) -> Decimal:
+    """What the shelves were worth at cost on `as_of`: one query, one day, one answer.
+
+    The screen's comparison and the approval's identity read the SAME number from the same place,
+    because two answers to "what was on the shelf" is the defect this pair exists to end.
+    """
+    return _q(
+        Decimal(
+            str(
+                (await session.execute(text(_STOCK_AT_COST_SQL).bindparams(b=branch_id, d=as_of)))
+                .scalar_one()
+            )
+        )
+    )
 
 
 async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str) -> dict[str, Any]:
@@ -248,15 +287,11 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
     operational_total: str | None = None
     difference: str | None = None
     if side == "stock":
-        at_cost = _q(
-            Decimal(
-                str(
-                    (
-                        await session.execute(text(_STOCK_AT_COST_SQL).bindparams(b=branch_id))
-                    ).scalar_one()
-                )
-            )
-        )
+        # THE DAY THE FIGURE IS ABOUT. A recorded side carries the day it was stated for; a side
+        # with nothing recorded is a question about today's shelf, which is what a person is about
+        # to state. One date in, one definition out.
+        as_of = row["switch_date"] if row is not None else pharmacy_today()
+        at_cost = await _stock_at_cost(session, branch_id=branch_id, as_of=as_of)
         operational_total = str(at_cost)
         if row is not None and row["status"] == "approved":
             difference = str(_q(Decimal(str(row["total_amount"])) - at_cost))
@@ -535,6 +570,27 @@ async def approve(
                     f"customers - suppliers is {expected}, and this draft says {recorded} "
                     f"(difference {_q(recorded - expected)}). Correct the capital figure, or the "
                     "side it disagrees with, then approve."
+                ),
+            )
+
+    if side == "stock":
+        # THE SHELF THE FIGURE CLAIMS TO DESCRIBE. Capital's identity is checked against a stock
+        # figure that nothing checked: a pharmacy could approve "the shelves are worth 4,000" on
+        # shelves it had just counted at 3,000, and the capital identity would balance happily on
+        # the wrong number. So stock is refused unless it equals the shelf ON THE SWITCH DATE - the
+        # same query the screen compares with, on the same day - and the refusal names the
+        # difference and both ways out.
+        shelf = await _stock_at_cost(session, branch_id=row["branch_id"], as_of=row["switch_date"])
+        recorded = _q(Decimal(str(row["total_amount"])))
+        if recorded != shelf:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message=(
+                    f"This stock figure does not match the shelves on {row['switch_date']}: the "
+                    f"shelves were worth {shelf} at cost that day and this draft says {recorded} "
+                    f"(difference {_q(recorded - shelf)}). Correct the figure, or change the "
+                    "switch date if the count was taken on another day, then approve."
                 ),
             )
 

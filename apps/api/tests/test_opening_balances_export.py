@@ -34,7 +34,7 @@ from pharmaos_api.services.cutover_format import (
 )
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_opening_balances import actor, branch
-from tests.test_opening_balances_operational import _approve, _draft
+from tests.test_opening_balances_operational import _approve, _draft, _shelf_worth
 
 REEXPORTED_FIXTURES = (actor, branch)
 
@@ -72,6 +72,7 @@ async def _record_five_sides(db_session: AsyncSession, branch: Branch, actor) ->
     """Cash 1,000 and stock 4,000, then capital as the figure they imply, then the party sides."""
     customer_id = await _party(db_session, branch_id=branch.id, side="customer")
     supplier_id = await _party(db_session, branch_id=branch.id, side="supplier")
+    await _shelf_worth(db_session, branch, "4000.00")
     await _draft(db_session, branch, actor, "cash", "1000.00")
     await _draft(db_session, branch, actor, "stock", "4000.00")
     await _draft(db_session, branch, actor, "customer", "500.00", party_id=customer_id)

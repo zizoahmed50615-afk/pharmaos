@@ -32,7 +32,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError
-from pharmaos_api.models import Branch, Medication, MedicationBatch
+from pharmaos_api.models import Branch, Medication, MedicationBatch, StockMovement
 from pharmaos_api.services import opening_balance_service
 from pharmaos_api.services.opening_balance_service import OpeningLine
 from pharmaos_api.timeutil import pharmacy_today
@@ -70,6 +70,30 @@ async def _approve(db_session: AsyncSession, branch: Branch, actor, side: str) -
     return await opening_balance_service.approve(
         db_session, actor=actor, balance_id=uuid.UUID(row["id"])
     )
+
+
+async def _shelf_worth(db_session: AsyncSession, branch: Branch, total: str) -> None:
+    """A shelf whose cost is exactly `total`, so a stock figure has something to agree with.
+
+    Since the stock identity landed, a stock draft that the shelves do not support is refused at
+    approval - so every test that approves one needs a shelf behind it. 100 units at total/100.
+    """
+    medication = Medication(
+        trade_name=f"رف {uuid.uuid4().hex[:6]}", trade_name_ar="رف اختبار"
+    )
+    db_session.add(medication)
+    await db_session.flush()
+    db_session.add(
+        MedicationBatch(
+            branch_id=branch.id,
+            medication_id=medication.id,
+            batch_number=f"SH-{uuid.uuid4().hex[:6]}",
+            expiry_date=pharmacy_today() + dt.timedelta(days=365),
+            quantity=Decimal("100"),
+            purchase_price=Decimal(total) / Decimal("100"),
+        )
+    )
+    await db_session.commit()
 
 
 async def _ledger_opening_rows(db_session: AsyncSession, branch_id: uuid.UUID) -> int:
@@ -156,6 +180,9 @@ async def test_capital_must_equal_the_operational_balances(
     """The identity that makes three figures one balance sheet, with the difference named."""
     await _draft(db_session, branch, actor, "cash", "1500.00")
     await _approve(db_session, branch, actor, "cash")
+    # The shelf behind the stock figure: 4,000.00 at cost, so the identity has a real number to
+    # balance on rather than one that was typed.
+    await _shelf_worth(db_session, branch, "4000.00")
     await _draft(db_session, branch, actor, "stock", "4000.00")
     await _approve(db_session, branch, actor, "stock")
 
@@ -234,3 +261,159 @@ async def test_the_export_carries_every_side_with_its_state(
     cash = dict(zip(header, by_side["cash"], strict=True))
     assert cash["state"] == "approved", cash
     assert cash["total_amount"] == "1500.00", cash
+
+async def test_an_expiry_sweep_after_approval_does_not_move_the_difference(
+    db_session: AsyncSession, branch: Branch, actor
+) -> None:
+    """THE INSTRUMENT MUST NOT CHANGE ITS QUESTION.
+
+    Found on a real seed: the stock figure was approved against a shelf worth 115,620 and an hour
+    later the card compared it with 82,320, because the expiry sweep had marked a lot expired and
+    the comparison counted ACTIVE batches only. Nothing had moved on the shelf; the sweep had
+    changed what the query asked. The comparison is now fixed to the switch date and rebuilt from
+    the movement ledger, so a lot that expires afterwards is still what it was that day.
+    """
+    medication = Medication(
+        trade_name=f"OpBalSweep {uuid.uuid4().hex[:6]}", trade_name_ar="سحب صلاحية"
+    )
+    db_session.add(medication)
+    await db_session.flush()
+    batch = MedicationBatch(
+        branch_id=branch.id,
+        medication_id=medication.id,
+        batch_number=f"SW-{uuid.uuid4().hex[:6]}",
+        expiry_date=pharmacy_today() + dt.timedelta(days=5),
+        quantity=Decimal("10"),
+        purchase_price=Decimal("25.00"),
+    )
+    db_session.add(batch)
+    await db_session.commit()
+
+    await _draft(db_session, branch, actor, "stock", "250.00")
+    approved = await _approve(db_session, branch, actor, "stock")
+    assert approved["operational_total"] == "250.00", approved
+    assert approved["difference"] == "0.00", approved
+
+    # THE SWEEP, AN HOUR LATER, EXACTLY AS expiry_sweep WRITES IT: the status flips, the physical
+    # quantity does not move, and one movement with delta 0 records that the SELLABLE stock changed.
+    batch.status = "expired"
+    db_session.add(
+        StockMovement(
+            branch_id=branch.id,
+            batch_id=batch.id,
+            movement_type="expiry_writeoff",
+            quantity_delta=Decimal(0),
+            reference_type="system",
+            writeoff_cause="expired",
+            reason="expiry_sweep",
+        )
+    )
+    await db_session.commit()
+
+    state = await opening_balance_service.get_state(db_session, branch_id=branch.id)
+    stock = next(s for s in state["sides"] if s["side"] == "stock")
+    assert stock["state"] == "approved", stock
+    assert stock["operational_total"] == "250.00", stock
+    assert (
+        stock["difference"] == "0.00"
+    ), "an approved stock figure went red because a sweep ran afterwards: " f"{stock}"
+
+
+async def test_the_comparison_is_the_shelf_on_the_switch_date_not_today(
+    db_session: AsyncSession, branch: Branch, actor
+) -> None:
+    """Stock received after the switch is not opening stock, and stock sold after it is not gone.
+
+    The same identity read the other way: a lot that arrives later is subtracted back out (its
+    receipt is a movement dated after the switch), and a lot that is sold later is added back in.
+    """
+    medication = Medication(
+        trade_name=f"OpBalLater {uuid.uuid4().hex[:6]}", trade_name_ar="بعد التشغيل"
+    )
+    db_session.add(medication)
+    await db_session.flush()
+    on_shelf = MedicationBatch(
+        branch_id=branch.id,
+        medication_id=medication.id,
+        batch_number=f"ON-{uuid.uuid4().hex[:6]}",
+        expiry_date=pharmacy_today() + dt.timedelta(days=300),
+        quantity=Decimal("8"),
+        purchase_price=Decimal("10.00"),
+    )
+    db_session.add(on_shelf)
+    await db_session.commit()
+
+    await _draft(db_session, branch, actor, "stock", "80.00")
+    approved = await _approve(db_session, branch, actor, "stock")
+    assert approved["difference"] == "0.00", approved
+
+    # A LOT THAT ARRIVED AFTER THE SWITCH: the receipt is dated today, which is after switch day,
+    # so the switch-day shelf is unchanged even though the current row says 20 units.
+    later = MedicationBatch(
+        branch_id=branch.id,
+        medication_id=medication.id,
+        batch_number=f"LATE-{uuid.uuid4().hex[:6]}",
+        expiry_date=pharmacy_today() + dt.timedelta(days=300),
+        quantity=Decimal("12"),
+        purchase_price=Decimal("10.00"),
+    )
+    db_session.add(later)
+    await db_session.flush()
+    db_session.add(
+        StockMovement(
+            branch_id=branch.id,
+            batch_id=later.id,
+            movement_type="purchase_in",
+            quantity_delta=Decimal("12"),
+            reference_type="purchase",
+        )
+    )
+    # ...AND A SALE OUT OF THE LOT THAT WAS THERE: 3 units left the shelf today.
+    on_shelf.quantity = Decimal("5")
+    db_session.add(
+        StockMovement(
+            branch_id=branch.id,
+            batch_id=on_shelf.id,
+            movement_type="sale",
+            quantity_delta=Decimal("-3"),
+            reference_type="invoice",
+        )
+    )
+    await db_session.commit()
+
+    state = await opening_balance_service.get_state(db_session, branch_id=branch.id)
+    stock = next(s for s in state["sides"] if s["side"] == "stock")
+    assert stock["operational_total"] == "80.00", stock
+    assert stock["difference"] == "0.00", stock
+
+async def test_a_stock_figure_the_shelves_do_not_support_is_refused(
+    db_session: AsyncSession, branch: Branch, actor
+) -> None:
+    """Capital's identity is only as good as the stock figure it balances on.
+
+    A pharmacy could approve "the shelves are worth 4,000" on shelves it had just counted at
+    3,000, and the capital identity would balance on the wrong number - the identity checks the
+    three figures against each other and never against the shelf. So the stock figure is refused
+    unless it equals the shelf on the switch date, the difference is named, and both ways out are
+    stated: correct the figure, or move the switch date if the count was taken on another day.
+    """
+    await _shelf_worth(db_session, branch, "3000.00")
+
+    await _draft(db_session, branch, actor, "stock", "4000.00")
+    with pytest.raises(ApiError) as refused:
+        await _approve(db_session, branch, actor, "stock")
+    message = str(refused.value)
+    assert "3000.00" in message and "4000.00" in message, message
+    assert "1000.00" in message, f"the refusal does not name the difference: {message}"
+    assert "switch date" in message, f"the refusal does not say the way out: {message}"
+
+    # A REFUSAL IS NOT A STATE CHANGE: the side is still the draft the person can correct.
+    state = await opening_balance_service.get_state(db_session, branch_id=branch.id)
+    assert next(s for s in state["sides"] if s["side"] == "stock")["state"] == "draft"
+
+    # The corrected figure is accepted, and the difference goes to zero.
+    await _draft(db_session, branch, actor, "stock", "3000.00")
+    approved = await _approve(db_session, branch, actor, "stock")
+    assert approved["state"] == "approved", approved
+    assert approved["difference"] == "0.00", approved
+

@@ -2466,8 +2466,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.trace_invoices': 'الإيصالات التي خرجت بها',
     'inventory.trace_none': 'لا توجد أي تشغيلة في هذا الفرع تحمل هذا الرقم.',
     'inventory.trace_none_sales': 'هذه التشغيلة لم تُبع منها أي وحدة بعد.',
-    'inventory.trace_header': '{invoices} إيصالاً، منها {walk_in} بيعاً نقدياً بلا عميل مسجَّل.',
-    'inventory.trace_header_all_named': '{invoices} إيصالاً، كلها بأسماء عملاء.',
+    // THE COUNT IS A LABEL, NOT A DECLENSION. «3 إيصالاً» is wrong Arabic for a count of three to ten -
+    // the plural there is إيصالات, and إيصالاً belongs to eleven and above. A label form is right for
+    // every count and does not need a plural helper to stay right.
+    'inventory.trace_header': 'الإيصالات: {invoices}، منها {walk_in} بيعاً نقدياً بلا عميل مسجَّل.',
+    'inventory.trace_header_all_named': 'الإيصالات: {invoices}، كلها بأسماء عملاء.',
     'inventory.trace_walk_in': 'بيع نقدي بلا عميل',
     'inventory.trace_when': 'التاريخ والوقت',
     'inventory.trace_qty': 'الكمية المباعة',
@@ -7595,8 +7598,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.trace_invoices': 'Receipts that carried it',
     'inventory.trace_none': 'No batch in this branch carries that lot number.',
     'inventory.trace_none_sales': 'No unit of this batch has been sold yet.',
-    'inventory.trace_header': '{invoices} receipts, {walk_in} of them walk-in sales with no customer on record.',
-    'inventory.trace_header_all_named': '{invoices} receipts, every one with a customer named.',
+    'inventory.trace_header': 'Receipts: {invoices}, {walk_in} of them walk-in sales with no customer on record.',
+    'inventory.trace_header_all_named': 'Receipts: {invoices}, every one with a customer named.',
     'inventory.trace_walk_in': 'Walk-in sale, no customer',
     'inventory.trace_when': 'Date and time',
     'inventory.trace_qty': 'Quantity sold',

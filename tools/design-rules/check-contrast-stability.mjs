@@ -27,6 +27,27 @@
  * told about record commits. The verdict is now written to `contrast-record`, one file per measured
  * sha, and the question this row asks is the only one a record can answer: DOES THE REF HOLD A VERDICT
  * FOR THIS SHA? There is no dance left, because a record keyed by a sha cannot be about another tree.
+ *
+ * DATED FINDING, 30 DEC 2026: UNTIL THAT DAY EVERY RECORD ON THIS REF WAS ABOUT MAIN, AND THE RUN THAT
+ * PRODUCED IT WAS ABOUT A BRANCH COMMIT. The producer (contrast-stability.yml) checked out `ref: main`
+ * unconditionally, for every trigger, so a push to integration or plan-execution rendered main's tree and
+ * filed the verdict under main's sha. Measured on run 52644445115, the push of b795ed4 to integration: the
+ * bundle said sourceCommit=2cc4cc87595786a585ddbf8f4be14fa45556ac5c (main's tip), and the record step
+ * wrote contrast-stability/2cc4cc87....json while printing "nothing is written to integration".
+ *
+ * What that means for a reader of the records, stated exactly, because the loose version is wrong in a way
+ * that would make people distrust good records: a record's sha WAS always rendered - it is a main tip, and
+ * the tree behind it really was that commit's - so the records on this ref are true statements about main.
+ * What was never rendered is the RUN's sha: no integration or plan-execution commit has ever been
+ * contrast-certified, and a green contrast job in a design run on a branch was evidence about main wearing
+ * that branch's run number. That is the shape that makes a reader trust the wrong commit, and it is also
+ * why this row answered NOT RUN on those pushes: it asked for the pushed sha or its parent, and the ref
+ * held neither.
+ *
+ * Fixed in the producer on 30 Dec 2026 (commit 07bca0b): the checkout is the sha the run is about, with an
+ * assertion right after it that fails before the sweep spends its budget if the two ever differ. A record
+ * written before that date is still valid for the sha in its filename, and it says nothing about any
+ * branch.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

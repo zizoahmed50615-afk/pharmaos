@@ -60,7 +60,7 @@ jobs:
       - name: The Windows arm, executed
         run: python -m pytest -q tests
 
-      - name: The launch act, in the log: init, issue, verify
+      - name: "The launch act, in the log: init, issue, verify"
         shell: pwsh
         env:
           PHARMAOS_LICENSE_PASSPHRASE: windows-ci-passphrase

@@ -1,12 +1,12 @@
 {
-  "taken_at": "2026-12-30T00:22:57.117Z",
+  "taken_at": "2026-12-30T00:32:15.419Z",
   "sha": "2cc4cc87",
   "runs": 5,
-  "verdict": "green",
+  "verdict": "not_run",
+  "unmeasured": [
+    "home/default at 1440px"
+  ],
   "sets": [
     ""
-  ],
-  "counts": {
-    "": 5
-  }
+  ]
 }

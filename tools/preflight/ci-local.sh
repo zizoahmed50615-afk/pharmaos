@@ -66,6 +66,9 @@ run "pytest tools/tests"   . ${UV:-$PY} -m pytest -q tools/tests/
 # Python 3.10 against source that needs 3.12 - and a refusal is not a pass. `uv run --python 3.12` is used when
 # uv is present, so the gate measures the tree rather than the host.
 
+# ROW 6.11'S OWN GATE, WHICH IS A STEP OF check:all AND NOW ALSO RUNS BEFORE EVERY PUSH. It refuses a
+# hand-written migration count anywhere in installer/README.md and names the command that prints the real one.
+run "installer guide count (row 6.11)" apps/web npm run -s check:migration-count
 # THE STEP THAT CAUGHT THE PUSH AFTER IT HAD ALREADY COST A SWEEP: "FAIL: 547 test files tracked by git, 546 in
 # the manifest. on disk, not in the manifest: test_gate_carry_rule.py". A new test file has to join
 # apps/api/tests/suite-manifest.json in the same commit, and nothing here asked until now.

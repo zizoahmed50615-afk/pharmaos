@@ -50,6 +50,15 @@ on:
       - 'pnpm-lock.yaml'
       - 'package.json'
   workflow_dispatch:
+    inputs:
+      backup_drill:
+        # A DRILL, NOT A CHECK THAT RUNS ON EVERY PUSH. It provisions the device, migrates, writes data
+        # through the product, backs it up, restores over it and requires the data back. Two minutes of
+        # runner on top of an install that already happened, and it answers the one question the board
+        # could not: has anything ever restored a backup produced by an INSTALLED product on Windows?
+        description: 'After the install: create a backup, restore it over the device, require the data back (CLI, no licence)'
+        type: boolean
+        default: false
 
 # ONE RUN PER COMMIT, AND NOTHING CANCELLED MID-FLIGHT.
 #
@@ -155,6 +164,21 @@ jobs:
           else {
             Write-Host 'Caddyfile.tills: not generated on this device (LAN access is off by design)'
           }
+
+      # A BACKUP THAT HAS NEVER BEEN RESTORED ON A WINDOWS MACHINE IS A FILE, NOT A RECOVERY PLAN. The
+      # rehearsal that would prove it (installer-windows.yml) has never run, and the backup/restore
+      # tests in CI restore a cluster the gate built itself. This step runs on the artifact that was
+      # just installed here: it provisions the device, migrates, writes a branch and a demo medication
+      # through the product's own commands, backs it up, restores over the same device, and requires the
+      # data back. It drives the CLI because every business route answers 403 without a licence - so it
+      # proves the machinery underneath the button (pg_dump/pg_restore, the paths, the service account,
+      # the key envelope, the encoding) and NOT the API route a pharmacist clicks. The script says both
+      # in its own output.
+      - name: Create a backup and restore it over this device (CLI, no licence)
+        if: ${{ inputs.backup_drill }}
+        shell: pwsh
+        timeout-minutes: 15
+        run: powershell -ExecutionPolicy Bypass -File installer\verify\Test-BackupRestore.ps1
 
       # WHEN THE INSTALL FAILS, THE INSTALLER'S OWN ACCOUNT OF WHY IS ON DISK AND NOWHERE A
       # READER WITHOUT A TOKEN CAN SEE. install-steps.ps1 appends every step it enters to

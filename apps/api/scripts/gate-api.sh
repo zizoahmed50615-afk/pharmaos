@@ -999,7 +999,7 @@ PYEOF
     attempt=$((attempt + 1))
     local chunk_t0 chunk_t1
     chunk_t0=$(date +%s%N)
-    out=$(timeout "$chunk_cap" "$PY" -m pytest $chunk -q --tb=line -rf 2>&1)
+    out=$(timeout "$chunk_cap" "$PY" -m pytest $chunk -q --tb=line -rf -rs 2>&1)
     rc=$?
     chunk_t1=$(date +%s%N)
     CHUNK_MS=$(( (chunk_t1 - chunk_t0) / 1000000 ))
@@ -1093,11 +1093,16 @@ PYEOF
   # no way for a reader to learn it happened. The counts are read from the chunk's own tail, which the
   # gate already captures; nothing is re-derived and nothing is assumed.
   chunk_tail=$(printf '%s\n' "$out" | tail -6)
-  flock -x "${RESUME_FILE}.lock" "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" "$CHUNK_MS" "$chunk" "$is_slow" "$chunk_tail" <<'PYEOF'
+  # THE NAMES, NOT ONLY THE COUNT. -rs makes pytest print "SKIPPED [1] tests/x.py:151: reason", and a
+  # certificate that says "15 skipped" without naming them answers a narrower question than the one it
+  # is read as answering: the reader can see that something did not run and cannot see what.
+  chunk_skips=$(printf '%s\n' "$out" | grep -E '^SKIPPED \[' | sed -E 's/^SKIPPED \[[0-9]+\] //' | tr '\n' '|')
+  flock -x "${RESUME_FILE}.lock" "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" "$CHUNK_MS" "$chunk" "$is_slow" "$chunk_tail" "$chunk_skips" <<'PYEOF'
 import json, os, re, sys
 path, index, rc, attempt, first, fail_log = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6]
 chunk_ms, chunk_files, is_slow = int(sys.argv[7]), sys.argv[8], sys.argv[9] == "1"
 chunk_tail = sys.argv[10] if len(sys.argv) > 10 else ""
+chunk_skips = sys.argv[11] if len(sys.argv) > 11 else ""
 
 
 def _tail_count(word):
@@ -1159,6 +1164,8 @@ state["chunks"][index] = {
     "passed": chunk_passed,
     "skipped": chunk_skipped,
     "xfailed": chunk_xfailed,
+    # WHICH tests skipped, when pytest named them. A count is a number a reader cannot act on.
+    "skipped_tests": [t for t in chunk_skips.split("|") if t],
 }
 tmp = path + ".tmp"
 with open(tmp, "w") as fh:
@@ -1312,6 +1319,9 @@ if skipped_chunks:
         + ", ".join(str(i) for i in skipped_chunks)
         + " - a chunk that skipped is a chunk that measured less than its count says"
     )
+    skipped_names = [t for c in chunks.values() for t in (c.get("skipped_tests") or [])]
+    if skipped_names:
+        print("api gate: THE TESTS THAT DID NOT RUN: " + "; ".join(skipped_names))
 # THE RED CHUNKS ARE NAMED ON A COMPLETED SWEEP TOO, NOT ONLY ON AN INCOMPLETE ONE. This list was printed
 # only under "INCOMPLETE - re-run the same command", so a sweep that finished and ended red printed its
 # counts and no list of which chunks failed. record_gate_verdict.py reads these lines and nothing else, so

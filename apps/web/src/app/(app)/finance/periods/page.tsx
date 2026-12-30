@@ -214,14 +214,6 @@ export default function PeriodsPage() {
               stickyHeader={false}
               rows={periods}
               rowKey={(p) => p.period_start}
-              // THE ROW'S OWN HOOKS. The month, the status and the marker travel on the element that
-              // holds the whole row, so a state can ask a row for its month or its total without
-              // recognising it by wording or by table position.
-              rowAttributes={(p) => ({
-                'data-periods-row': '',
-                'data-periods-status': p.status,
-                'data-periods-month': monthLabel(p.period_start),
-              })}
               caption={t('periods.months_title')}
               columns={[
                 {
@@ -275,6 +267,13 @@ export default function PeriodsPage() {
                     ),
                 },
               ]}
+              // THE ROW'S OWN HOOKS, on the element that holds the whole row: a state asks a row
+              // for its month or its total without recognising it by wording or by position.
+              rowAttributes={(p) => ({
+                'data-periods-row': '',
+                'data-periods-status': p.status,
+                'data-periods-month': monthLabel(p.period_start),
+              })}
             />
           </CardContent>
         </Card>

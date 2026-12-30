@@ -146,7 +146,8 @@ try {
     $out = Join-Path $env:TEMP 'pipe-probe.out'
     $proc = Start-Process -FilePath 'powershell.exe' `
         -ArgumentList @('-ExecutionPolicy', 'Bypass', '-File', $probeScript) `
-        -Credential $cred -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $out
+        -Credential $cred -PassThru -WindowStyle Hidden -RedirectStandardOutput $out
+    $null = $proc.WaitForExit(120000)
     $probeOut = if (Test-Path $out) { Get-Content -LiteralPath $out -Raw } else { '' }
     $logAfter = if (Test-Path -LiteralPath $p.PkiLog) { (Get-Content -LiteralPath $p.PkiLog | Measure-Object -Line).Lines } else { 0 }
     $newLines = $logAfter - $logBefore

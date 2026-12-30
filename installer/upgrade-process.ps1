@@ -146,8 +146,11 @@ function Test-PostgresReady {
         if ($LASTEXITCODE -eq 0) { return $true }
     }
     if (Test-Path -LiteralPath $pgCtl) {
+        # No -Wait: on Windows it waits for the process TREE. pg_ctl status starts nothing, but the
+        # rule is unconditional so that nobody has to judge which call is safe.
         $status = Start-Process -FilePath $pgCtl -ArgumentList @('-D', $pgData, 'status') `
-            -WindowStyle Hidden -Wait -PassThru
+            -WindowStyle Hidden -PassThru
+        $null = $status.WaitForExit(60000)
         if ($status.ExitCode -eq 0) { return $true }
     }
     return $false
@@ -204,8 +207,9 @@ function Restore-Stopped($Stopped) {
         # rollback path of an upgrade, which runs when something has already gone wrong.
         $pgStartOut = Join-Path $data 'logs\upgrade-pg-start.out.log'
         $pgStartErr = Join-Path $data 'logs\upgrade-pg-start.err.log'
-        Start-Process -FilePath $pgCtl -ArgumentList @('-D', $pgData, '-w', '-t', '90', 'start', '-l', $pgLog) `
-            -WindowStyle Hidden -Wait -RedirectStandardOutput $pgStartOut -RedirectStandardError $pgStartErr | Out-Null
+        $pgStart = Start-Process -FilePath $pgCtl -ArgumentList @('-D', $pgData, '-w', '-t', '90', 'start', '-l', $pgLog) `
+            -WindowStyle Hidden -PassThru -RedirectStandardOutput $pgStartOut -RedirectStandardError $pgStartErr
+        $null = $pgStart.WaitForExit(180000)
     }
     # The record is cleared once the restore has been attempted, so the watchdog
     # does not start a second API on top of the one just brought back. If nothing

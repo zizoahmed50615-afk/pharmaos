@@ -61,12 +61,25 @@ $script:LastCode = 0
 $script:LastOut = ''
 $script:LastErr = ''
 function Invoke-Logged {
-    param([string]$Exe, [string[]]$Arguments = @(), [string]$Tag = 'cmd')
+    param([string]$Exe, [string[]]$Arguments = @(), [string]$Tag = 'cmd', [int]$TimeoutSeconds = 300)
     $out = Join-Path $DataDir ("logs\drill-" + $Tag + ".out.log")
     $err = Join-Path $DataDir ("logs\drill-" + $Tag + ".err.log")
     $quoted = @($Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } })
-    $proc = Start-Process -FilePath $Exe -ArgumentList $quoted -NoNewWindow -Wait -PassThru `
+    # NO -Wait. On Windows `Start-Process -Wait` waits for the process TREE, so pg_ctl exiting does
+    # not return the call while the postmaster it started is alive - run 52727415439 hung there for
+    # fourteen minutes with the output already written to the file. -PassThru plus WaitForExit(n)
+    # waits for THIS process only, and the timeout turns any future surprise into a failure with a
+    # reason instead of a silent fifteen-minute kill. launch-rehearsal.ps1's Invoke-RehearsalProcess
+    # has used exactly this shape all along.
+    $proc = Start-Process -FilePath $Exe -ArgumentList $quoted -NoNewWindow -PassThru `
         -RedirectStandardOutput $out -RedirectStandardError $err
+    $timedOut = $false
+    try {
+        if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) { $timedOut = $true }
+    }
+    finally {
+        if ($timedOut) { try { $proc.Kill() } catch { } }
+    }
     foreach ($file in @($out, $err)) {
         if (Test-Path -LiteralPath $file) {
             Get-Content -LiteralPath $file | ForEach-Object { Say ('  | ' + $_) }
@@ -74,6 +87,9 @@ function Invoke-Logged {
     }
     $script:LastOut = $out
     $script:LastErr = $err
+    if ($timedOut) {
+        Fail ("$Tag did not exit within $TimeoutSeconds seconds; its output is in $out and $err")
+    }
     $script:LastCode = $proc.ExitCode
 }
 
@@ -116,7 +132,7 @@ $ready = $script:LastCode
 if ($ready -ne 0) { Fail "the cluster does not answer pg_isready on $PgPort" }
 Ok "the cluster is running on $PgPort"
 
-Invoke-Logged -Exe $ApiExe -Arguments @('migrate') -Tag 'migrate'
+Invoke-Logged -Exe $ApiExe -Arguments @('migrate') -Tag 'migrate' -TimeoutSeconds 600
 $migrate = $script:LastCode
 if ($migrate -ne 0) { Fail "migrate exited $migrate" }
 # The preflight's JSON is the one output the script must read, and it is a FILE: Start-Process wrote
@@ -153,7 +169,7 @@ Say "=== 3. backup create ==="
 # read from the filesystem, not parsed out of a stream.
 $backupDir = Join-Path $DataDir 'backups'
 $before = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.pharmaos-backup' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'create') -Tag 'backup-create'
+Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'create') -Tag 'backup-create' -TimeoutSeconds 600
 $backup = $script:LastCode
 if ($backup -ne 0) { Fail "backup create exited $backup; the CLI's own reason is above (it prints 'backup failed: <reason>' to stderr)" }
 $after = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.pharmaos-backup' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })

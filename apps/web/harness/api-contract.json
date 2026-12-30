@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 252,
+      "object": 256,
       "list": 43,
       "map-of-records": 1
     }
@@ -790,6 +790,25 @@
         "payment_method",
         "reversal_reason",
         "reverses_expense_id"
+      ]
+    },
+    "/api/v1/finance/periods": {
+      "kind": "object",
+      "properties": [
+        "periods",
+        "today",
+        "unclosed"
+      ]
+    },
+    "/api/v1/finance/periods/{year}/{month}/reading": {
+      "kind": "object",
+      "properties": [
+        "expenses_count",
+        "expenses_total",
+        "open_drawers",
+        "period_end",
+        "period_start",
+        "status"
       ]
     },
     "/api/v1/health": {
@@ -2829,6 +2848,34 @@
         "settlement_method"
       ]
     },
+    "/api/v1/finance/periods/close": {
+      "kind": "object",
+      "properties": [
+        "closed_at",
+        "closed_by",
+        "expenses_count",
+        "expenses_total",
+        "open_drawers",
+        "period_end",
+        "period_id",
+        "period_start",
+        "status"
+      ]
+    },
+    "/api/v1/finance/periods/{period_id}/reopen": {
+      "kind": "object",
+      "properties": [
+        "closed_at",
+        "closed_by",
+        "expenses_count",
+        "expenses_total",
+        "open_drawers",
+        "period_end",
+        "period_id",
+        "period_start",
+        "status"
+      ]
+    },
     "/api/v1/inventory/batches/{batch_id}/adjust": {
       "kind": "object",
       "properties": [
@@ -3869,6 +3916,7 @@
     "POST /api/v1/purchases/orders": "duplicate-path",
     "POST /api/v1/purchases/returns": "duplicate-path",
     "POST /api/v1/purchases/suppliers": "duplicate-path",
+    "POST /api/v1/purchases/suppliers/{supplier_id}/payments/{payment_entry_id}/reverse": "map",
     "POST /api/v1/returns": "duplicate-path",
     "POST /api/v1/roles": "duplicate-path",
     "POST /api/v1/shortages": "duplicate-path",

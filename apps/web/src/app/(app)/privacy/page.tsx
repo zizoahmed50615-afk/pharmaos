@@ -146,6 +146,11 @@ function channelKey(channel: string): string {
       return 'privacy.channel.email';
     case 'app':
       return 'privacy.channel.app';
+    // The CONSENT routes use their own four words (`counter`, `phone`, `written`, `app`), and the
+    // erasure route uses five - so a resolver that knew only the erasure vocabulary answered
+    // «قناة أخرى» for a consent recorded at the counter, which is every consent.
+    case 'counter':
+      return 'privacy.channel.counter';
     default:
       return 'privacy.channel.other';
   }
@@ -208,8 +213,8 @@ function PrivacyScreens() {
     enabled: subject !== null && !subject.name,
   });
   useEffect(() => {
-    if (named.data?.name && subject && !subject.name) {
-      setSubject({ ...subject, name: named.data.name });
+    if (named.data && subject && !subject.name) {
+      setSubject({ ...subject, name: named.data.name, phone: named.data.phone });
       useTabs.getState().setTabName('/privacy', named.data.name);
     }
   }, [named.data, subject]);

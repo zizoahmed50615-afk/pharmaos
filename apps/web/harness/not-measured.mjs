@@ -13,6 +13,17 @@
  * meaningless there. The declaration is printed every run, so the exclusion list is visible in the same
  * output as the result rather than buried in a commit.
  *
+ * THE THREE STATES, AND THERE IS NO FOURTH. A row is green (measured, rule held), red (measured, rule did
+ * not hold), or NOT MEASURED WITH A REASON - the last of which exits 78 and says what was missing. Two
+ * shapes that are neither, and both were measured on the night of 29-30 December 2026: a gate that could
+ * not attach to a browser and CRASHED instead of saying so (check:labels threw a TypeError on an undefined
+ * page and took a green JS job down with it), and a gate that counted an unattached row as a FAILING PAGE
+ * (check:icons went red about icon sides on a page nothing had looked at). An instrument that cannot run
+ * must never print as either of the other two, because a red gets worked and a green gets quoted, and both
+ * are lies about a run that never measured anything. The attach-and-retry shape that gets this right is
+ * check-capture-mode.mjs (commit 2cc4cc8): retry on a fresh port, keep chrome's stderr, and exit 78 with a
+ * sentence when it still cannot attach.
+ *
  * @param {Map<string, string>} exclusions row key -> why this row cannot measure anything
  * @param {string} what the noun for a row in this gate
  */

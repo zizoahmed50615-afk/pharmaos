@@ -203,6 +203,29 @@ MEASURED_PATHS = (
 )
 
 
+def _measured_tree_ids(repo: Path, sha: str) -> tuple[str, ...] | None:
+    """The id of EVERY path the gate measures, at one commit - the four the trigger names, not one of them.
+
+    THE CARRY RULE COMPARED ONE TREE AND THE GATE RUNS ON FOUR. It asked whether `apps/api` was byte-identical
+    and handed the ancestor's certificate over on that answer alone, while gate-image.yml also triggers on
+    supabase/migrations/**, Dockerfile.gate and its own workflow file - and its header says one of the tests
+    inside the image walks the migrations. So a commit touching ONLY supabase/migrations inherited a
+    certificate for a migrations tree that certificate had never seen, with no diff, no annotation and no red.
+    Migrations are the thing that can destroy a pharmacy's data; a rule that decides whether anyone measured
+    them cannot compare a tree they are not in.
+
+    None when a path does not resolve at that commit, which the caller treats as "cannot answer" rather than
+    as a match - a missing id is not an identical id.
+    """
+    ids: list[str] = []
+    for path in MEASURED_PATHS:
+        resolved = _subtree_id(repo, sha, path)
+        if resolved is None:
+            return None
+        ids.append(f"{path}={resolved}")
+    return tuple(ids)
+
+
 def _touches_measured_path(repo: Path, sha: str) -> tuple[bool | None, list[str]]:
     """Does this commit change anything the API gate measures? None when the commit cannot be read."""
     changed = _git(repo, "diff", "--name-only", f"{sha}^..{sha}")
@@ -281,19 +304,19 @@ def certified_ancestor_with_same_api(repo: Path, head: str) -> tuple[str | None,
     Returns (ancestor, "") when it finds one, and (None, why not) otherwise. The why is quoted into the
     red sentence so a reader can tell "the API changed" from "no ancestor was ever certified".
     """
-    head_tree = _subtree_id(repo, head)
-    if not head_tree:
-        return None, f"the {API_SUBTREE} subtree could not be resolved at {head[:12]}"
+    head_trees = _measured_tree_ids(repo, head)
+    if head_trees is None:
+        return None, f"the measured trees could not be resolved at {head[:12]}"
     listing = _git(repo, "rev-list", "--max-count=400", head) or ""
     skipped = 0
     for sha in listing.split():
         if sha == head or not certified_on_the_record_ref(repo, sha):
             continue
-        if _subtree_id(repo, sha) == head_tree:
+        if _measured_tree_ids(repo, sha) == head_trees:
             return sha, str(skipped)
         skipped += 1
     return None, (
-        f"no certified ancestor within 400 commits carries the same {API_SUBTREE} tree as {head[:12]}"
+        f"no certified ancestor within 400 commits carries the same measured trees as {head[:12]}"
         f" ({skipped} certified ancestor(s) have a different one)"
         if skipped
         else f"no ancestor within 400 commits of {head[:12]} is certified on {RECORD_REF} at all"

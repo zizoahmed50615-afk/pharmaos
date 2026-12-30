@@ -46,6 +46,21 @@ const GATE = join(ROOT, 'apps/web/scripts/gate.mjs');
  * decision that the check does not matter.
  */
 const NOT_IN_RUNNER = {
+  // TWO PYTHON GUARDS THAT NEED AN INTERPRETER THIS RUNNER DOES NOT HAVE. apps/web/scripts/gate.mjs runs
+  // the web toolchain; these two parse the API's own source and tests with `ast`, and the API tree uses
+  // PEP 695 generics (apps/api/src/pharmaos_api/utils_async.py: `def run_coro_sync[T]`), which only Python
+  // 3.12 parses. They run in the CI lint job, which sets up 3.12, as `npm run check:duplicate-definitions`
+  // and `npm run check:test-isolation`. Neither measured anything until 30 Dec 2026: no script, no
+  // workflow, no wrapper, and run from the repository root each walked a directory that does not exist
+  // there and printed a pass about zero files. Both exit 2 now when their population is empty.
+  'check:duplicate-definitions':
+    'python3 apps/api/scripts/check_duplicate_definitions.py apps/api/src - needs Python 3.12 (PEP 695 ' +
+    'generics in the API source); runs in the CI lint job, which installs 3.12. Not a row of check:all, ' +
+    'whose runner is the web toolchain and has no Python 3.12. Exit 2 means it measured nothing.',
+  'check:test-isolation':
+    'python3 apps/api/scripts/check-test-isolation.py --tests apps/api/tests - source-only, but it walks ' +
+    'the API test tree with `ast`; runs in the CI lint job beside the duplicate-definition guard. Not a ' +
+    'row of check:all for the same reason. Exit 2 means it measured nothing.',
   // These four have an npm script and a declaredManual entry keyed by FILE, because what they need is a
   // rendered bundle rather than a source tree; this map is keyed by script and is the other half of the
   // same declaration, so the script arm does not read them as orphans.

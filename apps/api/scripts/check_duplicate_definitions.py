@@ -71,6 +71,14 @@ def main(argv: list[str]) -> int:
     unreadable: list[str] = []
     files = 0
     for root in roots:
+        # A ROOT THAT IS NOT THERE IS NOT A CLEAN ROOT. Run from the repository root with no argument,
+        # this check used to walk a `src` directory that does not exist, count zero files and print
+        # "none in 0 file(s)", exit 0 - a green verdict about a population of nothing. That is the same
+        # defect as a gate wired into a list nothing reads, one layer down: the instrument could not
+        # look and reported success. Measured 30 Dec 2026 on 121be66e.
+        if not root.exists():
+            unreadable.append(f"{root}: no such directory - this check measured nothing there")
+            continue
         for path in sorted(root.rglob("*.py")):
             files += 1
             found, parse_error = duplicates(path)
@@ -85,7 +93,16 @@ def main(argv: list[str]) -> int:
     # check could not read has not been judged, and the number of duplicates in it is unknown - not
     # zero, and not the number of files it failed to open.
     if unreadable:
-        print(f"duplicate definitions: cannot tell - {len(unreadable)} file(s) did not parse")
+        print(f"duplicate definitions: cannot tell - {len(unreadable)} path(s) could not be read or parsed")
+        return 2
+    # ZERO FILES IS NOT A CLEAN TREE. A walk that found nothing has judged nothing, and "none in 0
+    # file(s)" reads to a human as a pass. It exits 2, the code this script already uses for "cannot
+    # tell", because that is exactly what it means.
+    if files == 0:
+        print(
+            f"duplicate definitions: nothing measured - 0 .py file(s) under "
+            f"{', '.join(str(root) for root in roots)}; run it with the source tree as its argument"
+        )
         return 2
     if problems:
         print(f"duplicate definitions: {len(problems)} in {files} file(s)")

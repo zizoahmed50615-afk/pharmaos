@@ -654,6 +654,41 @@ jobs:
       # THE INTERPRETER IS NAMED, NOT ASSUMED. The gate refuses with exit 78 and a sentence naming the
       # candidates when no interpreter with mypy is found - NOT RUN is not green - so the install below is
       # what makes the row measurable rather than what makes it pass.
+      # TWO CHECKS THAT MEASURED NOTHING AND SAID "CLEAN". Both are source-only Python guards that
+      # lived in apps/api/scripts with no script, no workflow and no wrapper: nothing ran them, and when
+      # run from the repository root each walked a directory that does not exist there, found zero files
+      # and printed a pass - "none in 0 file(s)" and "0 identifier literal(s) seen". A green verdict about
+      # a population of nothing is worse than a red one, so both now exit 2 ("cannot tell") when their
+      # population is empty, and this step gives them the population they were written for: the API
+      # source tree and the API test tree. Python 3.12 is what parses this tree (PEP 695 generics in
+      # apps/api/src/pharmaos_api/utils_async.py), which is why the duplicate check lives in this job
+      # and not in a 3.10 box where it can only answer "cannot tell".
+      - name: The two API source guards that nothing ran (check:duplicate-definitions, check:test-isolation)
+        shell: bash
+        run: |
+          set -uo pipefail
+          failed=()
+          # NAMED LITERALLY, NOT THROUGH A LOOP VARIABLE. The gate manifest reads this file as text
+          # for `npm run <name>` to credit each check with the machine that runs it; a name that only
+          # exists inside a shell variable is a gate the counter reports as running nowhere, which is
+          # the defect this step exists to remove.
+          echo "== check:duplicate-definitions"
+          rc=0; npm run -s check:duplicate-definitions || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:duplicate-definitions (exit $rc)")
+            echo "::error title=duplicate-definitions guard::failed - its own output is above; exit 2 means it measured nothing"
+          fi
+          echo "== check:test-isolation"
+          rc=0; npm run -s check:test-isolation || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:test-isolation (exit $rc)")
+            echo "::error title=test-isolation guard::failed - its own output is above; exit 2 means it measured nothing"
+          fi
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "FAILED: ${failed[*]}"
+            exit 1
+          fi
+          echo "both API source guards measured their population and passed"
       - name: The API's typing ratchet (check:api-types)
         env:
           PHARMAOS_API_PYTHON: ${{ env.pythonLocation }}/bin/python

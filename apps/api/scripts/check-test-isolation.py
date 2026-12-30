@@ -116,12 +116,26 @@ def _pairs(fn: ast.AST):
                         yield name, text
 
 
-def scan(tests: pathlib.Path) -> dict[tuple[str, str], list[tuple[str, str, bool]]]:
+def scan(
+    tests: pathlib.Path,
+) -> tuple[dict[tuple[str, str], list[tuple[str, str, bool]]], int, list[str]]:
+    """(the literals seen, how many test files were read, the files that could not be read).
+
+    The counts come back with the literals because a scan that read nothing is not a scan that
+    found nothing: see the guard in main().
+    """
     uses: dict[tuple[str, str], list[tuple[str, str, bool]]] = defaultdict(list)
+    files = 0
+    unparsed: list[str] = []
     for path in sorted(tests.rglob("test_*.py")):
+        files += 1
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
-        except SyntaxError:
+        except SyntaxError as exc:
+            # A FILE THIS PARSER CANNOT READ IS NOT A FILE WITH NO COLLISIONS. Skipping it silently
+            # was the same class as the population defect: the check reported "0 collision(s)" about
+            # a suite it had partly not read.
+            unparsed.append(f"{path}: cannot parse: {exc}")
             continue
         for fn in ast.walk(tree):
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -131,14 +145,38 @@ def scan(tests: pathlib.Path) -> dict[tuple[str, str], list[tuple[str, str, bool
             commits = _commits(fn)
             for column, value in _pairs(fn):
                 uses[(column, value)].append((str(path), fn.name, commits))
-    return uses
+    return uses, files, unparsed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tests", default="tests", type=pathlib.Path)
     args = parser.parse_args()
-    uses = scan(args.tests)
+    # A DIRECTORY THAT IS NOT THERE IS NOT A CLEAN DIRECTORY. Run from the repository root with its
+    # default `--tests tests`, this check walked nothing, printed "0 identifier literal(s) seen, 0
+    # collision(s)" and exited 0 - a green verdict about a suite it never opened. Measured 30 Dec 2026
+    # on 121be66e. Exit 2 is this repository's "could not measure" code, and it is not a pass.
+    if not args.tests.is_dir():
+        print(f"isolation: nothing measured - {args.tests} is not a directory")
+        return 2
+    uses, files, unparsed = scan(args.tests)
+    for line in unparsed:
+        print(line)
+    if unparsed:
+        print(f"isolation: cannot tell - {len(unparsed)} test file(s) did not parse")
+        return 2
+    if files == 0:
+        print(f"isolation: nothing measured - no test_*.py under {args.tests}")
+        return 2
+    if not uses:
+        # ZERO IDENTIFIERS ACROSS A REAL SUITE MEANS THE PARSER SAW NOTHING, not that the suite is
+        # isolated. The columns this check pairs are the ones a database can refuse a second time, and
+        # an API suite that creates no customer, invoice, barcode or phone is not the suite this is.
+        print(
+            f"isolation: nothing measured - {files} test file(s) read and no identifier literal seen; "
+            "the scan cannot tell an isolated suite from a parser that matched nothing"
+        )
+        return 2
     collisions = []
     for (column, value), sites in sorted(uses.items()):
         tests = sorted(set(sites))
@@ -148,7 +186,10 @@ def main() -> int:
             continue
         collisions.append((column, value, tests))
 
-    print(f"isolation: {len(uses)} identifier literal(s) seen, {len(collisions)} collision(s)")
+    print(
+        f"isolation: {len(uses)} identifier literal(s) seen in {files} test file(s), "
+        f"{len(collisions)} collision(s)"
+    )
     for column, value, tests in collisions:
         print(f"\n  {column} = {value!r} is shared by {len(tests)} tests, at least one commits:")
         for path, name, commits in tests:

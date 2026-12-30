@@ -1155,6 +1155,32 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
+  // THE PERSON SEARCH ON THE PRIVACY SCREEN. Until now there was no fixture behind it, so every
+  // term answered the generic empty envelope and the results list - the one interaction on the page
+  // nobody had photographed - could not be reached at all. The term is read from the request, not
+  // from the page's URL, because a fixture that ignores its request answers every search the same
+  // and proves nothing about what the screen sent. Below two characters the answer is empty, the
+  // same guard the screen applies, and a term that matches nothing returns nothing so the
+  // "no such person" line stays reachable.
+  if (path === '/api/v1/customers') {
+    const term = (new URL(url, window.location.href).searchParams.get('search') ?? '').trim();
+    const rows =
+      term.length >= 2 && term.includes('هدى')
+        ? [
+            {
+              id: 'cus-harness-0001',
+              name: 'هدى شعبان عبد الرحمن السيد',
+              phone: '01001234567',
+              loyalty_points: 0,
+              is_active: true,
+            },
+          ]
+        : [];
+    return new Response(JSON.stringify({ success: true, data: rows }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   // A PERSON WITH NOTHING ON FILE. The screen has to answer "we hold nothing about you" without
   // reading as a failed load, and no frame had ever shown it.
   if (path === '/api/v1/customers/cus-harness-empty') {

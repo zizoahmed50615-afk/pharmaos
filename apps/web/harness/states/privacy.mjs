@@ -152,8 +152,14 @@ export const privacyStates = {
       const csv = document.querySelector('[data-privacy-export="csv"]');
       const consents = document.querySelectorAll('[data-privacy-consent]').length;
       const held = document.querySelectorAll('[data-privacy-keep-row]').length;
-      return { ok: unnamed && nameGone && phoneGone && !!csv && consents > 0 && held === 2,
-               unnamed, nameGone, phoneGone, csv: !!csv, consents, held };
+      // THE TWO SENTENCES THAT ANSWER «WHY IS THIS STILL HERE?»: the consent that reads «سارية» after
+      // an erasure, and the exports still on offer. Asserted by the hooks the page writes, not by the
+      // words, so improving the wording cannot turn this red.
+      const survives = !!document.querySelector('[data-privacy-consent-survives]');
+      const remains = !!document.querySelector('[data-privacy-export-remains]');
+      return { ok: unnamed && nameGone && phoneGone && !!csv && consents > 0 && held === 2 &&
+                   survives && remains,
+               unnamed, nameGone, phoneGone, csv: !!csv, consents, held, survives, remains };
     })()`,
   },
 
@@ -176,8 +182,11 @@ export const privacyStates = {
       const retry = Array.from(document.querySelectorAll('button')).some((b) =>
         (b.textContent || '').includes('إعادة'),
       );
-      return { ok: keep === 0 && scrub === 6 && !band && button && !retry,
-               keep, scrub, band, button, retry, textLen: text.length };
+      // THE EMPTY CARD SAYS SO. Without this the state was green on a screen that drew the heading
+      // «سيبقى، وبأي أساس» over an empty list, which reads as a load that failed.
+      const saysNothing = !!document.querySelector('[data-privacy-keep-none]');
+      return { ok: keep === 0 && scrub === 6 && !band && button && !retry && saysNothing,
+               keep, scrub, band, button, retry, saysNothing, textLen: text.length };
     })()`,
   },
 
@@ -199,10 +208,15 @@ export const privacyStates = {
       const refused = !!document.querySelector('[role="img"]');
       const noTabs = !document.querySelector('[data-privacy-chosen]');
       const noForm = !document.querySelector('[data-privacy-erase-button]');
+      // THE REFUSAL NAMES WHAT TO GRANT. «تواصل مع مالك النظام» sends a pharmacist to ask for
+      // «صلاحية» and the owner has to guess which; the page now prints the code it wanted, and the
+      // hook carries it so the assertion does not depend on the sentence around it.
+      const hook = document.querySelector('[data-require-permission]');
+      const named = hook ? hook.getAttribute('data-require-permission') || '' : '';
+      const namesPermission = named.includes('privacy.view') && text.includes(named.trim());
       return {
-        ok: refused && noTabs && noForm,
-        refused, noTabs, noForm, namesPermission: text.includes('privacy.view'),
-        textLen: text.length,
+        ok: refused && noTabs && noForm && namesPermission,
+        refused, noTabs, noForm, namesPermission, named, textLen: text.length,
       };
     })()`,
   },
@@ -214,18 +228,43 @@ export const privacyStates = {
     router: '1',
     route: '/privacy',
     role: 'pharmacist',
-    type: '#privacy-search|هدى',
+    // THE STEP THE DRIVER READS. `type: '#privacy-search|هدى'` was a key nothing consumed - render.mjs
+    // drives `clicks`, one step per entry, and a typing step is `type=<css selector>::<value>`. The
+    // first frame was the resting page wearing this state's name.
+    clicks: 'type=[id=privacy-search]::هدى',
     assert: `(() => {
-      const buttons = Array.from(document.querySelectorAll('button'));
-      const choose = buttons.filter((b) => (b.textContent || '').trim().length > 0);
-      const rows = document.querySelectorAll('ul li').length;
-      const text = document.body.innerText;
       const input = document.querySelector('#privacy-search');
       const typed = input ? input.value : null;
-      // WHAT THIS ASSERTS IS THAT THE SCREEN IS NOT THE RESTING PAGE: something answered. Whether the
-      // field keeps the typed text is a fact about the controlled input, recorded, not asserted.
-      const person = text.includes('هدى شعبان') || text.includes('هدى');
-      return { ok: rows > 0, typed, rows, buttons: choose.length, person };
+      const rows = document.querySelectorAll('[data-privacy-search-hit]').length;
+      const choose = document.querySelectorAll('[data-privacy-search-hit] button').length;
+      const none = !!document.querySelector('[data-privacy-search-none]');
+      const text = document.body.innerText;
+      const person = text.includes('هدى شعبان');
+      return { ok: typed === 'هدى' && rows === 1 && choose === 1 && !none && person,
+               typed, rows, choose, none, person };
+    })()`,
+  },
+
+  // THE SAME FIELD, A TERM THAT MATCHES NOBODY. A search that only ever finds someone proves half
+  // of itself: the line that says so is the half a pharmacist reads at the counter when the person
+  // is not in this branch's book.
+  PR9searchNone: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    clicks: 'type=[id=privacy-search]::زززز',
+    nameless:
+      'nothing is chosen in this state and the search found nobody, so there is no record name for a tab to carry',
+    assert: `(() => {
+      const input = document.querySelector('#privacy-search');
+      const typed = input ? input.value : null;
+      const rows = document.querySelectorAll('[data-privacy-search-hit]').length;
+      const none = !!document.querySelector('[data-privacy-search-none]');
+      const retry = Array.from(document.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('إعادة'),
+      );
+      return { ok: typed === 'زززز' && rows === 0 && none && !retry, typed, rows, none, retry };
     })()`,
   },
 

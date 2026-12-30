@@ -18,20 +18,34 @@ export function RequirePermission({
   permission: string | string[];
   children: React.ReactNode;
 }) {
-  const allowed = useAuth((s) => {
-    const list = Array.isArray(permission) ? permission : [permission];
-    return list.some((p) => s.hasPermission(p));
-  });
+  const list = React.useMemo(
+    () => (Array.isArray(permission) ? permission : [permission]),
+    [permission],
+  );
+  const allowed = useAuth((s) => list.some((p) => s.hasPermission(p)));
 
   if (allowed) return <>{children}</>;
 
   return (
-    <div className="mx-auto max-w-md space-y-3 py-16 text-center">
+    /* A REFUSAL THAT NAMES WHAT TO GRANT. «تواصل مع مالك النظام» tells a pharmacist who to ask and
+       not what to say, so the request they carry back is «أحتاج صلاحية» and the owner has to guess
+       at the screen. The code is the one string both sides already use: the admin screen grants it,
+       the API checks it, and this page is the only place it was never written down. */
+    <div
+      className="mx-auto max-w-md space-y-3 py-16 text-center"
+      data-require-permission={list.join(' ')}
+    >
       <p className="text-3xl" role="img" aria-label={t('errors.E-AUTH-002')}>
         🔒
       </p>
       <p className="text-lg font-semibold text-ink">{t('errors.E-AUTH-002')}</p>
       <p className="text-sm text-ink-muted">{t('require_permission.hint')}</p>
+      <p className="text-sm text-ink-muted">
+        {t('require_permission.required')}{' '}
+        <span dir="ltr" className="font-mono text-ink">
+          {list.join(' · ')}
+        </span>
+      </p>
     </div>
   );
 }

@@ -328,7 +328,11 @@ function PrivacyScreens() {
           {search.data && search.data.length > 0 ? (
             <ul className="divide-y divide-border">
               {search.data.map((person) => (
-                <li key={person.id} className="flex items-center justify-between gap-3 py-2">
+                <li
+                  key={person.id}
+                  data-privacy-search-hit=""
+                  className="flex items-center justify-between gap-3 py-2"
+                >
                   <span className="text-sm text-ink">
                     {person.name}
                     {person.phone ? (
@@ -348,7 +352,9 @@ function PrivacyScreens() {
             </ul>
           ) : null}
           {term.trim().length >= 2 && search.data && search.data.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t('privacy.no_person')}</p>
+            <p data-privacy-search-none="" className="text-sm text-ink-muted">
+              {t('privacy.no_person')}
+            </p>
           ) : null}
         </div></CardContent>
       </Card>
@@ -444,6 +450,14 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
               </ul>
             </div>
           ) : null}
+          {/* AN EMPTY LIST IS NOT AN ANSWER. A person with nothing on file got the heading above and
+              then nothing, which a pharmacist cannot tell from a read that failed. The screen says
+              what is true: there is nothing held, so there is nothing to hand over. */}
+          {held.data && held.data.will_keep.length === 0 ? (
+            <p data-privacy-held-none="" className="text-sm text-ink">
+              {t('privacy.nothing_held')}
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {/* A LINK, NOT A BUTTON: the API answers a document, so the browser must navigate to
                 it. A Button with an onClick that fetched the file would have to buffer a person's
@@ -470,6 +484,14 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
               {t('privacy.export_json')}
             </a>
           </div>
+          {/* WHY A PERSON WHOSE IDENTITY IS GONE IS STILL OFFERED AN EXPORT: because the access
+              right covers what remains, and the two links would otherwise read as an oversight.
+              Said only after an erasure, because before it the sentence would answer nothing. */}
+          {held.data?.already_erased ? (
+            <p data-privacy-export-remains="" className="text-xs text-ink-muted">
+              {t('privacy.export_remains')}
+            </p>
+          ) : null}
           <p className="text-xs text-ink-muted">{t('privacy.export_recorded')}</p>
         </div></CardContent>
       </Card>
@@ -528,6 +550,14 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {/* «سارية» AFTER AN ERASURE IS DELIBERATE, AND A READER CANNOT KNOW THAT. The consent is
+              the lawful basis for the processing that happened before the erasure; erasing it would
+              erase the justification with the data. One line, where the badge is read. */}
+          {held.data?.already_erased && consents.data && consents.data.length > 0 ? (
+            <p data-privacy-consent-survives="" className="text-xs text-ink-muted">
+              {t('privacy.consent_survives')}
+            </p>
           ) : null}
         </div></CardContent>
       </Card>
@@ -647,6 +677,11 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
   const scrubBlock = preview.data ? (
     <div>
       <h3 className="text-sm font-semibold text-ink">{t('privacy.will_scrub')}</h3>
+      {preview.data.will_scrub.length === 0 ? (
+        <p data-privacy-scrub-none="" className="mt-1 text-sm text-ink-muted">
+          {t('privacy.nothing_to_clear')}
+        </p>
+      ) : null}
       <ul className="mt-1 space-y-1 text-sm">
         {preview.data.will_scrub.map((field) => (
           <li key={field.field} data-privacy-scrub-row="" className="text-ink">
@@ -663,6 +698,15 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
   const keptBlock = preview.data ? (
     <div>
       <h3 className="text-sm font-semibold text-ink">{t('privacy.will_keep')}</h3>
+      {/* THE HEADING IS A PROMISE; AN EMPTY LIST UNDER IT IS A BROKEN ONE. For a person with nothing
+          on file this card drew a heading and no rows, which reads as a read that failed rather than
+          as a person we hold nothing about - the same lie the preview exists to prevent, in the other
+          direction. So the empty case states the fact instead of leaving the space to be guessed. */}
+      {preview.data.will_keep.length === 0 ? (
+        <p data-privacy-keep-none="" className="mt-1 text-sm text-ink">
+          {t('privacy.nothing_kept')}
+        </p>
+      ) : null}
       <ul className="mt-1 space-y-1 text-sm">
         {preview.data.will_keep.map((row) => (
           <li

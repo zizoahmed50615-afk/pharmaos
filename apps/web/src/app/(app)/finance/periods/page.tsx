@@ -84,6 +84,15 @@ export default function PeriodsPage() {
     enabled: !!branchId && !!closing,
   });
 
+  // THE READING IS READ BEFORE THE MUTATION THAT USES IT. `reading` used to be declared sixty lines
+  // below this closure, which eslint reports as "used before it was defined": the mutation only runs
+  // on a click, so it did not throw - but a binding that is legal by accident is one refactor away
+  // from a temporal dead zone, and the closure reads it on the line that builds the close request.
+  // THE READING IS READ BEFORE THE MUTATION THAT USES IT. `reading` was declared sixty lines below
+  // this closure, which eslint reports as "used before it was defined": the mutation runs on a click,
+  // so it did not throw - but a binding that is legal by accident is one refactor from a temporal
+  // dead zone, and the closure reads it on the line that builds the close request.
+  const reading = readingQuery.data;
   const closeMutation = useMutation({
     mutationFn: async () => {
       if (!closing || !reading) throw new Error('no reading');
@@ -128,7 +137,6 @@ export default function PeriodsPage() {
 
   const unclosed = periodsQuery.data?.unclosed ?? [];
   const periods = useMemo(() => periodsQuery.data?.periods ?? [], [periodsQuery.data]);
-  const reading = readingQuery.data;
   // A 403 IS A REFUSAL, NOT A FAILURE TO LOAD: the server is saying this role does not hold
   // finance.expenses, and no retry changes that.
   const periodsRefused =

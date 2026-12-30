@@ -668,3 +668,35 @@ One fact that settles the screen's shape: `saveOpeningDraft` is defined at `lib/
 callers anywhere in `apps/web`, so no screen can enter ANY of the five sides. The cutover import is the
 only path that records them, which is why the opening-balances screen is read-only and why that is a
 fact about all five sides and not only the three.
+
+## The JS job has not completed on a main sha since midday, and two lint errors sat in it unread
+
+Reported by another lane at 17:08 on 30 December 2026, from CI 52773819510 on bcf5b5d: the JS job
+failed with `no-useless-escape` in `apps/web/harness/states/periods.mjs:233` and `'reading' used
+before it was defined` twice in `apps/web/src/app/(app)/finance/periods/page.tsx`. Both files are on
+main. The run that named them was not main's.
+
+**Neither error was ever read on main, because no JS job completed on a main sha after 17c35d98.**
+Every CI run for cf69b98, 9b3b3dc and 01a9ec2 was cancelled by the next push - 52776238270,
+52776587344, 52776984137 all `cancelled` - so the job that would have said "these two lines are wrong"
+never reached its end. The last completed CI on main was d94e46e3 at 12:52, before the refusal work
+touched these files. That is the third instance in one day of the same shape: **a gate was red and
+nobody read the line** - chunk 24 for six sweeps, the carry-back step green over nothing, and now a JS
+job that never finished while the tree carried two real errors.
+
+**Both were real, and one of them changed what a capture compares.**
+
+- `'reading' used before it was defined` (page.tsx:89, :97): `const reading = readingQuery.data` was
+  declared sixty lines below the `closeMutation` closure that reads it. The mutation only runs on a
+  click, so it did not throw - but a binding that is legal by accident is one refactor from a temporal
+  dead zone, and the closure reads it on the line that builds the close request. Hoisted above the
+  mutation.
+- `no-useless-escape` (periods.mjs:233): the line sits inside a TEMPLATE LITERAL that is injected into
+  the page, so `\s` in the source became `s` in the code the browser ran: `.replace(/s+/g, ' ')`
+  collapsed runs of the letter s instead of whitespace. The body-text normalisation every assertion in
+  that fixture compares against was therefore wrong - not fatally, because Arabic body text carries
+  few Latin s characters, but wrong. The escape is now `\\s`, which is `\s` in the generated code.
+
+**Proved by rendering, not by typechecking:** `npx tsc --noEmit` exits 0, `npx eslint` on both files
+reports no errors, the harness bundle builds (provenance id 6295cc65a00341da, sourceCommit
+01a9ec24), and `?page=periods&role=branch_manager` renders ten frames at both widths without throwing.

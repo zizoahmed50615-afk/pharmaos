@@ -230,7 +230,7 @@ export const periodsStates = {
       const reopen = Array.from(document.querySelectorAll('[data-periods-reopen]')).filter(vis);
       const heading = Array.from(document.querySelectorAll('h1')).filter(vis).some((h) => (h.textContent || '').includes(say('periods.title')));
       const retry = buttons.filter((b) => (b.textContent || '').includes(say('common.retry')));
-      const body = (document.body.innerText || '').replace(/\s+/g, ' ');
+      const body = (document.body.innerText || '').replace(/\\s+/g, ' ');
       return {
         ok:
           heading &&

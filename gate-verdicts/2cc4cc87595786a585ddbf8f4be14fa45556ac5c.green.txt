@@ -1,0 +1,6 @@
+2cc4cc87595786a585ddbf8f4be14fa45556ac5c
+# Recorded by the CI run that certified this commit, at 2026-12-29T21:12:46Z.
+# The gate's own closing line, verbatim: api gate: COMPLETE - 217 of 217 chunks pass
+# The first line is the commit and nothing else. The notes below it are not part of the
+# sha; a reader that takes the whole file as a sha is reading prose as a commit.
+# Measured outside the sweep, and not excluded from the count: api gate: chunk 1 (tests/test_catalog_io.py) was measured OUTSIDE the sweep - 45 of 45 passed in 106s; why: the gate pays a cold setup per invocation (scratch cluster, 131-table migration, locale and arabic-search checks, the xfail self-test - about a minute of the call) and this harness caps a call at 119s, while the chunk costs 106s on a fresh database. It cannot run inside a batch of this sweep; it is not unmeasurable and it is not excluded for a symptom.

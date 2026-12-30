@@ -193,6 +193,14 @@ _BRANCH_OF_SQL: dict[str, str] = {
     "supplier_ledger_entries": (
         "SELECT id, branch_id FROM supplier_ledger_entries WHERE id = ANY(:ids)"
     ),
+    # THE FOURTH TIME, AND THIS ONE WAS MINE. `period_id` was registered in ENTITY_PATH_PARAMS above
+    # with no statement here, and a table with no SQL is a 403 for every branch-scoped user - the
+    # guard raises rather than skipping. On 30 Dec 2026 that turned the reopen route from one nobody
+    # could branch-check into one nobody could use: both branch_isolation inventory tests,
+    # test_every_registered_entity_is_a_real_table, the role sweep (branch_manager refused on a
+    # route its grants cover) and test_period_screen's 422 all went red together. The registration
+    # and the statement are one change, not two.
+    "accounting_periods": "SELECT id, branch_id FROM accounting_periods WHERE id = ANY(:ids)",
 }
 
 

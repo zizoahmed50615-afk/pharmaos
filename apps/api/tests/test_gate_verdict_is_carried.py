@@ -109,7 +109,7 @@ def _record_repo(tmp_path: Path) -> tuple[Path, str]:
 
     def git(*args: str) -> str:
         return subprocess.run(
-            ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True, timeout=60
         ).stdout
 
     git("init", "-q")
@@ -124,7 +124,7 @@ def _record_repo(tmp_path: Path) -> tuple[Path, str]:
     git("commit", "-qm", "the reader")
     git("update-ref", "refs/heads/api-gate-record", "HEAD")
     origin = tmp_path / "origin.git"
-    subprocess.run(["git", "init", "--bare", "-q", str(origin)], check=True)
+    subprocess.run(["git", "init", "--bare", "-q", str(origin)], check=True, timeout=60)
     git("remote", "add", "origin", str(origin))
     git("push", "-q", "origin", "refs/heads/api-gate-record:refs/heads/api-gate-record")
     git("update-ref", "-d", "refs/heads/api-gate-record")
@@ -215,16 +215,24 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
     (tmp_path / "summary.txt").write_text(summary + "\n", encoding="utf-8")
     script = tmp_path / "guard.sh"
     script.write_text("SUMMARY=$(cat summary.txt)\n" + guard + "\n", encoding="utf-8")
-    proc = subprocess.run(
-        ["bash", str(script)],
-        cwd=tmp_path,
-        env={**os.environ, "LINT_DEFS_OK": "0", "HARNESS_CONTRACT_OK": "1"},
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    out = proc.stdout + proc.stderr
-    assert proc.returncode != 0, f"a refused pre-check did not fail the gate: {out}"
+    # BOTH PRE-CHECKS, because a guard that covers one of them leaves the other printing a verdict
+    # over a refused run.
+    outs = []
+    for failing in ("LINT_DEFS_OK", "HARNESS_CONTRACT_OK"):
+        flags = {"LINT_DEFS_OK": "1", "HARNESS_CONTRACT_OK": "1", failing: "0"}
+        proc = subprocess.run(
+            ["bash", str(script)],
+            cwd=tmp_path,
+            env={**os.environ, **flags},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert proc.returncode != 0, (
+            f"a refused pre-check ({failing}) did not fail the gate: {proc.stdout}{proc.stderr}"
+        )
+        outs.append(proc.stdout + proc.stderr)
+    out = outs[0]
     assert "NOTHING IS RECORDED BY THIS RUN" in out, out
     assert (
         "state file: 219 green, 9 red" in out
@@ -241,6 +249,89 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
     )
     reds_re = re.compile(r"^api gate: (\d+) chunks are red: (.+)$")
     for line in out.splitlines():
-        assert not summary_re.match(line) and not reds_re.match(
-            line
-        ), f"the line {line!r} is still parseable as this run's verdict"
+        assert not summary_re.match(line) and not reds_re.match(line), (
+            f"the line {line!r} is still parseable as this run's verdict"
+        )
+
+
+def _judge_block(grace: int, wait: int) -> str:
+    """The judge's script with its two timing knobs set, so a wait test does not wait."""
+    block = _run_block(CI, "Wait for the gate's own run on this commit, then judge it")
+    assert "appear_grace=900" in block and "wait_seconds=60" in block, (
+        "the judge's timing knobs moved: the tests below set them, and they must not stop doing so"
+    )
+    return (
+        block.replace("appear_grace=900", f"appear_grace={grace}")
+        .replace("wait_seconds=60", f"wait_seconds={wait}")
+        .replace("deadline=$(( $(date +%s) + 3300 ))", "deadline=$(( $(date +%s) - 1 ))")
+    )
+
+
+def _gh_shim(directory: Path, answers: list[str]) -> Path:
+    """A `gh` that answers the in-flight question from a list, then repeats the last answer."""
+    counter = directory / "gh-calls"
+    shim = directory / "gh"
+    shim.write_text(
+        "#!/bin/sh\n"
+        f'n=$(cat "{counter}" 2>/dev/null || echo 0)\n'
+        "n=$((n+1))\n"
+        f'echo "$n" > "{counter}"\n'
+        'case "$n" in '
+        + " ".join(f"{i + 1}) echo {a} ;;" for i, a in enumerate(answers))
+        + f" *) echo {answers[-1]} ;; esac\n",
+        encoding="utf-8",
+    )
+    shim.chmod(0o755)
+    return shim
+
+
+def _run_judge(tmp_path: Path, repo: Path, head: str, block: str, bindir: Path) -> str:
+    env = {
+        **os.environ,
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "JUDGED_SHA": head,
+        "RECORD_REF": "api-gate-record",
+        "GH_TOKEN": "test",
+        "GITHUB_REPOSITORY": "owner/repo",
+    }
+    proc = subprocess.run(
+        ["bash", "-c", block], cwd=repo, env=env, capture_output=True, text=True, timeout=300
+    )
+    return proc.stdout + proc.stderr
+
+
+def test_the_judge_waits_for_a_run_to_appear_when_none_exists_yet(tmp_path: Path) -> None:
+    """The race the re-fetch does not close: the push lands, the run object does not exist yet.
+
+    CI 52668534152 asked at 03:08 and was told 0; run 52668953561 was created at 03:11:57. The judge
+    must wait for the queue rather than call the tree unmeasured inside that window.
+    """
+    repo, head = _record_repo(tmp_path)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _gh_shim(bindir, ["0", "1"])
+    out = _run_judge(tmp_path, repo, head, _judge_block(grace=900, wait=0), bindir)
+    assert "waits for one to appear" in out, (
+        f"the judge did not wait for a run to appear: its output was {out}"
+    )
+    assert "nothing is measuring it" not in out, (
+        "the judge called the tree unmeasured inside the window where the run does not exist: "
+        f"{out}"
+    )
+    assert "the wait ran out" in out, f"the wait did not end on the deadline: {out}"
+
+
+def test_the_judge_names_both_checks_before_it_says_nothing_is_measuring(tmp_path: Path) -> None:
+    """After the grace, the sentence says which two facts it checked - not one question, two."""
+    repo, head = _record_repo(tmp_path)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _gh_shim(bindir, ["0"])
+    block = _judge_block(grace=0, wait=0).replace(
+        "deadline=$(( $(date +%s) - 1 ))", "deadline=$(( $(date +%s) + 3300 ))"
+    )
+    out = _run_judge(tmp_path, repo, head, block, bindir)
+    assert "nothing is measuring it" in out, f"the judge never reached its verdict: {out}"
+    assert "two checks" in out and "gate-image.yml has no run of this sha" in out, (
+        f"the sentence does not say which two facts were checked: {out}"
+    )

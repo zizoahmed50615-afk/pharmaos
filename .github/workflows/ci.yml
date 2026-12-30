@@ -904,6 +904,16 @@ jobs:
           set +e
           set -uo pipefail
           deadline=$(( $(date +%s) + 3300 ))
+          # A PUSH IS NOT A RUN. GitHub created run 52668953561 at 03:11:57 for a commit pushed at
+          # 03:08:43 - three minutes and fourteen seconds - and the judge's first question came inside
+          # that window, was answered 0, and the job exited "nothing is measuring it" while the sweep
+          # it was waiting for did not exist yet (CI 52668534152, job 162993866634, 30 Dec 2026). The
+          # re-fetch closes the case where the claim lands during the wait; this closes the case where
+          # the wait starts before there is anything to find. A tree may be called unmeasured only
+          # after this long with no run of it on gate-image.yml at all.
+          appear_grace=900
+          wait_seconds=60
+          loop_start=$(date +%s)
           # FOUR ANSWERS, FOUR SENTENCES, BECAUSE THREE OF THEM USED TO READ AS ONE RED. The reader distinguishes
           # them and this job quotes the distinction instead of flattening it:
           #   RED, record unreadable  - the ref is missing from the clone. AN EMERGENCY about the record.
@@ -956,6 +966,13 @@ jobs:
               # nothing is - and printing it as "the certificate is red" is the false cause this job
               # produced on 30 Dec 2026. Only a certificate that exists, or a claim that expired with no
               # certificate beside it, is the red that ends the wait.
+              # A SHA THAT CHANGES NO MEASURED PATH GETS NO RUN, EVER: waiting for one would be a
+              # fifteen-minute wait on a fact that cannot change. The reader's sentence says so.
+              *"NO VERDICT IS POSSIBLE FOR THIS SHA"*)
+                cat /tmp/verdict.txt
+                echo "::error title=no run can exist for this sha::it changes no path the API gate measures, so gate-image.yml will never sweep it and no certificate can name it. That is an answer, not a wait."
+                exit 1
+                ;;
               *"holds no certificate for"*) : ;;
               RED*)
                 cat /tmp/verdict.txt
@@ -981,8 +998,17 @@ jobs:
               exit 1
             fi
             if [ "$inflight" = "0" ]; then
+              elapsed=$(( $(date +%s) - loop_start ))
+              if [ "$elapsed" -lt "$appear_grace" ]; then
+                echo "no certificate and no claim names ${JUDGED_SHA}, and gate-image.yml has no run of this sha in flight - asked GitHub for runs of this sha, answer 0. A push creates a run a few minutes later, so this job waits for one to appear: ${elapsed}s of ${appear_grace}s."
+                sleep "$wait_seconds"
+                continue
+              fi
               cat /tmp/verdict.txt
-              echo "::error title=not measured, and nothing is measuring it::no certificate names ${JUDGED_SHA} or an ancestor, and no sweep of it is in flight - this tree has not been measured, and a merge here would land it unmeasured. The record itself is readable, so this is not a lost certificate."
+              # WHICH OF THE TWO IT CHECKED, BECAUSE THEY ARE DIFFERENT FACTS. "nothing is measuring
+              # it" used to be printed on one question; it is now printed on two, and the sentence
+              # names both so a reader can tell a quiet workflow from a missing one.
+              echo "::error title=not measured, and nothing is measuring it::two checks, ${elapsed}s apart from this job's start: (1) the ref ${RECORD_REF} holds no certificate and no claim for ${JUDGED_SHA} or an ancestor, and (2) gate-image.yml has no run of this sha in flight - asked GitHub, answer 0. ${appear_grace}s is long enough for a push to create a run, so this is not the queue: this tree has not been measured, and a merge here would land it unmeasured."
               exit 1
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
@@ -991,6 +1017,6 @@ jobs:
               exit 1
             fi
             echo "no certificate yet - ${first}"
-            echo "sweeps of ${JUDGED_SHA} still in flight: ${inflight}; waiting 60s"
-            sleep 60
+            echo "sweeps of ${JUDGED_SHA} still in flight: ${inflight}; waiting ${wait_seconds}s"
+            sleep "$wait_seconds"
           done

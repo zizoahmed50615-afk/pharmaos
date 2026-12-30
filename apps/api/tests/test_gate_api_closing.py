@@ -15,9 +15,12 @@ WHY THIS TEST IS STRUCTURAL. Reaching that closing block for real needs a Postgr
 went wrong is the ORDER of two statements and the wording of a third, and both are visible in the
 script's own text. So the test reads apps/api/scripts/gate-api.sh and asserts the invariant:
 
-  * the pre-check guard exits BEFORE anything derived from the state file's counts is printed;
-  * the guard covers both pre-check flags (the lint-defs check and the harness contract);
   * no printed line claims "before any chunk ran" any more, because that is the false half.
+
+The guard's exit, its coverage of both pre-check flags and the counts it prints are asserted by
+running it, in tests/test_gate_verdict_is_carried.py - an earlier version of this file pinned the
+guard's sentence instead, so changing the sentence turned the test red and left the behaviour
+unchecked.
 
 Mutation: move the guard below the line that prints the counts, or delete it, and the first test
 fails. Restore the old sentence and the third fails.
@@ -29,9 +32,10 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "gate-api.sh"
 
-GUARD_MARK = "NOTHING WAS MEASURED BY THIS RUN"
-COUNTS_ECHO = 'echo "api gate: $(echo "$SUMMARY" | head -1)"'
-SUMMARY_TAIL_ECHO = 'echo "$SUMMARY" | sed'
+# THE GUARD'S BEHAVIOUR IS RUN, NOT READ: tests/test_gate_verdict_is_carried.py executes it with a
+# failed pre-check and a state file that measured chunks, and asserts the exit status, the counts
+# and that the recorder's parsers cannot read them. This file keeps only the sentence that must
+# never come back.
 
 
 def _lines() -> list[str]:
@@ -43,37 +47,6 @@ def _index(lines: list[str], needle: str) -> int:
         if needle in line:
             return i
     raise AssertionError(f"{needle!r} is not in {SCRIPT}")
-
-
-def test_the_pre_check_guard_prints_no_counts_and_exits_first() -> None:
-    """The counts reach the log only after the guard has had its chance to stop the run."""
-    lines = _lines()
-    guard = _index(lines, GUARD_MARK)
-    first_count = min(_index(lines, COUNTS_ECHO), _index(lines, SUMMARY_TAIL_ECHO))
-    assert guard < first_count, (
-        f"the pre-check guard is at line {guard + 1} and the chunk counts are printed at line "
-        f"{first_count + 1}: a run whose pre-check failed would print both, which is the "
-        "contradiction measured on 5e2ef4d9 (run 52641915592)"
-    )
-    # and the guard must actually stop the run rather than only annotate it
-    window = lines[guard : guard + 6]
-    assert any(line.strip() == "exit 1" for line in window), (
-        "the pre-check guard does not exit: an annotation beside a continued run is a comment with "
-        "a shell script around it"
-    )
-
-
-def test_the_guard_covers_both_pre_checks() -> None:
-    """A guard that covers one pre-check leaves the other printing counts over a refused run."""
-    lines = _lines()
-    start = _index(lines, GUARD_MARK)
-    condition = ""
-    for line in reversed(lines[max(0, start - 6) : start]):
-        condition += line
-        if line.strip().startswith("if "):
-            break
-    assert "LINT_DEFS_OK" in condition, condition
-    assert "HARNESS_CONTRACT_OK" in condition, condition
 
 
 def test_no_line_claims_the_chunks_never_ran() -> None:

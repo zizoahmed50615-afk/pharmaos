@@ -43,7 +43,10 @@ on:
     # is the same shape as the Dec 15 finding that CI green was false because the jobs never ran.
     # plan-execution joins the list for the reason the paragraph above gives: it is the branch
     # the work is on, and a gate that does not fire there is not a gate (2026-12-29).
-    branches: [main, feat/enterprise-transformation, plan-execution]
+    # INTEGRATION JOINS THE LIST FOR THE REASON ABOVE, ONE LEVEL DOWN: ci.yml runs there and this
+    # workflow did not, so a lane that pushed integration alone got a green CI and no API suite -
+    # the same shape as the Dec 15 finding that CI green was false because the jobs never ran.
+    branches: [main, integration, feat/enterprise-transformation, plan-execution]
   # A PULL REQUEST, BECAUSE THIS NOW RUNS ON AN EPHEMERAL HOSTED RUNNER.
   #
   # The trigger was removed while this job ran on the maintainer's own Windows machine:

@@ -376,8 +376,9 @@ normalised: `installer-windows.yml` runs `powershell -File installer\build-insta
 matcher that drops Windows paths reports every script reached that way as an orphan. Of 180
 check-named files, 174 are invoked. The six that are not: three pytest files the suite runs, one
 capture copy under evidence/, and TWO gate scripts - `tools/design-rules/check-register.mjs` (the
-Arabic register, which nothing else in the tree covers) and `tools/design-rounds/rigcheck.mjs` (a
-manual rig that was only ever named like a gate).
+Arabic register, which nothing else in the tree covers) and `tools/design-rounds/page-rig.mjs` (a
+manual rig that was only ever named like a gate - it was called `rigcheck.mjs` until it was renamed on
+30 Dec 2026, which is the whole point of the entry).
 
 So the number is 2, not the 22 the first inventory reported. That scan searched names instead of
 following callers, and it treated an indirection as a leaf three different ways: a step of

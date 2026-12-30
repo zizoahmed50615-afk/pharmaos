@@ -1092,7 +1092,12 @@ PYEOF
   # that path, in a file about money - and the chunk reports green, so "228 of 228 chunks pass" carries
   # no way for a reader to learn it happened. The counts are read from the chunk's own tail, which the
   # gate already captures; nothing is re-derived and nothing is assumed.
-  chunk_tail=$(printf '%s\n' "$out" | tail -6)
+  # FORTY LINES, NOT SIX, BECAUSE -rs MOVED THE COUNTS. Adding the skip-name capture put pytest's
+  # "short test summary info" block (one line per skipped test) between the run and its own counts
+  # line, so a six-line tail held the SKIPPED lines and no "N skipped" at all: the sweep of 61960b1
+  # printed "4 skipped" over a names line carrying fifteen. The counts are read from a window wide
+  # enough to contain the summary line whatever pytest puts above it.
+  chunk_tail=$(printf '%s\n' "$out" | tail -40)
   # THE NAMES, NOT ONLY THE COUNT. -rs makes pytest print "SKIPPED [1] tests/x.py:151: reason", and a
   # certificate that says "15 skipped" without naming them answers a narrower question than the one it
   # is read as answering: the reader can see that something did not run and cannot see what.
@@ -1113,6 +1118,13 @@ def _tail_count(word):
     22.90s"). A word with no count is a zero: pytest does not print a count it does not have.
     """
     found = re.findall(rf"\b{word} (\d+)", chunk_tail)
+    if not found:
+        # PYTEST'S OWN ORDER IS "N skipped", NOT "skipped N". The suite line prints "skipped 0" and
+        # pytest prints "2 skipped in 22.90s", and only the first shape was read - so a chunk whose
+        # tail happened to end with pytest's line counted zero. The sweep of 61960b1 is the proof:
+        # its names line carried fifteen tests and its count said four, because -rs pushed the suite
+        # line out of the six-line window for the two chunks that skip most.
+        found = re.findall(rf"(\d+) {word}\b", chunk_tail)
     return int(found[-1]) if found else 0
 
 

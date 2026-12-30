@@ -27,6 +27,9 @@ export const privacyStates = {
     page: 'privacy',
     router: '1',
     route: '/privacy',
+    // privacy.view is held by pharmacist, branch_manager and super_admin and by nobody else: the
+    // default harness role does not have it, and the first frame was the permission refusal.
+    role: 'pharmacist',
     id: PERSON,
     tab: 'erasure',
     assert: `(() => {
@@ -62,6 +65,9 @@ export const privacyStates = {
     page: 'privacy',
     router: '1',
     route: '/privacy',
+    // privacy.view is held by pharmacist, branch_manager and super_admin and by nobody else: the
+    // default harness role does not have it, and the first frame was the permission refusal.
+    role: 'pharmacist',
     id: PERSON,
     assert: `(() => {
       const text = document.body.innerText;

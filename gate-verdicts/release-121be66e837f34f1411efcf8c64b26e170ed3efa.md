@@ -1,6 +1,6 @@
 # The release record for `121be66e837f34f1411efcf8c64b26e170ed3efa`
 
-Written by the [release-record run 52695771888](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695771888) at 2026-12-30T06:36:06Z, on `integration`.
+Written by the [release-record run 52695772274](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772274) at 2026-12-30T06:36:10Z, on `main`.
 No line here was typed by a person: every verdict is the exit code of that row's own command in this run,
 and every quoted line is the tail of that command's own log.
 
@@ -77,12 +77,12 @@ check:licence-activation: 2 activation test(s) passed against a database on port
 | Release record (the five register rows, recorded by the run) | [52695772103](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772103) | in_progress | no conclusion yet |
 | Till gateway — the acceptance gate on a hosted Windows runner | [52695771813](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695771813) | in_progress | no conclusion yet |
 | Till gateway — the acceptance gate on a hosted Windows runner | [52695772176](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772176) | in_progress | no conclusion yet |
-| CI | [52695772163](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772163) | completed | cancelled |
-| Queue check | [52695772111](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772111) | completed | success |
 | CI | [52695771943](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695771943) | in_progress | no conclusion yet |
 | Design and quality gates | [52695772276](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772276) | completed | cancelled |
 | Design and quality gates | [52695772161](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772161) | in_progress | no conclusion yet |
 | Queue check | [52695772208](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772208) | completed | success |
+| CI | [52695772163](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772163) | completed | cancelled |
+| Queue check | [52695772111](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52695772111) | completed | success |
 
 ## How to read this file
 

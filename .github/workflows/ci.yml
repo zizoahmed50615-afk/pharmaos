@@ -913,6 +913,28 @@ jobs:
           # Measured 30 Dec 2026: c65ab89 was reported as a certificate failure when its sweep had not finished -
           # the "wait" case wearing the "emergency" case's sentence.
           while :; do
+            # THE REF IS RE-READ ON EVERY ITERATION, BECAUSE THE ANSWER CHANGES WHILE THIS JOB WAITS. The
+            # fetch in the step above runs once, before the loop, and that is the whole defect: on 30 Dec
+            # 2026 the record was fetched at 02:01, the claim for the judged sha landed at 02:02, and the
+            # reader went on reading the ref as it was before the claim existed - so it answered "no
+            # certificate and no claim", and this job printed "the certificate is red", a cause it had
+            # never read (run 52659367483, job 162963534940, 6m47s in, 31 minutes before the sweep it was
+            # waiting for finished). A judge that reads the record once is judging the record as it was
+            # before the work it waits for, and a claim is written by that work.
+            refetched=0
+            for attempt in 1 2 3; do
+              if git fetch --no-tags origin "+refs/heads/${RECORD_REF}:refs/heads/${RECORD_REF}" 2>/tmp/refetch.err; then
+                refetched=1
+                break
+              fi
+              sleep 5
+            done
+            if [ "$refetched" != 1 ]; then
+              # NOT A REASON TO READ THE COPY THAT WAS ALREADY HERE: a stale record is how this job named
+              # a red it had not seen. If the ref cannot be re-read, this job has no current answer.
+              echo "::error title=could not re-read the record::${RECORD_REF} could not be fetched on this iteration, so any verdict read now would be the copy from before the wait. Refusing to judge a stale record: $(tail -1 /tmp/refetch.err 2>/dev/null)"
+              exit 1
+            fi
             status=0
             python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1 || status=$?
             if [ "$status" -eq 0 ]; then
@@ -927,6 +949,14 @@ jobs:
                 echo "::error title=the record is unreadable::${RECORD_REF} is missing from this clone, so NO certificate can be read at all. This is not 'this sha has not been measured' - it is the record itself, and it is the emergency the two used to look alike in."
                 exit 1
                 ;;
+              # A RED THAT NAMES NO CERTIFICATE IS NOT THE RED THIS JOB IS ALLOWED TO ANNOUNCE. The reader
+              # prefixes every sentence with its state, so "RED, and the ref holds no certificate for this
+              # sha" reaches here looking exactly like "RED, a certificate exists and the tree is not
+              # green". The first is NOT TRIGGERED - a wait while a sweep is in flight, NOT MEASURED when
+              # nothing is - and printing it as "the certificate is red" is the false cause this job
+              # produced on 30 Dec 2026. Only a certificate that exists, or a claim that expired with no
+              # certificate beside it, is the red that ends the wait.
+              *"holds no certificate for"*) : ;;
               RED*)
                 cat /tmp/verdict.txt
                 echo "::error title=the certificate is red::a certificate naming ${JUDGED_SHA} or an ancestor exists and the tree it covers is not green. That is a result, not a missing record and not a wait."

@@ -1345,7 +1345,17 @@ PYEOF
 # The pre-checks are not chunks, so the state file cannot speak for them, and the counts cannot be trusted
 # to mean "this run". So they are not printed at all when a pre-check failed: one state, one sentence.
 if [ "${LINT_DEFS_OK:-1}" != 1 ] || [ "${HARNESS_CONTRACT_OK:-1}" != 1 ]; then
-  echo "api gate: NOTHING WAS MEASURED BY THIS RUN - a pre-check failed (see the FAIL above), so no chunk verdict from this attempt would be trustworthy and nothing is recorded. The state file keeps what earlier attempts of this tree measured, and those counts are not this run's measurement."
+  # NOTHING IS RECORDED, AND WHAT THE STATE FILE HOLDS IS STILL SAID - WITH ITS PROVENANCE. The first
+  # version of this guard printed the sentence and nothing else, which on run 52659367553 hid a sweep
+  # that had measured all 228 chunks: the log carried no counts and no red list, the recorder found no
+  # closing line, and a step named "Carry the completed verdict back, red or green" reported success over
+  # a run with nine red chunks. The two sentences that contradicted each other were "N of N chunks with a
+  # result" and "a pre-check failed before any chunk ran"; the fix is not to delete the numbers but to say
+  # whose they are. The counts are prefixed so the recorder cannot read them as this run's verdict, and
+  # the indented lines below them carry the red chunk names for whoever reads the log.
+  echo "api gate: NOTHING WAS MEASURED BY THIS RUN - a pre-check failed (see the FAIL above), so no chunk verdict from this attempt would be trustworthy and NOTHING IS RECORDED. What the state file holds for this tree, and this attempt measured none of it:"
+  echo "api gate: state file: $(echo "$SUMMARY" | head -1)"
+  echo "$SUMMARY" | sed '$d' | tail -n +2 | sed 's/^/  /'
   exit 1
 fi
 echo "api gate: $(echo "$SUMMARY" | head -1)"

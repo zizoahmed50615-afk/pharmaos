@@ -184,32 +184,6 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'copy.approverKey',
     namespace: 'opening',
   },
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'copy.sideDetailKey',
-    namespace: 'opening',
-  },
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'copy.postedLabelKey',
-    namespace: 'opening',
-  },
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'copy.shortKey',
-    namespace: 'opening',
-  },
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'copy.claimLabelKey',
-    namespace: 'opening',
-  },
-  // The summary draws the capital row's chip from the same state copy as the card.
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'capitalCopy.shortKey',
-    namespace: 'opening',
-  },
   // The two section headings are resolved where they are written: `t('opening.section_parties')` at
   // the call site, passed in as a string. One component draws both families, and the first version
   // handed it the KEY - a dynamic t() the dictionary could not check. A literal at the call site is

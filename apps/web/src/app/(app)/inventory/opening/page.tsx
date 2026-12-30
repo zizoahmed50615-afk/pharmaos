@@ -64,6 +64,7 @@ import {
   openingSideFamily,
   openingSummaryFigure,
   type OpeningCopy,
+  type OpeningState,
 } from '@/lib/opening-balance';
 import { toast } from '@/lib/toast-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
@@ -482,7 +483,7 @@ function OpeningSummary({
                   <OpeningSideHeading side={name} />
                 </dt>
                 <dd className="col-start-1 row-start-2 justify-self-start sm:col-start-2 sm:row-start-1 sm:justify-self-center">
-                  <Badge tone={copy.badgeTone}>{t(copy.shortKey)}</Badge>
+                  <Badge tone={copy.badgeTone}>{stateBadgeLabel(side.state)}</Badge>
                 </dd>
                 <dd className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
                   {figure.kind === 'amount' && <Amount value={figure.amount} />}
@@ -499,7 +500,7 @@ function OpeningSummary({
               </dt>
               <dd className="col-start-1 row-start-2 justify-self-start sm:col-start-2 sm:row-start-1 sm:justify-self-center">
                 {capitalCopy !== null && (
-                  <Badge tone={capitalCopy.badgeTone}>{t(capitalCopy.shortKey)}</Badge>
+                  <Badge tone={capitalCopy.badgeTone}>{stateBadgeLabel(capital.state)}</Badge>
                 )}
               </dd>
               <dd className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
@@ -616,6 +617,56 @@ function sideLabel(side: OpeningSideName): string {
   }
 }
 
+/**
+ * THE SAME SWITCH THE SIDE NAMES ALREADY USE, FOR THE SAME REASON. `describeOpeningSide` hands back key
+ * names computed from the state, so `t(copy.shortKey)` is a call site no reader can check against the
+ * dictionary: check:token-params cannot see which key it names and refuses it as unreadable. A switch of
+ * literal keys is a call site the gate reads, so every key here is proved to exist. The literals mirror
+ * SHORT_KEYS and SIDE_DETAIL_KEYS in lib/opening-balance.ts - that file stays the source of the mapping,
+ * and these four functions are where the keys meet the dictionary.
+ */
+function stateBadgeLabel(state: OpeningState): string {
+  switch (state) {
+    case 'none':
+      return t('opening.short_none');
+    case 'draft':
+      return t('opening.short_draft');
+    case 'approved':
+      return t('opening.short_approved');
+    case 'locked':
+      return t('opening.short_locked');
+    case 'predates_approval':
+      return t('opening.short_predates');
+    case 'reversed':
+      return t('opening.short_reversed');
+  }
+}
+
+function sideDetailLabel(side: OpeningSideName): string {
+  switch (side) {
+    case 'customer':
+      return t('opening.side_customer_detail');
+    case 'supplier':
+      return t('opening.side_supplier_detail');
+    case 'cash':
+      return t('opening.side_cash_detail');
+    case 'stock':
+      return t('opening.side_stock_detail');
+    case 'capital':
+      return t('opening.side_capital_detail');
+  }
+}
+
+function claimLabel(side: OpeningSideState): string {
+  return t(side.side === 'capital' ? 'opening.capital_claim_label' : 'opening.state_draft_claim');
+}
+
+function postedLabel(side: OpeningSideState): string {
+  return t(
+    openingSideFamily(side.side) === 'operational' ? 'opening.recorded_total' : 'opening.posted_total',
+  );
+}
+
 function OpeningSideHeading({ side }: { side: OpeningSideName }) {
   return <>{sideLabel(side)}</>;
 }
@@ -693,7 +744,7 @@ function OpeningSideCard({
         {figure.kind !== 'none' && (
           <div className="space-y-0.5">
             <p className="text-xs text-ink-muted">
-              {figure.kind === 'claim' ? t(copy.claimLabelKey) : t(copy.postedLabelKey)}
+              {figure.kind === 'claim' ? claimLabel(side) : postedLabel(side)}
             </p>
             <Amount
               value={figure.amount}
@@ -705,7 +756,7 @@ function OpeningSideCard({
         )}
 
         <div className="space-y-2">
-          <p className="max-w-prose text-sm leading-6 text-ink-muted">{t(copy.sideDetailKey)}</p>
+          <p className="max-w-prose text-sm leading-6 text-ink-muted">{sideDetailLabel(side.side)}</p>
           <p className="max-w-prose text-sm leading-6 text-ink-muted">{t(copy.detailKey)}</p>
         </div>
 
@@ -766,7 +817,7 @@ function OpeningSideCard({
             </p>
             <p className="max-w-prose text-sm font-medium leading-6 text-ink">
               {t('opening.capital_waiting_on', {
-                sides: capital.pending.map((name) => sideLabel(name)).join('، '),
+                sides: capital.pending.map((name) => sideLabel(name)).join(t('common.list_separator')),
               })}
             </p>
           </div>

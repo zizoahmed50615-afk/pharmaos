@@ -1,4 +1,4 @@
-"""Plan ٣.٦ — the five money tables that had no immunity, now have it.
+"""Plan ٣.٦ — the money tables that had no immunity, now have it.
 
 Measured on the migrated database before this change: `payments`, `stock_movements`,
 `customer_ledger_entries`, `invoices`, `invoice_items`, `purchase_items` and `expenses` carried
@@ -7,7 +7,11 @@ the family's two triggers, and four money tables carried neither:
     supplier_ledger_entries, returns, return_items, cash_sessions
 
 `expenses` had the triggers but not the privilege half (20261212000300 granted `app_user` DELETE
-on every table and only six ledgers got it revoked), so the fifth gap is a grant.
+on every table and only six ledgers got it revoked), so its gap was a grant.
+
+`cash_movements` is the sixth name in the migration and was never a gap: `trg_cash_movements_immutable`
+(20261209000100) has refused UPDATE and DELETE since the drawer was built. It is in this test anyway,
+because a lock nobody asserts is a lock a later migration can drop unnoticed.
 
 WHAT IS ASSERTED, table by table: an UPDATE of a money column raises, a DELETE raises, and the
 least-privilege application role no longer holds DELETE on any of the five. The triggers fire for
@@ -51,9 +55,9 @@ MONEY_COLUMN = {
     "return_items": "line_total",
     "cash_sessions": "opening_float",
     "expenses": "amount",
-    # A sixth, found by writing the ledger design: no application path edits a movement today,
-    # which is not the same as a guard. `direction = 'out'` writes a negative amount, so one
-    # UPDATE turns a safe drop into a deposit.
+    # Already locked at 20261209000100 (trg_cash_movements_immutable); asserted here so the
+    # pre-existing lock cannot be dropped quietly. `direction = 'out'` writes a negative amount,
+    # so an UPDATE would turn a safe drop into a deposit.
     "cash_movements": "amount",
 }
 
@@ -195,7 +199,7 @@ async def _one_row_of_each(
     }
 
 
-async def test_no_role_can_update_or_delete_a_row_in_any_of_the_five(
+async def test_no_role_can_update_or_delete_a_row_in_any_of_the_six(
     db_session: AsyncSession, branch: Branch, actor: User, drawer_row: uuid.UUID
 ) -> None:
     ids = await _one_row_of_each(db_session, branch, actor, drawer_row)
@@ -219,7 +223,7 @@ async def test_no_role_can_update_or_delete_a_row_in_any_of_the_five(
         assert "append-only" in str(refused_delete.value), f"{table} accepted a DELETE"
 
 
-async def test_the_application_role_can_no_longer_delete_any_of_the_five(
+async def test_the_application_role_can_no_longer_delete_any_of_the_six(
     db_session: AsyncSession,
 ) -> None:
     """The second layer: a compromised application credential cannot even ask."""

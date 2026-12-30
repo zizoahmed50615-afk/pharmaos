@@ -1,4 +1,4 @@
--- Manual inverse for 20261230000100 (five money tables take the guard).
+-- Manual inverse for 20261230000100 (six money tables take the guard).
 --
 -- THE JUDGEMENT, because a down that removes an append-only guard is not a formality.
 --
@@ -8,13 +8,13 @@
 -- that had no guard, so a silent reversal here re-opens the hole on the worst possible day:
 -- the day somebody is rolling back because something else went wrong.
 --
--- So this refuses while any of the five tables holds a row, and says how many. The operator
+-- So this refuses while any of the six tables holds a row, and says how many. The operator
 -- who genuinely means it - an empty development database, or a rollback accepted with the
 -- data in hand - says so in the same transaction:
 --
 --     BEGIN;
 --     SET LOCAL pharmaos.allow_guard_reversal = 'yes';
---     \i packages/db/downs/20261230000100_five_money_tables_take_the_guard_down.sql
+--     \i packages/db/downs/20261230000100_six_money_tables_take_the_guard_down.sql
 --     COMMIT;
 --
 -- The override is a sentence a person types, not a flag a script passes by default.

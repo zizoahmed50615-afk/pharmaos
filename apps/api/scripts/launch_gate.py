@@ -110,7 +110,7 @@ BINDINGS: dict[str, dict[str, object]] = {
             "test_a_sale_after_midnight_is_yesterday_in_every_report",
             "test_a_cancellation_after_the_close_names_what_it_moved",
             "test_the_tax_entered_on_the_order_is_what_the_bundle_reports",
-            "test_no_role_can_update_or_delete_a_row_in_any_of_the_five",
+            "test_no_role_can_update_or_delete_a_row_in_any_of_the_six",
             "test_deleting_a_closed_day_expense_leaves_the_drawer_frozen",
             "test_the_rates_are_read_from_the_settings_not_from_the_code",
         ],
@@ -118,10 +118,10 @@ BINDINGS: dict[str, dict[str, object]] = {
     "5": {
         "file": "part-5.json",
         "requires": [
-            "test_a_new_expense_carries_a_number_from_the_one_rule",
-            "test_a_deleted_invoice_never_reissues_its_number",
-        ],
-    },
+            "test_every_document_kind_can_be_allocated_by_the_one_numbering_function",
+            "test_the_supplier_statement_matches_the_ledger_to_the_piastre",
+            "test_the_customer_statement_matches_the_ledger_to_the_piastre",
+        ],    },
     "10": {
         "file": "part-10.json",
         "requires": [
@@ -139,6 +139,13 @@ BINDINGS: dict[str, dict[str, object]] = {
 #: write an evidence file for it rather than writing an empty one.
 PROOFS: dict[str, list[str]] = {
     "2": [
+        # THE ONE THAT MEASURES THE EXIT CONDITION. The other four are near it: they prove the
+        # sheet names, the import, the cutover and the stock population. This one proves the thing
+        # part 2's exit condition actually says - a workbook built from the screen's own column
+        # list goes through the wizard's route and lands in the tables the till reads. It lives on
+        # `part2-install-import`; until that branch merges, part 2 reads RED for a missing proof,
+        # which is the true state rather than a row green off the wrong four.
+        "tests/test_setup_import_path.py",
         "tests/test_workbook_sheet_names.py",
         "tests/test_catalog_workbook_import.py",
         "tests/test_cutover_import.py",
@@ -148,12 +155,20 @@ PROOFS: dict[str, list[str]] = {
         "tests/test_one_tax_number.py",
         "tests/test_the_bundle_reads_the_business_day.py",
         "tests/test_a_cancellation_after_the_close_is_a_settlement.py",
-        "tests/test_the_five_money_tables_are_append_only.py",
+        "tests/test_the_six_money_tables_are_append_only.py",
         "tests/test_a_closed_day_takes_no_expense.py",
         "tests/test_input_vat_is_captured.py",
     ],
     "5": [
+        # The numbering test now allocates EVERY kind in numbering.py's own map, including the
+        # three row 5.2 names (EXPENSE, CASH_MOVEMENT, SUPPLIER_PAYMENT) that no proof ever ran.
         "tests/test_numbering_idempotency.py",
+        # The statement the exit condition names by word, read as rows and compared to the ledger
+        # to the piastre - not to another SUM.
+        "tests/test_statements_match_the_ledger.py",
+        # The ageing the exit condition also names, and the opening balances it depends on.
+        "tests/test_debt_ageing.py",
+        "tests/test_opening_balances.py",
         "tests/test_supplier_documents_m12.py",
         "tests/test_receivables_documents_m12.py",
         "tests/test_profit_documents_m12.py",
@@ -292,8 +307,20 @@ def evaluate_part(
             detail="a missing measurement is not a pass",
         )
 
-    passed = measurement.get("passed")
-    if not isinstance(passed, list):
+    # AN UNDATED RECORD IS NOT A MEASUREMENT. Four design gates in this tree already refuse one
+    # ("REFUSING a verdict: the record carries no measured_at"); the launch gate appended the date
+    # only when it was there, so a green row could be printed with no date on it at all.
+    if not str(measurement.get("measured_at") or "").strip():
+        return Row(
+            part=part,
+            condition=condition.text,
+            verdict=NOT_MEASURED,
+            evidence=str(measurement.get("source", "unstated")),
+            detail="REFUSING: the record carries no measured_at, so a green row could not be dated",
+        )
+
+    claimed = measurement.get("passed")
+    if not isinstance(claimed, list):
         return Row(
             part=part,
             condition=condition.text,
@@ -301,6 +328,39 @@ def evaluate_part(
             evidence=str(measurement.get("source", "unstated")),
             detail="the measurement names no tests that passed",
         )
+
+    # THE EVIDENCE FILE IS A CLAIM, NOT A SOURCE. The passed list is re-derived from pytest's own
+    # junit below and the claim must agree with it in both directions: a name typed into the
+    # evidence JSON that no testcase carries, and a passing testcase the evidence leaves out, are
+    # both a file that is not describing the run it points at. Before this, the gate read the list
+    # out of the JSON and a required proof could be satisfied by typing its name.
+    passed = claimed
+
+    # WHICH TREE WAS THIS MEASURED ON? Evidence gathered from one tree cannot certify another: the
+    # proof list, the migrations and the tests all move between commits, and a green row carried
+    # across a commit is the shape of a record that measured something else.
+    measured_sha = str(measurement.get("git_sha") or "")
+    here_sha = _tree_sha()
+    if measured_sha and here_sha and measured_sha != here_sha:
+        # THE RECORD MOVING IS NOT THE CODE MOVING. Recording writes the evidence into the working
+        # tree, so committing it necessarily moves HEAD one commit past the sha the file names -
+        # an equality test therefore makes a COMMITTED certification impossible and passes only in
+        # a dirty checkout, which certifies one person's working copy and nothing anyone can read
+        # later. What matters is whether the code that produced the numbers changed: if the only
+        # difference between the measured commit and this one is the record itself, the
+        # measurement still describes this tree.
+        if _code_changed_between(measured_sha, here_sha):
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=NOT_MEASURED,
+                evidence=f"evidence/launch/{binding['file']} (measured at {measured_sha[:12]})",
+                detail=(
+                    "NOT MEASURED FOR THIS TREE: the evidence was recorded at "
+                    f"{measured_sha[:12]}, this tree is {here_sha[:12]}, and the code changed in "
+                    "between. Re-record it here."
+                ),
+            )
 
     source = str(measurement.get("source", "unstated"))
 
@@ -330,6 +390,68 @@ def evaluate_part(
                 verdict=RED,
                 evidence=f"evidence/launch/{junit.name}",
                 detail="the evidence file does not match the run it names (sha256 differs)",
+                measured=True,
+            )
+
+    # THE PASSED LIST COMES FROM THE JUNIT, NOT FROM THE JSON.
+    derived_passed, derived_failed = _junit_outcomes(junit) if junit.is_file() else ([], [])
+    if junit.is_file():
+        extra = sorted(set(str(n) for n in claimed) - set(derived_passed))
+        if extra:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=f"evidence/launch/{junit.name}",
+                detail=(
+                    "the evidence names tests the run does not carry as passing: "
+                    + ", ".join(extra)
+                ),
+                measured=True,
+            )
+        missing = sorted(set(derived_passed) - set(str(n) for n in claimed))
+        if missing:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=f"evidence/launch/{junit.name}",
+                detail="the evidence leaves out tests the run passed: " + ", ".join(missing),
+                measured=True,
+            )
+        # EVERY FILE THE PROOF LIST NAMES MUST HAVE CONTRIBUTED. The junit carries a classname per
+        # testcase, so the files that ran are readable from the run itself; a proof list naming a
+        # file that produced nothing is a list measured off something else. This is the same
+        # defect as the doctored evidence file, one layer down: before it, the only thing holding
+        # the proof list to the run was the producer's diligence.
+        required_files = PROOFS.get(part) or []
+        if required_files:
+            # pytest writes `classname="tests.test_one_tax_number"`, so the file a testcase came
+            # from is that dotted path; compare it to the proof list's path form.
+            contributed = {str(c.get("classname", "")) for c in _junit_cases(junit)}
+            silent = [
+                f
+                for f in required_files
+                if f.removesuffix(".py").replace("/", ".") not in contributed
+            ]
+            if silent:
+                return Row(
+                    part=part,
+                    condition=condition.text,
+                    verdict=RED,
+                    evidence=f"evidence/launch/{junit.name}",
+                    detail="named proof(s) contributed no testcase to the run: " + ", ".join(silent),
+                    measured=True,
+                )
+
+        passed = derived_passed
+        if derived_failed:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=source,
+                detail="failed in the run: " + ", ".join(derived_failed),
                 measured=True,
             )
 
@@ -460,6 +582,76 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(body + "\n")
     return 0 if result["decision"] == "أطلق" else 1
+
+
+def _tree_sha() -> str:
+    """The commit this gate is certifying - read from the tree, never from the evidence."""
+    import subprocess
+
+    out = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=False
+    )
+    return out.stdout.strip()
+
+
+def _junit_outcomes(path: Path) -> tuple[list[str], list[str]]:
+    """(passed, failed) re-derived from pytest's own file. The only list the gate trusts."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        tree = ET.parse(path)
+    except (OSError, ET.ParseError):
+        return [], []
+    passed: list[str] = []
+    failed: list[str] = []
+    for case in tree.iter("testcase"):
+        name = case.get("name") or ""
+        if case.find("failure") is not None or case.find("error") is not None:
+            failed.append(name)
+        elif case.find("skipped") is None:
+            passed.append(name)
+    return sorted(passed), sorted(failed)
+
+
+def _code_changed_between(base: str, head: str) -> bool:
+    """Did anything other than the evidence record move between two commits?
+
+    `True` means the measurement no longer describes this tree. The evidence directory is excluded
+    on purpose: committing the record is what makes a certification readable, and treating it as a
+    code change would mean a green row could only ever exist in an uncommitted checkout.
+    """
+    import subprocess
+
+    out = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            f"{base}..{head}",
+            "--",
+            ".",
+            ":(exclude)evidence/launch/**",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if out.returncode != 0:
+        # A sha this repository cannot resolve cannot be shown to describe it.
+        return True
+    return bool(out.stdout.strip())
+
+
+def _junit_cases(path: Path) -> list[dict[str, str]]:
+    """Every testcase element's attributes, so the run's own files can be read from it."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        tree = ET.parse(path)
+    except (OSError, ET.ParseError):
+        return []
+    return [dict(case.attrib) for case in tree.iter("testcase")]
 
 
 if __name__ == "__main__":  # pragma: no cover - the CLI itself

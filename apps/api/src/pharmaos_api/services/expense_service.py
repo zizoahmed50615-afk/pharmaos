@@ -33,6 +33,7 @@ from pharmaos_api.services import (
     financial_redaction,
     idempotency,
     numbering,
+    period_service,
 )
 
 MAX_PAGE_SIZE = 100
@@ -191,6 +192,32 @@ async def _refuse_a_closed_day(
         )
 
 
+async def _refuse_a_closed_period(
+    session: AsyncSession, *, branch_id: uuid.UUID, expense_date: dt.date
+) -> None:
+    """A signed month takes no new expense (plan ٥.٣).
+
+    The day lock above answers "was this day counted?"; this answers "was this month reported?".
+    They are different questions with different answers: a month can be signed while a particular
+    day had no drawer at all, and a day can be closed in a month nobody has signed. The refusal
+    names the month and both ways out - date it in the open period, or reverse the row that is
+    already there - because those are the only two moves that keep a reported figure honest.
+    """
+    if not await period_service.period_is_closed(session, branch_id=branch_id, day=expense_date):
+        return
+    start, end = period_service.month_span(expense_date)
+    raise ApiError(
+        ErrorCode.VALIDATION_FAILED,
+        409,
+        message=(
+            f"{start:%Y-%m} is closed: its figures were reported. A new expense cannot be dated "
+            "into a closed month - date it in the open period, or reverse the row that is "
+            "already there (a reversal is the correcting entry, and it is the only row a closed "
+            "month accepts)."
+        ),
+    )
+
+
 async def create_expense(
     session: AsyncSession,
     *,
@@ -212,6 +239,7 @@ async def create_expense(
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Unknown branch.")
     await _active_category_or_422(session, expense_category_id)
     await _refuse_a_closed_day(session, branch_id=branch_id, expense_date=expense_date)
+    await _refuse_a_closed_period(session, branch_id=branch_id, expense_date=expense_date)
 
     # F-05: an expense is money out; a retry must not book it twice.
     idem_fingerprint: str | None = None
@@ -489,6 +517,9 @@ async def update_expense(
     # a new expense may not be posted into a day that has already been announced. The refusal
     # lands before the reversal is written, so a refused correction leaves no orphan entry.
     await _refuse_a_closed_day(
+        session, branch_id=expense.branch_id, expense_date=merged["expense_date"]
+    )
+    await _refuse_a_closed_period(
         session, branch_id=expense.branch_id, expense_date=merged["expense_date"]
     )
 

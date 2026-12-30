@@ -17,6 +17,7 @@ import {
 } from '@pharmaos/ui';
 
 import { DateInput } from '@/components/date-input';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -205,6 +206,14 @@ function ExpensesTab({ onGoToCategories }: { onGoToCategories: () => void }) {
 
   return (
     <div className="space-y-4">
+      {/* THE MONTH IS THE OTHER HALF OF THE MONEY SCREEN. An expense is dated into a month, and a
+          month can be signed - a reader who can add a row but cannot see whether the month it
+          lands in was signed is looking at half the control. */}
+      <div className="flex justify-end">
+        <Link href="/finance/periods">
+          <Button variant="outline">{t('periods.title')}</Button>
+        </Link>
+      </div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">

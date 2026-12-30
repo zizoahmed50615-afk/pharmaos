@@ -1,0 +1,12 @@
+{
+  "taken_at": "2026-12-30T16:24:22.445Z",
+  "sha": "cfa320a3",
+  "runs": 5,
+  "verdict": "green",
+  "sets": [
+    ""
+  ],
+  "counts": {
+    "": 5
+  }
+}

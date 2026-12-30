@@ -51,9 +51,31 @@ on:
       - 'package.json'
   workflow_dispatch:
 
+# ONE RUN PER COMMIT, AND NOTHING CANCELLED MID-FLIGHT.
+#
+# THE DEFECT THIS FIXES, MEASURED 30 DEC 2026. This block used to read
+#   group: till-gateway-${{ github.ref }} / cancel-in-progress: true
+# and every completed run of this workflow in the last hundred was "cancelled": three on 49999f4,
+# three on 1ca5f3b, three on 300f6ba, none "success", and the last sha one of them measured was
+# 49999f4 - cancelled before the gate step ran. The cause is the pair, not the gate: this job takes
+# about ten minutes on a hosted Windows runner, a push to main / integration / plan-execution creates
+# one run per ref in seconds, and every later push into the same ref's group cancelled the run that
+# was still working. The acceptance gate has therefore not measured anything recently, whatever the
+# older green summaries say.
+#
+# WHY group BY SHA RATHER THAN BY REF: the three refs usually carry the SAME commit, so a per-ref
+# group produced three identical ten-minute Windows runs of one tree, two of which existed only to be
+# cancelled. A per-sha group collapses them into one run of the commit, and every commit gets its own
+# - which is the point of a gate. "The newest push wins" is not safe here: a gate that only ever
+# measures the tip never measures the commits that made it.
+#
+# WHY cancel-in-progress IS false: GitHub keeps at most one PENDING run per group, so with a queue
+# and no cancel, a second push of the same commit joins the running one instead of replacing it, and
+# a later commit queues behind rather than killing it. The cost is Windows minutes; the alternative
+# was a gate that never speaks.
 concurrency:
-  group: till-gateway-${{ github.ref }}
-  cancel-in-progress: true
+  group: till-gateway-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   till-gateway:

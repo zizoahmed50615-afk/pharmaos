@@ -89,6 +89,17 @@ export interface DataTableProps<T> {
   caption?: string;
   /** Applied to each row, for the screen's own affordances (a click, a highlight). */
   rowClassName?: string | ((row: T) => string);
+  /**
+   * DATA ATTRIBUTES FOR THE ROW ITSELF, on the `tr` and on the card-on-phone `li`.
+   *
+   * A HOOK ON ONE CELL CANNOT ANSWER FOR THE ROW. The periods screen put its row hook on a span
+   * inside the month cell, and a harness state that asked the row for its total read "" - the
+   * attribute was there, one element too deep, and the assertion passed a falsy value into a
+   * comparison that then failed for a reason nobody could see. A row is a row: if a screen needs to
+   * name one for a measurement, the primitive has to be able to put the name on it, on both
+   * arrangements, because the phone card and the table row are the same fact twice.
+   */
+  rowAttributes?: (row: T, index: number) => Record<string, string>;
   className?: string;
   /**
    * Makes the rows activate: a row becomes focusable, takes Enter and Space, and shows a focus
@@ -157,6 +168,7 @@ export function DataTable<T>({
   rowKey,
   caption,
   rowClassName,
+  rowAttributes,
   className,
   onRowActivate,
   rowLabel,
@@ -224,7 +236,11 @@ export function DataTable<T>({
     return (
       <ul className="divide-y divide-border" data-card-on-phone>
         {rows.map((row, index) => (
-          <li key={rowKey(row, index)} className="flex flex-col gap-2 py-3">
+          <li
+            key={rowKey(row, index)}
+            className="flex flex-col gap-2 py-3"
+            {...(rowAttributes ? rowAttributes(row, index) : {})}
+          >
             <div className="flex items-start justify-between gap-3">
               {title ? <div className="min-w-0 flex-1 text-base">{title.cell(row, index)}</div> : null}
               {actions ? <div className="shrink-0">{actions.cell(row, index)}</div> : null}
@@ -415,6 +431,7 @@ export function DataTable<T>({
         {rows.map((row, index) => (
           <tr
             key={rowKey(row, index)}
+            {...(rowAttributes ? rowAttributes(row, index) : {})}
             {...(onRowActivate
               ? {
                   tabIndex: 0,

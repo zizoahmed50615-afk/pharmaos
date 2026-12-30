@@ -2710,7 +2710,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       expenses_total: row?.expenses_total ?? '0.00',
       expenses_count: row?.expenses_count ?? 0,
       open_drawers:
-        params.get('periods') === 'drawers-open'
+        params.get('query') === 'drawers-open'
           ? [{ session_id: 's1', business_day: '2026-12-29' }]
           : [],
     };

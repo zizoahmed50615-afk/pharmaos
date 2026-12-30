@@ -183,6 +183,8 @@ export default function PeriodsPage() {
                 {unclosed.map((p) => (
                   <li
                     key={p.period_start}
+                    data-periods-unclosed
+                    data-periods-month={monthLabel(p.period_start)}
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
                     <div>
@@ -213,6 +215,11 @@ export default function PeriodsPage() {
               rows={periods}
               rowKey={(p) => p.period_start}
               caption={t('periods.months_title')}
+              rowAttributes={(p) => ({
+                'data-periods-row': '',
+                'data-periods-status': p.status,
+                'data-periods-month': monthLabel(p.period_start),
+              })}
               columns={[
                 {
                   key: 'month',
@@ -233,7 +240,9 @@ export default function PeriodsPage() {
                   key: 'expenses_total',
                   header: t('periods.expenses_total'),
                   cellClassName: 'tabular-nums',
-                  cell: (p) => formatMoney(p.expenses_total, 'EGP'),
+                  cell: (p) => (
+                    <span data-periods-total>{formatMoney(p.expenses_total, 'EGP')}</span>
+                  ),
                 },
                 {
                   key: 'action',
@@ -291,7 +300,7 @@ export default function PeriodsPage() {
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-ink-muted">{t('periods.close_dialog_hint')}</p>
-            <dl className="space-y-2 text-sm">
+            <dl className="space-y-2 text-sm" data-periods-reading>
               <div className="flex justify-between">
                 <dt>{t('periods.month')}</dt>
                 <dd className="tabular-nums">{monthLabel(reading.period_start)}</dd>
@@ -306,7 +315,10 @@ export default function PeriodsPage() {
               </div>
             </dl>
             {drawersOpen ? (
-              <div className="rounded-md border border-warning bg-warning-soft p-3 text-sm">
+              <div
+                data-periods-drawers
+                className="rounded-md border border-warning bg-warning-soft p-3 text-sm"
+              >
                 <p className="font-medium">{t('periods.drawers_open')}</p>
                 <ul className="mt-1 list-inside list-disc text-xs">
                   {(reading.open_drawers ?? []).map((d) => (

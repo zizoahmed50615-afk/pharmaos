@@ -89,6 +89,7 @@ export async function shootPrintMedia({ url, width = 1440, height = 1000, png, s
           text: text.length,
           receipt: state('.receipt-print'),
           tillz: state('.till-z-print'),
+          privacy: state('.privacy-print'),
         };
       })()`,
       returnByValue: true,

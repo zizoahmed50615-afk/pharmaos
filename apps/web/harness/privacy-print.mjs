@@ -38,6 +38,6 @@ for (const shot of SHOTS) {
   });
   console.log(
     `${shot.name} ${shot.width}: print=${facts.print} page=${facts.width}x${facts.height} ` +
-      `text=${facts.text} receipt=${facts.receipt} tillz=${facts.tillz} -> ${facts.png}`,
+      `text=${facts.text} privacy=${facts.privacy} -> ${facts.png}`,
   );
 }

@@ -4,7 +4,7 @@ red: 104 (FAILED tests/test_gate_verdict_is_carried.py::test_the_carry_back_step
 red tests: tests/test_gate_verdict_is_carried.py::test_the_carry_back_step_fails_when_the_recorder_produces_no_verdict
 skipped: 15
 
-# Written 2026-12-30T22:42:32.014623+00:00 by the run that completed the sweep on this commit: 233 green, 1 red, 234 of 234 chunks with a result.
+# Written 2026-12-30T23:32:08.739738+00:00 by the run that completed the sweep on this commit: 233 green, 1 red, 234 of 234 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question

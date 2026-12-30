@@ -277,7 +277,14 @@ jobs:
               Write-Host ("::warning title=TillGateway::{0}" -f $safe)
             }
             Write-Host "gate exit 2: no check failed, and the RAW facts above are what this machine cannot decide. They are the boundary, not a green."
+            # EXPLICIT, because the step exited 1 anyway on run 52656675505 after printing this line:
+            # the gate's own exit code stays in $LASTEXITCODE and the runner turns a non-zero
+            # $LASTEXITCODE into the step's exit code even when nothing threw. The verdict here is
+            # "nothing failed", so the step says so in its exit code instead of leaving it to a
+            # variable set two commands ago.
+            exit 0
           }
           elseif ($code -ne 0) {
             throw "Verify-TillGateway.ps1 exited $code"
           }
+          exit 0

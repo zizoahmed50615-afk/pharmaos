@@ -21,6 +21,7 @@ import {
   hasUnapprovedDraft,
   isZeroAmount,
   openingSideFamily,
+  openingSummaryFigure,
   type OpeningSide,
 } from './opening-balance';
 
@@ -219,5 +220,59 @@ describe('isZeroAmount', () => {
     expect(isZeroAmount(null)).toBe(true);
     expect(isZeroAmount('350.00')).toBe(false);
     expect(isZeroAmount('-350.00')).toBe(false);
+  });
+});
+
+describe('the summary and the chips (round 2)', () => {
+  it('gives every state its own short word, and a signed figure is not the quiet one', () => {
+    const states = [
+      'none',
+      'draft',
+      'approved',
+      'locked',
+      'predates_approval',
+      'reversed',
+    ] as const;
+    const copies = states.map((state) =>
+      describeOpeningSide(side({ state }), { canApprove: false }),
+    );
+    expect(new Set(copies.map((copy) => copy.shortKey)).size).toBe(6);
+    // The chip's tone: a draft is the amber one and an approved balance is the finished one. Before
+    // this, approved was a neutral outline and the draft took the only colour on the card.
+    expect(copies[1].badgeTone).toBe('warning');
+    expect(copies[2].badgeTone).toBe('success');
+  });
+
+  it('capital is not a claim against anybody: its own label and its own draft sentence', () => {
+    const capital = describeOpeningSide(
+      side({ side: 'capital', state: 'draft', total_amount: '5250.00' }),
+      { canApprove: false },
+    );
+    expect(capital.claimLabelKey).toBe('opening.capital_claim_label');
+    expect(capital.detailKey).toBe('opening.state_draft_detail_capital');
+
+    const customer = describeOpeningSide(side({ side: 'customer', state: 'draft' }), {
+      canApprove: false,
+    });
+    expect(customer.claimLabelKey).toBe('opening.state_draft_claim');
+    expect(customer.detailKey).toBe('opening.state_draft_detail');
+  });
+
+  it('a draft prints no number in the summary, and a signed figure prints the recorded one', () => {
+    expect(openingSummaryFigure(side({ state: 'draft', total_amount: '1200.00' }))).toEqual({
+      kind: 'unapproved',
+    });
+    expect(openingSummaryFigure(side({ state: 'approved', posted_total: '800.00' }))).toEqual({
+      kind: 'amount',
+      amount: '800.00',
+    });
+    expect(openingSummaryFigure(side({ state: 'locked', posted_total: '500.00' }))).toEqual({
+      kind: 'amount',
+      amount: '500.00',
+    });
+    expect(openingSummaryFigure(side({ state: 'none' }))).toEqual({ kind: 'none' });
+    expect(openingSummaryFigure(side({ state: 'reversed', posted_total: '0.00' }))).toEqual({
+      kind: 'none',
+    });
   });
 });

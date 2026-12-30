@@ -3209,17 +3209,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.side_supplier_detail':
       'ما يدين به الفرع للموردين في يوم التشغيل. اعتماده يُدخل قيود افتتاح في حساب المورد.',
     'opening.side_cash_detail':
-      'النقد في الخزنة في يوم التشغيل، مسجَّل كبيانات تشغيلية لا كقيد. قيوده في 11.9.',
+      'النقد في الخزنة في يوم التشغيل، مسجَّل كبيانات تشغيلية لا كقيد في الحسابات.',
     'opening.side_stock_detail':
-      'قيمة ما على الرفوف في يوم التشغيل بالتكلفة، مسجَّلة كبيانات تشغيلية لا كقيد. قيودها في 11.9.',
+      'قيمة ما على الرفوف في يوم التشغيل بالتكلفة، مسجَّلة كبيانات تشغيلية لا كقيد في الحسابات.',
     'opening.side_capital_detail':
-      'رأس مال الفرع في يوم التشغيل. يجب أن يساوي النقد + المخزون + حساب العملاء − حساب الموردين قبل اعتماده.',
+      'رأس مال الفرع في يوم التشغيل. يُعتمد فقط إذا ساوى مجموع النقد والمخزون وحساب العملاء، ناقصًا حساب الموردين.',
     'opening.section_parties': 'حساب العملاء والموردين',
     'opening.section_parties_desc':
       'طرفان عليهما دين: اعتماد أي منهما يُدخل قيود افتتاح في دفتره.',
     'opening.section_operational': 'أرقام الفرع: النقد والمخزون ورأس المال',
     'opening.section_operational_desc':
-      'أرقام الفرع عن نفسه: تُسجَّل كبيانات تشغيلية وتُعتمد هنا، ولا تدخل في قيود الحسابات (قيودها في 11.9).',
+      'أرقام الفرع عن نفسه: تُسجَّل كبيانات تشغيلية وتُعتمد هنا، ولا تدخل في قيود الحسابات.',
     'opening.state_none_headline': 'لا يوجد رصيد افتتاحي مسجَّل',
     'opening.state_none_detail':
       'لم يُسجَّل على هذا الفرع رصيد افتتاحي. وهذا ليس صفرًا: معناه أن أحدًا لم يسجّل رصيدًا.',
@@ -3244,7 +3244,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'هذا الرقم مسوّدة: غير مسجَّل على الفرع، ولا يدخل في أي تقرير، ولا يدخل في رقم رأس المال.',
     'opening.state_approved_headline_operational': 'مسجَّل ومعتمد',
     'opening.state_approved_detail_operational':
-      'هذا الرقم مسجَّل باسم من اعتمده. لا يدخل في قيود الحسابات (قيودها في 11.9)، ويجوز عكسه بسبب مكتوب ما دام الفرع لم يتحرك.',
+      'هذا الرقم مسجَّل باسم من اعتمده. لا يدخل في قيود الحسابات، ويجوز عكسه بسبب مكتوب ما دام الفرع لم يتحرك.',
     'opening.state_locked_detail_operational':
       'تحرّك الفرع في النقد أو المخزون بعد الاعتماد، فأصبح هذا الرقم أول رقم تاريخي. التصحيح بقيد بتاريخ اليوم، لا بإعادة كتابة يوم التشغيل.',
     'opening.recorded_total': 'الرقم المسجَّل',
@@ -3278,7 +3278,31 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.no_permission': 'محتاج صلاحية اعتماد الأرصدة الافتتاحية.',
     'opening.loading': 'بنحمّل الأرصدة...',
     'opening.nav_link': 'الأرصدة الافتتاحية',
-    'opening.draft_badge': 'رصيد افتتاحي مستني اعتماد',
+    'opening.draft_badge': 'رصيد افتتاحي في انتظار الاعتماد',
+    'opening.summary_title': 'ملخّص الأرصدة',
+    'opening.summary_identity':
+      'رأس المال هو مجموع النقد والمخزون وحساب العملاء، ناقصًا حساب الموردين.',
+    'opening.short_none': 'غير مسجَّل',
+    'opening.short_draft': 'مسوّدة',
+    'opening.short_approved': 'معتمد',
+    'opening.short_locked': 'مقفول',
+    'opening.short_predates': 'قبل الاعتماد',
+    'opening.short_reversed': 'معكوس',
+    'opening.figure_unapproved': 'لم يُعتمد',
+    'opening.capital_claim_label': 'قيمة رأس المال المقترحة (لم تُعتمد)',
+    'opening.state_draft_detail_capital':
+      'هذا هو الرقم المقترح لرأس المال. لا يُحتسب في أي حساب قبل الاعتماد، ويُرفض اعتماده إذا خالف المجموع المذكور أعلاه.',
+    'opening.parties_source':
+      'أرصدة العملاء والموردين تأتي من ملف الترحيل، سطرًا لكل طرف. تصحيحها بعكس الرصيد ثم استيراد ملف جديد.',
+    'opening.entry_title': 'تسجيل رقم',
+    'opening.entry_hint': 'يُسجَّل الرقم مسوّدة حتى تعتمده.',
+    'opening.entry_amount': 'المبلغ',
+    'opening.entry_submit': 'حفظ المسوّدة',
+    'opening.entry_saved': 'حُفظت المسوّدة',
+    'opening.entry_amount_required': 'اكتب المبلغ.',
+    'opening.entry_invalid_amount':
+      'أدخل المبلغ بالأرقام فقط، بدون فاصل آلاف، وبحد أقصى منزلتين عشريتين.',
+    'opening.entry_invalid_date': 'أدخل تاريخ التشغيل.',
     'settings.software_license.tamper_title': 'الجهاز موقوف: فحص الترخيص لم ينجح',
     'settings.software_license.tamper_body':
       'لم يستطع النظام التحقق من الترخيص. المسح فعل بشري مقصود: يحتاج كلمة سرك وسببًا مكتوبًا، ويُسجَّل الاسم والسبب.',
@@ -8341,17 +8365,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.side_supplier_detail':
       'What the branch owed suppliers on switch day. Approving it posts opening entries to the supplier ledger.',
     'opening.side_cash_detail':
-      'The cash in the safe on switch day, recorded as operational data and not as an entry. Its entries are 11.9.',
+      'The cash in the safe on switch day, recorded as operational data and not as a ledger entry.',
     'opening.side_stock_detail':
-      'What the stock on the shelves was worth at cost on switch day, recorded as operational data and not as an entry. Its entries are 11.9.',
+      'What the stock on the shelves was worth at cost on switch day, recorded as operational data and not as a ledger entry.',
     'opening.side_capital_detail':
-      'The branch capital on switch day. It has to equal cash + stock + customer account - supplier account before it can be approved.',
+      'The branch capital on switch day. It is approved only if it equals the cash and the stock and what customers owe, less what suppliers are owed.',
     'opening.section_parties': 'Customer and supplier accounts',
     'opening.section_parties_desc':
       'Two parties with a balance: approving either posts opening entries to its ledger.',
     'opening.section_operational': 'The branch own figures: cash, stock and capital',
     'opening.section_operational_desc':
-      'The branch figures about itself: recorded as operational data and approved here, with no ledger entries (those are 11.9).',
+      'The branch figures about itself: recorded as operational data and approved here, with no ledger entries.',
     'opening.state_none_headline': 'No opening balance recorded',
     'opening.state_none_detail':
       'This branch has no opening balance on file. That is not zero: it means nobody recorded one.',
@@ -8376,7 +8400,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'This figure is a draft: it is not recorded on the branch, it appears in no report, and it does not enter the capital figure.',
     'opening.state_approved_headline_operational': 'Recorded and approved',
     'opening.state_approved_detail_operational':
-      'This figure is recorded under the name of the person who approved it. It posts no ledger entries (those are 11.9), and it can be reversed with a written reason while the branch has not moved.',
+      'This figure is recorded under the name of the person who approved it. It posts no ledger entries, and it can be reversed with a written reason while the branch has not moved.',
     'opening.state_locked_detail_operational':
       'The branch has moved cash or stock since approval, so this figure is the first, historical term. Corrections are dated today, not written back into switch day.',
     'opening.recorded_total': 'Recorded figure',
@@ -8411,6 +8435,30 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.loading': 'Loading balances...',
     'opening.nav_link': 'Opening balances',
     'opening.draft_badge': 'Opening balance awaiting approval',
+    'opening.summary_title': 'Balances at a glance',
+    'opening.summary_identity':
+      'Capital is the cash and the stock and what customers owe, less what suppliers are owed.',
+    'opening.short_none': 'Not recorded',
+    'opening.short_draft': 'Draft',
+    'opening.short_approved': 'Approved',
+    'opening.short_locked': 'Locked',
+    'opening.short_predates': 'Before approval',
+    'opening.short_reversed': 'Reversed',
+    'opening.figure_unapproved': 'Not approved',
+    'opening.capital_claim_label': 'Proposed capital (not approved)',
+    'opening.state_draft_detail_capital':
+      'This is the proposed capital figure. Nothing counts on it before approval, and it is refused if it disagrees with the sum above.',
+    'opening.parties_source':
+      'Customer and supplier balances come from the cutover file, one line per party. To correct one, reverse the balance and import a new file.',
+    'opening.entry_title': 'Record a figure',
+    'opening.entry_hint': 'The figure is saved as a draft until it is approved.',
+    'opening.entry_amount': 'Amount',
+    'opening.entry_submit': 'Save draft',
+    'opening.entry_saved': 'Draft saved',
+    'opening.entry_amount_required': 'Enter the amount.',
+    'opening.entry_invalid_amount':
+      'Enter the amount in digits only, with no thousands separator and at most two decimals.',
+    'opening.entry_invalid_date': 'Enter the switch date.',
     'settings.software_license.tamper_title': 'This device is stopped: the licence check failed',
     'settings.software_license.tamper_body':
       'The system could not verify the licence. Clearing the flag is a deliberate human act: it needs your password and a written reason, and both are recorded.',

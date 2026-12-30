@@ -80,14 +80,30 @@ export interface OpeningStateResponse {
 
 export type OpeningTone = 'empty' | 'claim' | 'posted' | 'locked';
 
+export type OpeningBadgeTone = 'neutral' | 'warning' | 'success' | 'primary';
+
 export interface OpeningCopy {
   tone: OpeningTone;
+  /**
+   * The chip's tone. A DRAFT IS AMBER AND A SIGNED FIGURE IS NOT: before this, approved rendered as a
+   * neutral outline and the draft took the only colour on the card, so the finished state read as
+   * disabled and the unsigned one as the live thing.
+   */
+  badgeTone: OpeningBadgeTone;
   headlineKey: string;
+  /** One or two words for a summary row, where the headline sentence is too long to sit in a cell. */
+  shortKey: string;
   detailKey: string;
   /** What this side IS, said once above the state: a party's ledger, or the branch's own figure. */
   sideDetailKey: string;
   /** The claimed figure is shown apart from the computed one, and labelled as a claim. */
   showsClaim: boolean;
+  /**
+   * What the claim is CALLED. "المبلغ المطالب به" is true of a balance somebody owes and false of
+   * capital, which is not a claim against anybody - the derived figure the branch reports about
+   * itself. So capital gets its own label rather than a sentence that misdescribes it.
+   */
+  claimLabelKey: string;
   /** The amount the ledger actually holds on this side. */
   showsPosted: boolean;
   /** Label for `posted_total`: "counted in the ledger" is only true of a party side. */
@@ -108,12 +124,34 @@ const SIDE_DETAIL_KEYS: Record<OpeningSideName, string> = {
   capital: 'opening.side_capital_detail',
 };
 
+const BADGE_TONES: Record<OpeningState, OpeningBadgeTone> = {
+  none: 'neutral',
+  draft: 'warning',
+  approved: 'success',
+  locked: 'primary',
+  predates_approval: 'primary',
+  reversed: 'neutral',
+};
+
+const SHORT_KEYS: Record<OpeningState, string> = {
+  none: 'opening.short_none',
+  draft: 'opening.short_draft',
+  approved: 'opening.short_approved',
+  locked: 'opening.short_locked',
+  predates_approval: 'opening.short_predates',
+  reversed: 'opening.short_reversed',
+};
+
 export function describeOpeningSide(side: OpeningSide, opts: { canApprove: boolean }): OpeningCopy {
   const operational = openingSideFamily(side.side) === 'operational';
   const shared = {
+    shortKey: SHORT_KEYS[side.state],
+    badgeTone: BADGE_TONES[side.state],
     sideDetailKey: SIDE_DETAIL_KEYS[side.side],
     postedLabelKey: operational ? 'opening.recorded_total' : 'opening.posted_total',
     showsPostedRows: !operational,
+    claimLabelKey:
+      side.side === 'capital' ? 'opening.capital_claim_label' : 'opening.state_draft_claim',
   };
   switch (side.state) {
     case 'none':
@@ -135,9 +173,14 @@ export function describeOpeningSide(side: OpeningSide, opts: { canApprove: boole
         headlineKey: 'opening.state_draft_headline',
         // An operational draft is not "not counted in the ledger" - there is no ledger line for it
         // to be counted in. It is not recorded, and it does not enter the capital figure.
-        detailKey: operational
-          ? 'opening.state_draft_detail_operational'
-          : 'opening.state_draft_detail',
+        // CAPITAL IS NOT A PARTY BALANCE AND NOT A THIRD FIGURE OF THE SAME KIND: its draft sentence
+        // said "does not enter the capital figure" ON the capital figure. It gets its own.
+        detailKey:
+          side.side === 'capital'
+            ? 'opening.state_draft_detail_capital'
+            : operational
+              ? 'opening.state_draft_detail_operational'
+              : 'opening.state_draft_detail',
         showsClaim: true,
         // A party draft shows "0 entries counted" and that is the truth. An operational draft has
         // no entries and its recorded figure is zero because nothing is recorded, so printing
@@ -207,6 +250,27 @@ export function describeOpeningSide(side: OpeningSide, opts: { canApprove: boole
 /** A branch with a draft nobody approved is a branch to look at, not a branch with no debt. */
 export function hasUnapprovedDraft(sides: readonly OpeningSide[]): boolean {
   return sides.some((side) => side.state === 'draft');
+}
+
+export type OpeningSummaryFigure =
+  | { kind: 'amount'; amount: string }
+  | { kind: 'unapproved' }
+  | { kind: 'none' };
+
+/**
+ * What a summary row may print for one side.
+ *
+ * A DRAFT NEVER PRINTS ITS NUMBER HERE. The card below shows the claim, labelled and apart from the
+ * computed balance; a one-line summary has no room for that separation, and a figure sitting in a
+ * column beside approved ones reads as a balance whatever the label says. So a draft says it is not
+ * approved and shows no number at all.
+ */
+export function openingSummaryFigure(side: OpeningSide): OpeningSummaryFigure {
+  if (side.state === 'approved' || side.state === 'locked' || side.state === 'predates_approval') {
+    return { kind: 'amount', amount: side.posted_total };
+  }
+  if (side.state === 'draft') return { kind: 'unapproved' };
+  return { kind: 'none' };
 }
 
 /**

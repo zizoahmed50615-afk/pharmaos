@@ -194,6 +194,16 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'copy.postedLabelKey',
     namespace: 'opening',
   },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.shortKey',
+    namespace: 'opening',
+  },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.claimLabelKey',
+    namespace: 'opening',
+  },
   // The two section headings: one component draws both families, so its title and its description
   // arrive as the key the caller chose. Both are opening.* keys and the namespace is checked.
   {
@@ -204,6 +214,11 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
   {
     file: 'app/(app)/inventory/opening/page.tsx',
     expr: 'descriptionKey',
+    namespace: 'opening',
+  },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'noteKey',
     namespace: 'opening',
   },
   // identityBasisClaim returns one of pos.ddi_identity_reviewed / _machine /

@@ -234,6 +234,11 @@ jobs:
       # because a run that died must not leave a row saying "in flight" for ever.
       - name: Claim this sha on the record ref before the gate measures it
         if: github.event_name != 'pull_request'
+        env:
+          # THE SAME TOKEN THE RELEVANCE JOB USES. Without it the re-read below would fail on every run and
+          # every claim would say "tip unchecked", which is the state that is honest about a rate limit and
+          # useless as a default.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # THE CLAIM IS WRITTEN OUTSIDE THE WORKTREE, AND THAT IS NOT A DETAIL. It used to be written to
@@ -249,8 +254,31 @@ jobs:
           claim_dir="${RUNNER_TEMP}/gate-claims"
           mkdir -p "$claim_dir"
           claim="${claim_dir}/${GITHUB_SHA}.claim.txt"
+          # THE TIP IS RE-READ HERE, BECAUSE THE RELEVANCE ANSWER IS OLD BY THE TIME THIS JOB STARTS.
+          # Measured 30 Dec 2026: run 52761534162's relevance job passed at 13:40:39, this job started at
+          # 13:45:31, and the branch tip moved at 13:43:02 - so the claim it wrote described a tree the
+          # release had already left, and the record read "in flight" about the tip. THREE STATES, NOT TWO,
+          # and the third is the point: read and equal -> claim it; read and different -> fail fast with the
+          # relevance job's own sentence instead of sweeping a superseded tree for thirty-four minutes;
+          # COULD NOT READ (rate limit, network blip) -> claim it anyway with `tip_at_claim: unchecked`,
+          # because a gate that refuses to measure because it could not read the tip is worse than one that
+          # measures and turns out to be superseded.
+          tip_state="unchecked"
+          tip_checked_at="-"
+          if tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha 2>/dev/null); then
+            tip_checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            if [ "$tip" != "${GITHUB_SHA}" ]; then
+              echo "::error title=superseded-at-claim::SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME} before the gate started; this run produces NO VERDICT and claims nothing, because a claim on a superseded tree is not evidence about the tip"
+              exit 1
+            fi
+            tip_state="$tip"
+            echo "STILL THE TIP  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME} at claim time"
+          else
+            echo "::warning title=tip-unchecked::the branch tip could not be read at claim time, so the claim records tip_at_claim: unchecked and the run proceeds - a gate that refuses to measure because it could not read the tip is worse than one that measures and turns out to be superseded"
+          fi
           python apps/api/scripts/write_gate_claim.py \
-            --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --ceiling-minutes 90 --out "$claim"
+            --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --ceiling-minutes 90 \
+            --tip "$tip_state" --tip-checked-at "$tip_checked_at" --out "$claim"
           # BUILT ON THE REF'S OWN TIP, NOT ON THIS CHECKOUT. A claim pushed from the run's tree would
           # replace the ref's tree and delete every certificate on it - a claim that turns a green row
           # red, which is the one direction this must never go. Plumbing rather than a checkout, so the

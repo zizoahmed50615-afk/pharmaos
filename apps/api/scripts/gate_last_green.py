@@ -466,6 +466,24 @@ def verdict(
     if claim is not None:
         expires = _claim_expiry(claim)
         now = dt.datetime.now(dt.timezone.utc)
+        # A CLAIM CAN OUTLIVE THE TIP, AND THEN IT IS IN FLIGHT ABOUT THE WRONG TREE. Measured 30 Dec 2026:
+        # run 52761534162's relevance job passed at 13:40:39, its gate job started at 13:45:31, and the tip
+        # moved at 13:43:02 - so the ref showed a claim for a sha the release had already left, reading as
+        # in-flight evidence about the tip. The writer now stamps the tip it saw, and this reader says what
+        # the stamp means. TWO THINGS IT MUST NOT DO: it must not call a claim on a superseded tree in-flight
+        # evidence about the tip, and it must not downgrade the sha's own verdict either - a superseded tree
+        # can still be certified for itself, and a certificate for it is a verdict for it and nothing about
+        # the tip.
+        stamp_note = ""
+        tip = (claim.get("tip_at_claim") or "").strip()
+        if tip and tip != "unchecked" and tip != head:
+            stamp_note = (
+                f" THE CLAIM'S OWN STAMP SAYS THE TIP WAS {tip[:12]} WHEN IT WAS WRITTEN, not {head[:12]}: "
+                "this claim is evidence about a tree the release had already left, so it is NOT in-flight "
+                "evidence about the tip. It does not downgrade this sha either - a superseded tree can still "
+                "be certified for itself, and the certificate, if it arrives, is a verdict for this sha and "
+                "says nothing about the tip."
+            )
         if expires is not None and now < expires:
             return (
                 "pending",
@@ -473,7 +491,7 @@ def verdict(
                 f"{head[:12]} at {claim.get('written_at', 'an unrecorded time')} and has not finished, so "
                 f"{RECORD_DIR}/{head}.green.txt is not written yet and this row is NOT MEASURED rather "
                 f"than red - the claim expires at {claim['expires_at']}, and a claim that outlives its "
-                "own ceiling with no certificate beside it is red again.",
+                f"own ceiling with no certificate beside it is red again.{stamp_note}",
             )
         return (
             "red",
@@ -482,7 +500,7 @@ def verdict(
             f"was {claim.get('ceiling_minutes', 'an unrecorded number of')} minutes and it expired at "
             f"{claim.get('expires_at', 'an unrecorded time')}. A run that claimed this sha and never "
             "produced a verdict is red, not in flight: a claim that stays pending for ever is worse than "
-            f"a red because it looks like work. {why}.",
+            f"a red because it looks like work. {why}.{stamp_note}",
         )
     return (
         "red",

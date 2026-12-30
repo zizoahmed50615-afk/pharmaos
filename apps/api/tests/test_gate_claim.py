@@ -75,7 +75,14 @@ def test_a_claim_refuses_a_ceiling_that_would_never_expire(ceiling: int) -> None
 
 def test_the_parser_refuses_a_partial_claim() -> None:
     complete = claim_text(SHA, "1", 90)
-    for field in ("sha", "run_id", "written_at", "expires_at"):
+    for field in (
+        "sha",
+        "run_id",
+        "written_at",
+        "expires_at",
+        "tip_at_claim",
+        "tip_checked_at",
+    ):
         stripped = "\n".join(
             line for line in complete.splitlines() if not line.startswith(f"{field}:")
         )
@@ -141,3 +148,45 @@ def test_the_claim_ceiling_is_the_ceiling_the_job_declares() -> None:
         f"the claim's ceiling is {claimed.group(1)} minutes and the job's timeout is "
         f"{declared.group(1)}: a claim that outlives its own run reads as in flight for ever"
     )
+
+
+# ---- THE TIP STAMP: three states, and each one has its own arm ----
+#
+# WHY. A claim written by a job that starts five minutes after the relevance job can describe a
+# tree the tip has already left. Measured 30 Dec 2026 on run 52761534162: relevance passed
+# 13:40:39, the gate job started 13:45:31, the tip moved 13:43:02. The claim then read as
+# in-flight evidence about the tip.
+
+OTHER = "0" * 39 + "1"
+
+
+def test_a_claim_that_names_its_own_sha_as_the_tip_round_trips() -> None:
+    text = claim_text(SHA, "1", 90, tip=SHA, tip_checked_at="2026-12-30T13:45:31Z")
+    parsed = parse_claim(text)
+    assert parsed["tip_at_claim"] == SHA
+    assert parsed["tip_checked_at"] == "2026-12-30T13:45:31Z"
+
+
+def test_a_claim_refuses_a_tip_that_contradicts_its_sha() -> None:
+    """THE ARM THE REFUSAL EXISTS FOR. A claim on a superseded tree is not evidence about the
+    tip, so the writer will not produce one - the gate job fails fast before it gets here - and
+    the positive control in the same test proves the same call accepts a claim whose stamp agrees.
+    """
+    with pytest.raises(SystemExit):
+        claim_text(SHA, "1", 90, tip=OTHER, tip_checked_at="2026-12-30T13:45:31Z")
+    assert parse_claim(claim_text(SHA, "1", 90, tip=SHA, tip_checked_at="t"))["tip_at_claim"] == SHA
+
+
+def test_a_claim_that_could_not_read_the_tip_says_so_and_is_still_a_claim() -> None:
+    """The third state: a rate limit or a network blip must not stop the gate measuring. The claim
+    then says `unchecked`, which is a fact a reader can act on, rather than a silent guess."""
+    parsed = parse_claim(claim_text(SHA, "1", 90))
+    assert parsed["tip_at_claim"] == "unchecked"
+    assert parsed["tip_checked_at"] == "-"
+    assert parsed["sha"] == SHA
+
+
+def test_a_claim_naming_a_tip_without_a_clock_is_refused() -> None:
+    with pytest.raises(SystemExit):
+        claim_text(SHA, "1", 90, tip=SHA, tip_checked_at="")
+    assert parse_claim(claim_text(SHA, "1", 90, tip=SHA, tip_checked_at="t"))["tip_at_claim"] == SHA

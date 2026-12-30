@@ -796,3 +796,208 @@ must come back REACHABLE. Both pass at 390 and 1440.
 
 **The rule.** A re-check that can only excuse is worse than one that can only miss, because the miss is visible
 and the excuse is not. Every arm whose job is to clear a population carries a control that must not be cleared.
+
+## Seven more of the same class, 30 December 2026: an instrument asserting something about a state it cannot observe
+
+Every row below was found on 30 December 2026, and until this section every one of them was written only in a
+conversation, a commit message or a code comment. That is the same defect one level up: a register whose rows
+live in a chat is a register that will be lost. Each row carries the four things this class needs - the question
+the instrument was asked, what it answered in its own words, the proof in both directions with the file and the
+test that carries it, and a verdict of measured, half measured or not measured with the reason. Two of the seven
+say plainly that nothing measures them, because a row that overstates itself is the defect this register exists
+to catch.
+
+| row                                                                    | verdict                                                              |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1. the menu gate                                                       | **not measured** - no gate asks whether a menu works                 |
+| 2. the composition gate must judge its own subject                     | **half measured** - the refusal is code, no test carries it          |
+| 3. a check must not declare a run impossible                           | **not measured** - the sentence is still in the tree                 |
+| 4. a certificate is inherited only from a tree the gate measured       | **measured** - by tests, not by a plant in a record                  |
+| 5. the unbounded-subprocess rule cannot see shell, and reads a keyword | **half measured** - the Python half is pinned, the shell half is not |
+| 6. the Arabic detector's word list was narrower than the language      | **measured** - by the self-test, both directions                     |
+| 7. the reader that stopped at a `+`                                    | **measured** - both directions reproduced on this tree               |
+
+### 1. The menu gate
+
+**The question the instrument was asked.** None was asked, because there is no instrument: this row records the
+question the register owes one. It is whether every item in every menu opens from its trigger, whether each one
+is reachable, whether pressing it changes the page, whether the menu closes on Escape and on an outside click
+and returns focus to its trigger, and whether the item's accessible name agrees with the panel it opens - at
+390, 768, 1024 and 1440 in both pointer modes.
+
+**What it actually answered.** Nothing, in no words: no gate prints anything about a menu. The product carries
+seven `role="menu"` containers holding eleven `role="menuitem"` items across four files - `topbar.tsx:278` (1
+item), `inventory/page.tsx:1218,3239` (2), `pos/page.tsx:2257,2721,3023` (4), `users/page.tsx:266` (4) - and no
+harness state opens one. The one state that mentions a menu asserts that it is shut: `states/pos.mjs:321-330`
+records `menuOpen: Boolean(findRendered('[role="menu"]'))` under the sentence "The parked count is drawn on the
+resting screen, with no menu open." The only gate that renders a menu panel at all is `check-contrast-rendered`'s
+own `menu` state (`hook: '[data-pos-menu-parked]'`), and it measures colour pairs, not reachability or effect.
+`[role="menuitem"]` does appear in the selectors of `check-target-size`, `check-painted` and
+`check-nested-interactive` - all three measure what is painted, and a closed menu paints nothing.
+
+**The proof, both directions.** There is none to have: no instrument exists, so there is nothing to revert to a
+red. What would make the row measured is the plant it is owed - an item that opens nothing, and an item whose
+name disagrees with its panel, each watched to turn the gate red - and the sizing is already known: eleven items
+over four widths and two pointer modes is at most 88 two-step states through the harness's existing
+`HARNESS_CLICKS` machinery, which already fails loudly when a trigger or a panel never appears.
+
+**The verdict: not measured.** Reason: no capture reaches a menu, so a menu item that is missing, unreachable at
+a width, or says the wrong thing passes every visual guard this programme has. Every 9/10 awarded to a POS
+screen was awarded to a screenshot of a page whose menus were never opened.
+
+### 2. The composition gate must judge its own subject
+
+**The question.** "Does the tab's joined label equal the record's own display name?" - asked of every frame of
+every capture, because the label is built from three spans and that is where a name comes out wrong while every
+part fits its own box (`render.mjs:1495-1528`; «Ahmed Mohamed» printed «MohamedAhmed» for three rounds).
+
+**What it answered.** "compose 0 mismatched, 0 chip(s) carrying a record name" - on every frame, because no state
+in the tree rendered a page that published a record name. The entry arm for the customer profile existed with a
+comment saying so and nothing invoked it, so the zero was a statement about an empty population.
+
+**The proof, both directions.** The refusal is `render.mjs:2565-2580`: when `composeNamedFrames === 0` the run
+throws "no frame in this run had a record name in a tab, so the composition gate has no subject: N frame(s)
+judged, none named. Shoot a state whose page publishes a record name (see CtabRecord in
+harness/states/customers.mjs) or this gate has proved nothing" - unless the state declares `nameless` with its
+reason, which is how the erased-identity states pass without giving an erased person a name back
+(`states/privacy.mjs:76,144,202,232,260`; the selector list that made a named state reachable at
+`render.mjs:152-170`). The other direction is the tree's own history, recorded in the comment at
+`render.mjs:2560-2564`: before the check, the same run printed "0 mismatched across N frames, 0 of which carried
+a record name" and exited 0. **No test carries it.** `check:harness-parses` parses the modules; the proof is the
+gate's own refusal path, exercised only when a capture runs.
+
+**The verdict: half measured.** Reason: the refusal is real code and the states now publish a name, but neither
+direction is asserted by a test, so the only record that this gate once passed on an empty population is a
+comment.
+
+### 3. A check must not declare a run impossible
+
+**The question.** "Is this commit's API code certified, and if not, is its run late?" - the register row
+`check:api-gate-fresh`, reading `apps/api/scripts/gate_last_green.py`.
+
+**What it answered.** On `bfa27df`, at 07:42:53Z: "NOT TRIGGERED NO VERDICT IS POSSIBLE FOR THIS SHA: it changes
+no path the API gate measures (supabase/migrations/, apps/api/, Dockerfile.gate,
+.github/workflows/gate-image.yml), so no run of its own will ever exist - this is not a run that is late. And no
+ancestor could be named: 8 ancestor(s) within 400 commits carry the same apps/api tree and none of them has a
+record on the ref. That is red and not a pass: the API code this commit carries has no certificate of its own,
+and a tree nobody certified is not a green tree." It was false within a minute: run 52705239677, "API gate
+(container)", event `push`, was created for that same sha at 07:42:40Z - read from GitHub's API while writing
+this row (completed, conclusion failure: it ran). The cause is a distinction the check does not draw: a sha's
+own diff is not the push's file list, and GitHub decides on the whole push.
+
+**The proof, both directions.** None. `gate_last_green.py:447-453` still carries the sentence at `b71ccc4`, and no
+test asserts that a run which exists is never called impossible. The only evidence is the observation above: the
+run's own record from the API, against the reader's sentence.
+
+**The verdict: not measured.** Reason: the sentence is still in the tree. The row needs the distinction the
+reader cannot draw today - "no run found yet" is a question about the record and is answerable; "no run will
+ever exist" is a claim about GitHub's scheduling that this reader has no standing to make.
+
+### 4. A certificate is inherited only from a tree the gate measured
+
+**The question.** "May this commit carry an ancestor's certificate?" - `certified_ancestor_with_same_api`, reading
+the record on the `api-gate-record` ref.
+
+**What it answered.** "certified at <sha> on api-gate-record (...green.txt), and the apps/api tree is UNCHANGED
+since <sha> - both resolve to <tree>, compared as trees rather than inferred from which paths a commit touched."
+One tree compared, while `gate-image.yml` measures four - `supabase/migrations/**`, `apps/api/**`,
+`Dockerfile.gate` and its own workflow file - and a test inside the image walks the migrations. So a commit
+touching only `supabase/migrations` inherited a certificate for a migrations tree that certificate had never
+seen: no diff, no annotation, no red. Migrations are the thing that can destroy a pharmacy's data.
+
+**The proof, both directions.** `_measured_tree_ids` resolves the id of every entry in `MEASURED_PATHS` and the
+walk compares the tuple (`gate_last_green.py:198-231`), a path that does not resolve counting as "cannot answer"
+rather than as a match. `apps/api/tests/test_gate_carry_rule.py` asserts both directions on a real git repository
+built in a temp directory: a web-only commit leaves every measured tree identical, so it still inherits
+(`test_a_web_only_commit_carries_the_same_measured_trees`); a migrations-only commit differs, so it does not
+(`test_a_migrations_only_commit_does_not`); the workflow file alone differs, so it does not
+(`test_the_workflow_file_alone_also_breaks_the_carry`). The hole itself is reproduced in `21a5094`'s own record:
+with `MEASURED_PATHS` cut back to `("apps/api/",)` the migrations-only commit matches again.
+`apps/api/tests/test_api_gate_measured_paths.py` holds the reader's list equal to `gate-image.yml`'s push
+trigger paths, and `a9757a9` fixed the self-test's own fixture, which had built one of the four paths and gone
+red once the other three could not be compared.
+
+**The verdict: measured - by tests, not by a plant in a record.** Reason: a test asserts both directions; no
+release record has been seen to go red on this rule. That is a weaker claim than the five rows the release
+record carries, and it is written here rather than left to be inferred.
+
+### 5. The unbounded-subprocess rule cannot see shell, and reads a keyword rather than a deadline
+
+**The question.** "No subprocess in the API may run without a deadline" (`apps/api/tests/test_no_unbounded_subprocess.py`),
+asked of `apps/api/src` and `apps/api/tests` by AST.
+
+**What it answered.** "harness subprocess calls with no timeout: 0 [] (exempt by name: [...])", beside the
+constant's own note: "the harness carried 16 on 24 Dec 2026; all 16 are bounded now". Both are true about Python
+files under `apps/api` and both read as claims about the harness. Measured on this tree: 17 spawn calls in
+`apps/api/src` (16 with a `timeout` keyword, the seventeenth the exempt detached `pg_ctl start`), 71 in
+`apps/api/tests` (69 with a keyword, two exempt `Popen`s bounded at `child.wait`).
+
+**What it cannot see.** Two things, and neither is hypothetical. **Shell:** the population is two Python trees, so
+`tools/preflight/ci-local.sh`, `tools/preflight/qa-cluster.sh`, `tools/rehearsal-up.sh`, the drill scripts and the
+rig are outside it - and chunk 128 went red for the Python half of this rule on the same day five Windows runs
+hung on the shell half. **The keyword, not the deadline:** `_has_timeout` asks whether the call carries a keyword
+named `timeout`, so `subprocess.run(cmd, **opts)` with `opts = {'timeout': 60}` answers unbounded (measured:
+`_has_timeout` False), and `subprocess.run(cmd, timeout=None)` answers bounded (measured: True) while being no
+deadline at all. Today the tree carries no `**kwargs` spread and no `timeout=None` in a spawn call, so both are
+holes rather than defects.
+
+**The proof, both directions.** For the keyword form only: `test_the_scan_sees_a_timeout_far_below_the_call` (a
+`timeout` eighteen lines below the call is still the call's) and `test_the_scan_sees_an_unbounded_call` (no
+keyword means unbounded), plus the harness arm `test_unbounded_subprocesses_in_the_harness_only_fall` with
+`RECORDED_UNBOUNDED_IN_TESTS = 0`. Nothing tests the `**kwargs` form, nothing tests `timeout=None`, and nothing in
+this file reaches a shell script.
+
+**The verdict: half measured.** Reason: the Python half is measured and its two keyword forms are pinned in both
+directions; the shell half is not measured at all, and the two forms above are uncovered inside the half that is.
+
+### 6. The Arabic detector's word list was narrower than the language it judges
+
+**The question.** "Does this sentence use a form that cannot appear in correct MSA?" - `findRegisterHits` in
+`tools/design-rules/register.mjs`, over `apps/web/src/lib/i18n.ts`.
+
+**What it answered.** `[]` for «كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه، وبكام.» - four Egyptian forms in one
+sentence and no finding, because `WORD_MARKERS` carried the particles and the verb prefixes and none of the
+interrogatives. The gate printed "register: 30 sentence(s), all recorded" over a screen that asks its questions
+in Egyptian.
+
+**The proof, both directions - measured on this tree today.** With `['مين', ...]` removed from `WORD_MARKERS`,
+`check-register.mjs --self-test` prints "FAIL want=مين got=إيه / كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه،
+وبكام." and "self-test: 1 failing", exit 1; restored, "self-test: 21/21 pass", exit 0. The gate itself, with its
+ratchet, prints "register: 30 sentence(s), all recorded (30 in tools/design-rules/register.ratchet.json)". The
+widening added six markers - مين, إمتى, إيه, بكام, ليه, حاجة - each anchored on an Arabic letter class rather than
+`\b`, with the original sentence as a case that must fire and the MSA rewrites as cases that must not
+(`register.mjs:19-50,153-175`). Four sentences were rewritten and the ratchet did not move: 30 before, 30 after.
+
+**The verdict: measured.** Reason: the widened list is pinned in both directions by the self-test, and the proof
+lives in the same file as the list, so the list cannot silently narrow again.
+
+### 7. The reader that stopped at a `+`
+
+**The question.** "Is the Arabic value of this key in the MSA register?" - `arabicStrings` in
+`tools/design-rules/check-register.mjs`, one literal at a time.
+
+**What it answered.** Nothing for `audit.chain_seals_missing_desc`, which is written as two concatenated literals:
+the reader matched the first and stopped, so the Egyptian second half («... فالأختام ما اتحققتش. ده مش «صفر
+مشاكل»، ده فحص ما اتعملش.») was outside its sample. The gate printed "register: 30 sentence(s), all recorded" over
+a sentence half of which was colloquial. The copy register (`check-copy-register.mjs`) caught it, because it reads
+the rendered string; the MSA gate could not, because it read the source.
+
+**The proof, both directions - reproduced on this tree today.** With the joined literal split back into two and
+the second half Egyptian, the gate prints "register: NEW sentences in a non-MSA register (1) /
+apps/web/src/lib/i18n.ts:123 audit.chain_seals_missing_desc / markers: ده, مش" and exits 1. With the same split
+and the continuation loop removed - the reader as it was - it prints "register: 30 sentence(s), all recorded" and
+exits 0: the blindness, reproduced. With the sentence joined in MSA it exits 0. The reader now follows `+` into
+the next literal and advances `lastIndex` past it, so a value split across lines is read as one sentence and its
+key cannot be counted twice (`check-register.mjs:53-80`); the sentence is one MSA literal at `i18n.ts:121-123`,
+and the copy register's own ratchet was lowered from 62 to 21 in the same commit rather than raised.
+
+**The verdict: measured.** Reason: both directions were reproduced on this tree while writing this row, and the
+second lens - a gate that reads the rendered string - is what makes the first one's blindness visible at all.
+
+### What was already written elsewhere, and is not repeated here
+
+Row 4's proofs are `apps/api/tests/test_gate_carry_rule.py` and `test_api_gate_measured_paths.py`; row 5's note is
+the docstring, comment and constant in `test_no_unbounded_subprocess.py`; row 6's is the comment in `register.mjs`
+beside the six markers plus its twenty-one self-test cases; row 7's is the commit message of `2d9f729`. Rows 1, 2
+and 3 had nothing anywhere: no document, no comment and no test named them. None of the seven was a row in this
+register before this commit.

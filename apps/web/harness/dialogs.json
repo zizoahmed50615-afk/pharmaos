@@ -128,9 +128,9 @@
   {
    "name": "privacy/erase",
    "page": "privacy",
-   "open": "[data-privacy-erase-button]",
-   "state": "router=1&id=cus-harness-0007&tab=erasure&click=%23privacy-confirm-box",
-   "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens - and its trigger is disabled until the pharmacist ticks that they read what survives, so the state ticks the box first and then presses the button.",
+   "open": "[\"#privacy-confirm-box\",\"[data-privacy-erase-button]\"]",
+   "state": "router=1&id=cus-harness-0007&tab=erasure",
+   "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens. Two steps, not a click chain: the trigger is disabled until the pharmacist ticks that they read what survives, so the row ticks the box and then presses - a parallel click= chain ran on its own timer and set data-open-missing before the card had rendered, which is how this row first read NOT RUN.",
    "panel": "هل تمسح هوية"
   }
  ]

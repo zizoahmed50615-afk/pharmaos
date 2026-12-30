@@ -293,7 +293,9 @@ export const privacyStates = {
       // Matching the dictionary's words would pin copy the product owns (check:state-copy-literals).
       const alerts = Array.from(document.querySelectorAll('[role="alert"]'));
       const alerted = alerts.length > 0;
-      const retry = alerts.some((a) => a.querySelector('button') !== null);
+      // the retry sits beside the band, not inside it: the alert is the sentence, the button is the
+      // cure. So look one level up, in the box that holds both.
+      const retry = alerts.some((a) => a.parentElement && a.parentElement.querySelector('button'));
       const saidNothing = !!document.querySelector('[data-privacy-held-none]');
       // the rest of the screen is still up: the consents and the retention table did not fail
       const consents = document.querySelectorAll('[data-privacy-consent]').length;

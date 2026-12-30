@@ -1294,6 +1294,20 @@ print(
 )
 PYEOF
 )
+# A FAILED PRE-CHECK ENDS THE RUN BEFORE ANY CHUNK SENTENCE IS PRINTED, AND THAT IS THE FIX FOR A RECORD
+# THAT CONTRADICTED ITSELF. On 5e2ef4d9 (run 52641915592, 30 Dec 2026) the closing block printed
+# "208 green, 16 red, ..., 225 of 225 chunks with a result" AND "the run is INCOMPLETE - a pre-check failed
+# before any chunk ran ... nothing is recorded". Both cannot be true of one run, and the first was the more
+# misleading of the two: those 225 chunks were the state file's, measured by an earlier attempt of the same
+# tree, and this attempt measured none of them. A reader had no way to tell which sentence described the run
+# in front of them - the same defect as "red: none" printed under "10 red", one column over.
+#
+# The pre-checks are not chunks, so the state file cannot speak for them, and the counts cannot be trusted
+# to mean "this run". So they are not printed at all when a pre-check failed: one state, one sentence.
+if [ "${LINT_DEFS_OK:-1}" != 1 ] || [ "${HARNESS_CONTRACT_OK:-1}" != 1 ]; then
+  echo "api gate: NOTHING WAS MEASURED BY THIS RUN - a pre-check failed (see the FAIL above), so no chunk verdict from this attempt would be trustworthy and nothing is recorded. The state file keeps what earlier attempts of this tree measured, and those counts are not this run's measurement."
+  exit 1
+fi
 echo "api gate: $(echo "$SUMMARY" | head -1)"
 # THE REST OF THE SUMMARY IS PRINTED, NOT JUST THE COUNT. Everything under the first line - the
 # exclusions, the chunks measured outside the sweep, each slow chunk's cost, the run's own tail and
@@ -1308,13 +1322,9 @@ echo "$SUMMARY" | sed '$d' | tail -n +2 | sed 's/^/  /'
 if ! echo "$SUMMARY" | grep -qx 'COMPLETE'; then
   echo "api gate: the run is INCOMPLETE (see the lines above for which chunks are missing or red)"
 fi
-# The pre-checks are not chunks, so the state file cannot speak for them. A stale harness
-# contract prints FAIL above and would otherwise leave the run COMPLETE and record the commit as
-# green - a check that reports without failing, which is the exact defect this gate exists for.
-if [ "${LINT_DEFS_OK:-1}" != 1 ] || [ "${HARNESS_CONTRACT_OK:-1}" != 1 ]; then
-  echo "api gate: INCOMPLETE - a pre-check failed before any chunk ran (see the FAIL above); nothing is recorded"
-  exit 1
-fi
+# The pre-checks are decided above, before the counts are printed: a stale harness contract prints FAIL and
+# would otherwise leave the run COMPLETE and record the commit as green - a check that reports without
+# failing, which is the exact defect this gate exists for.
 if [ "$index" -eq 0 ]; then
   echo "api gate: nothing was selected, so there is nothing to call complete; a run of zero chunks is not a proof"
   exit 1

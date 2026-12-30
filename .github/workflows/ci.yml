@@ -880,17 +880,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # THE REF THE READER READS, NAMED HERE SO THE MESSAGE ABOUT A MISSING ONE CAN NAME IT.
+          RECORD_REF: api-gate-record
         run: |
           # THE RUNNER RUNS THIS WITH `bash -e`, SO `set -uo pipefail` IS NOT THE WHOLE STORY. On 30 Dec
           # 2026 this job died 0.2s after it started on the landing commit c65ab89 (run 52647466863, job
           # 162924225538) with no output and exit 1, while the sweep of that sha was still running
           # (52647466943): `bash -e` killed the step on the first `gate_last_green.py` that answered "not
-          # green", which is the answer this loop exists to wait out. The `status=$?` below never ran. A
-          # wait loop that dies on the first non-green reading is a job that can only pass on a tree that
-          # did not need it.
+          # green", which is the answer this loop exists to wait out. The `status=$?` never ran. A wait loop
+          # that dies on the first non-green reading is a job that can only pass on a tree that did not need it.
           set +e
           set -uo pipefail
           deadline=$(( $(date +%s) + 3300 ))
+          # FOUR ANSWERS, FOUR SENTENCES, BECAUSE THREE OF THEM USED TO READ AS ONE RED. The reader distinguishes
+          # them and this job quotes the distinction instead of flattening it:
+          #   RED, record unreadable  - the ref is missing from the clone. AN EMERGENCY about the record.
+          #   RED, measured and failed - the certificate exists and says the tree is not green. Work to do.
+          #   NOT TRIGGERED            - no verdict names this sha or an ancestor. A WAIT if a sweep is in flight,
+          #                              NOT MEASURED if nothing is measuring it.
+          # Measured 30 Dec 2026: c65ab89 was reported as a certificate failure when its sweep had not finished -
+          # the "wait" case wearing the "emergency" case's sentence.
           while :; do
             status=0
             python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1 || status=$?
@@ -899,20 +908,47 @@ jobs:
               echo "the API gate's certificate covers ${JUDGED_SHA}: the tree has been measured"
               exit 0
             fi
-            # IS A SWEEP OF THIS COMMIT STILL RUNNING? Asked of the API rather than guessed from the clock.
-            inflight=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/gate-image.yml/runs?head_sha=${JUDGED_SHA}&per_page=20" \
-              --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/dev/null || echo "?")
+            first="$(head -1 /tmp/verdict.txt)"
+            case "$first" in
+              *"is not in this clone"*)
+                cat /tmp/verdict.txt
+                echo "::error title=the record is unreadable::${RECORD_REF} is missing from this clone, so NO certificate can be read at all. This is not 'this sha has not been measured' - it is the record itself, and it is the emergency the two used to look alike in."
+                exit 1
+                ;;
+              RED*)
+                cat /tmp/verdict.txt
+                echo "::error title=the certificate is red::a certificate naming ${JUDGED_SHA} or an ancestor exists and the tree it covers is not green. That is a result, not a missing record and not a wait."
+                exit 1
+                ;;
+            esac
+            # IS A SWEEP OF THIS COMMIT STILL RUNNING? Asked of the API rather than guessed from the clock, and ASKED
+            # AGAIN rather than guessed when the API cannot answer: `2>/dev/null || echo "?"` turned a failed question
+            # into "still in flight" and waited 55 minutes on a fact nobody had.
+            inflight=""
+            for attempt in 1 2 3; do
+              if inflight=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/gate-image.yml/runs?head_sha=${JUDGED_SHA}&per_page=20" \
+                --jq '[.workflow_runs[] | select(.status != "completed")] | length' 2>/tmp/inflight.err); then
+                break
+              fi
+              inflight=""
+              sleep 5
+            done
+            if [ -z "$inflight" ]; then
+              cat /tmp/verdict.txt
+              echo "::error title=could not ask::GitHub could not be asked whether a sweep of ${JUDGED_SHA} is in flight, so this job cannot tell a wait from a tree nobody measured. Not guessing: $(tail -1 /tmp/inflight.err 2>/dev/null)"
+              exit 1
+            fi
             if [ "$inflight" = "0" ]; then
               cat /tmp/verdict.txt
-              echo "::error title=API gate::no completed certificate covers ${JUDGED_SHA} and no sweep of it is in flight - this tree has not been measured, and a merge here would land it unmeasured"
+              echo "::error title=not measured, and nothing is measuring it::no certificate names ${JUDGED_SHA} or an ancestor, and no sweep of it is in flight - this tree has not been measured, and a merge here would land it unmeasured. The record itself is readable, so this is not a lost certificate."
               exit 1
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
               cat /tmp/verdict.txt
-              echo "::error title=API gate::waited 55 minutes for a certificate on ${JUDGED_SHA} and none arrived (sweeps still in flight: ${inflight})"
+              echo "::error title=the wait ran out::waited 55 minutes for a certificate on ${JUDGED_SHA} and none arrived while ${inflight} sweep(s) of it were still in flight. A wait that ran out, not a lost certificate."
               exit 1
             fi
-            echo "no certificate yet - $(head -1 /tmp/verdict.txt)"
+            echo "no certificate yet - ${first}"
             echo "sweeps of ${JUDGED_SHA} still in flight: ${inflight}; waiting 60s"
             sleep 60
           done

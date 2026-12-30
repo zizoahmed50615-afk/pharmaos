@@ -3215,8 +3215,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.side_capital_detail':
       'رأس مال الفرع في يوم التشغيل. يُعتمد فقط إذا ساوى مجموع النقد والمخزون وحساب العملاء، ناقصًا حساب الموردين.',
     'opening.section_parties': 'حساب العملاء والموردين',
-    'opening.section_parties_desc':
-      'طرفان عليهما دين: اعتماد أي منهما يُدخل قيود افتتاح في دفتره.',
+    'opening.section_parties_desc': 'طرفان عليهما دين: اعتماد أي منهما يُدخل قيود افتتاح في دفتره.',
     'opening.section_operational': 'أرقام الفرع: النقد والمخزون ورأس المال',
     'opening.section_operational_desc':
       'أرقام الفرع عن نفسه: تُسجَّل كبيانات تشغيلية وتُعتمد هنا، ولا تدخل في قيود الحسابات.',

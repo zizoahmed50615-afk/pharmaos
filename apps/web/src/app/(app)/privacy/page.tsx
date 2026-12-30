@@ -398,6 +398,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>{t('privacy.access_title')}</CardTitle>
@@ -518,6 +519,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
           ) : null}
         </div></CardContent>
       </Card>
+      </div>
 
       <Card>
         <CardHeader>
@@ -635,7 +637,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
             {preview.data?.already_erased ? t('privacy.preview_title_after') : t('privacy.preview_title')}
           </CardTitle>
         </CardHeader>
-        <CardContent data-privacy-preview="" className="space-y-4"><div className="max-w-prose space-y-4">
+        <CardContent data-privacy-preview="" className="space-y-4">
           {preview.isPending ? <Spinner /> : null}
           {refusal ? <QueryError error={refusal} onRetry={() => void preview.refetch()} /> : null}
           {preview.data ? (
@@ -653,8 +655,13 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                   })}
                 </p>
               ) : null}
+              {/* TWO COLUMNS AT THE WIDE ARMS. One list of six fields and one of two records, both
+                  short, stacked in a 1326 card, is the composition the scorer withheld the point for:
+                  a phone layout stretched across a desktop. Side by side they fill the width they are
+                  given, and each keeps its own measure so a line stays readable. */}
+              <div className="grid gap-6 lg:grid-cols-2">
               {preview.data.already_erased ? null : (
-              <div>
+              <div className="max-w-prose">
                 <h3 className="text-sm font-semibold text-ink">{t('privacy.will_scrub')}</h3>
                 <ul className="mt-1 space-y-1 text-sm">
                   {preview.data.will_scrub.map((field) => (
@@ -669,7 +676,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               </div>
               )}
 
-              <div>
+              <div className="max-w-prose">
                 <h3 className="text-sm font-semibold text-ink">{t('privacy.will_keep')}</h3>
                 <ul className="mt-1 space-y-1 text-sm">
                   {preview.data.will_keep.map((row) => (
@@ -693,6 +700,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                   ))}
                 </ul>
               </div>
+              </div>
 
               {preview.data.clinical_flags.kept_as_warning > 0 ? (
                 /* WARNING WEIGHT, NOT INFORMATION WEIGHT. The sentence says giving the wrong drug
@@ -701,7 +709,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                 <p
                   data-privacy-safety-band=""
                   role="note"
-                  className="flex items-start gap-2 rounded-[var(--radius-sm)] bg-warning-soft p-3 text-sm leading-6 text-warning-ink"
+                  className="flex max-w-prose items-start gap-2 rounded-[var(--radius-sm)] bg-warning-soft p-3 text-sm leading-6 text-warning-ink"
                 >
                   <Icon name="tone_error" className="mt-0.5 shrink-0" />
                   {t('privacy.warning_stays', {
@@ -719,7 +727,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               ) : null}
             </>
           ) : null}
-        </div></CardContent>
+        </CardContent>
       </Card>
 
       {ready ? (

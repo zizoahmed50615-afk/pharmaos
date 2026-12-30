@@ -92,6 +92,17 @@ def test_the_sale_gate_refusals_say_why_on_the_wire(code: str, sentence: str) ->
             "There is no consent on file for this purpose to withdraw.",
         ),
         (
+            ErrorCode.DEVICE_DISK_UNENCRYPTED,
+            "This device's disk is not encrypted, so a sale cannot be recorded on it. Reading, "
+            "exporting and backups still work; encrypt the disk, or use the owner's documented "
+            "exception for this device.",
+        ),
+        (
+            ErrorCode.ERASURE_NEEDS_CROSS_BRANCH_AUTHORITY,
+            "This person is a customer of more than one branch, so erasing them needs the owner's "
+            "authority. Ask the owner to perform the erasure.",
+        ),
+        (
             ErrorCode.NOTICE_VERSION_UNKNOWN,
             "That privacy notice version is not known here. Update the app, then record the "
             "consent again.",

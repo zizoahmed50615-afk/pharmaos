@@ -322,6 +322,19 @@ class ErrorCode:
 # Fallback messages in English (the neutral request-language fallback; the
 # frontend translates codes via i18n — ar is the default locale there).
 _FALLBACK_MESSAGES: dict[str, str] = {
+    # THE TWO PRIVACY REFUSALS THE SCREENS RAISE (plan 4.9 and 4.12, 30 Dec 2026). The web had both
+    # sentences in Arabic, so the screen read fine while every other client - the mobile build, a
+    # release-prep script, an installer log, the person answering a support call - read "Unexpected
+    # error." A refusal a pharmacist can meet from a screen belongs here, not on an allowlist.
+    ErrorCode.DEVICE_DISK_UNENCRYPTED: (
+        "This device's disk is not encrypted, so a sale cannot be recorded on it. Reading, "
+        "exporting and backups still work; encrypt the disk, or use the owner's documented "
+        "exception for this device."
+    ),
+    ErrorCode.ERASURE_NEEDS_CROSS_BRANCH_AUTHORITY: (
+        "This person is a customer of more than one branch, so erasing them needs the owner's "
+        "authority. Ask the owner to perform the erasure."
+    ),
     # THREE CODES HAD NO SENTENCE ON THE WIRE, and the web hid it: the screen translates the CODE,
     # so these looked fine in Arabic and read "Unexpected error." in the mobile client, in a
     # release-prep script, in an installer log, and to whoever answers the support call. The role

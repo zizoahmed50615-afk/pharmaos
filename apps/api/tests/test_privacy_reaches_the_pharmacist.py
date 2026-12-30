@@ -17,7 +17,6 @@ tests/test_customer_profile.py::test_the_erasure_keeps_the_allergy_as_a_warning_
 4.1 (the two screens) and 4.15 (the Arabic notice) are not API tests and are not here.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -45,6 +44,7 @@ from pharmaos_api.services import (
     privacy_service,
     sales_service,
 )
+from pharmaos_api.timeutil import pharmacy_today
 from tests import scenario_support as scenario
 from tests.drawer_support import open_drawer
 
@@ -427,7 +427,7 @@ async def test_a_prescription_reference_carries_a_random_check_group(
             customer_id=None,
             doctor_name="د. سامي",
             doctor_license_no=None,
-            prescription_date=dt.date.today(),
+            prescription_date=pharmacy_today(),
             notes=None,
             items=[
                 prescription_service.NewPrescriptionItem(
@@ -488,7 +488,7 @@ async def test_the_till_lookup_is_limited_and_a_hit_is_audited(
         customer_id=None,
         doctor_name="د. سامي",
         doctor_license_no=None,
-        prescription_date=dt.date.today(),
+        prescription_date=pharmacy_today(),
         notes=None,
         items=[
             prescription_service.NewPrescriptionItem(

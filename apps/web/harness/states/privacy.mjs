@@ -289,10 +289,11 @@ export const privacyStates = {
     error: '/api/v1/subjects/cus-harness-0007/erasure/preview',
     assert: `(() => {
       const text = document.body.innerText;
-      const retry = Array.from(document.querySelectorAll('button')).some((b) =>
-        (b.textContent || '').includes('إعادة المحاولة'),
-      );
-      const alerted = !!document.querySelector('[role="alert"]');
+      // BY ROLE, NOT BY SENTENCE: the error band is an alert and the retry is the button inside it.
+      // Matching the dictionary's words would pin copy the product owns (check:state-copy-literals).
+      const alert = document.querySelector('[role="alert"]');
+      const alerted = !!alert;
+      const retry = alert ? alert.querySelectorAll('button').length > 0 : false;
       const saidNothing = !!document.querySelector('[data-privacy-held-none]');
       // the rest of the screen is still up: the consents and the retention table did not fail
       const consents = document.querySelectorAll('[data-privacy-consent]').length;

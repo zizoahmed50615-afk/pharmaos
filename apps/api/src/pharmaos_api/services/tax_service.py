@@ -150,13 +150,32 @@ class VatTotals:
         return "other"
 
 
-_SALES_BY_RATE = """
+# TWO STATEMENTS, NOT ONE WITH A HOLE IN IT (30 Dec 2026). This was a single literal with a
+# `{scope}` placeholder filled by `.format()`, and the scope it filled was itself built from
+# literals - so nothing was injected and the query was safe. But a scan cannot tell a literal
+# fragment from a runtime value, and the rule it enforces ("runtime values reach SQL only as
+# bound params") is worth more than this query's brevity: the shape that is safe by inspection is
+# the shape that stays safe when someone later puts a column name in that hole. The two scopes are
+# written out, and the caller picks one by name.
+_SALES_BY_RATE_BY_INVOICE = """
 SELECT ii.tax_rate,
        COALESCE(SUM(ii.line_total - ii.tax_amount), 0) AS net,
        COALESCE(SUM(ii.tax_amount), 0) AS vat
 FROM invoice_items ii
 JOIN invoices i ON i.id = ii.invoice_id
-WHERE {scope}
+WHERE i.branch_id = :b AND i.id = :i AND NOT i.is_deleted AND NOT ii.is_deleted
+GROUP BY ii.tax_rate
+ORDER BY ii.tax_rate
+"""
+
+_SALES_BY_RATE_BY_RANGE = """
+SELECT ii.tax_rate,
+       COALESCE(SUM(ii.line_total - ii.tax_amount), 0) AS net,
+       COALESCE(SUM(ii.tax_amount), 0) AS vat
+FROM invoice_items ii
+JOIN invoices i ON i.id = ii.invoice_id
+WHERE i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'
+  AND NOT ii.is_deleted AND i.business_day BETWEEN :f AND :t
 GROUP BY ii.tax_rate
 ORDER BY ii.tax_rate
 """
@@ -202,18 +221,15 @@ async def vat_totals(
     shift it was rung up in, and that is the day the report filed it under.
     """
     if invoice_id is not None:
-        scope = "i.branch_id = :b AND i.id = :i AND NOT i.is_deleted AND NOT ii.is_deleted"
+        sales_statement = _SALES_BY_RATE_BY_INVOICE
         params: dict[str, object] = {"b": branch_id, "i": invoice_id}
     elif date_from is not None and date_to is not None:
-        scope = (
-            "i.branch_id = :b AND NOT i.is_deleted AND i.status = 'completed'"
-            " AND NOT ii.is_deleted AND i.business_day BETWEEN :f AND :t"
-        )
+        sales_statement = _SALES_BY_RATE_BY_RANGE
         params = {"b": branch_id, "f": date_from, "t": date_to}
     else:
         raise ValueError("vat_totals needs an invoice_id or a date range")
 
-    sales_rows = (await session.execute(text(_SALES_BY_RATE.format(scope=scope)), params)).all()
+    sales_rows = (await session.execute(text(sales_statement), params)).all()
     sales_by_rate = {
         Decimal(str(r[0])): (Decimal(str(r[1])), Decimal(str(r[2]))) for r in sales_rows
     }

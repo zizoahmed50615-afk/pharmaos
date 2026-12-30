@@ -129,13 +129,46 @@ def start_api() -> None:
     raise SystemExit(f"the API did not come up on {API}; see /tmp/dev-seed-api.log")
 
 
-def login(username: str, password: str) -> dict[str, str]:
-    r = httpx.post(f"{API}/api/v1/auth/login", json={"username": username, "password": password})
-    r.raise_for_status()
-    return {
-        "access": r.cookies.get("pharmaos_access", ""),
-        "csrf": r.cookies.get("pharmaos_csrf", ""),
-    }
+def paced_login(username: str, password: str) -> httpx.Response:
+    """POST /auth/login, waiting first if this run is about to spend more than the limiter allows.
+
+    The limiter counts successes, so "one attempt per account" is not the budget: the budget is
+    five per minute and a re-run needs one per account plus whatever a candidate list spends. One
+    slot is left unused so the next call in the same window cannot be the one refused.
+    """
+    while True:
+        now = time.time()
+        while _LOGIN_SLOTS and now - _LOGIN_SLOTS[0] >= LOGIN_WINDOW_SECONDS:
+            _LOGIN_SLOTS.pop(0)
+        if len(_LOGIN_SLOTS) < LOGIN_LIMIT - 1:
+            break
+        wait = LOGIN_WINDOW_SECONDS - (now - _LOGIN_SLOTS[0]) + 0.5
+        print(
+            f"login limiter: {len(_LOGIN_SLOTS)} attempt(s) inside "
+            f"{LOGIN_WINDOW_SECONDS:.0f}s, waiting {wait:.1f}s"
+        )
+        time.sleep(wait)
+    # A 429 IS STILL POSSIBLE, because another process on this box shares the bucket: wait the
+    # window out once rather than dying with the seed half done. Twice, then it is a real refusal.
+    for attempt in range(3):
+        _LOGIN_SLOTS.append(time.time())
+        LOGIN_LOG.write_text(json.dumps(_LOGIN_SLOTS))
+        r = httpx.post(
+            f"{API}/api/v1/auth/login", json={"username": username, "password": password}
+        )
+        if r.status_code != 429:
+            return r
+        print(
+            f"login limiter: 429 for {username}, waiting {LOGIN_WINDOW_SECONDS:.0f}s "
+            f"(attempt {attempt + 1})"
+        )
+        time.sleep(LOGIN_WINDOW_SECONDS + 1)
+        _LOGIN_SLOTS.clear()
+    return r
+
+
+def save_known_passwords() -> None:
+    STATE_PATH.write_text(json.dumps(KNOWN_PASSWORDS))
 
 
 # THE PASSWORD A ROLE ENDS UP WITH, AFTER THE CHANGE THE PRODUCT MAKES IT MAKE. An administrator-set
@@ -144,41 +177,79 @@ def login(username: str, password: str) -> dict[str, str]:
 # the three role users, every login succeeded, and every later call was refused, so the shoot
 # at the seed and the procedure in docs/dev/stores-rig.md did not mention it.
 ROLE_PASSWORD_FINAL = os.environ.get("DEV_ROLE_PASSWORD_FINAL", ROLE_PASSWORD + "-own")
-KNOWN_PASSWORDS: dict[str, str] = {}
+# DETERMINISTIC, NEVER A TIMESTAMP. A candidate list is only re-runnable if every candidate is
+# computable from the tree: an earlier version wrote ROLE_PASSWORD_FINAL-<epoch> when the account
+# was already on ROLE_PASSWORD_FINAL, and no later run could compute that string - which is how two
+# accounts in a QA database were left unreachable. The second final is a fixed suffix instead.
+FINAL_PASSWORDS = (ROLE_PASSWORD_FINAL, ROLE_PASSWORD_FINAL + "-2")
+
+# THE PRODUCT'S LOGIN LIMITER, read out of apps/api/src/pharmaos_api/middleware.py on 31 Dec 2026:
+# LoginRateLimitMiddleware allows `login_rate_limit_per_minute` (default 5, config.py:300) POSTs to
+# /api/v1/auth/login inside a 60-second sliding window per bucket, and it spends a slot on EVERY
+# attempt that reaches the route - a successful sign-in costs one exactly like a wrong password.
+# Four accounts plus one retry each is seven, so the fourth account is answered 429 "Too many login
+# attempts" although nothing was ever guessed wrong there. The rig paces itself under the limit
+# instead of racing it; DEV_LOGIN_LIMIT exists so the pacing can be proved with a smaller limit.
+LOGIN_LIMIT = int(os.environ.get("DEV_LOGIN_LIMIT", "5"))
+LOGIN_WINDOW_SECONDS = 60.0
+# THE ATTEMPTS ARE REMEMBERED ACROSS RUNS, because the limiter's window is the server's, not this
+# process's: a second run four seconds after the first arrives with the first run's attempts still
+# inside the minute, and a pacer that counted only its own calls was answered 429 on the first user.
+# Wall-clock seconds, not monotonic ones: monotonic does not survive the process.
+LOGIN_LOG = Path(os.environ.get("DEV_LOGIN_LOG", "/tmp/rig-logins.json"))
+_LOGIN_SLOTS: list[float] = (
+    [float(t) for t in json.loads(LOGIN_LOG.read_text())] if LOGIN_LOG.exists() else []
+)
+
+# THE PASSWORD EACH ACCOUNT WAS LAST LEFT ON, so a re-run spends ONE login per user instead of
+# guessing: a guess is not free, it is a slot out of five. Lost with the sandbox like everything
+# else here, which is why the flag is still read from the product rather than remembered.
+STATE_PATH = Path(os.environ.get("DEV_RIG_STATE", "/tmp/rig-state.json"))
+KNOWN_PASSWORDS: dict[str, str] = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
 
 
 def login_ready(username: str, admin_password: str) -> dict[str, str]:
-    """Log in, complete the first-login change if the product demands one, return the live session.
+    """Log in, complete the first-login change while the product owes one, return the session.
 
-    Idempotent: a re-run finds the account already on its own password, logs in with that, and the
-    probe finds nothing to change. That is what makes this rig re-runnable instead of one-shot.
+    Idempotent because the FLAG IS READ, not probed: the sign-in answer carries
+    `password_change_required` and /auth/me answers the same field while the flag is set, so a
+    re-run logs in, reads false, and changes nothing. An earlier version of this sentence said a
+    re-run "finds the account already on its own password, logs in with that, and the probe finds
+    nothing to change", and that was false in the direction that matters: the change call always
+    changes, and it refuses a new password equal to the current one, so an unconditional call
+    moved the account to ROLE_PASSWORD_FINAL-<timestamp> and the run after that could not guess it.
     """
-    # THE PASSWORD THIS RIG LAST SET GOES FIRST: every wrong guess spends the product's login
-    # throttle, and a re-run that tried three candidates per user hit 429 before the last role.
-    candidates = [KNOWN_PASSWORDS.get(username, ""), ROLE_PASSWORD_FINAL, admin_password]
-    for password in [c for c in candidates if c]:
-        r = httpx.post(
-            f"{API}/api/v1/auth/login", json={"username": username, "password": password}
-        )
+    # THE PASSWORD THIS RIG LAST LEFT THE ACCOUNT ON GOES FIRST: a wrong guess is not free, it is
+    # one slot out of five per minute, and a re-run that tried three candidates per user was
+    # answered 429 before the last role.
+    candidates = [KNOWN_PASSWORDS.get(username, ""), admin_password, ROLE_PASSWORD_FINAL]
+    password = ""
+    r: httpx.Response | None = None
+    for candidate in [c for c in candidates if c]:
+        password = candidate
+        r = paced_login(username, password)
         if r.status_code == 200:
             KNOWN_PASSWORDS[username] = password
+            save_known_passwords()
             break
+    if r is None:
+        raise SystemExit(f"no candidate password to try for {username}")
     r.raise_for_status()
     session = {
         "access": r.cookies.get("pharmaos_access", ""),
         "csrf": r.cookies.get("pharmaos_csrf", ""),
     }
-    # /auth/me IS ALLOWED WHILE THE FLAG IS SET: it is the route the forced-change screen calls,
-    # so probing it says nothing. Measured 31 Dec 2026: the owner logged in, /me answered 200, this
-    # function returned early, and every real call after it was refused E-AUTH-007. The change is
-    # therefore ATTEMPTED, not probed: 2xx means it was needed and is done, a refusal that is not
-    # E-AUTH-007 means there was nothing to change.
-    # A PARTIAL EARLIER RUN LEAVES THE FLAG SET WITH THE FINAL PASSWORD ALREADY IN PLACE, so the
-    # password must differ from the current one every time: the product refuses a change to the
-    # string, and a rig that assumed otherwise looped on E-AUTH-007.
-    new_password = ROLE_PASSWORD_FINAL
-    if new_password == password:
-        new_password = f"{ROLE_PASSWORD_FINAL}-{int(time.time()) % 100000}"
+    if not password_change_required(r, session):
+        print(f"user {username}: no first-login change owed")
+        return session
+    # THE FLAG SAYS ONE IS OWED, so the account is still on an administrator-set password and the
+    # new one differs by construction. The guard stays because the endpoint refuses a change to the
+    # string that is already there (422 "The new password must be different from the current one").
+    # There is no half-finished state to defend against: auth_service.change_password writes the
+    # hash and clears the flag in one unit on one session, so "flag set, final password in place"
+    # is not a state this rig can be resumed into - an earlier version of this comment claimed it
+    # was, and the claim sent a later run looking for a password that never existed.
+    new_password = FINAL_PASSWORDS[1] if password == FINAL_PASSWORDS[0] else FINAL_PASSWORDS[0]
     changed = httpx.post(
         f"{API}/api/v1/auth/password/change",
         headers=cookies(session),
@@ -186,17 +257,36 @@ def login_ready(username: str, admin_password: str) -> dict[str, str]:
     )
     if changed.status_code == 200:
         KNOWN_PASSWORDS[username] = new_password
+        save_known_passwords()
         print(f"user {username}: first-login password changed to its own")
         return {
             "access": changed.cookies.get("pharmaos_access", ""),
             "csrf": changed.cookies.get("pharmaos_csrf", ""),
         }
     body = changed.json() if changed.content else {}
-    code = body.get("error", {}).get("code")
-    if code == "E-AUTH-007":
-        changed.raise_for_status()
-    print(f"user {username}: no first-login change needed ({changed.status_code} {code})")
-    return session
+    code = (body.get("error") or {}).get("code")
+    raise SystemExit(
+        f"user {username}: the change was owed and was refused "
+        f"({changed.status_code} {code}: {changed.text[:160]})"
+    )
+
+
+def password_change_required(login_response: httpx.Response, session: dict[str, str]) -> bool:
+    """Whether the product still wants a first-login change, taken from the flag itself.
+
+    The sign-in answer already carries it (`data.user.password_change_required`), so the common
+    path costs no second request. /auth/me answers the same field and is one of the three routes
+    still allowed while the flag is set, so it is the fallback - never a status code, which is the
+    mistake that made the owner's 200 read as "nothing to do" while every other route said 403.
+    """
+    body = login_response.json() if login_response.content else {}
+    flag = ((body.get("data") or {}).get("user") or {}).get("password_change_required")
+    if flag is None:
+        me = httpx.get(f"{API}/api/v1/auth/me", headers=cookies(session))
+        me.raise_for_status()
+        me_body = me.json() if me.content else {}
+        flag = ((me_body.get("data") or {}).get("user") or {}).get("password_change_required")
+    return bool(flag)
 
 
 def cookies(session: dict[str, str]) -> dict[str, str]:

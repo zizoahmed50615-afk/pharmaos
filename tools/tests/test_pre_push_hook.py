@@ -29,7 +29,6 @@ import os
 import shutil
 import stat
 import subprocess
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -47,9 +46,7 @@ def _repo(tmp_path: Path, *, node_modules: bool, stage_exit: int) -> Path:
 
     stub = root / "tools" / "preflight" / "pre-push.sh"
     stub.write_text(
-        "#!/usr/bin/env bash\n"
-        'echo "STUB stage: $2"\n'
-        f"exit {stage_exit}\n",
+        "#!/usr/bin/env bash\n" 'echo "STUB stage: $2"\n' f"exit {stage_exit}\n",
         encoding="utf-8",
     )
     stub.chmod(stub.stat().st_mode | stat.S_IEXEC)
@@ -62,7 +59,20 @@ def _repo(tmp_path: Path, *, node_modules: bool, stage_exit: int) -> Path:
 # WHAT A RUNNER HAS, AND WHAT IT DOES NOT. The hook itself needs a shell, git and tail; it must NOT be
 # able to find node, pnpm, python3, ruff or black, because that absence is the state under test. So PATH
 # is a directory of symlinks to the shell tools and to nothing else.
-_SHELL_TOOLS = ("sh", "bash", "git", "tail", "grep", "sed", "cat", "cut", "head", "wc", "sort", "env")
+_SHELL_TOOLS = (
+    "sh",
+    "bash",
+    "git",
+    "tail",
+    "grep",
+    "sed",
+    "cat",
+    "cut",
+    "head",
+    "wc",
+    "sort",
+    "env",
+)
 
 
 def _runner_path(root: Path) -> str:
@@ -84,7 +94,11 @@ def _run_hook(root: Path, *, runner: bool = False) -> subprocess.CompletedProces
     an absence - and it must not find this machine's own interpreters and conclude the tools are there.
     `runner=True` sets the two variables GitHub sets and nothing else, which is what the skip is keyed on.
     """
-    env = {k: v for k, v in os.environ.items() if k not in {"PHARMAOS_PYTHON", "HOME", "CI", "GITHUB_ACTIONS"}}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"PHARMAOS_PYTHON", "HOME", "CI", "GITHUB_ACTIONS"}
+    }
     env["PATH"] = _runner_path(root)
     env["HOME"] = str(root)
     if runner:
@@ -117,8 +131,14 @@ def test_no_node_modules_without_a_runner_is_refused(tmp_path: Path) -> None:
     """A laptop with a broken install is not a runner: it is told to install, and it is stopped."""
     result = _run_hook(_repo(tmp_path, node_modules=False, stage_exit=0))
     assert result.returncode == 1, result.stderr
-    assert "NOT RUN  gates, lint  - apps/web/node_modules is absent; run: pnpm install --frozen-lockfile" in result.stderr
-    assert "pre-push: REFUSED - the two stages this hook exists for could not run" in result.stderr
+    assert (
+        "NOT RUN  gates, lint  - apps/web/node_modules is absent; run: pnpm install --frozen-lockfile"
+        in result.stderr
+    )
+    assert (
+        "pre-push: REFUSED - the two stages this hook exists for could not run"
+        in result.stderr
+    )
 
 
 def test_tools_present_and_green_proceeds(tmp_path: Path) -> None:
@@ -140,9 +160,14 @@ def test_tools_present_and_red_refuses(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("stage_exit,expected", [(0, 0), (1, 1)])
-def test_the_two_states_with_tools_are_distinguished(tmp_path: Path, stage_exit: int, expected: int) -> None:
+def test_the_two_states_with_tools_are_distinguished(
+    tmp_path: Path, stage_exit: int, expected: int
+) -> None:
     """The pair, side by side, so a future change cannot collapse them into one."""
-    assert _run_hook(_repo(tmp_path, node_modules=True, stage_exit=stage_exit)).returncode == expected
+    assert (
+        _run_hook(_repo(tmp_path, node_modules=True, stage_exit=stage_exit)).returncode
+        == expected
+    )
 
 
 def test_the_needs_report_s_stderr_reaches_the_log(tmp_path: Path) -> None:
@@ -156,15 +181,36 @@ def test_the_needs_report_s_stderr_reaches_the_log(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     (root / "tools" / "preflight").mkdir(parents=True)
     (root / "apps" / "web" / "scripts").mkdir(parents=True)
-    shutil.copy2(Path(__file__).resolve().parents[2] / "tools" / "preflight" / "pre-push.sh",
-                 root / "tools" / "preflight" / "pre-push.sh")
+    shutil.copy2(
+        Path(__file__).resolve().parents[2] / "tools" / "preflight" / "pre-push.sh",
+        root / "tools" / "preflight" / "pre-push.sh",
+    )
     (root / "apps" / "web" / "scripts" / "gate.mjs").write_text(
         'console.error("boom: the register could not be read (planted by the redirect test)");\n'
         "process.exit(3);\n",
         encoding="utf-8",
     )
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
-    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "init"], cwd=root, check=True)
+    # A RUNNER HAS NO GIT IDENTITY, AND THIS FAILED ON ONE. `git commit` returned 128 with "Please tell me
+    # who you are" on the CI runner while passing on every laptop that has ever committed, because the
+    # identity this test needs is the one the machine happens to carry. Passed explicitly here, so the
+    # test measures the hook rather than the developer's ~/.gitconfig.
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=pre-push-hook@test.invalid",
+            "-c",
+            "user.name=pre-push hook test",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "init",
+        ],
+        cwd=root,
+        check=True,
+    )
 
     env = dict(os.environ)
     env.pop("GITHUB_ACTIONS", None)
@@ -179,4 +225,6 @@ def test_the_needs_report_s_stderr_reaches_the_log(tmp_path: Path) -> None:
     output = result.stdout + result.stderr
     assert result.returncode != 0, output
     assert "the register's needs report itself failed; its own output follows" in output
-    assert "boom: the register could not be read (planted by the redirect test)" in output
+    assert (
+        "boom: the register could not be read (planted by the redirect test)" in output
+    )

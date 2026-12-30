@@ -89,6 +89,7 @@ function ratchetVerdict(declaredNow, byFile, baseline, baselineFiles) {
   const totalRise = riseBy.reduce((n, [, d]) => n + d, 0);
   return {
     declaredNow,
+    declaredThen,
     newDeclarations,
     riseBy,
     fellBy,
@@ -636,7 +637,7 @@ const baselineFiles = baseline.files ?? {};
 // UNDECLARED count; a new call site that arrives with its declaration is measured, not owed. So a rise is
 // unaccounted only by the amount the declarations did not grow by, and an undeclared addition still fails on
 // the total before this is consulted.
-const { declaredNow, newDeclarations, riseBy, fellBy, totalRise, unaccounted } = ratchetVerdict(
+const { declaredNow, declaredThen, newDeclarations, riseBy, fellBy, totalRise, unaccounted } = ratchetVerdict(
   declared.length,
   byFile,
   baseline,
@@ -678,7 +679,7 @@ if (undeclared < baseline.undeclared) {
     `\n\u2716 STALE  ${undeclared} undeclared call site(s), baseline says ${baseline.undeclared}. Lower it to ${undeclared} in the ` +
       'same commit as the dialogs you declared: a baseline that only ever holds is a budget nobody is spending down.',
   );
-  for (const [file, d] of fellBy) {
+  for (const [file] of fellBy) {
     console.error(`    ${file}: ${byFile[file]} call site(s), baseline ${baselineFiles[file] ?? 0}`);
   }
   process.exit(3);

@@ -110,7 +110,7 @@ BINDINGS: dict[str, dict[str, object]] = {
             "test_a_sale_after_midnight_is_yesterday_in_every_report",
             "test_a_cancellation_after_the_close_names_what_it_moved",
             "test_the_tax_entered_on_the_order_is_what_the_bundle_reports",
-            "test_no_role_can_update_or_delete_a_row_in_any_of_the_five",
+            "test_no_role_can_update_or_delete_a_row_in_any_of_the_six",
             "test_deleting_a_closed_day_expense_leaves_the_drawer_frozen",
             "test_the_rates_are_read_from_the_settings_not_from_the_code",
         ],

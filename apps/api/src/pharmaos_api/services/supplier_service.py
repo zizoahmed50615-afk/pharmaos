@@ -826,7 +826,9 @@ async def cheques_under_collection(
                 "SELECT id, cheque_number, bank_name, due_date, amount, note, created_at"
                 " FROM supplier_cheques"
                 " WHERE supplier_id = :s AND status = 'under_collection'"
-                " ORDER BY due_date NULLS LAST, created_at"
+                # created_at is a timestamp and two rows can share one; id is the tiebreak that
+                # makes the order total (test_order_totality named this line).
+                " ORDER BY due_date NULLS LAST, created_at, id"
             ).bindparams(s=supplier_id)
         )
     ).all()

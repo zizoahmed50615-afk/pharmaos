@@ -993,9 +993,12 @@ async def build_access_export(session: AsyncSession, *, subject: DataSubject) ->
     clinical = (
         await _rows(
             session,
-            select(CustomerClinicalFlag)
-            .where(CustomerClinicalFlag.customer_id.in_(customer_ids))
-            .order_by(CustomerClinicalFlag.kind, CustomerClinicalFlag.created_at),
+            select(CustomerClinicalFlag).where(CustomerClinicalFlag.customer_id.in_(customer_ids))
+            # id is the tiebreak: created_at is a timestamp and two flags written in one request
+            # can share it (test_order_totality named this line).
+            .order_by(
+                CustomerClinicalFlag.kind, CustomerClinicalFlag.created_at, CustomerClinicalFlag.id
+            ),
         )
         if customer_ids
         else []

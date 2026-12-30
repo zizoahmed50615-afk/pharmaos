@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 251,
+      "object": 252,
       "list": 43,
       "map-of-records": 1
     }
@@ -2000,6 +2000,22 @@
         "requests"
       ]
     },
+    "/api/v1/subjects/{subject_id}/erasure/preview": {
+      "kind": "object",
+      "properties": [
+        "accounts_closed",
+        "already_erased",
+        "anonymised_at",
+        "as_of",
+        "clinical_flags",
+        "legal_basis",
+        "legal_question",
+        "retention_until",
+        "subject_token",
+        "will_keep",
+        "will_scrub"
+      ]
+    },
     "/api/v1/system/audit-integrity": {
       "kind": "object",
       "properties": [
@@ -2892,9 +2908,11 @@
         "approved_at",
         "approved_by",
         "currency_code",
+        "difference",
         "id",
         "locked",
         "note",
+        "operational_total",
         "posted_rows",
         "posted_total",
         "reversal_reason",
@@ -2913,9 +2931,11 @@
         "approved_at",
         "approved_by",
         "currency_code",
+        "difference",
         "id",
         "locked",
         "note",
+        "operational_total",
         "posted_rows",
         "posted_total",
         "reversal_reason",
@@ -2934,9 +2954,11 @@
         "approved_at",
         "approved_by",
         "currency_code",
+        "difference",
         "id",
         "locked",
         "note",
+        "operational_total",
         "posted_rows",
         "posted_total",
         "reversal_reason",
@@ -3450,6 +3472,8 @@
       "properties": [
         "balance",
         "cash_session_id",
+        "cheque_id",
+        "cheque_status",
         "ledger_entry_id",
         "movement_id",
         "supplier_id"
@@ -3807,6 +3831,7 @@
     "GET /api/v1/privacy/notices": "list-of-object",
     "GET /api/v1/privacy/retention": "map",
     "GET /api/v1/purchases/supplier-payments/without-a-drawer": "map",
+    "GET /api/v1/purchases/suppliers/{supplier_id}/statement": "map",
     "GET /api/v1/staff/{user_id}": "map",
     "GET /api/v1/staff/{user_id}/analytics": "map",
     "GET /api/v1/staff/{user_id}/employment": "map",
@@ -3839,6 +3864,8 @@
     "POST /api/v1/pos/parked": "duplicate-path",
     "POST /api/v1/prescriptions": "duplicate-path",
     "POST /api/v1/privacy/retention/run": "map",
+    "POST /api/v1/purchases/cheques/{cheque_id}/bounce": "map",
+    "POST /api/v1/purchases/cheques/{cheque_id}/clear": "map",
     "POST /api/v1/purchases/orders": "duplicate-path",
     "POST /api/v1/purchases/returns": "duplicate-path",
     "POST /api/v1/purchases/suppliers": "duplicate-path",

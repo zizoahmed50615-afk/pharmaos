@@ -24,13 +24,130 @@ param(
     [string]$AdminPassword,
     [string]$TestTillAddress = '192.0.2.77',
     [int]$GatewayPort = 9443,
-    [switch]$AllowServiceInterruption
+    [switch]$AllowServiceInterruption,
+    # Proves the TG.5 split in both directions without a device: planted states, both halves.
+    [switch]$SelfTestTg5
 )
 
 . (Join-Path $PSScriptRoot 'Verify-Common.ps1')
 # The one ACL write test, shared with the installer. The copy that used to live here was the copy
 # that was never corrected, and it failed a correct read-and-execute ACL at defffda2.
 . (Join-Path $PSScriptRoot '..\till-gateway\AclWriteTest.ps1')
+
+# ---------------------------------------------------------------------------
+# TG.5 IS TWO FACTS, SPLIT THE WAY TG.7 IS SPLIT BELOW.
+#
+# WHY IT HAD TO SPLIT. TG.5 asked "is Caddyfile.tills present with an allowlist, or is LAN
+# access off", and a fresh install answered neither: the file does not exist. It cannot
+# exist there. The installer stops the API and never starts it (install-steps.ps1:81), the
+# gateway is off by default (TILL_GATEWAY_ENABLED=false, installer/README.md), and
+# till_gateway_service.apply() refuses before writing anything while that flag is false.
+# The switch mirror till-gateway.json is written only by read_lan_access(persist=True),
+# reached from apply() and from the admin switch, both behind the same flag. So on a
+# default install the config and the mirror are both absent BY DESIGN, and TG.5 read that
+# as a defect: measured on run 52647466854 (integration c65ab89, and on b795ed4 before
+# it), actual=missing, detail "switch value: absent".
+#
+# THE FIX IS NOT TO SHIP THE FILE. Writing it from the installer makes a second writer of
+# the file that decides which tills reach the API - install-steps.ps1 refuses it on the
+# record - and passing TG.5 that way also needs till-gateway.json, the mirror of a database
+# row that does not exist yet. A fabricated switch state is the thing this check was
+# rewritten to stop: "Existence used to stand in for off here, which reported LAN access
+# off on any device that had ever used the switch."
+#
+# SO: TG.5a names the closed-device fact, TG.5b names the open-device fact, and each is
+# decided only in the state where it means something. THE OLD PROTECTION SURVIVES: a config
+# that admits tills while the switch is not on fails TG.5a, an unreadable switch fails
+# TG.5a, and an open switch without a real allowlist fails TG.5b. -SelfTestTg5 plants eight
+# states and requires both halves to pass where they should and go red where they must.
+# ---------------------------------------------------------------------------
+function Get-Tg5Verdict {
+    param([string]$ConfigText, [string]$LanSwitch)
+
+    $exists = $ConfigText.Length -gt 0
+    $admits = $ConfigText -match '@tills\s+remote_ip'
+    $switchOn = $LanSwitch -eq 'enabled'
+    $switchUnreadable = ($LanSwitch -eq 'unreadable') -or ($LanSwitch -eq 'unknown')
+    $closedWord = 'LAN access ' + $LanSwitch
+
+    $fresh = [pscustomobject]@{
+        Applies  = $false
+        Pass     = $false
+        Actual   = ''
+        Expected = 'no Caddyfile that admits tills, and LAN access not on'
+    }
+    $open = [pscustomobject]@{
+        Applies  = $false
+        Pass     = $false
+        Actual   = ''
+        Expected = 'LAN access on and Caddyfile.tills admitting tills by allowlist'
+    }
+
+    if ($switchOn) {
+        $open.Applies = $true
+        $open.Actual = if (-not $exists) { 'LAN access on with no Caddyfile' }
+                       elseif ($admits) { 'allowlist present' }
+                       else { 'Caddyfile present without an allowlist' }
+        $open.Pass = ($exists -and $admits)
+    }
+    else {
+        $fresh.Applies = $true
+        if ($switchUnreadable) {
+            $fresh.Actual = 'switch unreadable, so the closed state cannot be certified'
+            $fresh.Pass = $false
+        }
+        elseif ($exists -and $admits) {
+            $fresh.Actual = 'a Caddyfile admits tills while ' + $closedWord
+            $fresh.Pass = $false
+        }
+        elseif ($exists) {
+            $fresh.Actual = 'no Caddyfile that admits tills, ' + $closedWord
+            $fresh.Pass = $true
+        }
+        else {
+            $fresh.Actual = 'no Caddyfile, ' + $closedWord
+            $fresh.Pass = $true
+        }
+    }
+    [pscustomobject]@{ Fresh = $fresh; Open = $open }
+}
+
+if ($SelfTestTg5) {
+    # A SPLIT THAT ONLY PROVES THE GREEN DIRECTION HAS REMOVED A CHECK. Each case below names
+    # the verdict both halves must reach; the planted ones are the states the old TG.5 existed
+    # to refuse, and they have to refuse them through the half that owns the fact.
+    $allowlisted = "@tills remote_ip 10.0.0.0/24`n"
+    $closed = "# generated, closed`n:9443 {`n  respond 404`n}`n"
+    $cases = @(
+        @{ Name = 'fresh device: no file, no switch';                      Config = '';           Switch = 'absent';     FreshPass = $true;  OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'fresh device with a closed config';                     Config = $closed;      Switch = 'absent';     FreshPass = $true;  OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'PLANTED: config admits tills, switch absent';           Config = $allowlisted; Switch = 'absent';     FreshPass = $false; OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'PLANTED: config admits tills, switch disabled';         Config = $allowlisted; Switch = 'disabled';   FreshPass = $false; OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'PLANTED: switch unreadable';                            Config = '';           Switch = 'unreadable'; FreshPass = $false; OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'switch on with a real allowlist';                       Config = $allowlisted; Switch = 'enabled';    FreshPass = $false; OpenApplies = $true;  OpenPass = $true },
+        @{ Name = 'PLANTED: switch on with no config';                     Config = '';           Switch = 'enabled';    FreshPass = $false; OpenApplies = $true;  OpenPass = $false },
+        @{ Name = 'PLANTED: switch on, config without an allowlist';       Config = $closed;      Switch = 'enabled';    FreshPass = $false; OpenApplies = $true;  OpenPass = $false }
+    )
+    $bad = 0
+    foreach ($case in $cases) {
+        $v = Get-Tg5Verdict -ConfigText $case.Config -LanSwitch $case.Switch
+        $ok = ($v.Fresh.Pass -eq $case.FreshPass) -and
+              ($v.Open.Applies -eq $case.OpenApplies) -and
+              ($v.Open.Pass -eq $case.OpenPass)
+        if (-not $ok) { $bad++ }
+        $freshWord = if (-not $v.Fresh.Applies) { 'RAW' } elseif ($v.Fresh.Pass) { 'PASS' } else { 'FAIL' }
+        $openWord = if (-not $v.Open.Applies) { 'RAW' } elseif ($v.Open.Pass) { 'PASS' } else { 'FAIL' }
+        Write-Host ("{0}  {1}  -> TG.5a {2} ({3}) | TG.5b {4} ({5})" -f `
+                $(if ($ok) { 'OK  ' } else { 'FAIL' }), $case.Name, $freshWord, $v.Fresh.Actual, $openWord, $v.Open.Actual)
+    }
+    if ($bad -gt 0) {
+        Write-Host ("{0} case(s) did not reach the verdict they must reach" -f $bad)
+        exit 1
+    }
+    Write-Host ("all {0} cases matched: both halves pass where they should and both go red on the planted states" -f $cases.Count)
+    exit 0
+}
+
 
 $p = Get-PharmaOsPaths -Root $Root
 $helperDir = Join-Path $p.Root 'till-gateway'
@@ -115,9 +232,22 @@ if (Test-Path -LiteralPath $switchPath -PathType Leaf) {
     }
 }
 $lanOff = ($lanSwitch -eq 'disabled')
-Write-Check -Id 'TG.5' -Name 'gateway-config-present' -Expected 'Caddyfile.tills with an allowlist or LAN access off' `
-    -Actual $(if (-not $configExists) { 'missing' } elseif ($admitsTills) { 'allowlist present' } elseif ($lanOff) { 'LAN access off' } else { 'present, no allowlist and no switch' }) `
-    -Pass ($configExists -and ($admitsTills -or $lanOff)) -Detail ('switch value: ' + $lanSwitch)
+# TWO ROWS, EACH NAMING ITS OWN FACT, so a red says which one is missing instead of "TG.5".
+$tg5 = Get-Tg5Verdict -ConfigText $configText -LanSwitch $lanSwitch
+if ($tg5.Fresh.Applies) {
+    Write-Check -Id 'TG.5a' -Name 'gateway-closed-on-a-fresh-device' -Expected $tg5.Fresh.Expected `
+        -Actual $tg5.Fresh.Actual -Pass $tg5.Fresh.Pass -Detail ('switch value: ' + $lanSwitch)
+}
+else {
+    Write-Raw -Id 'TG.5a' -Name 'gateway-closed-on-a-fresh-device' -Text ('not applicable: LAN access is ' + $lanSwitch + '; TG.5b decides this device')
+}
+if ($tg5.Open.Applies) {
+    Write-Check -Id 'TG.5b' -Name 'gateway-config-with-allowlist' -Expected $tg5.Open.Expected `
+        -Actual $tg5.Open.Actual -Pass $tg5.Open.Pass -Detail ('switch value: ' + $lanSwitch)
+}
+else {
+    Write-Raw -Id 'TG.5b' -Name 'gateway-config-with-allowlist' -Text ('not applicable: LAN access is ' + $lanSwitch + '; it runs after the switch is opened from inside the product')
+}
 
 if (Test-Path -LiteralPath $caddyExe -PathType Leaf) {
     $validate = & $caddyExe validate --config $configPath --adapter caddyfile 2>&1

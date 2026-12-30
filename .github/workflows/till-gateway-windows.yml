@@ -154,6 +154,14 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File installer\verify\Test-Acl-WriteTest.ps1
 
+      # A SPLIT THAT ONLY PROVES THE GREEN DIRECTION HAS REMOVED A CHECK. TG.5a and TG.5b are
+      # decided in the state each names, so the planted states below are the ones the old TG.5
+      # existed to refuse: a config that admits tills while the switch is not on (5a), and an
+      # open switch with no allowlist (5b). Eight cases, both halves, before the device is read.
+      - name: Prove the TG.5 split can go red in both halves
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1 -SelfTestTg5
+
       - name: Run the till-gateway acceptance gate
         shell: pwsh
         timeout-minutes: 20
@@ -171,10 +179,10 @@ jobs:
           # Write-Raw prints "RAW   TG.x  ..." for the checks it cannot decide here. The
           # population is read out of that output rather than assumed: what ran, what
           # passed, what failed, and what was declared raw.
-          $ran = @($out | Select-String -Pattern '^(PASS|FAIL)\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique)
-          $passed = @($out | Select-String -Pattern '^PASS\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
-          $failed = @($out | Select-String -Pattern '^FAIL\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
-          $raw = @($out | Select-String -Pattern '^RAW\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $ran = @($out | Select-String -Pattern '^(PASS|FAIL)\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique)
+          $passed = @($out | Select-String -Pattern '^PASS\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $failed = @($out | Select-String -Pattern '^FAIL\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $raw = @($out | Select-String -Pattern '^RAW\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
           Write-Host ""
           Write-Host "=== what this job proved ==="
           Write-Host ("checks that ran: {0}" -f ($ran -join ', '))

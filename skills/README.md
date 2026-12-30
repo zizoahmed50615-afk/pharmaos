@@ -14,7 +14,10 @@ running a round, and reporting verdicts. A lane never scores its own work, never
 council seat itself, and never substitutes a model silently.
 
 Source: https://github.com/amElnagdy/design-hillclimb, `skills/design-hillclimb/`, copied verbatim
-including its evals and its LICENSE.
+including its LICENSE. Its `evals/` directory is the one part not copied: those cases judge this
+skill, and a builder that can read the case it is judged by is not being judged. They live in a
+private repository the judging agent reads, and `check:holdout` fails if any of their paths appears
+here again. `docs/design-rounds/holdout.md` says what that separation is and what it is not.
 
 ## the delegate skills
 

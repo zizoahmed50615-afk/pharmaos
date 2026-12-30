@@ -1013,3 +1013,25 @@ the docstring, comment and constant in `test_no_unbounded_subprocess.py`; row 6'
 beside the six markers plus its twenty-one self-test cases; row 7's is the commit message of `2d9f729`. Rows 1, 2
 and 3 had nothing anywhere: no document, no comment and no test named them. None of the seven was a row in this
 register before this commit.
+
+## A held-out case the builder can read
+
+Twelfth instance of the class this file opens with, and the first one that is not a gate defect but a
+measurement defect: the cases that judge every screen were in this tree, at
+`skills/design-hillclimb/evals`, so the agent that changed a screen could open the test it was about
+to be judged by. A 9/10 measured that way was not evidence of improvement; it was evidence that the
+builder read the answer. The class is the register's own subject one level up - a number that looks
+like coverage over a population the thing being measured chose.
+
+| class                                       | gate                                                       | proved to fail                                                                                                                              | what it cannot see                                                                                                                                                              |
+| ------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12. a holdout case the builder can read     | `check:holdout` (rules in `tools/design-rules/holdout-paths.json`) | `--plant`: a case put back under the namespace exits 1, removed exits 0; `--self-test` runs five trees including a renamed copy and a burned name filed elsewhere | a case copied to a path that is neither the namespace nor named after a burned case; and the shared token, which no path rule can address                                         |
+
+**The gate is one of three legs, not the separation itself.** The other two are a private repository
+(`docs/design-rounds/holdout.md`) and a judge that is a different agent. One shared GitHub token means
+permissions cannot separate the builder from the cases, and no document here should describe it as if
+they could.
+
+**Verdict: measured.** Both directions were reproduced on this tree while writing the row, and the
+self-test's fifth arm - a clean path whose *content* names a case, exit 0 - is what makes the rule a
+path rule rather than a word rule.

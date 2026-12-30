@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 126 gates in this array, 57 of them named by a workflow step, 69 named by no workflow at all; and 14 more a workflow runs that this array does not describe (check:announced-errors, check:duplicate-definitions, check:hidden-overlay, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:sale-session, check:table-columns, check:test-isolation, check:test-seeds, lint, test, typecheck).
+ * 127 gates in this array, 57 of them named by a workflow step, 70 named by no workflow at all; and 14 more a workflow runs that this array does not describe (check:announced-errors, check:duplicate-definitions, check:hidden-overlay, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:sale-session, check:table-columns, check:test-isolation, check:test-seeds, lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:body-attr, check:build-id, check:bundle-fresh, check:capture-mode, check:cause-arms, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:current-marker, check:design, check:direction, check:drawer-theme, check:enum-in-dom, check:failure-states, check:fields, check:fixture-money, check:fixtures-shadowed, check:focus-ring, check:font-legibility, check:format, check:frames-provenance, check:i18n, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:migration-versions, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:pos-round1, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:secrets, check:shell-under-500, check:statehierarchy, check:states, check:states-import, check:surface-contrast, check:sweep-verdict, check:tables, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:used-font.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -696,6 +696,15 @@ const GATES = [
   'check:use-before-define',
   'lint',
   'test',
+  // THE HOLDOUT IS NOT HELD OUT IF THE BUILDER CAN READ IT. The design-hillclimb cases that judge
+  // every screen sat in this tree until 30 Dec 2026, so the agent that changed a screen could read the
+  // test it was about to be judged by. They moved to a private repository the judging agent reads.
+  // check-holdout-paths fails on the PATH: the namespace they lived in, and the burned case names as a
+  // path segment anywhere. Its --self-test runs five trees and its --plant puts a case back and takes
+  // it out again. It cannot see a case copied to a path that is neither - that is what the separate
+  // repository and the different judging agent are for, and the register row says so.
+  'check:holdout',
+
 ];
 
 /**

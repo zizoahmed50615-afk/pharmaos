@@ -106,8 +106,10 @@ const TAILWIND =
 // ---------------------------------------------------------------------------------------------
 
 const IGNORED_DIRS = new Set([
-  // A SCORING SKILL'S EVAL FIXTURES ARE NOT PRODUCT SURFACES: six of the seven hits this gate
-  // reported were in skills/design-hillclimb/evals stylesheets written to be judged, not shipped.
+  // A SCORING SKILL IS NOT A PRODUCT SURFACE: six of the seven hits this gate reported were in the
+  // skill's eval fixtures - stylesheets written to be judged, not shipped. Those fixtures left for
+  // the private holdout repository on 30 Dec 2026; `skills/` stays skipped for the skill's scripts
+  // and the delegate skills.
   'skills',
   'node_modules',
   '.git',

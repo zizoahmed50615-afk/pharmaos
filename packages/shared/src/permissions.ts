@@ -198,6 +198,10 @@ export const PERMISSIONS: Record<string, readonly SystemRoleCode[]> = {
 
   // =================== المشتريات ===================
   'purchases.view': ['super_admin', 'branch_manager', 'pharmacist'],
+  // Reversing a supplier payment is its own permission: it moves a distributor's balance and can
+  // put cash back in a drawer, and a role that may take a payment must not be able to unmake one
+  // (20261230006000).
+  'purchases.reverse_payment': ['super_admin', 'branch_manager'],
   'purchases.create': ['super_admin', 'branch_manager'],
   'purchases.approve': ['super_admin', 'branch_manager'],
   'purchases.receive': ['super_admin', 'branch_manager', 'pharmacist'],

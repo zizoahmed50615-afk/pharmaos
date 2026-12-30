@@ -216,6 +216,23 @@ async def test_reversing_a_collection_is_a_movement_and_the_original_stays(
     ).one()
     assert Decimal(str(money[0])) == Decimal("-60.00") and money[1] == "wallet"
 
+    # ONE FACT, TWO FIELDS, AND THEY HAVE TO AGREE. The constraint reads `reversal_reason`; the
+    # timeline and the printed ledger read `note`. A writer that fills one and not the other either
+    # trips the constraint or leaves the reader with a blank line, and a writer that fills both from
+    # different values leaves two answers to one question. Asserted, not assumed.
+    reason_row = (
+        await db_session.execute(
+            text(
+                "SELECT reversal_reason, note FROM customer_ledger_entries WHERE id = :i"
+            ).bindparams(i=uuid.UUID(reversal["entry_id"]))
+        )
+    ).one()
+    assert reason_row[0] == "العميل لم يحوّل فعلاً", "the reversal row does not carry its reason"
+    assert reason_row[1] == "العميل لم يحوّل فعلاً", "the reversal row lost its note"
+    assert (
+        reason_row[0] == reason_row[1]
+    ), "reversal_reason and note disagree about why the money went back"
+
     payload = await receivables_service.ageing(db_session, customer_id=customer.id)
     assert Decimal(payload["outstanding_total"]) == Decimal(payload["balance"]) == Decimal("120.00")
     assert {d["invoice_id"]: d["outstanding"] for d in payload["documents"]} == {

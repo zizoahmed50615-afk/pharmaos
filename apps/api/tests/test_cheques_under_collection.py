@@ -31,6 +31,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, Supplier
+from pharmaos_api.services import purchase_service
 from tests.test_receivables_w2 import Env, _env, actor, branch  # noqa: F401
 from tests.test_supplier_payment_drawer import _supplier_owed
 
@@ -302,3 +303,55 @@ async def test_the_database_refuses_the_three_erasures(
         )
     assert "not re-pointed" in str(repointed.value)
     await db_session.rollback()
+
+
+async def test_a_bounced_cheque_leaves_the_order_owed_again(
+    client, db_session: AsyncSession, branch: Branch
+) -> None:  # type: ignore[no-untyped-def]
+    """The orders list and the supplier balance must answer one fact, not two.
+
+    THE DEFECT THIS PINS. `attach_settlement` pools only `supplier_payment` entries. A cleared
+    cheque writes one, a bounce writes a `supplier_payment_reversal` beside it, and the balance
+    endpoint - which sums the ledger - reads the payable restored. The orders list does not: the
+    reversal is not in its pool, so the order the cheque settled still reads "paid". The operator
+    reads the orders list, sees a settled order, and pays the distributor a second time.
+
+    Both readers are asserted in the same test on purpose. Either one alone can be right for the
+    wrong reason - a balance that happens to match, or a list that happens to be stale.
+    """
+    env = await _env(client, db_session, branch)
+    supplier = await _supplier_owed(db_session, branch.id)  # one invoice, 250.00
+
+    cheque_id = (
+        await _pay_by_cheque(client, env, branch.id, supplier.id, "250.00", "CHQ-2001")
+    ).json()["data"]["cheque_id"]
+    cleared = await _clear(client, env, uuid.UUID(cheque_id))
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["data"]["balance"] == "0.00"
+
+    async def settlement() -> dict[str, object]:
+        rows, _ = await purchase_service.list_purchase_orders(db_session, branch_id=branch.id)
+        await purchase_service.attach_settlement(db_session, rows)
+        row = next(r for r in rows if str(r["supplier_id"]) == str(supplier.id))
+        return row["settlement"]  # type: ignore[return-value]
+
+    assert (await settlement())["state"] == "paid", "the cleared cheque settled the order"
+
+    bounced = await _bounce(client, env, uuid.UUID(cheque_id))
+    assert bounced.status_code == 200, bounced.text
+    await db_session.commit()
+
+    # BOTH SCREENS, BECAUSE THE DEFECT IS THAT THEY DISAGREE. The balance endpoint is the supplier
+    # card the owner reads; the orders list is the screen he pays from. Asserting either alone is a
+    # test that would have passed on the broken code - the balance was right and the list was not.
+    card = await client.get(f"/api/v1/purchases/suppliers/{supplier.id}/balance")
+    assert card.status_code == 200, card.text
+    assert card.json()["data"]["balance"] == "250.00", "the supplier card has the payable back"
+
+    after = await settlement()
+    assert after["settled"] == "0.00", "the orders list still counts a reversed payment as paid"
+    assert after["outstanding"] == "250.00"
+    assert (
+        after["state"] == "unpaid"
+    ), "the orders list reads paid after the cheque bounced, so the operator pays twice"
+    assert await _balance(db_session, supplier.id) == Decimal("250.00")

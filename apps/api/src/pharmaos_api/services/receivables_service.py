@@ -687,6 +687,13 @@ async def reverse_collection(
         cash_session_id=open_session.id if open_session is not None else None,
         business_day=pharmacy_today(),
         note=(reason.strip()[:200] if reason and reason.strip() else None),
+        # THE REASON GOES IN TWO FIELDS AND THEY ARE NOT COPIES OF ONE FACT. `note` is the ledger's
+        # human line that every entry type carries and the customer timeline renders;
+        # `reversal_reason` is the structured field chk_customer_reversal_reason governs and a
+        # report can query. Writing only the note left the constraint to refuse every reversal with
+        # a 500 on the screen (20261230007000), so both are set from the same value here - and the
+        # test asserts they agree, because a value written twice can drift.
+        reversal_reason=(reason.strip()[:200] if reason and reason.strip() else None),
         created_by=actor.id,
     )
     session.add(reversal)

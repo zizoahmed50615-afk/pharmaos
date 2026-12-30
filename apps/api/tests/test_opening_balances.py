@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Role, User
 from pharmaos_api.services import opening_balance_service as svc
+from pharmaos_api.services import receivables_service, supplier_service
 from pharmaos_api.timeutil import pharmacy_today
 
 
@@ -496,3 +497,93 @@ async def test_a_retried_approval_with_the_same_key_answers_with_the_document(
         )
     assert "There is nothing to retry." in exc.value.message
     assert await _ledger_sum(db_session, branch.id, "customer_ledger_entries") == posted_once
+
+
+async def test_a_cheque_that_came_back_locks_the_cutover(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """A reversal is a movement, and the guard that asks "has anything happened since the cutover"
+    has to see it.
+
+    THE DEFECT THIS PINS. `_LATER_REAL_SQL["supplier"]` counted `purchase_invoice` and
+    `supplier_payment` and stopped there. A pharmacy that cleared a cheque before the cutover,
+    approved its opening balances, and then had that cheque come back posts a
+    `supplier_payment_reversal` - money moving on the account - and the guard still answered
+    "approved", which reads as "nothing has moved, the figures are still the cutover's". They are
+    not: the payable rose after the balances were signed.
+    """
+    supplier = (
+        await db_session.execute(
+            text(
+                "INSERT INTO suppliers (name, is_active) VALUES (:n, TRUE) RETURNING id"
+            ).bindparams(n=f"مورد {uuid.uuid4().hex[:8]}")
+        )
+    ).scalar_one()
+
+    # A cheque cleared BEFORE the cutover: the payment is real, and it is on the right side of it.
+    paid = await supplier_service.pay_supplier(
+        db_session,
+        actor=actor,
+        branch_id=branch.id,
+        supplier_id=supplier,
+        amount=Decimal("100.00"),
+        method="cheque",
+        reference="CHQ-9001",
+    )
+    cheque_id = uuid.UUID(str(paid["cheque_id"]))
+    await supplier_service.clear_cheque(db_session, actor=actor, cheque_id=cheque_id)
+    await db_session.commit()
+
+    draft = await _draft(db_session, actor, branch, supplier, amount="300.00", side="supplier")
+    approved = await svc.approve(db_session, actor=actor, balance_id=uuid.UUID(draft["id"]))
+    assert approved["state"] == "approved", "a cleared cheque before the cutover does not lock it"
+
+    # The bank sends it back AFTER the balances were signed: the payable moves again.
+    await supplier_service.bounce_cheque(
+        db_session, actor=actor, cheque_id=cheque_id, reason="الرصيد لا يكفي"
+    )
+    await db_session.commit()
+
+    state = await svc._side_state(db_session, branch_id=branch.id, side="supplier")
+    assert state["state"] == "locked", (
+        "a cheque that came back moved the ledger after the cutover, and the guard still calls "
+        "the opening balances approved"
+    )
+
+
+async def test_a_reversed_collection_locks_the_cutover(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """The customer side of the same statement, which listed the collection and not its reversal.
+
+    A collection taken before the cutover and reversed after it moves the customer's balance in the
+    other direction. The guard answered "approved" - the figures signed at cutover - over a ledger
+    that had changed since, which is the same wrong answer the supplier side gave for a bounced
+    cheque.
+    """
+    customer = await _customer(db_session)
+    collection_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO customer_ledger_entries"
+                " (branch_id, customer_id, entry_type, amount, method, business_day)"
+                " VALUES (:b, :c, 'collection', -60.00, 'wallet', CAST(:d AS date)) RETURNING id"
+            ).bindparams(b=branch.id, c=customer, d=pharmacy_today())
+        )
+    ).scalar_one()
+    await db_session.commit()
+
+    draft = await _draft(db_session, actor, branch, customer, amount="120.00", side="customer")
+    approved = await svc.approve(db_session, actor=actor, balance_id=uuid.UUID(draft["id"]))
+    assert approved["state"] == "approved", "a collection before the cutover does not lock it"
+
+    await receivables_service.reverse_collection(
+        db_session, actor=actor, entry_id=collection_id, reason="العميل لم يحوّل فعلاً"
+    )
+    await db_session.commit()
+
+    state = await svc._side_state(db_session, branch_id=branch.id, side="customer")
+    assert state["state"] == "locked", (
+        "a collection was reversed after the cutover and the guard still calls the opening "
+        "balances approved"
+    )

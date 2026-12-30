@@ -123,6 +123,12 @@ class CustomerLedgerEntry(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     reverses_entry_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("customer_ledger_entries.id"), nullable=True
     )
+    #: WHY a `collection_reversal` undid its collection (20261230007000), in the reviewer's
+    #: words and on the row rather than in a note nobody can query. A CHECK makes it mandatory on a
+    #: reversal and forbidden on every other type, so the column has exactly one meaning. Rows
+    #: written before it existed were backfilled from their note; a row that had no note keeps NULL,
+    #: is reported by the migration, and is not given an invented reason.
+    reversal_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class CustomerPaymentAllocation(MandatoryColumnsMixin, Base):

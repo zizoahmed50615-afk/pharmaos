@@ -516,6 +516,13 @@ MOVEMENT_REASONS: dict[str, tuple[str, ...]] = {
 #: A cashier who needs to record "I handed 4,000 to the distributor's rep" must therefore do it as a
 #: supplier payment, not as an outflow with a note: the note would never reach the supplier's
 #: balance, and the balance is the other half of the same fact.
+#: THE REASON A SUPPLIER PAYMENT REVERSAL CARRIES BACK INTO THE DRAWER (20261230006000).
+#:
+#: The mirror of the constant below, and it is in the drawer's closed set beside it: money IN
+#: against a `supplier_payment_reversal` ledger row. Like `supplier_payment` it is deliberately NOT
+#: in MOVEMENT_REASONS - it is not a reason a bare drawer movement may choose - and the pairing
+#: check refuses it in either direction without the row it names.
+SUPPLIER_REVERSAL_REASON = "supplier_payment_reversal"
 SUPPLIER_PAYMENT_REASON = "supplier_payment"
 
 
@@ -583,11 +590,19 @@ async def record_movement(
     so a bare outflow cannot claim to be one and a supplier payment cannot be written without it.
     """
     allowed = MOVEMENT_REASONS.get(direction, ())
-    if supplier_ledger_entry_id is not None and direction == "out":
-        allowed = (*allowed, SUPPLIER_PAYMENT_REASON)
+    if supplier_ledger_entry_id is not None:
+        # A supplier movement names the ledger row it settles, and WHICH row depends on the
+        # direction: money out settles a payment, money back in undoes one (20261230006000).
+        allowed = (
+            (*allowed, SUPPLIER_PAYMENT_REASON)
+            if direction == "out"
+            else (*allowed, SUPPLIER_REVERSAL_REASON)
+        )
     if direction not in MOVEMENT_REASONS or reason_code not in allowed:
         raise ApiError(ErrorCode.CASH_MOVEMENT_REASON_INVALID, 422)
-    if reason_code == SUPPLIER_PAYMENT_REASON and supplier_ledger_entry_id is None:
+    if reason_code in (SUPPLIER_PAYMENT_REASON, SUPPLIER_REVERSAL_REASON) and (
+        supplier_ledger_entry_id is None
+    ):
         # Reachable only if a caller finds the constant and passes it without a ledger row. The
         # database refuses it too (chk_cash_movement_supplier_link); this is the sentence.
         raise ApiError(ErrorCode.CASH_MOVEMENT_REASON_INVALID, 422)

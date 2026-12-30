@@ -23,7 +23,11 @@
  *   PERreopen      the reopen dialog: a reason field and a confirm that stays disabled under five
  *                  characters;
  *   PERbranchesFail  the failed branch read;
- *   PERreadingFail   the failed month read inside the dialog.
+ *   PERreadingFail   the failed month read inside the dialog;
+ *   PERcashier       the same screen for a role without `finance.periods`: the months, the totals
+ *                    and the unclosed list still render, and NO act is offered - because the server
+ *                    refuses the close and the reopen for that role, and a control that answers 403
+ *                    is worse than an absent one.
  */
 
 const VIS = `const vis = (el) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
@@ -190,6 +194,31 @@ export const periodsStates = {
       const retry = Array.from(dialog.querySelectorAll('button')).filter((b) => vis(b) && (b.textContent || '').includes(say('common.retry')));
       const sign = Array.from(dialog.querySelectorAll('[data-periods-sign]')).filter(vis);
       return { ok: retry.length >= 1 && sign.length === 0, retry: retry.length, sign: sign.length };
+    })()`,
+  },
+  // A ROLE WITHOUT THE PERMISSION SEES THE MONTH AND NO ACT ON IT. The close and the reopen are
+  // gated on `finance.periods` in the page (the server asks for it on both routes), and the harness
+  // derives the effective permission set from the role in the URL, so `?role=cashier` is the same
+  // screen a cashier gets. The rows must still be there: reading the month is not signing it, and a
+  // state that only counted zero controls would pass on a page that failed to render at all.
+  PERcashier: {
+    page: 'periods',
+    query: 'role=cashier',
+    assert: `(() => {
+      ${VIS}
+      const rows = Array.from(document.querySelectorAll('[data-periods-row]')).filter(vis);
+      const unclosed = Array.from(document.querySelectorAll('[data-periods-unclosed]')).filter(vis);
+      const close = Array.from(document.querySelectorAll('[data-periods-close]')).filter(vis);
+      const reopen = Array.from(document.querySelectorAll('[data-periods-reopen]')).filter(vis);
+      const heading = Array.from(document.querySelectorAll('h1')).filter(vis).some((h) => (h.textContent || '').includes(say('periods.title')));
+      return {
+        ok: heading && rows.length === 12 && unclosed.length === 2 && close.length === 0 && reopen.length === 0,
+        heading,
+        rows: rows.length,
+        unclosed: unclosed.length,
+        close: close.length,
+        reopen: reopen.length,
+      };
     })()`,
   },
 };

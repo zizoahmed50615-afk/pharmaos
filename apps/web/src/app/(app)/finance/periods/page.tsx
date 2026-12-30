@@ -26,6 +26,7 @@ import {
   type PeriodMonth,
 } from '@/lib/api';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { useAuth } from '@/lib/auth-store';
 import { formatMoney } from '@/lib/format';
 import { toast } from '@/lib/toast-store';
 
@@ -45,6 +46,13 @@ const monthLabel = (start: string) => start.slice(0, 7);
  *     control if the person typing it feels it.
  */
 export default function PeriodsPage() {
+  // SIGNING A MONTH IS A MANAGER'S ACT (5.3). The server asks for `finance.periods` on close and on
+  // reopen, so a screen that offers the control to everyone offers a button that answers 403 - the
+  // cashier's shift ends with a refusal they did nothing to deserve. The two controls are gated the
+  // way every other screen gates an act (finance/page.tsx:94): by the effective permission set the
+  // server sends, which fails closed, so a page that renders without a permission set shows no act
+  // rather than a dead one. The rows still render: reading the month is not signing it.
+  const canSign = useAuth((s) => s.hasPermission('finance.periods'));
   const queryClient = useQueryClient();
   const [branchId, setBranchId] = useState('');
   const [closing, setClosing] = useState<PeriodMonth | null>(null);
@@ -193,13 +201,15 @@ export default function PeriodsPage() {
                         {t('periods.expenses_held')}: {p.expenses_count}
                       </div>
                     </div>
-                    <Button
-                      variant="outline"
-                      data-periods-close
-                      onClick={() => setClosing(p)}
-                    >
-                      {t('periods.close_month')}
-                    </Button>
+                    {canSign ? (
+                      <Button
+                        variant="outline"
+                        data-periods-close
+                        onClick={() => setClosing(p)}
+                      >
+                        {t('periods.close_month')}
+                      </Button>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -247,8 +257,10 @@ export default function PeriodsPage() {
                 {
                   key: 'action',
                   header: t('periods.action'),
+                  // A READER WITHOUT `finance.periods` SEES THE MONTH AND NO ACT ON IT. The cell
+                  // stays (the column is the month's state), the control inside it does not.
                   cell: (p) =>
-                    p.status === 'closed' ? (
+                    !canSign ? null : p.status === 'closed' ? (
                       <Button
                         variant="ghost"
                         data-periods-reopen

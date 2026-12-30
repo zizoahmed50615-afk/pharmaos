@@ -36,7 +36,12 @@ on:
     # plan-execution, so every batch pushed to it was unmeasured - the same defect this file
     # already records once above: a branch nobody runs is a branch where work goes to be
     # forgotten. The stale names stay until they are removed on their own, deliberately.
-    branches: [main, integration, feat/enterprise-transformation, plan-execution]
+    # PART0-GATES IS A WATCHED BRANCH BECAUSE A LANE WHOSE OWN FILES ARE NEVER LINTED IS THE SAME DEFECT AS A
+    # GATE THAT MEASURED NOTHING. Measured 30 Dec 2026: this lane's two new test files arrived in the landing
+    # assembly carrying 31 ruff findings, and the lane had no verdict on them because its branch was not on
+    # this list. A branch a workflow does not watch is a branch nobody has checked, and "it passed on my
+    # machine" is what that produces.
+    branches: [main, integration, feat/enterprise-transformation, plan-execution, part0-gates]
   # A PULL REQUEST, BECAUSE THESE JOBS NOW RUN ON EPHEMERAL HOSTED RUNNERS.
   #
   # The trigger was removed when both jobs ran on the maintainer's own Windows machine:
@@ -859,6 +864,13 @@ jobs:
   api-gate-verdict:
     name: API gate verdict (a completed certificate names this commit)
     runs-on: ubuntu-latest
+    # A LANE BRANCH IS LINTED AND TESTED, NOT CERTIFIED. gate-image.yml sweeps main, integration and
+    # plan-execution; it does not sweep a work branch, so this job's input - a certificate for this sha or a
+    # sweep of it in flight - cannot exist here, and without this condition every push to a lane branch
+    # would end in a red that says "not measured, and nothing is measuring it", which is true and useless.
+    # The lane gets the jobs that measure code (js, lint, artifacts, migrations); the certificate job stays
+    # where its input exists.
+    if: github.ref_name != 'part0-gates'
     # 55 minutes of waiting plus the checkout and the fetch. A ceiling that cuts the wait short would turn
     # "still sweeping" into "red", which is the confusion this job exists to end.
     timeout-minutes: 65

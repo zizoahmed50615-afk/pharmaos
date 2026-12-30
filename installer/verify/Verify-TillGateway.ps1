@@ -61,6 +61,22 @@ param(
 # TG.5a, and an open switch without a real allowlist fails TG.5b. -SelfTestTg5 plants eight
 # states and requires both halves to pass where they should and go red where they must.
 # ---------------------------------------------------------------------------
+# THE SUMMARY LINE CARRIES THE COUNT OF WHAT WAS DECIDED, NOT ONLY WHAT PASSED. A gate that
+# exits 2 (nothing failed, some facts undecided) reads as green in a job log, and "5 passed"
+# next to two undecided facts is the shape of a record that asserts a state the tree does not
+# have. So every summary this script prints starts with "TG DECIDED: X of Y checks decided,
+# Z undecided (RAW): ..." - one line a person can quote without opening the log.
+function Write-TgSummary {
+    # @($list) on a generic List throws "Argument types do not match" under StrictMode (PS 7.4);
+    # the pipe form enumerates it.
+    $all = @($script:Results | ForEach-Object { $_ })
+    $raw = @($all | Where-Object { $_.Verdict -eq 'RAW' } | ForEach-Object { $_.Id })
+    $decided = $all.Count - $raw.Count
+    $list = if ($raw.Count -gt 0) { $raw -join ', ' } else { 'none' }
+    Write-Output ('TG DECIDED: {0} of {1} checks decided, {2} undecided (RAW): {3}' -f $decided, $all.Count, $raw.Count, $list)
+    Write-Summary -Gate 'TG'
+}
+
 function Get-Tg5Verdict {
     param([string]$ConfigText, [string]$LanSwitch)
 
@@ -324,14 +340,14 @@ if (-not $AdminUser) {
     Write-Raw -Id 'TG.9' -Name 'api-checks' -Text 'pass -AdminUser (and -AllowServiceInterruption on a test box) to run add-till, revoke, last-till 409, helper-missing, LAN access off/on, restart'
     Write-Raw -Id 'TG.10' -Name 'revoked-device-probe' -Text 'from the revoked device: open https://<server-lan-ip>:9443/ and expect 404 (not the app, not a login page)'
     Write-Raw -Id 'TG.11' -Name 'commit-failure' -Text 'see the recipe at the end of this script'
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 
 if (-not $AllowServiceInterruption) {
     Write-Output 'REFUSED: the API half creates and revokes a till and turns LAN access off for a few seconds.'
     Write-Output '  On a live install that refuses real counters. Re-run with -AllowServiceInterruption on a test box.'
     Write-Raw -Id 'TG.9' -Name 'api-checks' -Text 'not run: -AllowServiceInterruption was not given'
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 
 if (-not $AdminPassword) {
@@ -376,7 +392,7 @@ $csrfCookie = @($script:Session.Cookies.GetCookies($BaseUrl) | Where-Object { $_
 if ($login.Status -ne 200 -or $csrfCookie.Count -eq 0) {
     Write-Check -Id 'TG.9' -Name 'api-login' -Expected '200 with a csrf_token cookie' `
         -Actual ('status ' + $login.Status + ' ' + $login.Message) -Pass $false
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 $script:Csrf = $csrfCookie[0].Value
 Write-Check -Id 'TG.9' -Name 'api-login' -Expected '200 with a csrf_token cookie' -Actual '200, csrf cookie present' -Pass $true
@@ -389,7 +405,7 @@ if ($branches.Body) {
 }
 if ($branchList.Count -eq 0) {
     Write-Check -Id 'TG.10' -Name 'branch-available' -Expected 'at least one branch' -Actual 'none' -Pass $false
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 $branchId = $branchList[0].id
 
@@ -469,4 +485,4 @@ Write-Raw -Id 'TG.17' -Name 'revoked-device-probe' -Text 'from the revoked devic
 Write-Raw -Id 'TG.18' -Name 'commit-failure' -Text 'revoke UPDATE on tills for the API role (ALTER TABLE tills OWNER TO ...; or REVOKE UPDATE ON tills FROM <role>), then revoke a till: expect 503 and the Caddyfile back to the previous allowlist; grant it again afterwards'
 Write-Raw -Id 'TG.19' -Name 'helper-account' -Text 'confirm the helper runs as the app account without elevation: the log logs\till-gateway-reload.log must show a reload after an add/revoke, and no UAC prompt may appear'
 
-Write-Summary -Gate 'TG'
+Write-TgSummary

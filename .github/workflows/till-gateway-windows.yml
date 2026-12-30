@@ -195,6 +195,41 @@ jobs:
           Write-Host "  - a real EDA connection (no Egyptian Drug Authority endpoint is reachable)"
           Write-Host "  - the commit-failure window (it needs a database intervention mid-sale)"
           Write-Host "Those four are the part that still needs a real device."
+
+          # THE RAW REGISTER. Exit 2 may pass this job, so the facts this run did not decide have
+          # to be quotable without opening the log, and they must never read as green. One line
+          # with the counts, then every RAW check by id with the sentence the gate printed, on the
+          # run page (the step summary), in a warning annotation, and in the log. The gate's own
+          # summary now carries the same count ("TG DECIDED: X of Y checks decided ..."), so the
+          # pass and the undecided facts arrive in one breath instead of two places.
+          $decidedLine = (@($out | Select-String -Pattern '^TG DECIDED:' | ForEach-Object { $_.Line }) -join ' ')
+          if (-not $decidedLine) { $decidedLine = 'TG DECIDED: line missing - the gate did not reach its summary' }
+          $rawLines = @($out | Select-String -Pattern '^RAW\s+TG\.' | ForEach-Object { $_.Line })
+          Write-Host ''
+          Write-Host '=== RAW REGISTER (facts this run did not decide) ==='
+          Write-Host $decidedLine
+          if ($rawLines.Count -eq 0) {
+            Write-Host 'RAW checks: none - every check this gate declares was decided on this machine'
+          }
+          else {
+            foreach ($line in $rawLines) { Write-Host $line }
+          }
+          $summaryPath = $env:GITHUB_STEP_SUMMARY
+          if ($summaryPath) {
+            $md = @('## Till gateway gate (TG)', '', ('**' + $decidedLine + '**'), '')
+            if ($rawLines.Count -eq 0) { $md += 'RAW checks: none' }
+            else {
+              $md += ('Undecided (RAW) - decided by a person or by a device, never by this run:')
+              $md += ''
+              foreach ($line in $rawLines) { $md += ('- `' + $line + '`') }
+            }
+            Add-Content -Path $summaryPath -Value (($md -join "`n") + "`n")
+          }
+          if ($rawLines.Count -gt 0) {
+            $joined = ($rawLines -join ' ; ')
+            if ($joined.Length -gt 600) { $joined = $joined.Substring(0, 600) + ' ...' }
+            Write-Host ("::warning title=TillGateway::RAW REGISTER {0} undecided - {1}" -f $rawLines.Count, $joined)
+          }
           # THE GATE'S EXIT CODE IS THREE-VALUED AND THIS STEP USED TO READ IT AS TWO. 0 is "every
           # check passed and nothing was left undecided", 1 is "a check failed", 2 is "nothing
           # failed, and these facts need a human or a real device" (Verify-Common's Write-Summary).

@@ -684,6 +684,31 @@ jobs:
             failed+=("check:test-isolation (exit $rc)")
             echo "::error title=test-isolation guard::failed - its own output is above; exit 2 means it measured nothing"
           fi
+          # THE THREE API GUARDS THAT WERE GREEN AND RUNNING NOWHERE. Each answers a question about the
+          # API tree that no other gate asks, and each was left outside every list: migration numbers
+          # (two migrations must never share one - two lanes collided twice in one night and a person
+          # found it by reading two patch files), sale sessions (a test that rings a sale without an open
+          # drawer gets a 409 and usually still passes, measuring the guard instead of its subject), and
+          # seed helpers that create a user without a branch (fifteen tests failed later as a product
+          # defect). Source-only, so they run here, where the tree and Python 3.12 both are.
+          echo "== check:migration-ids"
+          rc=0; npm run -s check:migration-ids || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:migration-ids (exit $rc)")
+            echo "::error title=migration-ids guard::failed - its own output is above"
+          fi
+          echo "== check:sale-session"
+          rc=0; npm run -s check:sale-session || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:sale-session (exit $rc)")
+            echo "::error title=sale-session guard::failed - its own output is above"
+          fi
+          echo "== check:test-seeds"
+          rc=0; npm run -s check:test-seeds || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:test-seeds (exit $rc)")
+            echo "::error title=test-seeds guard::failed - its own output is above"
+          fi
           if [ ${#failed[@]} -gt 0 ]; then
             echo "FAILED: ${failed[*]}"
             exit 1

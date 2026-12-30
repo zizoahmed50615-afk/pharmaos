@@ -61,6 +61,19 @@ const NOT_IN_RUNNER = {
     'python3 apps/api/scripts/check-test-isolation.py --tests apps/api/tests - source-only, but it walks ' +
     'the API test tree with `ast`; runs in the CI lint job beside the duplicate-definition guard. Not a ' +
     'row of check:all for the same reason. Exit 2 means it measured nothing.',
+  // THREE MORE SOURCE-ONLY API GUARDS, wired on 30 Dec 2026 after running them on the tree: migration
+  // numbers (256 numbers over 262 migrations, 3 collisions pinned), sale sessions (116 test files ring a
+  // sale, every one opens a session first) and seed helpers that create a user (46 helpers, 0 without a
+  // required branch, 3 declared branch-free). All three were green and invoked by nothing.
+  'check:migration-ids':
+    'python3 apps/api/scripts/check-migration-ids.py - source-only; runs in the CI lint job as ' +
+    '`npm run check:migration-ids`. Not a row of check:all: the web runner has no Python.',
+  'check:sale-session':
+    'python3 apps/api/scripts/check-sale-session.py - source-only; runs in the CI lint job as ' +
+    '`npm run check:sale-session`. Not a row of check:all for the same reason.',
+  'check:test-seeds':
+    'python3 apps/api/scripts/check-test-seeds-grant-a-branch.py - source-only; runs in the CI lint ' +
+    'job as `npm run check:test-seeds`. Not a row of check:all for the same reason.',
   // These four have an npm script and a declaredManual entry keyed by FILE, because what they need is a
   // rendered bundle rather than a source tree; this map is keyed by script and is the other half of the
   // same declaration, so the script arm does not read them as orphans.
@@ -246,29 +259,6 @@ const declaredManual = {
   'apps/web/harness/check-table-columns.mjs':
     'cd apps/web && npm run check:table-columns - reads the rendered tables for their column contract. ' +
     'Exits 78 against a stale bundle, same class as check-cash-movements.',
-  'tools/design-rules/check-compliance-adapters.mjs':
-    "node tools/design-rules/check-compliance-adapters.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's: " +
-    "GATES and the check:all step list are the queue's alone. It fails when a class declared as a compliance adapter answers " +
-    'a constant from every method, because the annotation then certifies a stub as the production adapter and nothing calls ' +
-    'it. Green on fe0af095: "no undeclared stub adapter", 10 compliance modules, 20 classes. It needs no bundle and no ' +
-    'database, so its home is the runner rather than this list.',
-  'tools/design-rules/check-numeric-isolation.mjs':
-    "node tools/design-rules/check-numeric-isolation.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's. It " +
-    'fails when a multi-part number sits in right-to-left text with no direction of its own, which is how `0 / 64` rendered ' +
-    'as `64 / 0` on the recovery page. Green on fe0af095: every multi-part number isolated, 678 files scanned. Source only, ' +
-    'so its home is the runner rather than this list.',
-  'tools/design-rules/check-null-on-error.mjs':
-    "node tools/design-rules/check-null-on-error.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's. It fails " +
-    'when a component returns null because its query ERRORED, because a surface that disappears when its answer is unknown ' +
-    'is indistinguishable from one that was never meant to be there. RED on fe0af095 and not baselined: 2 undeclared ' +
-    'null-on-error returns in 195 component files, with 2 lines declared - one of them marked DEFECT in its own declaration ' +
-    '(apps/web/src/components/ereceipt-setup-notice.tsx:89). Declaring the check here records that it exists; it does not ' +
-    'excuse the two returns.',
-  'tools/design-rules/check-ratchet-hygiene.mjs':
-    "node tools/design-rules/check-ratchet-hygiene.mjs - NOT IN THE RUNNER YET, and the wiring is the release queue's. It " +
-    'fails when a ratchet entry names something that no longer exists, which is an allowance nobody can spend down. RED on ' +
-    'fe0af095: the ratchets manifest has drifted from the tree - 18 ratchet files, 5 with a zero-hit check - and the repair ' +
-    'is to run generate-ratchets-manifest.mjs --write in the same commit as the ratchet change.',
   'tools/design-rules/check-hidden-overlay.mjs':
     'node tools/design-rules/check-hidden-overlay.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the ' +
     "wiring is the release queue's: GATES and the check:all step list are the queue's alone. It walks every `.tsx` for " +

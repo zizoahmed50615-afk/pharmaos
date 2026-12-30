@@ -1,6 +1,6 @@
 # The release record for `43afaa8c777fe48c64a84edf52ae4dfe1856628f`
 
-Written by the [release-record run 52693657195](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657195) at 2026-12-30T06:20:31Z, on `plan-execution`.
+Written by the [release-record run 52693657035](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657035) at 2026-12-30T06:20:34Z, on `main`.
 No line here was typed by a person: every verdict is the exit code of that row's own command in this run,
 and every quoted line is the tail of that command's own log.
 

@@ -779,8 +779,12 @@ export default function CashierPage() {
       )}
 
       {/* End-of-day Z report */}
+      {/* THE Z REPORT IS THE CARD THAT ANSWERS "WHAT DID THE DAY DO", and a frame of this screen has
+          to be able to bring it into the viewport: at 1440 it sits below the fold, and a full-page
+          capture of a fixed-height shell is the shell, not the page. The harness's
+          ?scroll=target:zreport reads the attribute below. */}
       {canView && (
-        <Card>
+        <Card data-ov-zreport="">
           <CardContent className="pt-6">
             {/* THE BRANCH CARD SAYS WHICH DAY TOO. The point card got its date and this one kept
                 "the day" without a date, so two cards about one day disagreed about whether the day
@@ -826,16 +830,44 @@ export default function CashierPage() {
             ) : (
               <div className="space-y-5">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                  {/* TWO FIGURES, AND THEY ARE NOT THE SAME FIGURE (part 3's exit condition).
+                      `total_sales` is the day's COMPLETED sales now: cancel an invoice the morning
+                      after its drawer closed and it falls, with the invoice count, and nothing on
+                      the screen used to say the day had been announced at the higher number or that
+                      a settlement had been posted. The API has carried
+                      `total_sales_as_announced` and `settlements` all along; the client's type did
+                      not declare them, so the one figure that must not move was invisible to the
+                      person who has to explain the day. The announced tile sits immediately beside
+                      the completed one and is never rendered secondary: after a cancellation it is
+                      the figure that matters. */}
                   <Stat
-                    label={t('cashier.total_sales')}
+                    hook="sales-completed-now"
+                    label={t('cashier.total_sales_completed_now')}
                     money={z.total_sales}
                     currency={currency}
+                  />
+                  <Stat
+                    hook="sales-announced-at-close"
+                    label={t('cashier.total_sales_as_announced')}
+                    money={z.total_sales_as_announced}
+                    currency={currency}
+                    highlight
+                  />
+                  <Stat
+                    hook="settlements-after-close"
+                    label={t('cashier.settlements_after_close')}
+                    {...(z.settlements.count > 0
+                      ? {
+                          money: z.settlements.total,
+                          currency,
+                          sub: t('cashier.settlements_count', { count: z.settlements.count }),
+                        }
+                      : { value: t('cashier.settlements_none') })}
                   />
                   <Stat
                     label={t('cashier.net_sales')}
                     money={z.net_total_sales}
                     currency={currency}
-                    highlight
                   />
                   <Stat label={t('cashier.invoices')} value={String(z.invoice_count)} />
                   <Stat
@@ -1041,6 +1073,12 @@ export default function CashierPage() {
 // by hand, and those format their own money at the call site.
 type StatProps = {
   label: string;
+  /**
+   * A STABLE NAME FOR THIS TILE, for the harness. A measurement that finds a tile by its rendered
+   * label is measuring the label; this names the fact instead, so the copy can improve without
+   * taking the frame with it.
+   */
+  hook?: string;
   highlight?: boolean;
   /** What the figure is made of - here, how many movements produced it. */
   sub?: string;
@@ -1088,6 +1126,7 @@ type StatProps = {
 
 function Stat({
   label,
+  hook,
   highlight = false,
   sub,
   span = false,
@@ -1102,6 +1141,7 @@ function Stat({
       : rest.value;
   return (
     <div
+      {...(hook ? { 'data-cashier-stat': hook } : {})}
       className={`flex min-h-[var(--tile-height)] flex-col rounded-[var(--radius-md)] border p-3 ${
         highlight ? 'border-primary-500 bg-primary-50/60' : 'border-border'
       }${span ? ' col-span-2' : ''} ${spanClass}${fill ? ' tile-fill' : ''}`}

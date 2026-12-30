@@ -102,12 +102,20 @@ async def _make_sellable_med(db_session: AsyncSession) -> tuple[str, str]:
 
 
 async def test_pii_encrypted_at_rest_and_roundtrip(db_session: AsyncSession, actor: User) -> None:
-    national_id = "29901234501234"
+    # UNIQUE PER RUN, BECAUSE A RETRY RE-RUNS THIS TEST IN THE SAME DATABASE. It used a fixed phone
+    # and national ID, and the gate's sweep retried its chunk - run 52709068560, "5 chunk(s) needed
+    # more than one attempt: chunk(s) 62, 75, 102, 103, 177 - a retry is a repair, not a proof" - so
+    # the second attempt met the row the first one wrote and failed with "A customer with this phone
+    # or national ID already exists" from customer_service.py:254. A red that reads like a privacy
+    # failure and is the test's own leftover is the worst kind: it teaches a reader to distrust the
+    # sentence.
+    digits = f"{uuid.uuid4().int % 10**10:010d}"
+    national_id = f"2990{digits}"  # 14 digits, the shape the national ID column expects
     customer = await customer_service.create_customer(
         db_session,
         actor=actor,
         name="أحمد محمد",
-        phone="01000000001",
+        phone=f"010{digits[:8]}",
         national_id=national_id,
         insurance_number="INS-77812",
     )

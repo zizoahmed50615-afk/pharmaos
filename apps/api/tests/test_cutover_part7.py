@@ -620,6 +620,7 @@ def test_the_builtin_map_is_the_documented_format() -> None:
     assert cutover_maps.LEGACY_V1.sheet("Items").required == cutover_format.ITEM_REQUIRED_COLUMNS
     assert cutover_maps.LEGACY_V1.slug in cutover_maps.BUILTIN_MAPS
 
+
 # ---------------------------------------------------------------------------
 # 5.14 - the branch's own three figures arrive with the file
 # ---------------------------------------------------------------------------

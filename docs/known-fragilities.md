@@ -676,13 +676,18 @@ failed with `no-useless-escape` in `apps/web/harness/states/periods.mjs:233` and
 before it was defined` twice in `apps/web/src/app/(app)/finance/periods/page.tsx`. Both files are on
 main. The run that named them was not main's.
 
-**Neither error was ever read on main, because no JS job completed on a main sha after 17c35d98.**
-Every CI run for cf69b98, 9b3b3dc and 01a9ec2 was cancelled by the next push - 52776238270,
-52776587344, 52776984137 all `cancelled` - so the job that would have said "these two lines are wrong"
-never reached its end. The last completed CI on main was d94e46e3 at 12:52, before the refusal work
-touched these files. That is the third instance in one day of the same shape: **a gate was red and
-nobody read the line** - chunk 24 for six sweeps, the carry-back step green over nothing, and now a JS
-job that never finished while the tree carried two real errors.
+**The JS job failed on main at 14:35, 14:46 and 14:59 and nobody acted on any of them.** Run
+52768890813 on 17c35d98 finished its JS job at 14:35:40, run 52770911762 on e18649c4 at 14:46:53, run
+52770242025 on 3dc67128 at 14:59:28 - all three failures. By the time one was read, the tree had been
+carrying four findings for five hours, and two of them were in files touched earlier the same day.
+
+**CORRECTION, and it stays here rather than being quietly rewritten.** An earlier version of this
+section said "the JS job had not completed on main since d94e46e3 at 12:52", and that sentence was
+false. It was written from a run list that happened to show only cancelled and queued runs, and it was
+the parent's sentence before it was mine. The true shape is worse and more useful: the gate RAN, FAILED
+and nobody listened - which is not the same failure as an instrument that never spoke, and is the same
+shape as chunk 24 being red on six sweeps with nobody reading the line. A fragilities file that
+rewrites its own claim without saying so is worth less than one that records the correction.
 
 **Both were real, and one of them changed what a capture compares.**
 

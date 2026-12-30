@@ -48,18 +48,20 @@ HELD_KIDS: frozenset[str] = frozenset({"2b5c2c97", "5d94b0e5", "1dfa6b0b"})
 
 # THE KIDS A BUILD MAY CARRY BESIDE VENDOR_KID, and the only ones. A rotation bakes the outgoing
 # vendor kid next to the incoming one so a licence signed before the rotation still opens; the
-# outgoing kid is declared HERE when that happens, and the publish gate (tools/check-packaged-trust.mjs)
-# refuses a trust set carrying any kid that is neither VENDOR_KID nor on this list.
+# outgoing kid is declared HERE when that happens, and the publish gate
+# (tools/check-packaged-trust.mjs) refuses a trust set carrying any kid that is neither VENDOR_KID
+# nor on this list.
 #
-# WHY A LIST AND NOT "ANYTHING WE DO NOT HOLD". The first version of that gate refused only HELD_KIDS,
-# which is a denylist: it passes every key nobody has thought of, including one generated inside a
-# build job minutes earlier. On 30 Dec 2026 that mattered - a rehearsal build carrying a throwaway
-# keypair would have been indistinguishable at the publish gate from the artifact a pharmacy downloads,
-# because the throwaway kid is by definition not in HELD_KIDS. The allowlist closes it: a build is
-# publishable only if every kid in it is one this business deliberately put there.
+# WHY A LIST AND NOT "ANYTHING WE DO NOT HOLD". The first version of that gate refused only
+# HELD_KIDS, which is a denylist: it passes every key nobody has thought of, including one generated
+# inside a build job minutes earlier. On 30 Dec 2026 that mattered - a rehearsal build carrying a
+# throwaway keypair would have been indistinguishable at the publish gate from the artifact a
+# pharmacy downloads, because the throwaway kid is by definition not in HELD_KIDS. The allowlist
+# closes it: a build is publishable only if every kid in it is one this business deliberately put
+# there.
 #
-# EMPTY TODAY, and that is the honest state: no rotation has happened. Adding a kid here is the act of
-# starting one.
+# EMPTY TODAY, and that is the honest state: no rotation has happened. Adding a kid here is the act
+# of starting one.
 ROTATION_KIDS: frozenset[str] = frozenset()
 
 

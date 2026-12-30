@@ -25,8 +25,8 @@ pharmacist cannot act on has replaced a silent risk with an outage.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Mapping
 
 # The four settings that decide whether a committed sale survives a power cut. wal_level=replica is
 # what archiving and a restore of the day need; fsync and full_page_writes are what put the write on

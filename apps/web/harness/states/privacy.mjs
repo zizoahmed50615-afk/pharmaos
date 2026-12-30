@@ -291,9 +291,9 @@ export const privacyStates = {
       const text = document.body.innerText;
       // BY ROLE, NOT BY SENTENCE: the error band is an alert and the retry is the button inside it.
       // Matching the dictionary's words would pin copy the product owns (check:state-copy-literals).
-      const alert = document.querySelector('[role="alert"]');
-      const alerted = !!alert;
-      const retry = alert ? alert.querySelectorAll('button').length > 0 : false;
+      const alerts = Array.from(document.querySelectorAll('[role="alert"]'));
+      const alerted = alerts.length > 0;
+      const retry = alerts.some((a) => a.querySelector('button') !== null);
       const saidNothing = !!document.querySelector('[data-privacy-held-none]');
       // the rest of the screen is still up: the consents and the retention table did not fail
       const consents = document.querySelectorAll('[data-privacy-consent]').length;

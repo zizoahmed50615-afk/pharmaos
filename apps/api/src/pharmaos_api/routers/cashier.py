@@ -392,9 +392,24 @@ class PostCloseRefundsData(BaseModel):
     applies: bool
 
 
+class SessionReportSummaryData(DrawerSummaryData):
+    """The drawer equation as a Z report answers it, with the post-close movement REQUIRED.
+
+    `DrawerSummaryData` gives `post_close_cash` a "0.00" default because the routes that answer a
+    movement on an OPEN drawer have no frozen base to measure against, and there zero is the true
+    answer. On this route it is never absent - `_report_summary` computes it live whether the sheet
+    is stored or not - so the default was doing nothing but hiding an omission, which is exactly
+    how the stored Z printed a signed total as though a refund had never left the till (30 Dec
+    2026). Re-declared without a default: a payload that has neither the stored field nor the live
+    one is refused by the schema instead of answering "0.00" to a question nobody asked.
+    """
+
+    post_close_cash: str
+
+
 class SessionReportData(BaseModel):
     session: CashSessionData
-    summary: DrawerSummaryData
+    summary: SessionReportSummaryData
     audit_seal: SessionSealData | None
     post_close: PostCloseRefundsData
 

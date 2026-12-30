@@ -1082,7 +1082,7 @@
  },
  "check:packaged-trust": {
   "script": "node tools/check-packaged-trust.mjs",
-  "plant": "PROVEN 2026-12-23 on feat/enterprise-transformation. On this tree: \"PASS  apps/api/src/pharmaos_api/licensing/vendor_key.py: trusts the vendor kid (35a6ff5e), and no key we hold\", exit 0. The gate carries its own --plant, which builds a temp vendor_key.py with an empty map and one with a baked key and requires the first to fail and the second to pass, so the zero is a verdict about the artifact rather than a reader that found nothing."
+  "plant": "PROVEN 2026-12-30 on the installer build: the step \"vendor trust set gate\" ran in run 52753053508 and printed \"vendor trust set gate: kid=35a6ff5e, 1 key(s) baked\", so the zero is a verdict about the artifact rather than a reader that found nothing. THE RULE IS AN ALLOWLIST SINCE 30 DEC 2026: the trust set may carry VENDOR_KID and the kids declared in licensing/trust_policy.py ROTATION_KIDS, and nothing else. It was a denylist of HELD_KIDS until then, which passes any key nobody has thought of - including one generated inside a build job, which would have made a rehearsal artifact indistinguishable here from the artifact a pharmacy downloads. The gate carries its own --plant with seven cases: an empty map is refused, a baked kid passes, an unnamed set is refused, a declared rotation kid passes, a key we hold is refused, an invented kid is refused, and the same rotation file judged with nothing declared is refused. Those seven are the gate's own self-test; the installer build runs the gate without --plant."
  },
  "check:api-gate-fresh": {
   "script": "node tools/design-rules/check-api-gate-fresh.mjs",

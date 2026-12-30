@@ -210,8 +210,17 @@ function ExpensesTab({ onGoToCategories }: { onGoToCategories: () => void }) {
           month can be signed - a reader who can add a row but cannot see whether the month it
           lands in was signed is looking at half the control. */}
       <div className="flex justify-end">
-        <Link href="/finance/periods">
-          <Button variant="outline">{t('periods.title')}</Button>
+        {/* A LINK, NOT A BUTTON INSIDE ONE. check:nested-interactive found this on 8e0ea0e: a
+            <button> inside an <a> is two tab stops and one control, and the inner one answers the
+            click that the outer one already owns. The anchor carries the button's own recipe -
+            the same classes Button renders for variant="outline" size="md" - so it looks and
+            measures the same and is one interactive element instead of two. */}
+        <Link
+          href="/finance/periods"
+          className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border border-border-control bg-panel px-4 text-sm font-semibold text-ink shadow-xs transition-colors hover:bg-primary-50 hover:text-primary-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+          style={{ height: 'var(--control-h-md)' }}
+        >
+          {t('periods.title')}
         </Link>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-3">

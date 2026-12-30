@@ -81,15 +81,20 @@ GRANT_CHANNELS = ("counter", "phone", "written", "app")
 #: phone and national id live on `data_subjects` and are scrubbed by the same transaction, so what
 #: is left is "this closed account carries a recorded allergy" with nobody attached to it.
 #:
+#: THE WORD IS «مسحوبة» (withdrawn), not the plan's «ممنوحة» (granted). The plan's literal text read
+#: «هوية ممنوحة», which says the opposite of what the sentence means - a granted identity is the one
+#: thing an erasure is not. Corrected here on review of the rendered screen (30 Dec 2026), and only
+#: for rows written from now on: an erasure event already recorded keeps the words it recorded.
+#:
 #: The marker is a RECORD, not a screen string: it is written to the database and read back as the
 #: label, in the same way a printed receipt keeps the words it was printed with. The screen renders
 #: it verbatim rather than translating it, because a translated marker would read differently
 #: depending on which build opened the file.
 ERASED_FLAG_MARKER = {
-    "allergy": "حساسية مسجَّلة — هوية ممنوحة",
-    "condition": "حالة مزمنة مسجَّلة — هوية ممنوحة",
+    "allergy": "حساسية مسجَّلة — هوية مسحوبة",
+    "condition": "حالة مزمنة مسجَّلة — هوية مسحوبة",
 }
-ERASED_FLAG_MARKER_FALLBACK = "تحذير صحي مسجَّل — هوية ممنوحة"
+ERASED_FLAG_MARKER_FALLBACK = "تحذير صحي مسجَّل — هوية مسحوبة"
 
 
 async def get_subject(

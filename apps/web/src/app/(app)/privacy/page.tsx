@@ -30,6 +30,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyState,
+  Icon,
   Input,
   PageHeader,
   Select,
@@ -89,6 +90,48 @@ function purposeKey(purpose: string): string {
     default:
       return 'privacy.purpose.other';
   }
+}
+
+/**
+ * The basis a retention rule is kept on, as a sentence.
+ *
+ * A CODE WITH NO SENTENCE IS A BUILD FAILURE, NOT A FALLBACK. `tax_law_record_keeping` was printed
+ * raw in the retention table on an Arabic screen - the same class of defect as a raw i18n key, and
+ * it reached the frame because the value arrives as data rather than as a key. So every code the
+ * API can send has a key here and a sentence in both dictionaries, and an unknown code falls back to
+ * a sentence that says the basis is not described in this build. Do not "fix" a missing sentence with
+ * an English identifier: add the key.
+ */
+function basisKey(code: string): string {
+  switch (code) {
+    case 'tax_law_record_keeping':
+      return 'privacy.basis.tax_law';
+    case 'pharmacy_recall_and_repeat_check':
+      return 'privacy.basis.recall';
+    case 'controlled_substance_accountability':
+      return 'privacy.basis.controlled';
+    case 'account_lifetime_then_two_years':
+      return 'privacy.basis.identity';
+    case 'operational_need':
+      return 'privacy.basis.operational';
+    case 'accountability':
+      return 'privacy.basis.accountability';
+    default:
+      return 'privacy.basis.other';
+  }
+}
+
+/**
+ * A period in the unit the decision was taken in.
+ *
+ * 1826 DAYS IS THE IMPLEMENTATION; FIVE YEARS IS THE DECISION. The screen leads with years, computed
+ * from the rule's own day count so a rule that becomes three years says three, and keeps the exact
+ * day count beside it for the person who has to check a date against it.
+ */
+function periodPhrase(rule: { retention_days: number | null }): string {
+  if (rule.retention_days === null) return t('privacy.period.open');
+  const years = Math.round((rule.retention_days / 365.25) * 10) / 10;
+  return t('privacy.period.years', { years: String(years) });
 }
 
 function channelKey(channel: string): string {
@@ -186,6 +229,36 @@ function PrivacyScreens() {
           <CardTitle>{t('privacy.person')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
+          {/* WHO IS CHOSEN, IN THE BODY OF THE PAGE. The tab strip names them too, but a
+              pharmacist about to erase an identity has to read whose identity it is from the
+              screen in front of them - and an empty search box under a chosen person reads as
+              "this person has no name". */}
+          {subject !== null ? (
+            <div
+              data-privacy-chosen=""
+              className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface-2 px-3 py-2"
+            >
+              <span className="text-sm font-semibold text-ink">
+                {subject.name || t('privacy.chosen_unnamed')}
+              </span>
+              {subject.phone ? (
+                <span className="text-sm text-ink-muted" dir="ltr">
+                  {subject.phone}
+                </span>
+              ) : null}
+              <Button variant="ghost" onClick={() => setSubject(null)}>
+                {t('privacy.change_person')}
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-ink-muted">{t('privacy.nobody_chosen')}</p>
+          )}
+          {/* The read that names a person addressed only by id can fail, and a silent failure would
+              leave a chosen person shown as «شخص محذوف الهوية» - a claim about them rather than about
+              the read. */}
+          {named.isError ? (
+            <QueryError error={named.error} onRetry={() => void named.refetch()} />
+          ) : null}
           <Input
             aria-label={t('privacy.search_label')}
             placeholder={t('privacy.search_placeholder')}
@@ -229,19 +302,32 @@ function PrivacyScreens() {
         />
       ) : (
         <div className="space-y-4">
-          <div className="flex gap-2">
-            <Button
-              variant={tab === 'access' ? 'primary' : 'outline'}
-              onClick={() => setTab('access')}
-            >
-              {t('privacy.tab_access')}
-            </Button>
-            <Button
-              variant={tab === 'erasure' ? 'primary' : 'outline'}
-              onClick={() => setTab('erasure')}
-            >
-              {t('privacy.tab_erasure')}
-            </Button>
+          {/* A SEGMENTED CONTROL, NOT TWO BUTTONS. The filled blue button used to be whichever tab
+              was selected, which painted the most irreversible action in the product in the
+              affirmative style on the screen where it lives - a pharmacist's eye reads filled blue
+              as "this is the thing to press". Selection is a state; erasure's destructive weight
+              belongs on the confirm button and nowhere else. */}
+          <div
+            role="tablist"
+            aria-label={t('privacy.tabs_label')}
+            className="inline-flex rounded-[var(--radius-sm)] border border-border-control bg-surface p-0.5"
+          >
+            {(['access', 'erasure'] as Tab[]).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={
+                  tab === value
+                    ? 'rounded-[var(--radius-sm)] bg-surface-2 px-3 py-1.5 text-sm font-semibold text-ink'
+                    : 'rounded-[var(--radius-sm)] px-3 py-1.5 text-sm text-ink-muted hover:text-ink'
+                }
+              >
+                {value === 'access' ? t('privacy.tab_access') : t('privacy.tab_erasure')}
+              </button>
+            ))}
           </div>
           {tab === 'access' ? (
             <AccessScreen subject={subject} />
@@ -331,14 +417,22 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
           ) : null}
           {consents.data && consents.data.length > 0 ? (
             <ul className="divide-y divide-border">
+              {/* THE STATUS STAYS WITH ITS ROW AT EVERY WIDTH. Justified apart, the badge sat at
+                  the far edge with the whole card between it and «المعالجة · v1», which reads as a
+                  status of the card rather than of that consent. */}
               {consents.data.map((consent) => (
-                <li key={consent.id} className="flex items-center justify-between gap-3 py-2">
+                <li key={consent.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="text-sm text-ink">
                     {t(purposeKey(consent.purpose))} · v{consent.notice_version}
                   </span>
                   <Badge tone={consent.live ? 'success' : 'neutral'}>
                     {consent.live ? t('privacy.consent_live') : t('privacy.consent_withdrawn')}
                   </Badge>
+                  {consent.granted_via ? (
+                    <span className="text-xs text-ink-faint">
+                      {t(channelKey(consent.granted_via))}
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -366,12 +460,17 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                   <tr key={rule.code} className="border-t border-border">
                     <td className="py-1 text-ink">{rule.data_class}</td>
                     <td className="py-1 text-ink">
-                      {rule.retention_days === null
-                        ? t('privacy.period_open')
-                        : t('privacy.period_days', { days: String(rule.retention_days) })}
+                      {periodPhrase(rule)}
+                      {rule.retention_days !== null ? (
+                        <span className="ms-2 text-xs text-ink-faint">
+                          {t('privacy.period.days', { days: String(rule.retention_days) })}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-1 text-ink-muted">
-                      {rule.basis ?? rule.legal_question ?? t('privacy.period_open')}
+                      {rule.basis
+                        ? t(basisKey(rule.basis))
+                        : (rule.legal_question ?? t('privacy.period.open'))}
                     </td>
                   </tr>
                 ))}
@@ -469,7 +568,15 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               </div>
 
               {preview.data.clinical_flags.kept_as_warning > 0 ? (
-                <p className="rounded border border-border bg-surface-2 p-3 text-sm text-ink">
+                /* WARNING WEIGHT, NOT INFORMATION WEIGHT. The sentence says giving the wrong drug
+                   is worse than being forgotten; a neutral band reads as a footnote, and at 390 it
+                   is the last thing above the fold. */
+                <p
+                  data-privacy-safety-band=""
+                  role="note"
+                  className="flex items-start gap-2 rounded-[var(--radius-sm)] bg-warning-soft p-3 text-sm leading-6 text-warning-ink"
+                >
+                  <Icon name="tone_error" className="mt-0.5 shrink-0" />
                   {t('privacy.warning_stays', {
                     count: String(preview.data.clinical_flags.kept_as_warning),
                     marker:

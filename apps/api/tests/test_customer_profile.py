@@ -314,7 +314,7 @@ async def test_an_erased_person_has_no_identifier_and_no_history_on_the_profile(
     # was erased so the screen can present it as a warning rather than as a diagnosis.
     assert profile["clinical"]["identity_erased"] is True
     assert [f["label"] for f in profile["clinical"]["allergies"]] == [
-        "حساسية مسجَّلة — هوية ممنوحة"
+        "حساسية مسجَّلة — هوية مسحوبة"
     ]
     assert all(
         f.get("severity") is None and f.get("note") is None
@@ -363,7 +363,7 @@ async def test_the_erasure_keeps_the_allergy_as_a_warning_without_a_name(
     assert len(rows) == 1, "the safety warning was deleted with the identity"
     kind, label, severity, note = rows[0]
     assert kind == "allergy"
-    assert label == "حساسية مسجَّلة — هوية ممنوحة"
+    assert label == "حساسية مسجَّلة — هوية مسحوبة"
     assert severity is None and note is None, "the detail survived the erasure"
 
     # AND IT IS STILL READABLE AT THE COUNTER: the closed account shows the warning, and the
@@ -372,7 +372,7 @@ async def test_the_erasure_keeps_the_allergy_as_a_warning_without_a_name(
     assert profile["is_anonymised"] is True
     assert profile["clinical"]["identity_erased"] is True
     assert [f["label"] for f in profile["clinical"]["allergies"]] == [
-        "حساسية مسجَّلة — هوية ممنوحة"
+        "حساسية مسجَّلة — هوية مسحوبة"
     ]
     assert profile["customer"].get("name") is None
 

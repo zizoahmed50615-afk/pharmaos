@@ -39,7 +39,7 @@ export const privacyStates = {
       const keep = ${FACT('سيبقى')};
       const rows = ${FACT('7')};
       const until = ${FACT('2031')};
-      const marker = ${FACT('حساسية مسجَّلة — هوية ممنوحة')};
+      const marker = ${FACT('حساسية مسجَّلة — هوية مسحوبة')};
       // The button exists, and it exists only because the preview said the erasure is possible.
       const button = Array.from(document.querySelectorAll('button')).some((b) =>
         (b.textContent || '').includes('امسح الهوية'),

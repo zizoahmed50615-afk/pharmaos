@@ -73,7 +73,7 @@ vi.mock('@/lib/api', async () => {
       clinical_flags: {
         kept_as_warning: 1,
         detail_cleared: 1,
-        marker: { allergy: 'حساسية مسجَّلة — هوية ممنوحة' },
+        marker: { allergy: 'حساسية مسجَّلة — هوية مسحوبة' },
       },
       legal_basis: 'tax_law_record_keeping',
       legal_question: null,
@@ -186,7 +186,7 @@ describe('the privacy screens', () => {
     expect(container.textContent).toContain(t('privacy.field.full_name'));
     expect(container.textContent).toContain(t('privacy.will_keep'));
     expect(container.textContent).toContain('2031-12-30'.slice(0, 4));
-    expect(container.textContent).toContain('حساسية مسجَّلة — هوية ممنوحة');
+    expect(container.textContent).toContain('حساسية مسجَّلة — هوية مسحوبة');
 
     // And the button exists only because the preview said the erasure is possible.
     expect(container.textContent).toContain(t('privacy.erase_button'));

@@ -1244,7 +1244,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           clinical_flags: {
             kept_as_warning: 1,
             detail_cleared: 1,
-            marker: { allergy: 'حساسية مسجَّلة — هوية ممنوحة' },
+            marker: { allergy: 'حساسية مسجَّلة — هوية مسحوبة' },
           },
           legal_basis: 'tax_law_record_keeping',
           legal_question: null,

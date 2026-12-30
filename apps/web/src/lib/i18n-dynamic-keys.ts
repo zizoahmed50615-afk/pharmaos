@@ -23,6 +23,15 @@ export type DynamicKeySource = {
 };
 
 export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
+  // The privacy screens resolve a retention rule's basis and period through two functions that name
+  // every code they know (basisKey) and compute the unit the decision was taken in (periodPhrase).
+  // The basis resolver deliberately has NO fallback to the raw code: an unknown code reads as "a
+  // basis this build does not describe" in both languages, and adding the sentence is the fix.
+  {
+    file: 'app/(app)/privacy/page.tsx',
+    expr: 'basisKey(rule.basis)',
+    namespace: 'privacy.basis',
+  },
   // The privacy screens resolve an API value to a sentence through three exhaustive switches
   // (`fieldKey`, `purposeKey`, `channelKey`), so the call site carries no literal - and the switch
   // is the point: the API can send a channel this build has no words for, and a template would have

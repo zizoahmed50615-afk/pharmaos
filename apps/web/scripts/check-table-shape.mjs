@@ -105,23 +105,111 @@ if (checked === 0) {
  * So the population is stated in full: every DataTable counts, and one that was given no `columns`
  * prop is a failure - it renders a header over nothing.
  */
+/**
+ * THE ATTRIBUTE LIST OF EVERY <DataTable> IN A FILE, as the element itself rather than a window around
+ * it. Walks from `<DataTable` to the tag's closing `>`, tracking quote state and brace/paren/bracket
+ * depth, so a prop whose value is an object, an array or a template literal cannot end the element
+ * early. A self-closing `/>` ends it too. This exists so the columns question has no character bound:
+ * the last one (400) was the instrument's limit, not the screen's, and widening it would only move the
+ * day the check goes wrong again.
+ */
+function dataTableElements(source) {
+  const elements = [];
+  let index = 0;
+  const tag = '<DataTable';
+  while ((index = source.indexOf(tag, index)) !== -1) {
+    const nextChar = source[index + tag.length];
+    if (nextChar && !/[\s/>]/.test(nextChar)) {
+      index += 1;
+      continue;
+    }
+    let i = index + tag.length;
+    let depth = 0;
+    let quote = null;
+    let end = -1;
+    for (; i < source.length; i += 1) {
+      const char = source[i];
+      if (quote) {
+        if (char === '\\') {
+          i += 1;
+        } else if (char === quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (char === "'" || char === '"' || char === '`') {
+        quote = char;
+        continue;
+      }
+      if (char === '{' || char === '(' || char === '[') {
+        depth += 1;
+        continue;
+      }
+      if (char === '}' || char === ')' || char === ']') {
+        depth -= 1;
+        continue;
+      }
+      if (char === '>' && depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    elements.push(source.slice(index, end === -1 ? source.length : end + 1));
+    index = end === -1 ? source.length : end + 1;
+  }
+  return elements;
+}
+
+// BOTH DIRECTIONS, OR THE CHECK IS A COMMENT. --plant runs the element walk over three synthetic
+// sources: one with a columns prop, one whose props run long before columns (the shape that broke the
+// old 400-character window), and one with the prop deliberately removed. The first two must be counted
+// as having columns and the third must not, or the walk is not reading what it says it reads.
+if (process.argv.includes('--plant')) {
+  const withProp = `<DataTable rows={r} columns={[{ key: 'a' }]} />`;
+  const longProps = `<DataTable
+    stickyHeader={false}
+    rows={periods}
+    rowKey={(p) => p.period_start}
+    caption={t('periods.months_title')}
+    rowAttributes={(p) => ({ 'data-periods-row': '' })}
+    columns={[{ key: 'month', cell: (p) => monthLabel(p.period_start) }]}
+  />`;
+  const withoutProp = `<DataTable rows={r} rowKey={(p) => p.id} caption={c} />`;
+  const hasColumns = (source) =>
+    dataTableElements(source).filter((element) => /(^|\s)columns=\{/.test(element)).length;
+  const results = [hasColumns(withProp), hasColumns(longProps), hasColumns(withoutProp)];
+  const ok = results[0] === 1 && results[1] === 1 && results[2] === 0;
+  console.log(
+    `plant: with a columns prop -> ${results[0]}, long props before columns -> ${results[1]}, ` +
+      `prop removed -> ${results[2]} (expected 1, 1, 0)`,
+  );
+  process.exit(ok ? 0 : 1);
+}
+
 let dataTables = 0;
 const dataTableFailures = [];
 for (const file of walk(SRC)) {
   const source = readFileSync(file, 'utf8');
-  const uses = (source.match(/<DataTable\b/g) ?? []).length;
+  // THE ELEMENT, NOT A CHARACTER WINDOW. This used to look for `columns={` within 400 characters of
+  // `<DataTable`, and finance/periods/page.tsx passes rows, rowKey, caption and rowAttributes before
+  // columns - so the gate reported "1 <DataTable> but 0 with a columns prop" about a table that has
+  // one, and the red was the reader (measured 30 Dec 2026, run 52777825410). The repair is not a
+  // bigger number: a bound nobody can justify is a gate that goes wrong quietly the next time somebody
+  // writes a longer props block. This walks each element's own attribute list - from `<DataTable` to
+  // its closing `>`, tracking quotes and brace/paren/bracket depth - and asks whether THAT element
+  // carries a `columns` prop. No constant to widen.
+  const elements = dataTableElements(source);
+  const uses = elements.length;
   if (uses === 0) continue;
   dataTables += uses;
-  // THE WINDOW WAS THE INSTRUMENT'S, NOT THE SCREEN'S. At 400 characters this missed a DataTable
-  // whose props run long: finance/periods/page.tsx passes rows, rowKey, caption, rowAttributes and then
-  // columns, and the columns prop fell outside the window - so the gate reported "1 <DataTable> but 0
-  // with a columns prop" about a table that HAS columns, and the red was the reader. Measured 30 Dec
-  // 2026 in run 52777825410. The window is now 4000 characters, which covers the longest props block in
-  // the tree with room to spare; a table whose columns prop is further away than that is not a table
-  // this check can read, and the count of uses it cannot account for is what the failure line names.
-  const withColumns = (source.match(/<DataTable\b[\s\S]{0,4000}?columns=\{/g) ?? []).length;
+  const withColumns = elements.filter((element) => /(^|\s)columns=\{/.test(element)).length;
   if (withColumns !== uses) {
-    dataTableFailures.push({ file: relative(APP, file), uses, withColumns });
+    dataTableFailures.push({
+      file: relative(APP, file),
+      uses,
+      withColumns,
+      withoutColumns: elements.filter((element) => !/(^|\s)columns=\{/.test(element)),
+    });
   }
 }
 if (checked === 0 && dataTables === 0) {
@@ -139,6 +227,11 @@ console.log(
 );
 for (const f of dataTableFailures) {
   console.log(`  \u2717 ${f.file}  ${f.uses} <DataTable> but ${f.withColumns} with a columns prop`);
+  // THE ATTRIBUTE LIST, because "no columns prop" is a claim about an element and a reader should not
+  // have to open the file to check it.
+  for (const element of f.withoutColumns) {
+    console.log(`      ${element.replace(/\s+/g, ' ').slice(0, 220)}`);
+  }
 }
 for (const f of failures) {
   console.log(

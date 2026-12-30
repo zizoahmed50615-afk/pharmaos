@@ -159,6 +159,19 @@ async def test_the_lot_route_answers_and_404s(
     assert missing.status_code == 404
 
 
+async def test_the_batch_route_404s_for_a_batch_that_is_gone(
+    db_session: AsyncSession, actor: User, branch: Branch, signed_in: httpx.AsyncClient
+) -> None:
+    """THE PATH NOTHING TOUCHED. The lot route's not-found was exercised and went red on a real bug; the
+    batch route's was reached by no test at all, so it would have been discovered by a pharmacist who
+    typed a batch id that had been deleted - as a 500, not a 404."""
+    gone = await signed_in.get(
+        "/api/v1/inventory/batches/00000000-0000-0000-0000-000000000000/trace",
+        params={"branch_id": str(branch.id)},
+    )
+    assert gone.status_code == 404, gone.text
+
+
 async def sales_service_sell(
     db_session, actor, branch, barcode: str, qty: str, customer_id=None
 ):

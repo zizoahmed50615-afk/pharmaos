@@ -95,6 +95,32 @@ export const inventoryStates = {
       };
     })()`,
   },
+  // WHERE THE SOLD UNITS WENT, IN A FRAME. The trace panel lives inside the batch sheet, which is
+  // reached from a row's action; the viewer role makes «عرض الدفعات» the row's primary control, so one
+  // click opens the sheet and one more opens the panel.
+  invTrace: {
+    page: 'inventory',
+    tab: 'stock',
+    role: 'viewer',
+    assertionText:
+      'The trace panel is on screen, it says how many receipts carried the lot and how many were walk-in, and it lists the receipts with a named customer where there is one.',
+    assert: `(() => {
+      const panel = document.querySelector('[data-inv-trace-panel]');
+      const header = document.querySelector('[data-inv-trace-header]');
+      const rows = document.querySelectorAll('[data-inv-trace-invoice]');
+      const batches = document.querySelectorAll('[data-inv-trace-batches] li');
+      const text = (panel ? panel.innerText : '').split(String.fromCharCode(10)).join(' ');
+      return {
+        ok: Boolean(panel && header) && rows.length > 0 && text.indexOf('سارة أحمد') >= 0,
+        panel: Boolean(panel),
+        rows: rows.length,
+        batchesListed: batches.length,
+        header: header ? header.innerText.trim().slice(0, 90) : '',
+        namesCustomer: text.indexOf('سارة أحمد') >= 0,
+      };
+    })()`,
+  },
+
   invReport: {
     page: 'inventory',
     tab: 'report',

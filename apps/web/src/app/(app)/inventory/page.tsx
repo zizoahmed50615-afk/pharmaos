@@ -3197,10 +3197,14 @@ function InventoryRowActions({
     // row's own settings, because that is the write this list exists to support; for a reader
     // the batches, because it is the only act they have and the one that explains the numbers.
     // One primary per state, chosen by what the state offers, never by permission alone.
-    const primary = canEdit
+    // THE BATCH SHEET GETS A HOOK, BECAUSE IT IS THE ONLY WAY INTO THE TRACE PANEL AND A MENU IS A
+    // BLIND SPOT FOR EVERY CAPTURE. The harness driver clicks one selector; a state that has to open a
+    // menu and then click the item it reveals cannot be written, so the panel behind this item could
+    // never be photographed. The hook says which action this is, not where it is drawn.
+    const primary: { label: string; onClick: () => void; hook?: string } = canEdit
       ? { label: t('inventory.stock_settings'), onClick: onSettings }
-      : { label: t('inventory.view_batches'), onClick: onBatches };
-    const rest: { label: string; onClick: () => void }[] = [];
+      : { label: t('inventory.view_batches'), onClick: onBatches, hook: 'data-inv-batches-open' };
+    const rest: { label: string; onClick: () => void; hook?: string }[] = [];
     // THE SHORTAGE ITEM ASKS THE SERVER'S QUESTION, NOT `canEdit`. `POST /shortages` accepts
     // `inventory.edit` OR `sales.create`, so a cashier who may add to the list was not shown the
     // act on this path while the expiry tab showed it to everyone. One predicate for both.
@@ -3208,7 +3212,11 @@ function InventoryRowActions({
       rest.push({ label: t('shortages.add_to_list'), onClick: () => void onAddShortage() });
     }
     if (canEdit) {
-      rest.push({ label: t('inventory.view_batches'), onClick: onBatches });
+      rest.push({
+        label: t('inventory.view_batches'),
+        onClick: onBatches,
+        hook: 'data-inv-batches-open',
+      });
     }
     return (
       <span className="flex items-center gap-2">
@@ -3216,7 +3224,13 @@ function InventoryRowActions({
             a row a thumb has to hit; at `size="sm"` they measured 36. The desktop composition keeps
             36 because a mouse is not a finger and the row height there was measured against a
             5,400px scroll cost. */}
-        <Button size="sm" variant="outline" className="min-h-11" onClick={primary.onClick}>
+        <Button
+          size="sm"
+          variant="outline"
+          className="min-h-11"
+          onClick={primary.onClick}
+          {...(primary.hook ? { 'data-inv-batches-open': '' } : {})}
+        >
           {primary.label}
         </Button>
         {rest.length > 0 && (
@@ -3237,6 +3251,7 @@ function InventoryRowActions({
                   type="button"
                   role="menuitem"
                   onClick={it.onClick}
+                  {...(it.hook ? { 'data-inv-batches-open': '' } : {})}
                   className="min-h-11 whitespace-nowrap rounded-[var(--radius-sm)] px-3 py-2 text-start text-sm text-ink hover:bg-surface-2"
                 >
                   {it.label}

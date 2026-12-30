@@ -1282,7 +1282,8 @@ async def trace_lot(
     if result is None:
         raise ApiError(
             ErrorCode.NOT_FOUND,
-            "no batch in this branch carries that lot number",
+            404,
+            message="no batch in this branch carries that lot number",
         )
     return {"success": True, "data": result}
 
@@ -1307,7 +1308,7 @@ async def trace_batch(
         session, branch_id=branch_id, batch_id=batch_id, limit=limit
     )
     if result is None:
-        raise ApiError(ErrorCode.NOT_FOUND, "batch not found in this branch")
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="batch not found in this branch")
     return {"success": True, "data": result}
 
 

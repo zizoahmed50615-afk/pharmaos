@@ -418,8 +418,6 @@ async def test_tax_profile_read_and_update_api(  # type: ignore[no-untyped-def]
     await db_session.delete(throwaway)
     await db_session.commit()
     left = (
-        await db_session.execute(
-            text("SELECT count(*) FROM tax_profiles WHERE name = 'Test VAT'")
-        )
+        await db_session.execute(text("SELECT count(*) FROM tax_profiles WHERE name = 'Test VAT'"))
     ).scalar_one()
     assert left == 0, "the throwaway tax profile was left behind for the next test to trip over"

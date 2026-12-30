@@ -193,7 +193,11 @@ jobs:
       - name: Create a backup and restore it over this device (CLI, no licence)
         if: ${{ inputs.backup_drill }}
         shell: pwsh
-        timeout-minutes: 15
+        # 25, not 15: the script gives each command its own bounded wait (600 s for migrate and
+        # backup create, 300 s for the rest), and those have to fit inside this cap - otherwise a
+        # slow-but-working run is killed by the step timeout with no message, which is the silent
+        # corner this whole thread has been about.
+        timeout-minutes: 25
         run: powershell -ExecutionPolicy Bypass -File installer\verify\Test-BackupRestore.ps1
 
       # WHEN THE INSTALL FAILS, THE INSTALLER'S OWN ACCOUNT OF WHY IS ON DISK AND NOWHERE A

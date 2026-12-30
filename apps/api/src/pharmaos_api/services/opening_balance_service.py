@@ -70,7 +70,11 @@ _LATER_REAL_SQL: dict[str, str] = {
     "customer": (
         "SELECT COUNT(*) FROM customer_ledger_entries"
         " WHERE branch_id = :b AND NOT is_deleted"
-        "   AND entry_type IN ('credit_sale', 'collection', 'return_relief')"
+        # `collection_reversal` is the same movement as the collection it undoes, in the other
+        # direction: leaving it out let a collection taken before the cutover and reversed after
+        # it keep the side reading "approved" over a balance that had changed since it was signed.
+        "   AND entry_type IN ('credit_sale', 'collection', 'return_relief',"
+        "                       'collection_reversal')"
         "   AND created_at > :t"
     ),
     "supplier": (

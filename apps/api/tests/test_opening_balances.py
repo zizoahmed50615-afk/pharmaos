@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, Role, User
 from pharmaos_api.services import opening_balance_service as svc
-from pharmaos_api.services import supplier_service
+from pharmaos_api.services import receivables_service, supplier_service
 from pharmaos_api.timeutil import pharmacy_today
 
 
@@ -548,4 +548,42 @@ async def test_a_cheque_that_came_back_locks_the_cutover(
     assert state["state"] == "locked", (
         "a cheque that came back moved the ledger after the cutover, and the guard still calls "
         "the opening balances approved"
+    )
+
+
+async def test_a_reversed_collection_locks_the_cutover(
+    db_session: AsyncSession, actor: User, branch: Branch
+) -> None:
+    """The customer side of the same statement, which listed the collection and not its reversal.
+
+    A collection taken before the cutover and reversed after it moves the customer's balance in the
+    other direction. The guard answered "approved" - the figures signed at cutover - over a ledger
+    that had changed since, which is the same wrong answer the supplier side gave for a bounced
+    cheque.
+    """
+    customer = await _customer(db_session)
+    collection_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO customer_ledger_entries"
+                " (branch_id, customer_id, entry_type, amount, method, business_day)"
+                " VALUES (:b, :c, 'collection', -60.00, 'wallet', CAST(:d AS date)) RETURNING id"
+            ).bindparams(b=branch.id, c=customer, d=pharmacy_today())
+        )
+    ).scalar_one()
+    await db_session.commit()
+
+    draft = await _draft(db_session, actor, branch, customer, amount="120.00", side="customer")
+    approved = await svc.approve(db_session, actor=actor, balance_id=uuid.UUID(draft["id"]))
+    assert approved["state"] == "approved", "a collection before the cutover does not lock it"
+
+    await receivables_service.reverse_collection(
+        db_session, actor=actor, entry_id=collection_id, reason="العميل لم يحوّل فعلاً"
+    )
+    await db_session.commit()
+
+    state = await svc._side_state(db_session, branch_id=branch.id, side="customer")
+    assert state["state"] == "locked", (
+        "a collection was reversed after the cutover and the guard still calls the opening "
+        "balances approved"
     )

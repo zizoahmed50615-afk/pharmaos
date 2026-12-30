@@ -36,6 +36,13 @@ const walk = (dir) => {
   }
 };
 walk(SRC);
+// A WALK THAT FOUND NOTHING HAS NOT JUDGED ANYTHING. Same class as every other population defect in
+// this repository: "0 source file(s) read, 0 element(s)" would read as a clean screen set. Exit 2 is
+// this repository's cannot-tell code and it is not a pass.
+if (files.length === 0) {
+  console.error(`FAIL: no .tsx under ${SRC} - this check measured nothing`);
+  process.exit(2);
+}
 
 const stripComments = (text) =>
   text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');

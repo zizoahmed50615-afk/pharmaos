@@ -1121,7 +1121,11 @@ function AuditGridRow({ row, broken }: { row: AuditRow; broken: boolean }) {
           {row.amount && row.currency_code ? (
             <span
               data-audit-amount-pinned=""
-              className="block text-2xs font-medium text-ink sm:hidden"
+              // THE FIGURE IS CONTENT, NOT CHROME. This was text-2xs, the size this repository keeps for
+              // key hints and chips, on the one number the pinned cell exists to keep on screen at 390 -
+              // and the column it replaces prints at text-sm. It sits at text-xs, the size of the time
+              // above it, which is what makes the pair readable together.
+              className="block text-xs font-medium text-ink sm:hidden"
             >
               {formatMoney(row.amount, row.currency_code)}
             </span>

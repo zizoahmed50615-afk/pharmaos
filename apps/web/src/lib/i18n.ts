@@ -3926,7 +3926,14 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.close_hint': 'الإغلاق يجمّد المتوقع/المعدود/الفرق ويسجَّل في التدقيق',
     'cashier.day_title': 'تقرير Z، الفرع',
     'cashier.day_title_day': 'تقرير Z ليوم {day}، الفرع',
-    'cashier.total_sales': 'إجمالي المبيعات',
+    // TWO FIGURES, TWO SENTENCES. After a cancellation the morning after a close the day's
+    // completed sales fall and the announced figure must not move; one label for both is
+    // how the screen came to show the operator the one thing the plan forbids.
+    'cashier.total_sales_completed_now': 'إجمالي المبيعات المكتملة الآن',
+    'cashier.total_sales_as_announced': 'إجمالي المبيعات المعلن عند إغلاق الدرج',
+    'cashier.settlements_after_close': 'تسويات بعد الإغلاق',
+    'cashier.settlements_none': 'لا تسويات بعد الإغلاق',
+    'cashier.settlements_count': '{count} مستند تسوية',
     'cashier.invoices': 'عدد الفواتير',
     'cashier.in_session': 'داخل الجلسات',
     'cashier.outside': 'خارج الجلسات',
@@ -8929,7 +8936,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.close_hint': 'Closing freezes expected/counted/discrepancy and is audited',
     'cashier.day_title': 'Day Z report — branch',
     'cashier.day_title_day': 'Z report for {day} — the branch',
-    'cashier.total_sales': 'Total sales',
+    'cashier.total_sales_completed_now': 'Sales completed now',
+    'cashier.total_sales_as_announced': 'Sales announced when the drawer closed',
+    'cashier.settlements_after_close': 'Settlements after the close',
+    'cashier.settlements_none': 'No settlements after the close',
+    'cashier.settlements_count': '{count} settlement document(s)',
     'cashier.invoices': 'Invoices',
     'cashier.in_session': 'In sessions',
     'cashier.outside': 'Outside sessions',

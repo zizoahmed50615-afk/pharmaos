@@ -190,8 +190,9 @@ def unresolvable_record_verdicts(
     # a verdict written to the record DURING a sweep - by the run's own claim, by a sibling run on
     # another sha - was read back by this guard, and its sha could not be resolved because the clone
     # was made before that commit existed. The run then refused to publish a verdict it had measured
-    # correctly, and the certificate was lost. `at_sha` is the record's sha captured at checkout; the
-    # files it lists are the record this run was handed. Anything written after that is another run's
+    # correctly, and the certificate was lost. `at_sha` is the record's sha captured at checkout;
+    # the files it lists are the record this run was handed. Anything written after that is
+    # another run's
     # business, and that run's own guard judges it.
     base = ref
     if at_sha:
@@ -460,8 +461,8 @@ def main(argv: list[str] | None = None) -> int:
         "--record-at-checkout",
         default=None,
         help=(
-            "the record ref's sha captured when this run cloned (a sha, or a file holding one). The "
-            "soundness check reads the record as it was at that sha, so a verdict written during the "
+            "the record ref's sha captured when this run cloned (a sha, or a file holding one). "
+            "The soundness check reads the record as it was at that sha, so a verdict written in "
             "sweep cannot refuse this run's own verdict"
         ),
     )
@@ -490,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         if incomplete is not None:
             print(
                 "refusing: the gate's last verdict-shaped line is INCOMPLETE, so this run measured "
-                f"and then declined to record - {incomplete}. A verdict file here would say the run "
+                f"and then declined to record - {incomplete}. A verdict file here would say "
                 "measured a tree the run itself refused to certify.",
                 file=sys.stderr,
             )
@@ -598,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     incomplete = last_word_is_incomplete(log)
     if incomplete is not None:
         print(
-            "refusing: the gate's last verdict-shaped line is INCOMPLETE, so there is no certificate to "
+            "refusing: the gate's last verdict-shaped line is INCOMPLETE, so there is no "
             f"write - {incomplete}",
             file=sys.stderr,
         )

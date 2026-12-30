@@ -108,6 +108,31 @@ def complete_line(log: str) -> str | None:
     return None
 
 
+def last_word_is_incomplete(log: str) -> str | None:
+    """The INCOMPLETE line when it is the log's last verdict-shaped word, or None.
+
+    THE DEFECT THIS CLOSES, measured 30 Dec 2026 on run 52838765473 (be6910fb). The sweep measured
+    "234 green, 0 red, ... 234 of 234 chunks with a result" and then, at certification, refused the
+    tree: "this worktree is not the commit the record would name. Not in HEAD: ??
+    .record-sha-at-checkout"
+    and "INCOMPLETE - a certificate is a claim about a commit, and this tree carries changes that
+    commit does not have; nothing is recorded", exit 1. Step 8 skipped and step 9 published anyway,
+    because complete_line() walks the log for the last COMPLETE-shaped line and never looks for
+    INCOMPLETE - so the record came to hold "verdict: green" for a run whose own last word was that
+    nothing was recorded. A reader who trusted the .txt would have believed a certificate existed.
+
+    The rule is the one every other artifact here follows: a file may not say something the run did
+    not say. If the last verdict-shaped line the gate printed is INCOMPLETE, there is no
+    verdict to record, whatever an earlier line in the same log claimed.
+    """
+    for line in reversed([row.strip() for row in log.splitlines() if row.strip()]):
+        if line.startswith("api gate: INCOMPLETE"):
+            return line
+        if COMPLETE.match(line) or SUMMARY.match(line):
+            return None
+    return None
+
+
 def slow_line(log: str) -> str | None:
     for line in log.splitlines():
         if SLOW.match(line.strip()):
@@ -171,7 +196,10 @@ def unresolvable_record_verdicts(
     base = ref
     if at_sha:
         at_sha = at_sha.strip()
-        if at_sha and _git(repo, "rev-parse", "--verify", "--quiet", f"{at_sha}^{{commit}}")[0] == 0:
+        if (
+            at_sha
+            and _git(repo, "rev-parse", "--verify", "--quiet", f"{at_sha}^{{commit}}")[0] == 0
+        ):
             base = at_sha
     code, _ = _git(repo, "rev-parse", "--verify", "--quiet", base)
     if code != 0:
@@ -456,6 +484,17 @@ def main(argv: list[str] | None = None) -> int:
         # test asks whether the gate COMPLETED, and refusing to record a red run is exactly what
         # deadlocked it: the record could only be written by a green sweep, and one of the red
         # chunks was the test that fails when the record is stale.
+        # AN ARTIFACT MAY NOT SAY WHAT THE RUN DID NOT SAY. Checked before the summary is read,
+        # because the summary is present in a log whose run ended by refusing to record anything.
+        incomplete = last_word_is_incomplete(log)
+        if incomplete is not None:
+            print(
+                "refusing: the gate's last verdict-shaped line is INCOMPLETE, so this run measured "
+                f"and then declined to record - {incomplete}. A verdict file here would say the run "
+                "measured a tree the run itself refused to certify.",
+                file=sys.stderr,
+            )
+            return 4
         verdict = verdict_line(log)
         if verdict is None:
             print(
@@ -556,6 +595,14 @@ def main(argv: list[str] | None = None) -> int:
             return 3
         return 0
 
+    incomplete = last_word_is_incomplete(log)
+    if incomplete is not None:
+        print(
+            "refusing: the gate's last verdict-shaped line is INCOMPLETE, so there is no certificate to "
+            f"write - {incomplete}",
+            file=sys.stderr,
+        )
+        return 4
     line = complete_line(log)
     if line is None:
         print(

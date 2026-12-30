@@ -116,9 +116,55 @@ def test_a_full_green_sweep_is_recorded_and_the_register_reads_it(tmp_path: Path
 
 
 def test_a_run_that_did_not_say_complete_is_refused(tmp_path: Path) -> None:
+    # EXIT 4, NOT 1, SINCE 30 DEC 2026. A log whose last verdict-shaped line is INCOMPLETE used to be
+    # refused only because no COMPLETE line was found; the reason is now its own exit code, because the
+    # defect it separates from "no completed sweep" is a log that HAS a completed sweep and then says
+    # nothing was recorded (run 52838765473 on be6910fb, below).
     repo, sha = _repo(tmp_path)
-    assert _run(repo, sha, _log(tmp_path, PARTIAL_LOG)) == 1
+    assert _run(repo, sha, _log(tmp_path, PARTIAL_LOG)) == 4
     assert not (repo / RECORD_REL).exists(), "a partial run must leave no certificate behind"
+
+
+MEASURED_THEN_REFUSED_LOG = """api gate: state file: 234 green, 0 red, 0 chunk(s) needed more than one attempt, 234 of 234 chunks with a result, 3979 passed, 15 skipped, 1 xfailed
+api gate: this worktree is not the commit the record would name. Not in HEAD: ?? .record-sha-at-checkout
+api gate: INCOMPLETE - a certificate is a claim about a commit, and this tree carries changes that commit does not have; nothing is recorded
+"""
+
+RESUMED_LOG = MEASURED_THEN_REFUSED_LOG + (
+    "api gate: state file: 234 green, 0 red, 0 chunk(s) needed more than one attempt, "
+    "234 of 234 chunks with a result, 3979 passed, 15 skipped, 1 xfailed\n"
+)
+
+
+def test_a_sweep_that_measured_and_then_refused_its_own_tree_is_not_a_verdict(tmp_path: Path) -> None:
+    """THE FALSE GREEN, measured 30 Dec 2026 on run 52838765473 (be6910fb).
+
+    The sweep printed "234 green, 0 red, ... 234 of 234 chunks with a result" and then, at
+    certification, "this worktree is not the commit the record would name" and "INCOMPLETE ... nothing
+    is recorded", exit 1. Step 8 skipped, step 9 published anyway: complete_line() walks the log for the
+    last COMPLETE-shaped line and never looked for INCOMPLETE, so the record came to hold "verdict:
+    green" for a run whose own last word was that nothing was recorded.
+    """
+    repo, sha = _repo(tmp_path)
+    log = _log(tmp_path, MEASURED_THEN_REFUSED_LOG)
+    assert _run(repo, sha, log) == 4
+    assert not (repo / RECORD_REL).exists(), "a run that refused its own tree must certify nothing"
+
+
+def test_the_verdict_file_is_refused_for_a_run_that_refused_its_own_tree(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    log = _log(tmp_path, MEASURED_THEN_REFUSED_LOG)
+    verdict = tmp_path / "verdict.txt"
+    status = _run_verdict(repo, sha, log, verdict)
+    assert status == 4
+    assert not verdict.exists(), "the record must not say green about a run that said nothing was recorded"
+
+
+def test_a_resumed_sweep_that_finished_is_still_a_verdict(tmp_path: Path) -> None:
+    """The refusal is about the LAST word, not about the word INCOMPLETE having been printed at all."""
+    repo, sha = _repo(tmp_path)
+    log = _log(tmp_path, RESUMED_LOG)
+    assert _run_verdict(repo, sha, log, tmp_path / "verdict.txt") == 0
 
 
 def test_a_complete_line_that_does_not_cover_the_plan_is_refused(tmp_path: Path) -> None:

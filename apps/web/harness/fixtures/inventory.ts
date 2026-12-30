@@ -179,6 +179,25 @@ export const inventoryFixtures: Record<string, unknown> = {
   },
   // No drift on this branch: the banner stays away, which is the normal state.
   '/api/v1/inventory/drift': { success: true, data: { drift: [], ok: true } },
+  // WHERE THE SOLD UNITS WENT. Two deliveries of one lot and three receipts, one of them walk-in: the
+  // panel's header sentence and its per-receipt rows both need a real answer, and a fixture with one
+  // batch could not show the case the panel exists for - a lot that arrived twice.
+  '/api/v1/inventory/lots/trace': {
+    success: true,
+    data: {
+      lot: 'LOT-2291',
+      batches: [
+        { id: 'b-1', batch_number: 'LOT-2291', expiry_date: '2026-11-30', status: 'active', on_hand: '6', medication_name: 'باراسيتامول 500 مجم' },
+        { id: 'b-2', batch_number: 'LOT-2291', expiry_date: '2027-04-30', status: 'active', on_hand: '10', medication_name: 'باراسيتامول 500 مجم' },
+      ],
+      invoices: [
+        { invoice_number: 'INV-2026-0417', business_day: '2026-12-19', sold_at: '2026-12-19T11:42:00+02:00', status: 'completed', quantity: '2.000', qty_smallest: '2.000', customer_name: null },
+        { invoice_number: 'INV-2026-0412', business_day: '2026-12-19', sold_at: '2026-12-19T10:05:00+02:00', status: 'completed', quantity: '1.000', qty_smallest: '1.000', customer_name: 'سارة أحمد' },
+        { invoice_number: 'INV-2026-0403', business_day: '2026-12-18', sold_at: '2026-12-18T17:20:00+02:00', status: 'completed', quantity: '4.000', qty_smallest: '4.000', customer_name: null },
+      ],
+      totals: { batches: 2, invoices: 3, with_customer: 1, walk_in: 2 },
+    },
+  },
   // THE STOCK-SETTINGS DIALOG IS OPENED BY THE LABEL «ضبط الحدود والرف», not by the key
   // `inventory.stock_settings`. A driver written from the key finds no trigger and asserts against a
   // page with no dialog on it - and the history box below is the panel that has never been on a

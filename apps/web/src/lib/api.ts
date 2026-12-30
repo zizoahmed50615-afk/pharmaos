@@ -1403,6 +1403,44 @@ export function listBatches(
   return apiFetch<Batch[]>(`/api/v1/inventory/batches?${params.toString()}`);
 }
 
+/**
+ * WHERE THE SOLD UNITS OF A LOT WENT.
+ *
+ * The other half of traceability: every other batch route asks about the box on the shelf, and a recall
+ * asks about the boxes that left the building. A recall notice names a LOT, so this takes the lot number
+ * and the server resolves every batch in the branch carrying it - one lot can arrive in two deliveries.
+ * Read-only.
+ */
+export function traceLot(branchId: string, batchNumber: string) {
+  const params = new URLSearchParams({ branch_id: branchId, batch_number: batchNumber });
+  return apiFetch<LotTrace>(`/api/v1/inventory/lots/trace?${params.toString()}`);
+}
+
+export type LotTraceInvoice = {
+  invoice_number: string;
+  business_day: string;
+  sold_at: string;
+  status: string;
+  quantity: string;
+  qty_smallest: string;
+  /** Null on a walk-in sale, which is most of them: the receipt is real and the buyer is not on it. */
+  customer_name: string | null;
+};
+
+export type LotTrace = {
+  lot: string;
+  batches: {
+    id: string;
+    batch_number: string;
+    expiry_date: string | null;
+    status: string;
+    on_hand: string;
+    medication_name: string;
+  }[];
+  invoices: LotTraceInvoice[];
+  totals: { batches: number; invoices: number; with_customer: number; walk_in: number };
+};
+
 export function parseGs1(code: string) {
   return apiFetch<Gs1Parse>(`/api/v1/catalog/parse-gs1?code=${encodeURIComponent(code)}`);
 }

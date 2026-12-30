@@ -45,6 +45,7 @@ import {
   type Gs1Parse,
   type InventoryRow,
   listBatches,
+  traceLot,
   listInventory,
   listInventoryPage,
   listInventoryBranches,
@@ -71,6 +72,7 @@ import {
   formatDate,
   formatMoney,
   formatPercent,
+  formatDateTime,
   formatQty,
   formatUnitCost,
 } from '@/lib/format';
@@ -1005,6 +1007,9 @@ function BatchesModal({
     batch: Batch;
     kind: 'adjust' | 'quarantine' | 'release' | 'price' | 'hold_release';
   } | null>(null);
+  // THE RECALL QUESTION. A batch row can be traced forward to the receipts that carried it, by its LOT
+  // number - which is what a recall notice says, and one lot can arrive in two deliveries.
+  const [traceLotNumber, setTraceLotNumber] = useState<string | null>(null);
 
   const batches = batchesQuery.data ?? [];
   const levels = medQuery.data?.packaging ?? [];
@@ -1118,6 +1123,16 @@ function BatchesModal({
                 <tr key={b.id} className="border-b border-border/60">
                   <td className="whitespace-nowrap p-2 font-mono text-ink">
                     <Ltr>{b.batch_number}</Ltr>
+                    {/* THE WAY OUT OF THE SHELF AND INTO THE RECORD. Every other control on this row is
+                        about the box that is here; this one asks where the sold boxes went. */}
+                    <button
+                      type="button"
+                      data-inv-trace=""
+                      onClick={() => setTraceLotNumber(b.batch_number)}
+                      className="mt-1 block min-h-11 font-sans text-xs font-semibold text-primary-700 underline-offset-2 hover:underline sm:min-h-0"
+                    >
+                      {t('inventory.trace_sales')}
+                    </button>
                     {/* THE STATE STAYS WITH THE NUMBER when the sheet is 390 wide. Four value
                       columns plus a menu overflowed the sheet and the menu was clipped to a
                       sliver at the edge - drawn and unreachable. The state is not a column of
@@ -1258,6 +1273,13 @@ function BatchesModal({
               : `${t('inventory.available_for_sale')} ${fmt(String(active))}`;
           })()}
         </p>
+      )}
+      {traceLotNumber && (
+        <BatchTracePanel
+          branchId={branchId}
+          lotNumber={traceLotNumber}
+          onClose={() => setTraceLotNumber(null)}
+        />
       )}
 
       {action && (
@@ -3257,5 +3279,100 @@ function InventoryRowActions({
         {t('inventory.view_batches')}
       </Button>
     </div>
+  );
+}
+
+
+/**
+ * WHERE THE SOLD UNITS WENT.
+ *
+ * A recall notice names a LOT, not an internal id, and one lot can arrive in two deliveries - so the
+ * answer lists the batches it resolved before it lists the receipts. The header states the fact about
+ * people that the record actually supports: a walk-in sale carries no customer, so the panel counts the
+ * receipts that cannot name anyone rather than drawing an empty column and letting the reader conclude
+ * the screen is broken.
+ */
+function BatchTracePanel({
+  branchId,
+  lotNumber,
+  onClose,
+}: {
+  branchId: string;
+  lotNumber: string;
+  onClose: () => void;
+}) {
+  const trace = useQuery({
+    queryKey: ['lot-trace', branchId, lotNumber],
+    queryFn: () => traceLot(branchId, lotNumber),
+    retry: false,
+  });
+  const data = trace.data;
+  return (
+    <Modal open onClose={onClose} title={`${t('inventory.trace_title')} — ${lotNumber}`}>
+      {trace.isPending && <p className="p-2 text-sm text-ink-muted">{t('common.loading')}</p>}
+      {trace.isError && (
+        <p className="p-2 text-sm font-medium text-danger-ink" role="alert">
+          {t('inventory.trace_none')}
+        </p>
+      )}
+      {data && (
+        <div className="space-y-3" data-inv-trace-panel="">
+          <p className="text-sm text-ink" data-inv-trace-header="">
+            {data.totals.walk_in > 0
+              ? t('inventory.trace_header', {
+                  invoices: String(data.totals.invoices),
+                  walk_in: String(data.totals.walk_in),
+                })
+              : t('inventory.trace_header_all_named', {
+                  invoices: String(data.totals.invoices),
+                })}
+          </p>
+          {data.batches.length > 1 && (
+            <div>
+              <h3 className="mb-1 text-xs font-semibold text-ink-muted">
+                {t('inventory.trace_batches')}
+              </h3>
+              <ul className="space-y-1" data-inv-trace-batches="">
+                {data.batches.map((b) => (
+                  <li key={b.id} className="flex items-center justify-between gap-2 text-sm">
+                    <Ltr className="font-mono">{b.batch_number}</Ltr>
+                    <span className="text-ink-muted">
+                      {b.expiry_date ? formatDate(b.expiry_date) : '—'} ·{' '}
+                      {statusLabel(b.status)} · {fmt(b.on_hand)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {data.invoices.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('inventory.trace_none_sales')}</p>
+          ) : (
+            <ul className="space-y-2" data-inv-trace-invoices="">
+              {data.invoices.map((i) => (
+                <li
+                  key={i.invoice_number}
+                  data-inv-trace-invoice=""
+                  className="rounded-[var(--radius-md)] border border-border p-2 text-sm"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Ltr className="font-mono">{i.invoice_number}</Ltr>
+                    <span className="tabular-nums text-ink-muted">{formatDateTime(i.sold_at)}</span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <span className="text-ink">
+                      {i.customer_name ?? t('inventory.trace_walk_in')}
+                    </span>
+                    <span className="tabular-nums text-ink">
+                      {t('inventory.trace_qty')} {fmt(i.quantity)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }

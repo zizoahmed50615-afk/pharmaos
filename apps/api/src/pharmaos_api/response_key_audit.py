@@ -64,6 +64,33 @@ KEY_PRESERVING_CALLEES: dict[str, str] = {
     "redact_fields": "blanks named fields and returns the same shape",
 }
 
+#: ROUTES WHOSE PAYLOAD IS BUILT BY SOMETHING THIS WALK CANNOT FOLLOW, DECLARED BY NAME.
+#:
+#: The rule the test enforces is: a route whose payload the walk cannot read is a NAMED
+#: BOUNDARY, and it must say what it could not read. The walk derives a boundary from what it can
+#: see - a payload
+#: that refers to itself, a dict comprehension keyed at run time - and it cannot see into a service
+#: call. `GET /api/v1/purchases/suppliers/{supplier_id}/statement` answers `data: dict[str, object]`
+#: assembled by `supplier_service.statement(...)`, so the walk reads a free-form dict with no
+#: keys and no note, and the route was neither resolved nor declared.
+#:
+#: Declared here rather than by widening the walk's rule, and the count is the reason: this
+#: table adds exactly one route to the boundary set, and a reader can see all of them. A rule that
+#: marked every
+#: call the walk cannot follow would add routes nobody has counted, and a boundary list that grows
+#: silently is the same defect as a red list that names nothing.
+#:
+#: Adding an entry is a judgement about one route, made once, in one place. Remove it when the walk
+#: learns to read that route's payload - the test fails if a declared boundary is also fully read.
+DECLARED_BOUNDARIES: dict[str, str] = {
+    "GET /api/v1/purchases/suppliers/{supplier_id}/statement": (
+        "the statement rows are assembled by supplier_service.statement(...) and this walk does "
+        "not "
+        "follow into a service call, so the keys of `data` are not read here; the model declares "
+        "`data: dict[str, object]` and the service is the only thing that knows its keys"
+    ),
+}
+
 #: A call that runs another function in a thread. The keys are that function's, and the wrapper
 #: adds nothing, so the walk unwraps it rather than reporting a route nobody checked.
 _THREAD_WRAPPERS = frozenset({"to_thread", "run_in_executor"})
@@ -1534,6 +1561,9 @@ def audit(operations: list[Operation]) -> Audit:
             continue
         report.resolved.append(operation.key)
         notes = _notes(tree)
+        declared = DECLARED_BOUNDARIES.get(operation.key)
+        if declared:
+            notes = [*notes, declared]
         if notes:
             report.unreadable[operation.key] = "; ".join(sorted(notes))
         members = _response_members(model)

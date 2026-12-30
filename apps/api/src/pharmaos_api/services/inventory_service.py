@@ -30,6 +30,10 @@ from pharmaos_api.db import settle
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import (
     Branch,
+    Customer,
+    DataSubject,
+    Invoice,
+    InvoiceItem,
     MaintenanceRun,
     Medication,
     MedicationBatch,
@@ -3973,4 +3977,108 @@ async def shelf_contents(
         "basis": "batches of medicines recorded on this shelf; a batch carries no shelf of its own",
         "medicines": len(medicines),
         "rows": [dict(r) for r in rows],
+    }
+
+
+# THE HALF OF TRACEABILITY THAT WAS MISSING. Every batch route in this product asks about the batch ON
+# THE SHELF: list it, adjust it, change its status, write it off, report its value. None of them answers
+# the question a recall asks - where did the SOLD units go - so on the night a lot is withdrawn the
+# answer needs somebody who can open the database, and a pharmacy does not have one. The rows are already
+# there: invoice_items.batch_id names the batch each sold slice came from, and invoices carries the number,
+# the day and the customer when there is one.
+async def trace_batch_forward(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    batch_id: uuid.UUID,
+    limit: int = 500,
+) -> dict[str, object] | None:
+    """The invoices that carried this batch, newest first, with what the record can honestly say.
+
+    A walk-in sale carries no customer: `invoices.customer_id` is nullable and most invoices in a real
+    database have none. The answer says so as a count rather than leaving an empty column that reads as a
+    broken screen - "these receipts went out at these times" is the true sentence for a walk-in.
+    """
+    batch = (
+        await session.execute(
+            select(
+                MedicationBatch.id,
+                MedicationBatch.batch_number,
+                MedicationBatch.expiry_date,
+                MedicationBatch.status,
+                MedicationBatch.quantity,
+                MedicationBatch.medication_id,
+                Medication.trade_name_ar,
+                Medication.trade_name,
+            )
+            .join(Medication, Medication.id == MedicationBatch.medication_id)
+            .where(
+                MedicationBatch.id == batch_id,
+                MedicationBatch.branch_id == branch_id,
+                MedicationBatch.is_deleted.is_(False),
+            )
+        )
+    ).first()
+    if batch is None:
+        return None
+
+    rows = (
+        await session.execute(
+            select(
+                Invoice.invoice_number,
+                Invoice.business_day,
+                Invoice.created_at,
+                Invoice.status,
+                Invoice.customer_id,
+                DataSubject.full_name,
+                InvoiceItem.quantity,
+                InvoiceItem.qty_smallest,
+            )
+            .join(InvoiceItem, InvoiceItem.invoice_id == Invoice.id)
+            .outerjoin(Customer, Customer.id == Invoice.customer_id)
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
+            .where(
+                InvoiceItem.batch_id == batch_id,
+                Invoice.branch_id == branch_id,
+                Invoice.is_deleted.is_(False),
+            )
+            .order_by(Invoice.created_at.desc(), Invoice.id.desc())
+            .limit(min(max(limit, 1), 2000))
+        )
+    ).all()
+
+    invoices = [
+        {
+            "invoice_number": r.invoice_number,
+            "business_day": r.business_day,
+            "sold_at": r.created_at,
+            "status": r.status,
+            "quantity": r.quantity,
+            "qty_smallest": r.qty_smallest,
+            # THE NAME ONLY WHERE THE RECORD HAS ONE. A blank string here would be indistinguishable
+            # from a customer whose name was never filled in.
+            "customer_name": r.full_name,
+        }
+        for r in rows
+    ]
+    with_customer = sum(1 for i in invoices if i["customer_name"])
+    return {
+        "batch": {
+            "id": str(batch.id),
+            "batch_number": batch.batch_number,
+            "expiry_date": batch.expiry_date,
+            "status": batch.status,
+            "on_hand": batch.quantity,
+            "medication_id": str(batch.medication_id),
+            "medication_name": batch.trade_name_ar or batch.trade_name,
+        },
+        "invoices": invoices,
+        "totals": {
+            "invoices": len(invoices),
+            "with_customer": with_customer,
+            # THE TRUE SENTENCE ABOUT PATIENTS, COUNTED. A walk-in sale names nobody, so the view says how
+            # many receipts cannot name a person rather than drawing an empty column and letting the reader
+            # conclude the screen is broken.
+            "walk_in": len(invoices) - with_customer,
+        },
     }

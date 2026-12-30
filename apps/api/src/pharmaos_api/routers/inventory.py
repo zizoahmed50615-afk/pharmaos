@@ -490,6 +490,49 @@ class BatchStatusReportOut(BaseModel):
     data: BatchStatusReportData
 
 
+class BatchTraceInvoice(BaseModel):
+    """One invoice that carried the batch.
+
+    `customer_name` is null on a walk-in sale, which is most of them: the invoice is real and the buyer
+    is not on it. The screen says that as a count rather than drawing an empty column.
+    """
+
+    invoice_number: str
+    business_day: dt.date
+    sold_at: dt.datetime
+    status: str
+    quantity: Decimal
+    qty_smallest: Decimal
+    customer_name: str | None
+
+
+class BatchTraceBatch(BaseModel):
+    id: str
+    batch_number: str
+    expiry_date: dt.date | None
+    status: str
+    on_hand: Decimal
+    medication_id: str
+    medication_name: str
+
+
+class BatchTraceTotals(BaseModel):
+    invoices: int
+    with_customer: int
+    walk_in: int
+
+
+class BatchTraceData(BaseModel):
+    batch: BatchTraceBatch
+    invoices: list[BatchTraceInvoice]
+    totals: BatchTraceTotals
+
+
+class BatchTraceOut(BaseModel):
+    success: Literal[True]
+    data: BatchTraceData
+
+
 class ExpirySweepOut(BaseModel):
     success: Literal[True]
     data: ExpirySweepData
@@ -1207,6 +1250,30 @@ async def expiry_alerts(
     quantities stay."""
     data = await svc.expiry_alerts(session, branch_id=branch_id)
     return success_envelope(hide_cost_fields(data, can_fin=await can_see_financial(session, actor)))
+
+
+@router.get("/inventory/batches/{batch_id}/trace", response_model=BatchTraceOut)
+async def trace_batch(
+    batch_id: uuid.UUID,
+    branch_id: uuid.UUID = Query(),
+    limit: int = Query(default=500, ge=1, le=2000),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    """Where the sold units of this batch went: the invoices that carried it.
+
+    The other half of traceability. Every other batch route is about the box on the shelf - list it,
+    adjust it, hold it, write it off, report its value - and none of them can answer a recall, which asks
+    about the boxes that left the building. Read-only: tracing a lot must never change it.
+    """
+    del actor
+    result = await svc.trace_batch_forward(
+        session, branch_id=branch_id, batch_id=batch_id, limit=limit
+    )
+    if result is None:
+        raise ApiError(ErrorCode.NOT_FOUND, "batch not found in this branch")
+    return {"success": True, "data": result}
 
 
 @router.get("/inventory/batch-report", response_model=BatchStatusReportOut)

@@ -111,11 +111,12 @@ async def test_pii_encrypted_at_rest_and_roundtrip(db_session: AsyncSession, act
     # sentence.
     digits = f"{uuid.uuid4().int % 10**10:010d}"
     national_id = f"2990{digits}"  # 14 digits, the shape the national ID column expects
+    phone = f"010{digits[:8]}"
     customer = await customer_service.create_customer(
         db_session,
         actor=actor,
         name="أحمد محمد",
-        phone=f"010{digits[:8]}",
+        phone=phone,
         national_id=national_id,
         insurance_number="INS-77812",
     )
@@ -143,7 +144,12 @@ async def test_pii_encrypted_at_rest_and_roundtrip(db_session: AsyncSession, act
     assert view["national_id"] == national_id
     assert view["insurance_number"] == "INS-77812"
     # name + phone stay plaintext (searchable).
-    assert view["name"] == "أحمد محمد" and view["phone"] == "01000000001"
+    # THE PHONE IS ASSERTED AGAINST THE VARIABLE, NOT A LITERAL. When the identifiers
+    # became unique per run (so a retried chunk cannot collide with its own leftover), this
+    # line still compared against the old fixed number, and the failure read
+    # "assert ('\u0623\u062d...' == '\u0623\u062d...')" - which looks like the NAME not
+    # surviving the round trip. It was the phone; the name matched all along.
+    assert view["name"] == "أحمد محمد" and view["phone"] == phone
 
 
 async def test_update_reencrypts_and_can_clear(db_session: AsyncSession, actor: User) -> None:

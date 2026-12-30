@@ -273,7 +273,7 @@ function PrivacyScreens() {
         <CardHeader>
           <CardTitle>{t('privacy.person')}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent><div className="max-w-prose space-y-3">
           {/* WHO IS CHOSEN, IN THE BODY OF THE PAGE. The tab strip names them too, but a
               pharmacist about to erase an identity has to read whose identity it is from the
               screen in front of them - and an empty search box under a chosen person reads as
@@ -338,7 +338,7 @@ function PrivacyScreens() {
           {term.trim().length >= 2 && search.data && search.data.length === 0 ? (
             <p className="text-sm text-ink-muted">{t('privacy.no_person')}</p>
           ) : null}
-        </CardContent>
+        </div></CardContent>
       </Card>
 
       {subject === null ? (
@@ -402,7 +402,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
         <CardHeader>
           <CardTitle>{t('privacy.access_title')}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent><div className="max-w-prose space-y-3">
           <p className="text-sm text-ink-muted">{t('privacy.access_body')}</p>
           {held.isError ? <QueryError error={held.error} onRetry={() => void held.refetch()} /> : null}
           {held.data && held.data.will_keep.length > 0 ? (
@@ -458,14 +458,14 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
             </a>
           </div>
           <p className="text-xs text-ink-muted">{t('privacy.export_recorded')}</p>
-        </CardContent>
+        </div></CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>{t('privacy.consents_title')}</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent><div className="max-w-prose space-y-3">
           {/* THE NOTICES READ CAN FAIL, AND A FAILED READ IS NOT "NO NOTICE". Without this branch
               the screen showed the consents and said nothing about the version they were taken
               against - which reads exactly like a pharmacy that has no notice in force, and that
@@ -516,7 +516,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
               ))}
             </ul>
           ) : null}
-        </CardContent>
+        </div></CardContent>
       </Card>
 
       <Card>
@@ -635,7 +635,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
             {preview.data?.already_erased ? t('privacy.preview_title_after') : t('privacy.preview_title')}
           </CardTitle>
         </CardHeader>
-        <CardContent data-privacy-preview="" className="space-y-4">
+        <CardContent data-privacy-preview="" className="space-y-4"><div className="max-w-prose space-y-4">
           {preview.isPending ? <Spinner /> : null}
           {refusal ? <QueryError error={refusal} onRetry={() => void preview.refetch()} /> : null}
           {preview.data ? (
@@ -719,7 +719,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               ) : null}
             </>
           ) : null}
-        </CardContent>
+        </div></CardContent>
       </Card>
 
       {ready ? (
@@ -727,7 +727,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
           <CardHeader>
             <CardTitle>{t('privacy.erase_title')}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent><div className="max-w-prose space-y-3">
             {/* NOT A REQUEST. erase_subject anonymises the person and writes the erasure as completed
                 in one transaction - there is no queue and no later step - so a screen that says
                 «طلب» and shows a status column is describing a process the database cannot produce. */}
@@ -800,7 +800,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               pending={erase.isPending}
               danger
             />
-          </CardContent>
+          </div></CardContent>
         </Card>
       ) : null}
 
@@ -808,7 +808,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
         <CardHeader>
           <CardTitle>{t('privacy.history_title')}</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent><div className="max-w-prose space-y-3">
           {history.isError ? <QueryError error={history.error} onRetry={() => void history.refetch()} /> : null}
           {history.data && history.data.requests.length === 0 ? (
             <p className="text-sm text-ink-muted">{t('privacy.no_history')}</p>
@@ -832,7 +832,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               ))}
             </ul>
           ) : null}
-        </CardContent>
+        </div></CardContent>
       </Card>
     </div>
   );

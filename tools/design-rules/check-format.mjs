@@ -60,7 +60,16 @@ const brokenOwned = unformatted.filter((file) => owned.has(file));
 // after a land chain turned out not to run prettier at all: the answer is a second population, the files
 // the batch changed. An unformatted file the batch touched must be formatted or added to the owned list in
 // the same commit, and the gate names it rather than counting it.
-const touched = (() => {
+// THE POPULATION IS THE COMMIT, NOT ONLY THE WORKING TREE. It was `git diff --name-only HEAD` plus staged
+// plus untracked, which is EMPTY on a clean checkout - so on 30 Dec 2026 the opening-balances batch landed
+// apps/web/src/lib/i18n.ts unformatted, this gate printed "(0 touched)" and passed, and the next person to
+// touch that file inherited a diff they did not write. A check that reads only the working tree measures
+// what is NOT YET written, not what is ABOUT TO SHIP.
+// So the batch is the union of the two: what the tree has not committed, and what the HEAD commit itself
+// changed. The gate now answers the same question before a commit and after one, and CI - which always
+// checks out a clean tree - judges the commit it is building instead of an empty set. `git show HEAD` names
+// the root commit's whole tree, so a repository's first commit is judged rather than skipped.
+const touchedFrom = (() => {
   const git = (args) => {
     try {
       return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -68,14 +77,21 @@ const touched = (() => {
       return '';
     }
   };
-  const names = `${git(['diff', '--name-only', 'HEAD'])}${git(['diff', '--name-only', '--cached'])}${git(['ls-files', '--others', '--exclude-standard'])}`;
-  return new Set(
-    names
+  const names = (text) =>
+    text
       .split('\n')
       .map((f) => f.trim())
-      .filter(Boolean),
+      .filter(Boolean);
+  const uncommitted = names(
+    `${git(['diff', '--name-only', 'HEAD'])}${git(['diff', '--name-only', '--cached'])}${git(['ls-files', '--others', '--exclude-standard'])}`,
   );
+  // `--pretty=format:` prints no header, so every line is a path. A merge commit lists the files it brought
+  // in, which is the batch a merge lands.
+  const committed = names(git(['show', '--name-only', '--pretty=format:', 'HEAD']));
+  return { uncommitted, committed };
 })();
+const touched = new Set([...touchedFrom.uncommitted, ...touchedFrom.committed]);
+const batchShape = `${touched.size} touched: ${touchedFrom.uncommitted.length} uncommitted, ${touchedFrom.committed.length} in HEAD`;
 const touchedUnformatted = unformatted.filter((file) => touched.has(file) && !owned.has(file));
 
 console.log(
@@ -85,12 +101,14 @@ console.log(
 if (brokenOwned.length || touchedUnformatted.length) {
   for (const file of brokenOwned) console.log(`  NOT FORMATTED  ${file} (owned)`);
   for (const file of touchedUnformatted)
-    console.log(`  NOT FORMATTED  ${file} (this batch touched it)`);
+    console.log(
+      `  NOT FORMATTED  ${file} (this batch touched it - uncommitted or in the HEAD commit)`,
+    );
   console.log(
     '\nAn owned file must be formatted, and so must a file this batch touched. Format it, or add it to tools/design-rules/prettier-owned.json in the same commit with the reason it is not being formatted now.',
   );
   process.exit(1);
 }
 console.log(
-  `format: every owned file is formatted, and every file this batch touched is formatted or owned (${touched.size} touched)`,
+  `format: every owned file is formatted, and every file this batch touched is formatted or owned (${batchShape})`,
 );

@@ -748,11 +748,11 @@ A red is read by somebody who is already having a bad day, and its message is th
 they get. Three messages in this tree, all found on 30 December 2026, named an action that cannot be
 performed, and in each case the reader's only way forward was to know better than the instrument:
 
-| where                                                     | the message                                                                                      | why it cannot be run                                                                                                                                                                                         |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/api/tests/test_gate_last_green.py:323`               | "Re-running the gate will do it - the next run produces the same clone."                          | The word that was lost in a rewrap is `not`. Re-running is the one action that cannot help: the record is stale for that sha and a second sweep of the same tree writes the same verdict.                       |
-| `apps/api/tests/test_suite_manifest_matches_the_tree.py:63` | "Regenerate with `bash apps/api/scripts/run-suite-manifest.sh --write`."                          | `--write` refuses with exit 78, because a manifest is a measured budget and the script cannot time the suite. The same file says the right thing twenty lines later, at the chunk-coverage assertion.           |
-| `apps/api/scripts/check-suite-population.py:145`           | "Regenerate with `scripts/run-suite-manifest.sh --write` in measurement mode, never from a file count." | There is no measurement mode. The writer that would time each file sits behind `if false` in that script, and its refusal text says so.                                                                      |
+| where                                                       | the message                                                                                             | why it cannot be run                                                                                                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/tests/test_gate_last_green.py:323`                | "Re-running the gate will do it - the next run produces the same clone."                                | The word that was lost in a rewrap is `not`. Re-running is the one action that cannot help: the record is stale for that sha and a second sweep of the same tree writes the same verdict.             |
+| `apps/api/tests/test_suite_manifest_matches_the_tree.py:63` | "Regenerate with `bash apps/api/scripts/run-suite-manifest.sh --write`."                                | `--write` refuses with exit 78, because a manifest is a measured budget and the script cannot time the suite. The same file says the right thing twenty lines later, at the chunk-coverage assertion. |
+| `apps/api/scripts/check-suite-population.py:145`            | "Regenerate with `scripts/run-suite-manifest.sh --write` in measurement mode, never from a file count." | There is no measurement mode. The writer that would time each file sits behind `if false` in that script, and its refusal text says so.                                                               |
 
 The repair is not the three sentences. It is the rule they broke: **a failure message is part of the
 instrument, and it is tested by whether the command it names can be run.** Each of these was written
@@ -854,3 +854,20 @@ What breaks is the next reader: `git log -p` on that file stops being usable, an
 to it arrives buried in a rewrite that looks like a decision somebody made. The rule is to take their
 bytes, insert yours, and then check that the diff is the size of your change. If the diff is the size
 of the file, nothing was resolved; the file was replaced.
+
+## A check that reads the working tree measures what is not yet written, not what is about to ship
+
+30 December 2026, the opening-balances batch. `tools/design-rules/check-format.mjs` built its "files this
+batch touched" set from `git diff --name-only HEAD` plus staged plus untracked. That set is empty on a clean
+checkout, so the gate printed "(0 touched)" and passed on a commit that had just landed
+`apps/web/src/lib/i18n.ts` unformatted - one line of the lane's own new key, wrapped by hand where it fits.
+CI is always a clean checkout, so CI could not see it either. The hole is not that a lane forgot to run
+prettier; it is that the population was the wrong population, and every future commit touching that file
+would inherit a formatting diff nobody wrote.
+
+The fix is the population, not a stricter message: the batch is now the union of what the tree has not
+committed and what the HEAD commit itself changed (`git show --name-only --pretty=format: HEAD`, which also
+names the root commit's whole tree). The success line prints both halves - "2 touched: 1 uncommitted, 1 in
+HEAD" - so a reader can see which population answered, and an empty set can never be mistaken for a pass
+again. The general lesson outlives the gate: any check whose input is the working tree answers a question
+about a tree that does not exist yet. When the thing being judged is a commit, read the commit.

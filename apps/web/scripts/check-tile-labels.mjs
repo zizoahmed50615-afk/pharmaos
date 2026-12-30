@@ -129,32 +129,77 @@ execFileSync('node', [`${APP}harness/render.mjs`], {
   stdio: 'pipe',
 });
 
-const chrome = spawn(
-  CHROME,
-  [
-    '--headless=new',
-    '--no-sandbox',
-    '--disable-gpu',
-    '--hide-scrollbars',
-    '--allow-file-access-from-files',
-    `--remote-debugging-port=${PORT}`,
-    `--window-size=${WIDTHS[0]},${HEIGHT}`,
-    'about:blank',
-  ],
-  { stdio: 'ignore' },
-);
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-let page;
-for (let i = 0; i < 40 && !page; i++) {
-  let list = [];
-  try {
-    list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-  } catch {
-    // Chrome is still starting; the loop retries.
+
+// A BROWSER THAT NEVER ATTACHED IS NOT A FAILING PAGE, AND IT IS NOT A STACK TRACE EITHER.
+//
+// Measured 30 Dec 2026, run 52644445129 job 162914050137 on integration b795ed4: the DevTools list never
+// produced a page target, so `page` was undefined and `new WebSocket(page.webSocketDebuggerUrl)` threw
+// "TypeError: Cannot read properties of undefined (reading 'webSocketDebuggerUrl')". A whole JS job went
+// red on a stack trace that named no page, no row and no rule - which is the noise that hides the real
+// state, and the real state was "nothing was measured here".
+//
+// The precedent in this tree is check-capture-mode (commit 2cc4cc8): retry the attach on a fresh port,
+// keep chrome's own stderr, and exit 78 with a sentence when it still cannot attach. The register reads 78
+// as NOT MEASURED with a reason, so a missing browser says so instead of pretending to be a red about the
+// page. This gate does the same, in the same three states: green, red, not measured with a reason.
+const ATTACH_ATTEMPTS = 2;
+const ATTACH_POLLS = 150; // 150 x 200ms = 30s per attempt
+
+async function attach(port) {
+  const said = [];
+  const chrome = spawn(
+    CHROME,
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--hide-scrollbars',
+      '--allow-file-access-from-files',
+      `--remote-debugging-port=${port}`,
+      `--window-size=${WIDTHS[0]},${HEIGHT}`,
+      'about:blank',
+    ],
+    { stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  chrome.stderr.on('data', (chunk) => said.push(String(chunk)));
+  let target;
+  for (let i = 0; i < ATTACH_POLLS && !target; i += 1) {
+    let list = [];
+    try {
+      list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    } catch {
+      // Chrome is still starting; the loop retries.
+    }
+    target = list.find((candidate) => candidate.type === 'page' && candidate.webSocketDebuggerUrl);
+    if (!target) await sleep(200);
   }
-  page = list.find((target) => target.type === 'page');
-  if (!page) await sleep(250);
+  if (!target) {
+    chrome.kill();
+    return { chrome: null, target: null, said: said.join('').trim() };
+  }
+  return { chrome, target, said: '' };
+}
+
+let chrome = null;
+let page = null;
+for (let attempt = 1; attempt <= ATTACH_ATTEMPTS && !page; attempt += 1) {
+  const tried = await attach(PORT + attempt);
+  if (tried.target) {
+    chrome = tried.chrome;
+    page = tried.target;
+    break;
+  }
+  const why = tried.said ? tried.said.split('\n').slice(-3).join(' | ') : 'chrome said nothing';
+  console.error(
+    `tile-labels: attempt ${attempt} of ${ATTACH_ATTEMPTS} opened no DevTools target on ${CHROME} - ${why}`,
+  );
+}
+if (!page) {
+  console.error(
+    `NOT RUN  check:labels could not attach to a browser after ${ATTACH_ATTEMPTS} attempts (exit 78: there is nothing to measure in this environment, and that is not a finding about a label). The widths this gate measures are ${WIDTHS.join(', ')} at ${HEIGHT}px.`,
+  );
+  process.exit(78);
 }
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((resolve) => ws.addEventListener('open', resolve, { once: true }));

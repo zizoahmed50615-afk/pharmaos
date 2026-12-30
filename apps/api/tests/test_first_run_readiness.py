@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.config import get_settings
 from pharmaos_api.db import get_session_factory
+from pharmaos_api.models import Branch, Settings
 from pharmaos_api.security import keystore
 from pharmaos_api.services import installation_state, printer_test_service
 from tests.device_state_support import clear_tills
@@ -34,6 +35,23 @@ from tests.workbook_fixtures import workbook_bytes as _workbook_bytes
 # pytest resolves fixtures by name, so a test signature may take `branch` as a
 # parameter; naming it here keeps that from reading as a redefinition.
 REEXPORTED_FIXTURES = (branch,)
+
+
+@pytest.fixture(autouse=True)
+async def _settings_are_device_state(db_session: AsyncSession):
+    """Settings is device state on a shared database: start every test here with none.
+
+    Two reasons, both measured. The check is device-wide ("would every branch print its own name"),
+    so a settings row another file left behind is a true statement about another branch and this
+    file fails for a reason that is not in the code it tests - tests/test_printing_m9.py:330 leaves
+    an incomplete row on purpose, to prove the receipt degrades gracefully. And within this file the
+    whole first run ends with a settings row of its own, so `test_a_bare_device_is_not_ready...`
+    ("a branch and no settings row") failed on the second run against the same database. This is
+    the fixture tests/test_readiness_pharmacy_identity.py already uses, for the same reason.
+    """
+    await db_session.execute(text("DELETE FROM settings"))
+    await db_session.commit()
+
 
 TILL_ONE = "127.0.0.1"
 
@@ -233,6 +251,20 @@ async def test_the_whole_first_run_ends_on_a_verified_ready_state(
         # 4. the offline backup key, stored away from the device
         keystore.ensure_backup_key()
         keystore.mark_backup_key_exported()
+
+        # 5. THE DAY-ONE SCENARIO THE IDENTITY CHECK USED TO REFUSE: a second counter opened,
+        # never named, and deleted again. Deleting a branch soft-deletes it and leaves its settings
+        # row behind, and the identity check demanded an identity for that row while the screen it
+        # offers lists live branches only - so this device, otherwise ready, could never finish.
+        # tests/test_readiness_identity_ignores_a_deleted_branch.py holds the unit-level halves.
+        discarded = Branch(name="فرع تجريبي", country_code="EG", currency_code="EGP")
+        db_session.add(discarded)
+        await db_session.flush()
+        db_session.add(Settings(branch_id=discarded.id, pharmacy_name="صيدلية النور"))
+        await db_session.execute(
+            text("UPDATE branches SET is_deleted = TRUE WHERE id = :b"), {"b": discarded.id}
+        )
+        await db_session.commit()
 
         report = (await client.get("/api/v1/setup/readiness")).json()["data"]
         assert report["open_blocking"] == [], report

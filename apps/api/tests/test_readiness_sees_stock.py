@@ -22,7 +22,7 @@ measuring the suite's history, not this rule.
 """
 
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy import text
@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch
 from pharmaos_api.services import first_run_readiness, inventory_service
+from pharmaos_api.timeutil import pharmacy_today
 from tests.pos_catalog_support import make_pos_med
 from tests.test_printing_m9 import branch  # noqa: F401  (the branch fixture these tests take)
 
@@ -98,7 +99,7 @@ async def test_only_stock_the_till_could_sell_counts(
     # Two lots that exist and cannot be sold: one expired, one entirely held. Written as two
     # statements rather than one interpolated template, so the SQL is a literal a reader can
     # check and there is nothing for a linter to wonder about.
-    today = date.today()
+    today = pharmacy_today()
     for expiry, quantity, held in (
         (today - timedelta(days=1), 5, 0),  # expired
         (today + timedelta(days=365), 3, 3),  # every unit already held

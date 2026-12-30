@@ -41,6 +41,34 @@ from pharmaos_api.services import receipt_service, sales_service
 from pharmaos_api.services.sales_service import SaleLine
 from pharmaos_api.timeutil import pharmacy_today
 
+
+@pytest.fixture(autouse=True)
+async def _settings_are_device_state(db_session: AsyncSession):
+    """Settings is device state on a shared database, and this module leaves none behind.
+
+    `test_receipt_aggregates_fefo_slices_and_merges_settings` writes an incomplete settings row on
+    purpose - address, phone, licence and tax number all None - to prove the receipt degrades
+    instead of printing a blank header. It committed that row and never removed it, so every run
+    left an unnamed branch behind on the shared database, visible to every read that is not scoped
+    to one branch - the first-run readiness identity check asks "would every branch print its own
+    name", and that row is a branch that never got one.
+
+    The row is reset around each test here, the same fixture that
+    tests/test_readiness_pharmacy_identity.py and tests/test_first_run_readiness.py use. Measured
+    after this module ran: six settings rows on the shared database, one of them the deliberately
+    unnamed branch, and an unscoped `first_run_readiness.build()` reporting `branches: 6,
+    complete_branches: 5, missing_address: 1, missing_tax_number: 1`. After the reset: zero rows.
+    It protects the readiness identity check wherever it is read, `test_receipt_defaults_without_
+    settings_row` below (which asserts the no-row path and used to depend on running first), and
+    every later file that counts branches or settings.
+    """
+    await db_session.execute(text("DELETE FROM settings"))
+    await db_session.commit()
+    yield
+    await db_session.execute(text("DELETE FROM settings"))
+    await db_session.commit()
+
+
 # ------------------------------ builder units ------------------------------
 
 

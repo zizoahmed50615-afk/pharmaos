@@ -42,7 +42,8 @@ SHEET_INFO = "ExportInfo"
 #: THE BRANCH'S OWN FIGURES (plan ٥.١٤). Cash in the safe, stock on the shelves and the capital
 #: behind them are operational balances, not party balances: they name nobody, they carry one figure
 #: each, and approving them posts no ledger entry (their entries are row ١١.٩). They had no place in
-#: this format, so a branch could be exported and re-imported with its customers and suppliers intact
+#: this format, so a branch could be exported and re-imported with its customers and suppliers
+#: intact
 #: and its cash, stock and capital silently gone.
 SHEET_BALANCES = "OpeningBalances"
 

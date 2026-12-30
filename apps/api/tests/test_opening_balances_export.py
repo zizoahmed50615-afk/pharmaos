@@ -1,8 +1,8 @@
 """5.14's third clause: the balances appear in the export.
 
-The row's exit condition has three parts - recorded, matching the operational balances, and visible in
-the export - and the third had nowhere to happen: this tree could read a cutover workbook and had no
-writer, so a branch's own figures left the building only as database rows.
+The row's exit condition has three parts - recorded, matching the operational balances, and
+visible in the export - and the third had nowhere to happen: this tree could read a cutover
+workbook and had no writer, so a branch's own figures left the building only as database rows.
 
 WHAT IS ASSERTED HERE, in the order the clause states it:
   1. a branch with all five sides recorded exports a workbook, and the file carries one row per side
@@ -43,8 +43,8 @@ async def _party(db_session: AsyncSession, *, branch_id, side: str):
     """A customer or a supplier, created through the tables that own them.
 
     A customer is a DATA SUBJECT first - `customers.subject_id` is not nullable, because erasure
-    scrubs the person and leaves the account - so the fixture makes both rows rather than inserting a
-    customer that points at nothing.
+    scrubs the person and leaves the account - so the fixture makes both rows rather than
+    inserting a customer that points at nothing.
     """
     if side == "supplier":
         return (
@@ -93,16 +93,18 @@ async def test_the_export_carries_all_five_sides_and_reads_back(
     path = tmp_path / "opening-balances-roundtrip.xlsx"
     path.write_bytes(payload)
 
-    # (2) THE FILE IS THE READER'S FORMAT, AND THAT IS MEASURED RATHER THAN ASSUMED. The workbook goes
-    # back through `cutover_format.read_workbook`, the same reader an imported cutover file goes
-    # through - which is the only thing that makes an export a handover instead of a document. The
-    # Items sheet is there with its headers and no rows, because the format refuses a file without it
-    # and this export carries no stock lines.
+    # (2) THE FILE IS THE READER'S FORMAT, AND THAT IS MEASURED RATHER THAN ASSUMED. The
+    # workbook goes back through `cutover_format.read_workbook`, the same reader an imported
+    # cutover file goes through - which is the only thing that makes an export a handover
+    # instead of a document. The Items sheet is there with its headers and no rows, because the
+    # format refuses a file without it and this export carries no stock lines.
     from openpyxl import load_workbook
 
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
-        assert set(workbook.sheetnames) == {SHEET_ITEMS, SHEET_INFO, SHEET_BALANCES}, workbook.sheetnames
+        assert set(workbook.sheetnames) == {SHEET_ITEMS, SHEET_INFO, SHEET_BALANCES}, (
+            workbook.sheetnames
+        )
     finally:
         workbook.close()
     parsed = read_workbook(path)
@@ -183,9 +185,9 @@ async def test_the_export_imports_into_a_second_branch(
     """THE ROUND TRIP THE ROW ASKS FOR: out of one branch, back into another.
 
     A file PharmaOS writes that only PharmaOS's own test can read is not a handover. This one is
-    parsed by the same reader an imported cutover file goes through, planned by the same planner, and
-    written by the same writer - into a SECOND branch - and what lands is the three operational
-    figures as drafts, because a figure nobody signed is not a fact.
+    parsed by the same reader an imported cutover file goes through, planned by the same
+    planner, and written by the same writer - into a SECOND branch - and what lands is the three
+    operational figures as drafts, because a figure nobody signed is not a fact.
     """
     from pharmaos_api.services import cutover_import
     from pharmaos_api.services.cutover_format import read_workbook
@@ -197,7 +199,9 @@ async def test_the_export_imports_into_a_second_branch(
     path = tmp_path / "opening-balances-into-second-branch.xlsx"
     path.write_bytes(payload)
 
-    second = Branch(name=f"فرع التحويل {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
+    second = Branch(
+        name=f"فرع التحويل {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP"
+    )
     db_session.add(second)
     await db_session.commit()
 
@@ -217,9 +221,12 @@ async def test_the_export_imports_into_a_second_branch(
     )
     await db_session.commit()
 
-    # The three the row is about were recorded; the two party sides came in through their own sheets,
-    # which this export does not carry, so the writer reports them as absent rather than inventing them.
-    assert report.opening_balances["recorded"] == ["cash", "stock", "capital"], report.opening_balances
+    # The three the row is about were recorded; the two party sides came in through their own
+    # sheets, which this export does not carry, so the writer reports them as absent rather than
+    # inventing them.
+    assert report.opening_balances["recorded"] == ["cash", "stock", "capital"], (
+        report.opening_balances
+    )
     assert report.opening_balances["skipped_existing"] == 0, report.opening_balances
 
     state = await opening_balance_service.get_state(db_session, branch_id=second.id)
@@ -229,7 +236,9 @@ async def test_the_export_imports_into_a_second_branch(
     assert by_side["capital"]["state"] == "draft", by_side["capital"]
     assert Decimal(str(by_side["cash"]["total_amount"])) == Decimal("1000.00"), by_side["cash"]
     assert Decimal(str(by_side["stock"]["total_amount"])) == Decimal("4000.00"), by_side["stock"]
-    assert Decimal(str(by_side["capital"]["total_amount"])) == Decimal("5250.00"), by_side["capital"]
+    assert Decimal(str(by_side["capital"]["total_amount"])) == Decimal("5250.00"), (
+        by_side["capital"]
+    )
 
     # AND NOTHING REACHED A LEDGER: the row's whole point is that these are operational data, not
     # entries. The party sides of the second branch are untouched because the file carried none.

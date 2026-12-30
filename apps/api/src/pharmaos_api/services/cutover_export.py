@@ -1,26 +1,28 @@
 """The branch's opening balances as a workbook PharmaOS can read back.
 
-WHY THIS EXISTS (plan ٥.١٤). The row's exit condition has three clauses: the balances are recorded,
-their sum matches the operational balances, and they appear in the export. The first two were built -
-`opening_balance_service` records cash, stock and capital beside the two party sides and refuses a
-capital figure that disagrees with them - and the third had nowhere to happen: this tree could READ a
-cutover workbook and had no writer at all, so a branch's own figures could leave the building only as
-rows in a database dump.
+WHY THIS EXISTS (plan ٥.١٤). The row's exit condition has three clauses: the balances are
+recorded, their sum matches the operational balances, and they appear in the export. The first
+two were built - `opening_balance_service` records cash, stock and capital beside the two party
+sides and refuses a capital figure that disagrees with them - and the third had nowhere to
+happen: this tree could READ a cutover workbook and had no writer at all, so a branch's own
+figures could leave the building only as rows in a database dump.
 
-WHAT IT WRITES, and why it is this small. Two sheets: `ExportInfo`, which is the provenance every
-cutover file carries, and `OpeningBalances`, one row per side with its figure, its status and the day
-it was signed. Not Items, Customers or Suppliers: those are the OLD system's lists, and PharmaOS
-already holds them as live records - an export that re-derived them would be a second copy of the
-truth, which is the class of defect this programme spends its nights removing. What a handover
-actually needs from this side is the figure the branch opened on and who signed it.
+WHAT IT WRITES, and why it is this small. Two sheets: `ExportInfo`, which is the provenance
+every cutover file carries, and `OpeningBalances`, one row per side with its figure, its status
+and the day it was signed. Not Items, Customers or Suppliers: those are the OLD system's lists,
+and PharmaOS already holds them as live records - an export that re-derived them would be a
+second copy of the truth, which is the class of defect this programme spends its nights
+removing. What a handover actually needs from this side is the figure the branch opened on and
+who signed it.
 
-THE FORMAT IS THE READER'S FORMAT, NOT A SECOND ONE. `cutover_format.read_workbook` reads this file
-back, and `tests/test_opening_balances_export.py` proves it by writing a branch out and reading it in
-again. An export nothing can read is a document, not a handover.
+THE FORMAT IS THE READER'S FORMAT, NOT A SECOND ONE. `cutover_format.read_workbook` reads this
+file back, and `tests/test_opening_balances_export.py` proves it by writing a branch out and
+reading it in again. An export nothing can read is a document, not a handover.
 """
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import io
 import uuid
@@ -60,9 +62,10 @@ async def build_opening_balances_workbook(
 ) -> bytes:
     """The branch's opening balances as .xlsx bytes.
 
-    Rows are the LIVE opening balance per side - a draft is carried because a half-entered opening is
-    still what the branch believes, and its `Status` says which it is. A superseded or deleted row is
-    history and is left out: this is the branch's current position, not its audit trail.
+    Rows are the LIVE opening balance per side - a draft is carried because a half-entered
+    opening is still what the branch believes, and its `Status` says which it is. A superseded or
+    deleted row is history and is left out: this is the branch's current position, not its audit
+    trail.
     """
     from openpyxl import Workbook
 
@@ -129,6 +132,12 @@ async def build_opening_balances_workbook(
     return buffer.getvalue()
 
 
+def _write_bytes(path: str, payload: bytes) -> None:
+    """The disk write, in a plain function: only a thread that may block is allowed to block."""
+    with open(path, "wb") as handle:
+        handle.write(payload)
+
+
 async def write_opening_balances_workbook(
     session: AsyncSession,
     *,
@@ -140,6 +149,8 @@ async def write_opening_balances_workbook(
     payload = await build_opening_balances_workbook(
         session, branch_id=branch_id, exported_at=exported_at
     )
-    with open(path, "wb") as handle:
-        handle.write(payload)
+    # A BLOCKING WRITE IN AN ASYNC FUNCTION HOLDS THE EVENT LOOP for the length of the disk, and a
+    # Path method here would be the same block wearing a different name. The write runs in a thread
+    # that is allowed to block; the loop is not.
+    await asyncio.to_thread(_write_bytes, path, payload)
     return path

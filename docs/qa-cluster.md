@@ -160,6 +160,21 @@ Measured 30 Dec 2026 on 724a1d3: without the fetch the file reads "1 failed, 44 
 over the gate and cutover set; with it, "46 passed in 8.55s". It is written down here because
 otherwise every fresh machine diagnoses it from scratch.
 
+### When the gate that found a red cannot see the fix
+
+The API gate sweeps a push only when it touches `supabase/migrations/**`, `apps/api/**`,
+`Dockerfile.gate` or its own workflow file. So a red that comes from outside those paths - a
+PowerShell script, a fixture, a document the gate's tests read - is fixed by a commit the gate will
+never run on, and its certificate stays unreachable until some later push happens to touch
+`apps/api`. Do not widen the filter; **dispatch `gate-image.yml` on the sha** instead:
+
+```sh
+gh workflow run gate-image.yml --ref main
+```
+
+Its first job ends itself in seconds if the sha is no longer the branch tip, so a dispatch costs
+nothing when it is not wanted.
+
 ## What this box cannot do
 
 - **The client tools on `PATH` are PostgreSQL 14** (`/usr/bin/pg_dump`, `/usr/bin/psql`) and

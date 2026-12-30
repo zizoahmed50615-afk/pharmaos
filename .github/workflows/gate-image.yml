@@ -57,6 +57,16 @@ on:
       # records about the dispatch-only trigger. A gate that does not fire on the branch the work is on is
       # a gate about a tree nobody is on.
       - plan-execution
+    # THE PATH FILTER IS THE SCOPE, AND IT HAS A CONSEQUENCE NOBODY WROTE DOWN UNTIL IT BIT US. A sweep
+    # runs only when the push touches one of the paths below, so a fix that clears an api-gate red from
+    # OUTSIDE them - a PowerShell script under installer/, a fixture, a document the gate's own tests
+    # read - can never be swept by the gate that found it, and its certificate is unreachable until some
+    # later push happens to touch apps/api. Measured 30 Dec 2026: the red was chunk 146,
+    # test_powershell_encoding.py naming installer/verify/Assert-TgDecidedFloor.ps1, and the fix for it
+    # touched no measured path at all. THE ANSWER IS TO DISPATCH THIS WORKFLOW ON THE SHA, not to widen
+    # the filter: sweeping fifty minutes on every docs commit is a worse trade than one deliberate
+    # dispatch. The relevance job below still guards the spend - a dispatch of a sha that is not the tip
+    # ends itself in seconds.
     paths:
       - 'supabase/migrations/**'
       - 'apps/api/**'

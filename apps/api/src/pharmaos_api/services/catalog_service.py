@@ -30,7 +30,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.medication_names import medication_name_key
-from pharmaos_api.services.pilot_import import is_placeholder_barcode
 from pharmaos_api.models import (
     Medication,
     MedicationBarcode,
@@ -39,6 +38,7 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.services import audit_service, catalog_search, ddi_service, inventory_service
+from pharmaos_api.services.pilot_import import is_placeholder_barcode
 
 MAX_PAGE_SIZE = 100
 

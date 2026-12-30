@@ -43,7 +43,6 @@ from pharmaos_api.models import (
     MedicationUnitAllocation,
     User,
 )
-from pharmaos_api.services.pilot_import import is_placeholder_barcode
 from pharmaos_api.services import (
     audit_service,
     catalog_identity_service,
@@ -59,6 +58,7 @@ from pharmaos_api.services.catalog_pipeline.types import (
     FACT_APPROVED,
     provenance_source,
 )
+from pharmaos_api.services.pilot_import import is_placeholder_barcode
 
 _IDENTITY_FIELDS = {
     "trade_name_en": "trade_name_en",

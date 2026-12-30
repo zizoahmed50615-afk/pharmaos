@@ -1,15 +1,15 @@
-1ca5f3b81bc43052db9f2cfa05f15c4c8f4f05f3
+c5194489db2673229c6887f932061e970e65f7c0
 verdict: red
-red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cash_reversal_of_a_closed_month_needs_a_drawer_that_is_open_now), 116 (FAILED tests/test_lint_ratchet.py::test_the_gate_passes_on_this_tree), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite)
+red: 24 (FAILED tests/test_a_closed_period_takes_no_expense.py::test_a_reversal_is_the_only_row_a_closed_month_accepts), 116 (FAILED tests/test_lint_ratchet.py::test_the_gate_passes_on_this_tree), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite)
 skipped: 15
 
-# Written 2026-12-30T14:09:07.818370+00:00 by the run that completed the sweep on this commit: 229 green, 3 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T14:17:45.609196+00:00 by the run that completed the sweep on this commit: 229 green, 3 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
-# The chunks that were red in that run: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cash_reversal_of_a_closed_month_needs_a_drawer_that_is_open_now), 116 (FAILED tests/test_lint_ratchet.py::test_the_gate_passes_on_this_tree), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite).
+# The chunks that were red in that run: 24 (FAILED tests/test_a_closed_period_takes_no_expense.py::test_a_reversal_is_the_only_row_a_closed_month_accepts), 116 (FAILED tests/test_lint_ratchet.py::test_the_gate_passes_on_this_tree), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite).
 # 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
 # The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says
 # The tests that did not run, named by the gate itself:

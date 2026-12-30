@@ -1017,6 +1017,16 @@ async def bounce_cheque(
         # no pointer to the payment it undid and no reason of its own: the only account of which
         # payment came back lived on this cheque row. The reversal writer now records both, and the
         # cheque keeps its own link to the row it returns.
+        # A CLEARED CHEQUE ALWAYS NAMES ITS PAYMENT. `ledger_entry_id` is nullable on the row
+        # because a cheque that never cleared has no payment to name, and the branch above is
+        # exactly the cleared case - so a NULL here is a broken cheque, not a reversal without a
+        # subject, and saying so is better than handing it to the writer for the trigger to refuse.
+        if row.ledger_entry_id is None:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message="This cheque is marked cleared but names no payment to reverse.",
+            )
         reversed_ = await reverse_payment(
             session,
             actor=actor,

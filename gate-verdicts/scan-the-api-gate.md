@@ -108,12 +108,23 @@ will refuse to call the record sound because a verdict names a commit its clone 
 keep refusing however long it runs. Anchoring a sha whose branch is about to be deleted is therefore a step
 that belongs BEFORE the sweep, not after the red.
 
-**A refusal is repaired by re-running the job, not by sweeping again.** The measurement was made; only the
-carrying-back failed. Re-running the carry-back job on the completed run replays the same log, so the verdict
-it publishes is for a tree that was genuinely measured - which is the whole point of the record. Measured
-30 December 2026: `POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun` returns 201 on a completed-failure
-run and the run comes back at `run_attempt: 2`. Dispatching a fresh sweep instead costs fifty minutes and
-produces a second, later verdict about a tree nobody asked about.
+**A re-run repairs a refusal ONLY while the sha is still the tip - measured, and it does not hold after.**
+The hope was that a re-run replays the same log and publishes the verdict the recorder refused. On 30 December
+2026 that was tried on the two refused runs, and both were refused again, earlier and for a different reason.
+`POST .../jobs/{job_id}/rerun` is accepted (201, `run_attempt: 2`), the job re-executes from the start, and
+its claim step says:
+
+    SUPERSEDED  this run would have tested d995308d6801245a605f74cf1685469b25419876, which
+    b5810d0a423c282fc3dce4443b16c15a9915aee3 superseded on integration before the gate started; this run
+    produces NO VERDICT and claims nothing, because a claim on a superseded tree is not evidence about the tip
+
+So a re-run is a repair only for a sha that is still the tip when it is re-run - which is the same condition
+the first attempt needed. Once the branch has moved on, the measurement lives in that attempt's log and the
+record cannot carry it: the workflow refuses by design, because a verdict about a superseded tree is not
+evidence about the tip. The real cost of a late anchor is therefore not one sweep, it is the verdict.
+If the measurement must be kept, keep it where the run kept it - the failing chunk logs and the run's own
+closing block - and say in the withdrawal note that it was measured and unpublished, which is what
+`gate-claims/WITHDRAWN.md` is for.
 
 **A run that measured nothing has nothing to carry.** Run 52807331224 for `7d523aa` failed in its
 "Is this run still relevant?" job (163489905808) and its gate job (163490028012) reads `skipped`, so there is

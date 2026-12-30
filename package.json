@@ -20,6 +20,9 @@
     "format:check": "node tools/design-rules/check-format.mjs",
     "check:duplicate-definitions": "python3 apps/api/scripts/check_duplicate_definitions.py apps/api/src",
     "check:test-isolation": "python3 apps/api/scripts/check-test-isolation.py --tests apps/api/tests",
+    "check:migration-ids": "python3 apps/api/scripts/check-migration-ids.py",
+    "check:sale-session": "python3 apps/api/scripts/check-sale-session.py",
+    "check:test-seeds": "python3 apps/api/scripts/check-test-seeds-grant-a-branch.py",
     "prepare": "husky"
   },
   "devDependencies": {

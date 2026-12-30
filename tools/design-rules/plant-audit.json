@@ -1120,5 +1120,21 @@
   "check:small-type-content": {
     "script": "node scripts/check-small-type-content.mjs",
     "plant": "PROVEN 2026-12-30 on 121be66e. It arrived RED: `node scripts/check-small-type-content.mjs` printed \"FAIL: 1 element(s) carry content at text-2xs\" naming apps/web/src/app/(app)/audit/page.tsx:947 and the formatMoney expression, exit 1. After the fix it prints \"115 source file(s) read, 0 element(s) carrying a figure or a name at text-2xs\", exit 0. Planted again: putting text-2xs back on that span made it exit 1 naming the same element; restoring it exits 0. A tree with no .tsx under src exits 2 (nothing measured) rather than reporting 0 elements."
+  },
+  "check:compliance-adapters": {
+    "script": "node tools/design-rules/check-compliance-adapters.mjs",
+    "plant": "PROVEN 2026-12-30 on 121be66e. Clean run: `node tools/design-rules/check-compliance-adapters.mjs` printed \"OK - no undeclared stub adapter. 11 compliance module(s), 24 class(es), 2 whose every method is a stub\" and exited 0 (the 2 are declared with their reason). With --plant it printed \"FAIL: 1 undeclared stub adapter(s)\" and exited 1."
+  },
+  "check:null-on-error": {
+    "script": "node tools/design-rules/check-null-on-error.mjs",
+    "plant": "PROVEN 2026-12-30 on 121be66e. Clean run: `node tools/design-rules/check-null-on-error.mjs` printed \"null-on-error: OK - no undeclared null-on-error return. 228 component file(s) scanned, 6 declared\" and exited 0. Plant run: `node tools/design-rules/check-null-on-error.mjs --plant` printed \"FAIL: 1 undeclared null-on-error return(s)\" and exited 1."
+  },
+  "check:numeric-isolation": {
+    "script": "node tools/design-rules/check-numeric-isolation.mjs",
+    "plant": "PROVEN 2026-12-30 on 121be66e, two ways. Detector self-test: `node tools/design-rules/check-numeric-isolation.mjs --self-test` ran 29 cases with 0 failed, exit 0. Real tree: with a new apps/web/src/components/__plant_numeric.tsx holding a spaced number pair inside Arabic text, `node tools/design-rules/check-numeric-isolation.mjs` exited 1 with \"1 unisolated numeric run(s) in 1 file(s)\" naming the file; deleting the plant returned \"every multi-part number in right-to-left text is isolated (824 files scanned)\", exit 0."
+  },
+  "check:ratchet-hygiene": {
+    "script": "node tools/design-rules/check-ratchet-hygiene.mjs",
+    "plant": "PROVEN 2026-12-30 on 121be66e. Clean run: `node tools/design-rules/check-ratchet-hygiene.mjs` printed \"ratchet-hygiene: OK - 20 ratchet file(s), 114 entries, 37 of them naming a path\" and exited 0. Plant run: `node tools/design-rules/check-ratchet-hygiene.mjs --plant` printed \"FAIL: 1 ratchet hygiene problem(s)\" naming apps/web/src/does-not-exist.tsx and exited 1."
   }
 }

@@ -175,6 +175,14 @@ gh workflow run gate-image.yml --ref main
 Its first job ends itself in seconds if the sha is no longer the branch tip, so a dispatch costs
 nothing when it is not wanted.
 
+### Three checks that had never run anywhere
+
+`check:duplicate-definitions`, `check:test-isolation` and the lint-job step that calls them were
+written on a box that could not run them: the lane's Python was 3.10 and the API source uses PEP 695
+generics, and that lane has no push credentials. So the first real execution of those three is the CI
+lint job on the commit that wired them. If that job is red there, it is the check meeting the tree for
+the first time rather than a regression - read its message before assuming either.
+
 ## What this box cannot do
 
 - **The client tools on `PATH` are PostgreSQL 14** (`/usr/bin/pg_dump`, `/usr/bin/psql`) and

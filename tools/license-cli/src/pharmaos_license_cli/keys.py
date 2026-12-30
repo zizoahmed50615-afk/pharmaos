@@ -19,6 +19,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
+from pharmaos_license_cli import winacl
+
 MAGIC = b"PLKEY1"
 VERSION = 1
 SCRYPT_N = 32768
@@ -65,7 +67,38 @@ def save_key_file(
         + ciphertext
     )
     path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    try:
+        winacl.harden_private_dir(path.parent)
+    except winacl.WinAclError:
+        # The directory may be one we did not create (a folder he chose). The FILE below carries
+        # its own protected DACL, so inheritance cannot widen it; a directory we cannot tighten is
+        # not a reason to refuse a key we can still protect.
+        pass
     path.write_bytes(blob)
+    protect_private_file(path)
+
+
+def protect_private_file(path: Path) -> None:
+    """Leave `path` readable by its owner only: 0600 where modes exist, a protected DACL where
+    they do not.
+
+    WINDOWS DOES NOT HAVE MODES, AND `chmod` THERE IS NOT A SUBSTITUTE. `os.chmod(path, 0o600)` on
+    Windows flips the read-only attribute and changes nothing about who can read the file; `stat()`
+    reports 0o666 whatever the ACL says. A key written that way in a shared or synced folder is
+    readable by Everyone, and the CLI's own check then refuses it at `issue` - or worse, would have
+    accepted it before that check existed. So the ACL is replaced, and if it cannot be replaced the
+    file is REMOVED and the call fails: a private key nobody can protect is not a private key.
+    """
+    if os.name == "nt":
+        try:
+            winacl.harden_private_file(path)
+        except winacl.WinAclError as exc:
+            path.unlink(missing_ok=True)
+            raise KeyFileError(
+                f"cannot protect {path} ({exc}); the key was deleted rather than left readable "
+                "by other accounts"
+            ) from exc
+        return
     os.chmod(path, 0o600)
 
 

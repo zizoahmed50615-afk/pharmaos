@@ -273,7 +273,14 @@ function PrivacyScreens() {
         <CardHeader>
           <CardTitle>{t('privacy.person')}</CardTitle>
         </CardHeader>
-        <CardContent><div className="max-w-prose space-y-3">
+        <CardContent><div className="space-y-3">
+          {/* THE ROW AND THE FIELD ARE A PAIR, SO AT THE WIDE ARMS THEY SHARE THE WIDTH. Under the
+              row, a search field in a 1326 card used a third of it and left the rest empty - the
+              last place on the page that was a phone layout stretched across a desktop. Beside it,
+              the card's width is used by the two things it actually holds. Below lg they stack, in
+              the order they were. */}
+          <div className="lg:flex lg:items-start lg:gap-4">
+          <div className="lg:flex-1">
           {/* WHO IS CHOSEN, IN THE BODY OF THE PAGE. The tab strip names them too, but a
               pharmacist about to erase an identity has to read whose identity it is from the
               screen in front of them - and an empty search box under a chosen person reads as
@@ -305,12 +312,16 @@ function PrivacyScreens() {
           {named.isError ? (
             <QueryError error={named.error} onRetry={() => void named.refetch()} />
           ) : null}
+          </div>
+          <div className="mt-3 lg:mt-0 lg:flex-1">
           <Input
             aria-label={t('privacy.search_label')}
             placeholder={t('privacy.search_placeholder')}
             value={term}
             onChange={(e) => setTerm(e.target.value)}
           />
+          </div>
+          </div>
           {search.isPending && term.trim().length >= 2 ? <Spinner /> : null}
           {search.isError ? <QueryError error={search.error} onRetry={() => void search.refetch()} /> : null}
           {search.data && search.data.length > 0 ? (

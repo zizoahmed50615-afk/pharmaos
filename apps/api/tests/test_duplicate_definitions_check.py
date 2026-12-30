@@ -15,6 +15,7 @@ not be read, and the duplicate count does not move.
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -33,6 +34,21 @@ def _run(root: Path) -> subprocess.CompletedProcess[str]:
         check=False,
         timeout=120,
     )
+
+
+def _could_not_read_count(stdout: str) -> int | None:
+    """How many paths the check says it could not read, whatever words it uses to say it.
+
+    THE COUNT IS THE CONTRACT AND THE SENTENCE IS NOT. This file used to assert the exact string
+    "duplicate definitions: cannot tell - 1 file(s) did not parse", and on 30 Dec 2026 the script
+    began saying "1 path(s) could not be read or parsed" - the check was sound at all three answers
+    (clean, real duplicate, unparseable) and the test was the thing that had gone stale. A guard
+    whose test watches its wording is a guard nobody is watching: improve the sentence and the test
+    reports a red on a tree where the instrument works, which is the state that makes people stop
+    reading it. So this reads the number the check names after "cannot tell", and nothing else.
+    """
+    match = re.search(r"cannot tell\b[^\n]*?\b(\d+)\b", stdout)
+    return int(match.group(1)) if match else None
 
 
 def test_a_clean_tree_is_zero_and_says_none(tmp_path: Path) -> None:
@@ -59,7 +75,7 @@ def test_a_file_that_does_not_parse_is_two_and_not_a_duplicate(tmp_path: Path) -
     assert result.returncode == 2, result.stdout + result.stderr
     assert "broken.py: cannot parse:" in result.stdout
     # The line that would have been a lie: a count of duplicates in a tree the check could not read.
-    assert "duplicate definitions: cannot tell - 1 file(s) did not parse" in result.stdout
+    assert _could_not_read_count(result.stdout) == 1, result.stdout
     assert "duplicate definitions: 1 in" not in result.stdout
     assert "duplicate definitions: none" not in result.stdout
 
@@ -75,7 +91,7 @@ def test_an_unreadable_file_does_not_hide_the_duplicate_beside_it(tmp_path: Path
     # The duplicate is still reported, because it was still found - but the verdict is that the
     # tree could not be judged, not a count of what is in it.
     assert "mod.py: handler defined at line 1 and again at line 5" in result.stdout
-    assert "duplicate definitions: cannot tell - 1 file(s) did not parse" in result.stdout
+    assert _could_not_read_count(result.stdout) == 1, result.stdout
     assert "duplicate definitions: 1 in" not in result.stdout
 
 

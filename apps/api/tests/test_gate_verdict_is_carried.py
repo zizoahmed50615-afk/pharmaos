@@ -423,9 +423,16 @@ def _run_recorder(tmp_path: Path, log_text: str) -> tuple[int, str]:
     return proc.returncode, written + proc.stdout + proc.stderr
 
 
+# THE SUMMARY CARRIES THE SKIP TAIL, BECAUSE THE RECORDER NOW REQUIRES IT. A red verdict never sees
+# a COMPLETE line, so its skip count comes from this line's own tail - and record_gate_verdict.py
+# refuses a summary that does not say, rather than writing a "skipped: 0" it did not measure. This
+# fixture said nothing about skips, so the recorder refused it and this test reported the refusal as
+# a defect in the recorder. A fixture that cannot satisfy the current contract is testing a recorder
+# that no longer exists.
 SUMMARY_LINE = (
     "api gate: 1 green, 1 red, 0 retryable, 0 excluded, 0 measured outside the sweep, "
-    "2 of 2 chunks with a result, 0 chunk(s) needed more than one attempt, 2 attempts total"
+    "2 of 2 chunks with a result, 0 chunk(s) needed more than one attempt, 2 attempts total, "
+    "344 passed, 2 skipped, 0 xfailed"
 )
 
 
@@ -439,9 +446,15 @@ def test_the_recorder_reads_the_red_names_a_one_red_sweep_prints(tmp_path: Path)
     """
     state = _one_red_state(tmp_path)
     names = _printed_red_names(tmp_path, state)
-    assert (
-        names.strip() == "api gate: 1 chunk is red: 52"
-    ), f"the printer's line is not the shape the recorder reads: {names!r}"
+    # THE PRINTER'S SENTENCE IS NOT THE CONTRACT, AND THIS TEST USED TO THINK IT WAS. The line
+    # gained a "(no FAILED line)" suffix on 30 Dec 2026, and this assertion broke while the printer
+    # and the recorder still agreed with each other - a red reported on a tree where the pair works,
+    # which is the worst of the three states a guard can be in. What is asserted now is the property
+    # the pair exists for: whatever the printer emits, the recorder reads it and names the same red
+    # chunks. Improve the wording again and this test does not move.
+    assert names.strip().startswith(
+        "api gate: 1 chunk is red: 52"
+    ), f"the printer's line no longer names the red chunk: {names!r}"
     code, out = _run_recorder(tmp_path, SUMMARY_LINE + "\n" + names)
     assert code == 0, f"the recorder refused a one-red sweep's own log: {out}"
     assert (

@@ -117,8 +117,11 @@ export const privacyStates = {
     role: 'pharmacist',
     id: PERSON,
     tab: 'erasure',
-    click: '#privacy-confirm-box',
-    dialog: '[data-privacy-erase-button]',
+    // TWO STEPS, ONE HANDSHAKE. The first step ticks the box and the second presses the button; the
+    // dialog driver walks them in order and reports the page done only when the dialog is on screen.
+    // A parallel `click=` chain sets the same done marker, and the runner then captures the page
+    // before the dialog opens - which is exactly what the first attempt did.
+    dialog: '["#privacy-confirm-box","[data-privacy-erase-button]"]',
     assert: `(() => {
       const panel = document.querySelector('[role="dialog"]');
       const text = panel ? (panel.textContent || '') : '';

@@ -48,7 +48,8 @@ async def _plan(
 
 #: The report's own predicate, as the service now writes it: one branch, one movement type, a range
 #: of the days the movements BELONG to. `business_day` and not `created_at` - a day derived at read
-#: time resolves against the session's timezone, so a corrected zone re-files last month's write-offs
+#: time resolves against the session's timezone, so a corrected zone re-files last month's
+#: write-offs
 #: (20261229001300, finished here by 20261230000500). Bound, not pasted into the text: the hardening
 #: ratchet reads this file too, and a probe is not an exemption.
 #:

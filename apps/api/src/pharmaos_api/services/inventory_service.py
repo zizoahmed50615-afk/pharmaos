@@ -3661,8 +3661,7 @@ async def expiry_waste_report(
     status_report = await batch_status_report(session, branch_id=branch_id)
     by_status = cast("dict[str, dict[str, object]]", status_report["by_status"])
 
-    waste_row = (
-        await session.execute(text("""
+    waste_row = (await session.execute(text("""
                 SELECT COUNT(*) AS n,
                        COALESCE(SUM(qty), 0) AS qty,
                        COALESCE(SUM(qty * price), 0) AS value
@@ -3675,8 +3674,7 @@ async def expiry_waste_report(
                       AND sm.business_day BETWEEN :f AND :t
                     GROUP BY sm.batch_id
                 ) sub
-                """).bindparams(b=branch_id, f=date_from, t=date_to))
-    ).one()
+                """).bindparams(b=branch_id, f=date_from, t=date_to))).one()
 
     # Forward trend: ACTIVE stock's value by week-of-expiry over the same
     # EXPIRY_WARNING_DAYS horizon expiry_alerts already uses (13 weekly

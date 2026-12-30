@@ -131,6 +131,92 @@ export const privacyStates = {
     })()`,
   },
 
+  // THE ACCESS SCREEN OF A PERSON WHOSE IDENTITY IS GONE. The screen a pharmacist opens after an
+  // erasure to answer "what do you still hold about them": the identity is absent, the counts are
+  // not, and the export has to still work on what is left.
+  PR5erasedAccess: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    id: 'cus-harness-erased',
+    tab: 'access',
+    nameless:
+      'the person this state renders has had their identity erased, so no record name exists for a tab to carry - a named tab here would be the defect',
+    assert: `(() => {
+      const person = document.querySelector('[data-privacy-chosen]');
+      const unnamed = person ? person.getAttribute('data-privacy-named') === 'false' : false;
+      const text = document.body.innerText;
+      const nameGone = !text.includes('هدى شعبان');
+      const phoneGone = !text.includes('01001234567');
+      const csv = document.querySelector('[data-privacy-export="csv"]');
+      const consents = document.querySelectorAll('[data-privacy-consent]').length;
+      const held = document.querySelectorAll('[data-privacy-keep-row]').length;
+      return { ok: unnamed && nameGone && phoneGone && !!csv && consents > 0 && held === 2,
+               unnamed, nameGone, phoneGone, csv: !!csv, consents, held };
+    })()`,
+  },
+
+  // A PERSON WITH NOTHING ON FILE. "We hold nothing" and "the read failed" look identical on a
+  // screen that only draws what it found, so the frame has to show which one this is.
+  PR6noRecords: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    id: 'cus-harness-empty',
+    tab: 'erasure',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const keep = document.querySelectorAll('[data-privacy-keep-row]').length;
+      const scrub = document.querySelectorAll('[data-privacy-scrub-row]').length;
+      const band = !!document.querySelector('[data-privacy-safety-band]');
+      const button = !!document.querySelector('[data-privacy-erase-button]');
+      // the page must not be claiming a failure: no retry control is on screen
+      const retry = Array.from(document.querySelectorAll('button')).some((b) =>
+        (b.textContent || '').includes('إعادة'),
+      );
+      return { ok: keep === 0 && scrub === 6 && !band && button && !retry,
+               keep, scrub, band, button, retry, textLen: text.length };
+    })()`,
+  },
+
+  // A PHARMACIST WITHOUT privacy.view. The screen has to refuse in words that name the permission,
+  // not render an empty page that reads as "no data".
+  PR7refusal: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'cashier',
+    id: PERSON,
+    tab: 'access',
+    assert: `(() => {
+      const text = document.body.innerText;
+      const refused = text.includes('privacy.view');
+      const noTabs = !document.querySelector('[data-privacy-chosen]');
+      const noForm = !document.querySelector('[data-privacy-erase-button]');
+      return { ok: refused && noTabs && noForm, refused, noTabs, noForm, textLen: text.length };
+    })()`,
+  },
+
+  // THE SEARCH DROPDOWN. Typing two characters asks the API, and the answer is a list of people a
+  // pharmacist picks from - the one interaction on the page nobody had photographed.
+  PR8search: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    type: '#privacy-search|هدى',
+    assert: `(() => {
+      const buttons = Array.from(document.querySelectorAll('button'));
+      const choose = buttons.filter((b) => (b.textContent || '').trim().length > 0);
+      const rows = document.querySelectorAll('ul li').length;
+      const input = document.querySelector('#privacy-search');
+      const typed = input ? input.value : null;
+      return { ok: typed === 'هدى' && rows > 0, typed, rows, buttons: choose.length };
+    })()`,
+  },
+
   // THE ACCESS SCREEN: what we hold, the notice it was consented under, and the export as a link.
   PR2access: {
     page: 'privacy',

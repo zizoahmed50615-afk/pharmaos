@@ -1155,6 +1155,25 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
   }
+  // A PERSON WITH NOTHING ON FILE. The screen has to answer "we hold nothing about you" without
+  // reading as a failed load, and no frame had ever shown it.
+  if (path === '/api/v1/customers/cus-harness-empty') {
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          id: 'cus-harness-empty',
+          name: 'سالم بلا سجلات',
+          phone: '01009998888',
+          loyalty_points: 0,
+          is_active: true,
+          has_national_id: false,
+          has_insurance_number: false,
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
   if (path === '/api/v1/privacy/notices') {
     return new Response(
       JSON.stringify({
@@ -1241,6 +1260,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     // The erased person answers the same preview with `already_erased`, which is what the API does:
     // the counts stay, the identity does not.
     const erased = path.includes('cus-harness-erased');
+    const empty = path.includes('cus-harness-empty');
     return new Response(
       JSON.stringify({
         success: true,
@@ -1256,7 +1276,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             { field: 'insurance_number', present: false },
             { field: 'notes', present: false },
           ],
-          will_keep: [
+          will_keep: empty ? [] : [
             {
               code: 'dispensing_record',
               data_class: 'فواتير ومرتجعات تخص المريض',
@@ -1274,12 +1294,14 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
               legal_question: null,
             },
           ],
-          accounts_closed: 1,
-          clinical_flags: {
-            kept_as_warning: 1,
-            detail_cleared: 1,
-            marker: { allergy: 'حساسية مسجَّلة — هوية مسحوبة' },
-          },
+          accounts_closed: empty ? 0 : 1,
+          clinical_flags: empty
+            ? { kept_as_warning: 0, detail_cleared: 0, marker: {} }
+            : {
+                kept_as_warning: 1,
+                detail_cleared: 1,
+                marker: { allergy: 'حساسية مسجَّلة — هوية مسحوبة' },
+              },
           legal_basis: 'tax_law_record_keeping',
           legal_question: null,
           retention_until: '2031-12-30',

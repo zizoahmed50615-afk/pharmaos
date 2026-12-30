@@ -315,6 +315,7 @@ function PrivacyScreens() {
           </div>
           <div className="mt-3 lg:mt-0 lg:flex-1">
           <Input
+            id="privacy-search"
             aria-label={t('privacy.search_label')}
             placeholder={t('privacy.search_placeholder')}
             value={term}

@@ -112,7 +112,14 @@ for (const file of walk(SRC)) {
   const uses = (source.match(/<DataTable\b/g) ?? []).length;
   if (uses === 0) continue;
   dataTables += uses;
-  const withColumns = (source.match(/<DataTable\b[\s\S]{0,400}?columns=\{/g) ?? []).length;
+  // THE WINDOW WAS THE INSTRUMENT'S, NOT THE SCREEN'S. At 400 characters this missed a DataTable
+  // whose props run long: finance/periods/page.tsx passes rows, rowKey, caption, rowAttributes and then
+  // columns, and the columns prop fell outside the window - so the gate reported "1 <DataTable> but 0
+  // with a columns prop" about a table that HAS columns, and the red was the reader. Measured 30 Dec
+  // 2026 in run 52777825410. The window is now 4000 characters, which covers the longest props block in
+  // the tree with room to spare; a table whose columns prop is further away than that is not a table
+  // this check can read, and the count of uses it cannot account for is what the failure line names.
+  const withColumns = (source.match(/<DataTable\b[\s\S]{0,4000}?columns=\{/g) ?? []).length;
   if (withColumns !== uses) {
     dataTableFailures.push({ file: relative(APP, file), uses, withColumns });
   }

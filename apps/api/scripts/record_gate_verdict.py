@@ -196,6 +196,7 @@ def record_text(
     skipped: int = 0,
     skipped_named: str | None = None,
     skipped_tests: str | None = None,
+    failed_tests: list[str] | None = None,
 ) -> str:
     notes = [
         sha,
@@ -225,7 +226,10 @@ def record_text(
     return "\n".join(notes) + "\n"
 
 
-def verdict_line(log: str) -> tuple[str, int, int, int, int, str] | None:
+FAILED_NODE = re.compile(r"^FAILED\s+(\S+?::\S+)", re.MULTILINE)
+
+
+def verdict_line(log: str) -> tuple[str, int, int, int, int, str, list[str]] | None:
     """The sweep's summary and its red list, or None when the run never completed a sweep."""
     green = red = with_result = plan = 0
     reds = ""
@@ -243,7 +247,18 @@ def verdict_line(log: str) -> tuple[str, int, int, int, int, str] | None:
     if not found or with_result != plan or plan == 0:
         return None
     colour = "green" if red == 0 else "red"
-    return colour, green, red, with_result, plan, reds
+    # A CHUNK NUMBER IS A SCHEDULING UNIT; A TEST NAME IS A FACT. Measured 30 Dec 2026: "chunk 24"
+    # meant three different assertions across one day
+    # (test_a_reversal_is_the_only_row_a_closed_month_accepts on c5194489,
+    # test_a_cash_reversal_of_a_closed_month_needs_a_drawer_that_is_open_now on 2c146d23,
+    # test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail on 17c35d98)
+    # one defect persisted when three different ones came and went. So the verdict names the tests.
+    failed = []
+    for match in FAILED_NODE.finditer(log):
+        node = match.group(1)
+        if node not in failed:
+            failed.append(node)
+    return colour, green, red, with_result, plan, reds, failed
 
 
 def verdict_text(
@@ -257,6 +272,7 @@ def verdict_text(
     skipped: int,
     skipped_named: str | None = None,
     skipped_tests: str | None = None,
+    failed_tests: list[str] | None = None,
 ) -> str:
     """The verdict record: what the gate SAID about a commit, which is not the same as passing it.
 
@@ -281,6 +297,20 @@ def verdict_text(
         # red > 0
         # and an empty list, which is what keeps "none" honest.
         f"red: {reds}" if reds else "red: none",
+        # THE TESTS, NOT ONLY THE CHUNKS. The chunk list says where to look; this says what
+        # it is the line a reader can compare across two verdicts to see whether the red is the same
+        # red. Capped, because a verdict is a record and not a report - the artifact has every line.
+        (
+            "red tests: "
+            + "; ".join(failed_tests[:12])
+            + (
+                f"; +{len(failed_tests) - 12} more in the run's artifact"
+                if len(failed_tests) > 12
+                else ""
+            )
+            if failed_tests
+            else "red tests: none named in the log"
+        ),
         # A SKIP IS A MEASUREMENT THAT DID NOT HAPPEN, and it is on its own line beside the verdict
         # so
         # a reader cannot take "green" for "everything ran". It is only ever written from a number
@@ -346,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        colour, green, red, with_result, plan, reds = verdict
+        colour, green, red, with_result, plan, reds, failed_tests = verdict
         if red > 0 and not reds:
             # A RED VERDICT THAT CANNOT NAME ITS REDS IS A DOCUMENT THAT WILL BE MISQUOTED, AND TWO
             # OF THEM
@@ -405,6 +435,7 @@ def main(argv: list[str] | None = None) -> int:
             int(skip_match.group(2)),
             named,
             skipped_names_line(log),
+            failed_tests,
         )
         if args.check:
             print(f"would write {args.record}:")

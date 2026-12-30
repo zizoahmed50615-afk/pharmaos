@@ -695,8 +695,42 @@ job that never finished while the tree carried two real errors.
   the page, so `\s` in the source became `s` in the code the browser ran: `.replace(/s+/g, ' ')`
   collapsed runs of the letter s instead of whitespace. The body-text normalisation every assertion in
   that fixture compares against was therefore wrong - not fatally, because Arabic body text carries
-  few Latin s characters, but wrong. The escape is now `\\s`, which is `\s` in the generated code.
+  few Latin s characters, but wrong. **A frame whose fixture normalises the wrong thing is evidence of
+  a slightly different screen than the one it names**, and this was the fixture that produced the
+  refusal frame read at 16:19. The escape is now `\\s`, which is `\s` in the generated code.
 
 **Proved by rendering, not by typechecking:** `npx tsc --noEmit` exits 0, `npx eslint` on both files
 reports no errors, the harness bundle builds (provenance id 6295cc65a00341da, sourceCommit
 01a9ec24), and `?page=periods&role=branch_manager` renders ten frames at both widths without throwing.
+
+## "Chunk 24" meant three different assertions in one day
+
+Read from the verdicts, 30 December 2026: `test_a_reversal_is_the_only_row_a_closed_month_accepts` was
+the red on c5194489; `test_a_cash_reversal_of_a_closed_month_needs_a_drawer_that_is_open_now` on
+2c146d23, 49999f48 and 063ccc59; `test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail`
+on 17c35d98. Same chunk, three assertions, because the file was being rewritten between sweeps. So
+"chunk 24 is red" is not a stable identity - it is a file range that means whatever the file happens to
+assert at that sha, and a reader tracking it across a day would conclude one defect persisted when three
+different ones came and went.
+
+**A chunk number is a scheduling unit and a test name is a fact.** The recorder now writes the failing
+tests into the verdict beside the chunk list - `red tests: tests/x.py::test_y; ...`, capped at twelve
+with the rest in the run's artifact - so two verdicts can be compared for whether the red is the same
+red. Proven on a synthetic log: the record reads `red: 24, 102` then `red tests:
+tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail;
+tests/test_gate_last_green.py::test_the_record_is_a_commit_this_repository_knows`.
+
+## Three container sweeps can run at once, one per tip, and each is legitimate
+
+Measured 30 December 2026: 52776620910 on 9b3b3dc, 52776983932 on 01a9ec24 and 52777133140 on 59830d71
+were in flight together, each claimed while it was the tip, so each will produce a verdict for its own
+sha. Nothing needed cancelling. It is the price of a commit cadence faster than a 33-to-51-minute
+sweep, and it belongs beside the census rather than being discovered later as three reds that look like
+a pattern.
+
+## The manifest fix is measured now
+
+The suite-manifest red stood on six sweeps and 52769215121 - the first sweep whose tree contained
+8a14dfcd - measured it GREEN: chunk 207 passed, 20 tests including
+`test_suite_manifest_matches_the_tree`. "The manifest fix is unmeasured" was true until that run and is
+not true now. Chunk 207 does not appear in the verdict at all.

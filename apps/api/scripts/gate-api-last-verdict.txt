@@ -1,13 +1,13 @@
-7c269c947d3a052c020ab0eff4101808150f423c
+61960b1018962b824dd497e7448c2202d2333714
 verdict: green
 red: none
-skipped: 15
+skipped: 4
 
-# Written 2026-12-30T12:25:08.081537+00:00 by the run that completed the sweep on this commit: 232 green, 0 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T12:28:26.034349+00:00 by the run that completed the sweep on this commit: 232 green, 0 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
-# 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
-# The gate named them: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says
+# 4 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
+# The gate named them: api gate: SKIPPED, NOT MEASURED: 4 test(s) in chunk(s) 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says

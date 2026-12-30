@@ -304,7 +304,11 @@ function OpeningSummary({
   sides: OpeningSideState[];
   currencyCode: string;
 }) {
-  const bySide = new Map(sides.map((side) => [side.side, side]));
+  // Built with a loop rather than `new Map(pairs)`: the tuple inference there depends on the
+  // contextual type reaching a callback, and a build that refuses a test file has taught this lane
+  // not to lean on inference it cannot run.
+  const bySide = new Map<OpeningSideName, OpeningSideState>();
+  for (const side of sides) bySide.set(side.side, side);
   const switchDate = sides.find((side) => side.switch_date !== null)?.switch_date ?? null;
   return (
     <Card>

@@ -239,8 +239,11 @@ describe('the summary and the chips (round 2)', () => {
     expect(new Set(copies.map((copy) => copy.shortKey)).size).toBe(6);
     // The chip's tone: a draft is the amber one and an approved balance is the finished one. Before
     // this, approved was a neutral outline and the draft took the only colour on the card.
-    expect(copies[1].badgeTone).toBe('warning');
-    expect(copies[2].badgeTone).toBe('success');
+    // noUncheckedIndexedAccess: an index into an array is `T | undefined`, so the two the test
+    // names are asserted to exist rather than assumed to. A TEST FILE IS PRODUCT CODE AS FAR AS THE
+    // BUILD IS CONCERNED - this pair was the whole of `next build`'s refusal on 30 Dec.
+    expect(copies[1]?.badgeTone).toBe('warning');
+    expect(copies[2]?.badgeTone).toBe('success');
   });
 
   it('capital is not a claim against anybody: its own label and its own draft sentence', () => {

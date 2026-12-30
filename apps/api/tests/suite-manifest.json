@@ -480,7 +480,9 @@
     "test_suite_population_sources_agree.py",
     "test_supplier_documents_m12.py",
     "test_supplier_ledger_receiving.py",
+    "test_supplier_payment_allocation.py",
     "test_supplier_payment_drawer.py",
+    "test_supplier_payment_reversal.py",
     "test_supplier_payment_takes_a_key.py",
     "test_supplier_payments_without_a_drawer.py",
     "test_support_diagnostics.py",
@@ -1191,6 +1193,12 @@
       "test_wave1_upgrade_gate.py",
       "test_wave2_money_paths.py",
       "test_wave3_alternatives.py"
+    ],
+    [
+      "test_supplier_payment_allocation.py"
+    ],
+    [
+      "test_supplier_payment_reversal.py"
     ]
   ],
   "meta": {

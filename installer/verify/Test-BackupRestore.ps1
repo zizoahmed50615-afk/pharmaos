@@ -61,18 +61,39 @@ $script:LastCode = 0
 $script:LastOut = ''
 $script:LastErr = ''
 function Invoke-Logged {
+    # One command, its output to FILES, its exit code to a FILE, and a bounded wait.
+    #
+    # The exit code does not come from the Process object. Run 52737506268 printed "its exit code was
+    # not readable" for every single command on a hosted Windows runner - Start-Process -PassThru
+    # returned an object whose ExitCode was $null even after the parameterless WaitForExit() - so the
+    # gates that read codes were reading nothing. A one-line .cmd wrapper writes %ERRORLEVEL% to a file
+    # after the command runs, which is a fact on disk rather than a property of a process object, and
+    # it is read back like every other fact in this script.
+    #
+    # The wrapper also keeps the two properties that four earlier runs paid for: the child gets FILES
+    # for stdout and stderr (never a pipe a survivor could hold open), and nothing waits for anything
+    # but cmd, which waits only for the command it was given - not for the postmaster that command
+    # started.
     param([string]$Exe, [string[]]$Arguments = @(), [string]$Tag = 'cmd', [int]$TimeoutSeconds = 300)
     $out = Join-Path $DataDir ("logs\drill-" + $Tag + ".out.log")
     $err = Join-Path $DataDir ("logs\drill-" + $Tag + ".err.log")
-    $quoted = @($Arguments | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } })
-    # NO -Wait. On Windows `Start-Process -Wait` waits for the process TREE, so pg_ctl exiting does
-    # not return the call while the postmaster it started is alive - run 52727415439 hung there for
-    # fourteen minutes with the output already written to the file. -PassThru plus WaitForExit(n)
-    # waits for THIS process only, and the timeout turns any future surprise into a failure with a
-    # reason instead of a silent fifteen-minute kill. launch-rehearsal.ps1's Invoke-RehearsalProcess
-    # has used exactly this shape all along.
-    $proc = Start-Process -FilePath $Exe -ArgumentList $quoted -NoNewWindow -PassThru `
-        -RedirectStandardOutput $out -RedirectStandardError $err
+    $codeFile = Join-Path $DataDir ("logs\drill-" + $Tag + ".code.txt")
+    $cmdFile = Join-Path $DataDir ("logs\drill-" + $Tag + ".cmd")
+    foreach ($file in @($out, $err, $codeFile, $cmdFile)) {
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    }
+    $quoted = @($Arguments | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '""') + '"' } else { $_ } })
+    $line = '@echo off' + "`r`n" +
+        '"' + $Exe + '" ' + ($quoted -join ' ') + ' > "' + $out + '" 2> "' + $err + '"' + "`r`n" +
+        # the space before > is load-bearing: `echo %ERRORLEVEL%> file` is parsed as `echo 0> file`,
+        # which redirects stdin and leaves an empty file - a classic cmd trap that would have made
+        # every exit code "unreadable" for a second, different reason.
+        'echo %ERRORLEVEL% > "' + $codeFile + '"' + "`r`n"
+    Set-Content -LiteralPath $cmdFile -Value $line -Encoding ASCII
+
+    # Through the command processor, not the .cmd directly: CreateProcess cannot start a .cmd, and
+    # -NoNewWindow forces CreateProcess. cmd waits for the one command it was given and nothing else.
+    $proc = Start-Process -FilePath $env:ComSpec -ArgumentList @('/c', ('"' + $cmdFile + '"')) -NoNewWindow -PassThru
     $timedOut = $false
     try {
         if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) { $timedOut = $true }
@@ -90,17 +111,14 @@ function Invoke-Logged {
     if ($timedOut) {
         Fail ("$Tag did not exit within $TimeoutSeconds seconds; its output is in $out and $err")
     }
-    # RUN 52733603150 DIED HERE, on its own message: "FAIL  device-init exited " with the number
-    # missing. `Start-Process -PassThru` in Windows PowerShell does not always carry ExitCode after
-    # the timed wait - the parameterless WaitForExit() is the overload that makes it readable - so the
-    # code came back $null and the caller compared $null against 0 and failed the step in seven
-    # seconds. Both halves are fixed: ask for the code properly, and let $null mean "not readable"
-    # rather than "failed", because every gate below now decides on an EFFECT it can see.
-    try { $proc.WaitForExit() } catch { }
-    try { $proc.Refresh() } catch { }
-    $code = $proc.ExitCode
+    $code = $null
+    if (Test-Path -LiteralPath $codeFile) {
+        $raw = (Get-Content -LiteralPath $codeFile -Raw).Trim()
+        $parsed = 0
+        if ([int]::TryParse($raw, [ref]$parsed)) { $code = $parsed }
+    }
     if ($null -eq $code) {
-        Say ('  (note: ' + $Tag + ' finished but its exit code was not readable on this PowerShell; the checks that follow decide on the result)')
+        Say ('  (note: ' + $Tag + ' finished but wrote no exit code; the checks that follow decide on the result)')
         $script:LastCode = $null
     }
     else {
@@ -144,7 +162,12 @@ if ($null -eq $status -or $status -ne 0) {
 }
 Invoke-Logged -Exe (Join-Path $PgBin 'pg_isready.exe') -Arguments @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10') -Tag 'pg-isready'
 $ready = $script:LastCode
-if ($ready -ne 0) { Fail "the cluster does not answer pg_isready on $PgPort" }
+# pg_isready prints the answer itself - "<host>:<port> - accepting connections" - so its own words
+# decide, and a missing exit code does not turn a ready cluster into an unready one.
+$readySaid = if (Test-Path -LiteralPath $script:LastOut) { (Get-Content -LiteralPath $script:LastOut -Raw) } else { '' }
+if (-not ($readySaid -match 'accepting connections')) {
+    if ($null -eq $ready -or $ready -ne 0) { Fail "the cluster does not answer pg_isready on $PgPort" }
+}
 Ok "the cluster is running on $PgPort"
 
 Invoke-Logged -Exe $ApiExe -Arguments @('migrate') -Tag 'migrate' -TimeoutSeconds 600
@@ -219,7 +242,10 @@ if ($status2 -ne 0) {
 }
 Invoke-Logged -Exe (Join-Path $PgBin 'pg_isready.exe') -Arguments @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10') -Tag 'pg-isready-after'
 $ready2 = $script:LastCode
-if ($ready2 -ne 0) { Fail "the promoted cluster does not answer pg_isready" }
+$ready2Said = if (Test-Path -LiteralPath $script:LastOut) { (Get-Content -LiteralPath $script:LastOut -Raw) } else { '' }
+if (-not ($ready2Said -match 'accepting connections')) {
+    if ($null -eq $ready2 -or $ready2 -ne 0) { Fail "the promoted cluster does not answer pg_isready" }
+}
 
 Invoke-Logged -Exe $ApiExe -Arguments @('migrate', '--preflight-only') -Tag 'preflight-after'
 if ($script:LastCode -ne 0) { Fail "migrate --preflight-only exited $script:LastCode after the restore" }

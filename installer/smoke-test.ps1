@@ -77,7 +77,7 @@ if ($Clean) {
     Write-Host "cleaning previous smoke state..."
     Get-Process pharmaos-api -ErrorAction SilentlyContinue | Stop-Process -Force
     Get-Process postgres -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$RepoRoot*" } | Stop-Process -Force
-    & $ApiExe device-reset --yes 2>$null | Out-Null
+    & $ApiExe device-reset --yes 2>$null
     if (Test-Path $DataDir) { Remove-Item -Recurse -Force $DataDir }
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $DataDir "logs") | Out-Null

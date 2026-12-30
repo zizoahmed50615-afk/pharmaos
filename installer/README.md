@@ -118,7 +118,15 @@ powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1
    `launch-rehearsal.ps1`، وهي الطريقة اللي تصلح لما محتاج الإخراج فعلاً.
 
 اللي حصل فعلاً: `installer/verify/Test-BackupRestore.ps1` عمل pipe على `pg_ctl start` (في 91ab940)،
-فالتشغيل 52706507726 قعد خمسة عشر دقيقة على أول خطوة وما وصلش للنسخ الاحتياطي أصلاً.
+فالتشغيل 52706507726 قعد خمسة عشر دقيقة على أول خطوة وما وصلش للنسخ الاحتياطي أصلاً. وبعدها بـ`device-init`
+في 52713423190، نفس الحكاية بشكل تاني.
+
+**والقاعدة دي مش تعليق في README.** `installer/verify/Assert-NoNativeCapture.ps1` بيقرأ كل ملف `.ps1`
+تحت `installer\` ويفشل على `2>&1` أو `$x = & $exe` أو pipe على أمر أصلي — وبيشتغل في
+`till-gateway-windows.yml` قبل أي خطوة تانية، مع self-test بيثبت إنه بيعرف يبقى أحمر. الاستثناءات
+المسموحة (git، python، `--version`، `caddy validate`، `export-key`) مكتوبة في الملف نفسه بقصد، وأي أمر
+مش منها بيفشل الجيت حتى لو شكله آمن. لو محتاج إخراج أمر فعلاً: `Start-Process -RedirectStandardOutput`
+إلى ملف، واقرأ الملف.
 
 ## حدود معروفة
 

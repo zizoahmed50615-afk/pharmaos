@@ -44,7 +44,7 @@ $DevOnlyPackagePrefixes = @('typescript', 'tailwindcss', '@tailwindcss', '@types
 # robocopy, not Copy-Item: pnpm's node_modules entries are junctions, and
 # Copy-Item breaks them (styled-jsx MODULE_NOT_FOUND). robocopy FOLLOWS the
 # junctions and materializes a self-contained tree; exit codes 0-7 = success.
-robocopy $Standalone $Out /E /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy $Standalone $Out /E /NFL /NDL /NJH /NJS /NP
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed with $LASTEXITCODE" }
 
 # pnpm virtual-store flattening: the standalone tree's node_modules entries
@@ -70,7 +70,7 @@ Get-ChildItem (Join-Path $Web "node_modules") -Directory | ForEach-Object {
     # .pnpm/<pkg>@<ver>/node_modules/<name> -> .pnpm/<pkg>@<ver>/node_modules
     $pkgNodeModules = Split-Path $real -Parent
     if (Test-Path $pkgNodeModules) {
-        robocopy $pkgNodeModules $appNodeModules /E /NFL /NDL /NJH /NJS /NP | Out-Null
+        robocopy $pkgNodeModules $appNodeModules /E /NFL /NDL /NJH /NJS /NP
         if ($LASTEXITCODE -ge 8) { throw "robocopy dep merge failed ($($name)): $LASTEXITCODE" }
     }
 }
@@ -102,7 +102,7 @@ Get-ChildItem $appNodeModules -Directory -ErrorAction SilentlyContinue |
 $StaticSrc = Join-Path $Web ".next\static"
 $StaticDst = Join-Path $Out "apps\web\.next\static"
 if (-not (Test-Path $StaticSrc)) { throw ".next/static missing - did the Next build succeed?" }
-robocopy $StaticSrc $StaticDst /E /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy $StaticSrc $StaticDst /E /NFL /NDL /NJH /NJS /NP
 if ($LASTEXITCODE -ge 8) { throw "robocopy static failed with $LASTEXITCODE" }
 
 # 3. public/: the standalone server serves it from its own directory in the
@@ -110,7 +110,7 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy static failed with $LASTEXITCODE" }
 $PublicSrc = Join-Path $Web "public"
 if (Test-Path $PublicSrc) {
     $OutServerDir = Join-Path $Out (Split-Path $ServerRel -Parent)
-    robocopy $PublicSrc (Join-Path $OutServerDir "public") /E /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy $PublicSrc (Join-Path $OutServerDir "public") /E /NFL /NDL /NJH /NJS /NP
     if ($LASTEXITCODE -ge 8) { throw "robocopy public failed with $LASTEXITCODE" }
 }
 

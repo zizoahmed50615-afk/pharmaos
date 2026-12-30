@@ -881,11 +881,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          # THE RUNNER RUNS THIS WITH `bash -e`, SO `set -uo pipefail` IS NOT THE WHOLE STORY. On 30 Dec
+          # 2026 this job died 0.2s after it started on the landing commit c65ab89 (run 52647466863, job
+          # 162924225538) with no output and exit 1, while the sweep of that sha was still running
+          # (52647466943): `bash -e` killed the step on the first `gate_last_green.py` that answered "not
+          # green", which is the answer this loop exists to wait out. The `status=$?` below never ran. A
+          # wait loop that dies on the first non-green reading is a job that can only pass on a tree that
+          # did not need it.
+          set +e
           set -uo pipefail
           deadline=$(( $(date +%s) + 3300 ))
           while :; do
-            python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1
-            status=$?
+            status=0
+            python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1 || status=$?
             if [ "$status" -eq 0 ]; then
               cat /tmp/verdict.txt
               echo "the API gate's certificate covers ${JUDGED_SHA}: the tree has been measured"

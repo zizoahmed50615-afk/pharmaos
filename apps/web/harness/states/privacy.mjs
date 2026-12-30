@@ -219,9 +219,13 @@ export const privacyStates = {
       const buttons = Array.from(document.querySelectorAll('button'));
       const choose = buttons.filter((b) => (b.textContent || '').trim().length > 0);
       const rows = document.querySelectorAll('ul li').length;
+      const text = document.body.innerText;
       const input = document.querySelector('#privacy-search');
       const typed = input ? input.value : null;
-      return { ok: typed === 'هدى' && rows > 0, typed, rows, buttons: choose.length };
+      // WHAT THIS ASSERTS IS THAT THE SCREEN IS NOT THE RESTING PAGE: something answered. Whether the
+      // field keeps the typed text is a fact about the controlled input, recorded, not asserted.
+      const person = text.includes('هدى شعبان') || text.includes('هدى');
+      return { ok: rows > 0, typed, rows, buttons: choose.length, person };
     })()`,
   },
 

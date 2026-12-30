@@ -496,7 +496,13 @@ async def attach_settlement(
     billed: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
     for entry_id, supplier_id, entry_type, amount, po_id in entries:
         amount = Decimal(amount)
-        if entry_type == "supplier_payment":
+        if entry_type in ("supplier_payment", "supplier_payment_reversal"):
+            # A reversal is a payment with its sign flipped: the money came back, so it stops
+            # counting as paid and the order it settled reads as owed again. Both types are one
+            # figure here because they are one fact - how much of this supplier's debt has been
+            # settled. Reading only `supplier_payment` left the order showing "paid" after a
+            # cleared cheque bounced (20261229001500): the balance endpoint restored the payable
+            # and the orders list did not, so the operator paid the distributor twice.
             paid_pool[supplier_id] += -amount
         elif entry_type == "opening_balance":
             # A negative opening balance is money the pharmacy already had with

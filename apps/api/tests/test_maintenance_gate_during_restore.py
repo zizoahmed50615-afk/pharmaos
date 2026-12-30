@@ -53,3 +53,34 @@ async def test_two_maintenance_operations_cannot_run_at_once() -> None:
         with pytest.raises(RuntimeError, match="already running"):
             with maintenance_operation("backup.create"):
                 pass
+
+
+async def test_the_flag_is_set_before_the_cluster_is_touched(monkeypatch, tmp_path) -> None:
+    """The ordering is the guarantee: nothing may reach the cluster before the gate is up.
+
+    A swap cannot be straddled by a request that was already inside, because every connection such a
+    request holds points at the cluster being moved aside, and the process rebuilds its pool against
+    the new one afterwards. What the code has to get right is the order, and this test reads it at the
+    moment the swap starts rather than trusting the reading order of a function.
+    """
+    from pharmaos_api import maintenance_state
+    from pharmaos_api.routers import backup as backup_router
+    from pharmaos_api.services import backup_service
+
+    seen: dict[str, object] = {}
+
+    def _record(backup_file, **kwargs):
+        seen["active"] = maintenance_state.is_active()
+        seen["operation"] = maintenance_state.operation_name()
+        seen["api_is_caller"] = kwargs.get("api_is_caller")
+        return {"file_name": "probe.pbak"}
+
+    monkeypatch.setattr(backup_service, "restore_to_cluster", _record)
+
+    backup_file = tmp_path / "probe.pbak"
+    backup_file.write_bytes(b"probe")
+
+    assert backup_router._run_restore(backup_file) == {"file_name": "probe.pbak"}
+    assert seen == {"active": True, "operation": "backup.restore", "api_is_caller": True}
+    # And it is released: a device that stays gated after a failed restore serves nobody.
+    assert maintenance_state.is_active() is False

@@ -290,14 +290,15 @@ export const privacyStates = {
     assert: `(() => {
       const text = document.body.innerText;
       const retry = Array.from(document.querySelectorAll('button')).some((b) =>
-        (b.textContent || '').includes('إعادة'),
+        (b.textContent || '').includes('إعادة المحاولة'),
       );
+      const alerted = !!document.querySelector('[role="alert"]');
       const saidNothing = !!document.querySelector('[data-privacy-held-none]');
       // the rest of the screen is still up: the consents and the retention table did not fail
       const consents = document.querySelectorAll('[data-privacy-consent]').length;
       const retention = !!document.querySelector('[data-privacy-retention]');
-      return { ok: retry && !saidNothing && consents > 0 && retention,
-               retry, saidNothing, consents, retention, textLen: text.length };
+      return { ok: retry && alerted && !saidNothing && consents > 0 && retention,
+               retry, alerted, saidNothing, consents, retention, textLen: text.length };
     })()`,
   },
 

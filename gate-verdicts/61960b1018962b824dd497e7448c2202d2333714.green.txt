@@ -1,0 +1,6 @@
+61960b1018962b824dd497e7448c2202d2333714
+# Recorded by the CI run that certified this commit, at 2026-12-30T12:28:24Z.
+# The gate's own closing line, verbatim: api gate: COMPLETE - 232 of 232 chunks pass, 4 skipped
+# The first line is the commit and nothing else. The notes below it are not part of the
+# sha; a reader that takes the whole file as a sha is reading prose as a commit.
+# 4 test(s) skipped at runtime in this sweep - counted green by chunk and not run by test.

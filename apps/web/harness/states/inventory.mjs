@@ -102,6 +102,10 @@ export const inventoryStates = {
     page: 'inventory',
     tab: 'stock',
     role: 'viewer',
+    // TWO STEPS, ONE STRING. The sheet first, then the control inside it that opens the panel - the
+    // driver splits on ";" and runs them in order, and a step whose selector never appears fails loudly
+    // rather than photographing the page before it.
+    clicks: 'css=[data-inv-batches-open];text=تتبّع المبيعات',
     assertionText:
       'The trace panel is on screen, it says how many receipts carried the lot and how many were walk-in, and it lists the receipts with a named customer where there is one.',
     assert: `(() => {

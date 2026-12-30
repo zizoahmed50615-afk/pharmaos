@@ -194,8 +194,11 @@ export function Tabs<T extends string>({ value, onChange, items, className }: Ta
               if (value === it.value) reveal();
             }}
             className={cn(
-              // py-2.5 keeps the tab bar ≈40px — navigation control, not a form field.
-              'whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors',
+              // THE 44px FLOOR APPLIES TO A TAB BAR TOO. py-2.5 kept the strip ≈40px on the argument
+              // that navigation is not a form field; a pharmacist tapping a tab with a thumb on a
+              // 390 counter is the same thumb, so the strip takes the same floor as every control.
+              // Lifted here, in the primitive, so every screen gets it at once.
+              'inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-4 text-sm font-semibold transition-colors',
               value === it.value
                 ? 'border-primary-600 text-primary-700'
                 : 'border-transparent text-ink-muted hover:text-ink',

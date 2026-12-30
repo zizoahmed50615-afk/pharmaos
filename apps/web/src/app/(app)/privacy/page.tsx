@@ -22,7 +22,9 @@
 
 import {
   Badge,
+  Checkbox,
   ConfirmDialog,
+  DataTable,
   Tabs,
   Button,
   buttonVariants,
@@ -509,35 +511,46 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
         <CardContent className="space-y-2">
           {retention.isError ? <QueryError error={retention.error} onRetry={() => void retention.refetch()} /> : null}
           {retention.data ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-start text-ink-muted">
-                  <th className="py-1 text-start">{t('privacy.retention_class')}</th>
-                  <th className="py-1 text-start">{t('privacy.retention_period')}</th>
-                  <th className="py-1 text-start">{t('privacy.retention_basis')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {retention.data.rules.map((rule) => (
-                  <tr key={rule.code} className="border-t border-border">
-                    <td className="py-1 text-ink">{rule.data_class}</td>
-                    <td className="py-1 text-ink">
+            /* THE HEADINGS BELONG TO THE DataTable, which owns their weight, the sticky band and the
+               border. Three hand-written <th> were three places a token change could not reach. */
+            <DataTable
+              stickyHeader={false}
+              rows={retention.data.rules}
+              rowKey={(rule) => rule.code}
+              caption={t('privacy.retention_title')}
+              columns={[
+                {
+                  key: 'class',
+                  header: t('privacy.retention_class'),
+                  cell: (rule) => <span className="text-ink">{rule.data_class}</span>,
+                },
+                {
+                  key: 'period',
+                  header: t('privacy.retention_period'),
+                  cell: (rule) => (
+                    <span className="text-ink">
                       {periodPhrase(rule)}
                       {rule.retention_days !== null ? (
                         <span className="ms-2 text-xs text-ink-faint">
                           {t('privacy.period.days', { days: String(rule.retention_days) })}
                         </span>
                       ) : null}
-                    </td>
-                    <td className="py-1 text-ink-muted">
+                    </span>
+                  ),
+                },
+                {
+                  key: 'basis',
+                  header: t('privacy.retention_basis'),
+                  cell: (rule) => (
+                    <span className="text-ink-muted">
                       {rule.basis
                         ? t(basisKey(rule.basis))
                         : (rule.legal_question ?? t('privacy.period.open'))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </span>
+                  ),
+                },
+              ]}
+            />
           ) : null}
         </CardContent>
       </Card>
@@ -592,7 +605,11 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>{t('privacy.preview_title')}</CardTitle>
+          {/* «ما سيحدث قبل الضغط» ABOVE A CARD WITH NOTHING LEFT TO PRESS describes a moment that has
+              passed, which is the same defect as calling an immediate act a request. */}
+          <CardTitle>
+            {preview.data?.already_erased ? t('privacy.preview_title_after') : t('privacy.preview_title')}
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {preview.isPending ? <Spinner /> : null}
@@ -711,14 +728,11 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
-            <label className="flex items-start gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={confirmed}
-                onChange={(e) => setConfirmed(e.target.checked)}
-              />
-              <span>{t('privacy.confirm_read')}</span>
-            </label>
+            <Checkbox
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+              label={t('privacy.confirm_read')}
+            />
             <Button
               variant="danger"
               disabled={!confirmed || erase.isPending}

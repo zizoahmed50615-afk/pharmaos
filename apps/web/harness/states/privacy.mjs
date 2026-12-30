@@ -72,6 +72,12 @@ export const privacyStates = {
     role: 'pharmacist',
     id: 'cus-harness-erased',
     tab: 'erasure',
+    // NAMELESS BY DESIGN, AND THE GATE IS TOLD SO. The composition gate refuses a run in which no tab
+    // carried a record name, because that is an abstention rather than a pass. This state is the one
+    // legitimate exception: the person it renders has been erased, so there is no name for the tab to
+    // carry and a name in this frame would mean the erasure did not happen.
+    nameless:
+      'the person this state renders has had their identity erased, so no record name exists for a tab to carry - a named tab here would be the defect',
     assert: `(() => {
       const text = document.body.innerText;
       const erased = ${FACT('هوية هذا الشخص مسحوبة منذ')};

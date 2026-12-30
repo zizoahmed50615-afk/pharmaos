@@ -121,11 +121,19 @@ powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1
 الطريقة الآمنة الوحيدة اللي بتشتغل في أي مكان (جوه function أو برّاها):
 
 ```powershell
-$proc = Start-Process -FilePath $exe -ArgumentList @('device-init') -NoNewWindow -Wait -PassThru `
+$proc = Start-Process -FilePath $exe -ArgumentList @('device-init') -NoNewWindow -PassThru `
     -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+if (-not $proc.WaitForExit(300000)) { throw "$exe did not exit within 5 minutes" }
 $code = $proc.ExitCode
 Get-Content -LiteralPath $outFile | ForEach-Object { Write-Host ('  | ' + $_) }
 ```
+
+**و`-Wait` ممنوع، وده فخ تاني خالص.** على ويندوز `Start-Process -Wait` بيستنى **شجرة** العمليات كلها،
+مش العملية اللي بدأتها بس — فلو `pg_ctl start` خرج والـpostmaster لسه شغال، الاستدعاء ما بيرجعش. ده اللي
+حصل في 52727415439: الأمر كان `Start-Process ... -Wait` والإخراج اتكتب في الملف فعلاً، والسكربت قعد
+مستني ١٤ دقيقة لحد ما الـtimeout قتله. الصح: `-PassThru` من غير `-Wait`، وبعدها
+`$proc.WaitForExit(ms)` بمهلة، و`Kill()` لو المهلة خلصت — نفس اللي `Invoke-RehearsalProcess` في
+`launch-rehearsal.ps1` بيعمله من الأول.
 
 الابن بياخد **ملفات** مش pipe، فمفيش حاجة ممكن تتعلّق. وده اللي `installer/verify/Test-BackupRestore.ps1`
 بقى بيعمله في كل أمر (دالة `Invoke-Logged`)، وهو نفس اللي `Invoke-RehearsalProcess` في
@@ -137,12 +145,13 @@ Get-Content -LiteralPath $outFile | ForEach-Object { Write-Host ('  | ' + $_) }
 
 اللي حصل فعلاً، أربع تشغيلات، كلها في الهارنس ومفيش واحدة فيهم عن النسخ الاحتياطي نفسه:
 `52701657885` (stderr دخل الـpipe تحت `Stop`، فضاع سبب الفشل)، `52706507726` (`& $pgCtl start | Out-Null`)،
-`52713423190` (`device-init` جوه helper)، `52720413766` (`& $pgCtl start` جوه helper، من غير أي pipe).
+`52713423190` (`device-init` جوه helper)، `52720413766` (`& $pgCtl start` جوه helper، من غير أي pipe)،
+`52727415439` (`Start-Process -Wait` على `pg_ctl start`).
 
 **والقاعدة دي مش تعليق في README.** `installer/verify/Assert-NoNativeCapture.ps1` بيقرأ الـsyntax tree
 لكل ملف `.ps1` تحت `installer\` ويفشل على أربع أشكال: `2>&1`، وقيمة متخزنة في متغير، وpipe على أمر أصلي،
-وأمر أصلي جوه function — وبيشتغل في `till-gateway-windows.yml` قبل أي خطوة تانية، مع self-test بيثبت إنه
-بيعرف يبقى أحمر (12 حالة). الاستثناءات المسموحة (git، python، node، tar، icacls، `--version`،
+وأمر أصلي جوه function، و`Start-Process -Wait` — وبيشتغل في `till-gateway-windows.yml` قبل أي خطوة تانية،
+مع self-test بيثبت إنه بيعرف يبقى أحمر (13 حالة). الاستثناءات المسموحة (git، python، node، tar، icacls، `--version`،
 `caddy validate`، `pg_isready`، `export-key`، `powershell -File`) مكتوبة في الملف نفسه بقصد، وأي أمر مش
 منها بيفشل الجيت حتى لو شكله آمن.
 

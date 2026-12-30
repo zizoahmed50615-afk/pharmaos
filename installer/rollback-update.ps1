@@ -118,7 +118,15 @@ if ($Installer) {
         Write-Error "installer not found: $Installer"
         exit 5
     }
-    Start-Process -FilePath $Installer -Wait
+    # -PassThru + WaitForExit, NOT -Wait: on Windows -Wait waits for the process TREE, and the
+    # installer starts the product, so the call would not return while the app it just reinstalled is
+    # running. This is the rollback path - it runs when an upgrade has already gone wrong.
+    $rollback = Start-Process -FilePath $Installer -PassThru
+    if (-not $rollback.WaitForExit(900000)) {
+        Write-Error "the installer did not exit within 15 minutes"
+        exit 6
+    }
+    if ($rollback.ExitCode -ne 0) { Write-Error "the installer exited $($rollback.ExitCode)" ; exit 7 }
 }
 
 Write-Host ''

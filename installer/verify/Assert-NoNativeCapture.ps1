@@ -21,7 +21,10 @@
 #      fine and is how the sanctioned forms work;
 #   B  the command's value is captured - an assignment anywhere above it (`$x = & $exe ...`);
 #   C  the command is piped onward into another command (`& $exe | Out-Null`, `exe | Select -First`);
-#   D  the command sits inside a function body, where PowerShell gives it a pipe even uncaptured.
+#   D  the command sits inside a function body, where PowerShell gives it a pipe even uncaptured;
+#   E  `Start-Process ... -Wait`, which on Windows waits for the process TREE - pg_ctl exiting does not
+#      return the call while the postmaster it started is alive. -PassThru plus WaitForExit(n) waits
+#      for the one process, and the timeout turns a surprise into a failure with a reason.
 #
 # WHAT IT DELIBERATELY ALLOWS. Some native commands return and leave nothing running, so there is no
 # child to hold a handle. Those are listed by INVOCATION SHAPE below and nothing else: git, python,
@@ -122,6 +125,15 @@ function Get-FileViolations {
     $found = @()
     $commands = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
     foreach ($command in $commands) {
+        if ($command.CommandElements.Count -eq 0) { continue }
+        if ($command.CommandElements[0].Extent.Text -ne 'Start-Process') { continue }
+        foreach ($element in $command.CommandElements) {
+            if ($element.Extent.Text -eq '-Wait') {
+                $found += [pscustomobject]@{ Line = $command.Extent.StartLineNumber; Rule = 'E'; Text = $command.Extent.Text.Split("`n")[0].Trim() }
+            }
+        }
+    }
+    foreach ($command in $commands) {
         if (-not (Test-NativeCommand -Command $command)) { continue }
         $rule = Get-ViolationRule -Command $command
         if ($null -eq $rule) { continue }
@@ -139,6 +151,7 @@ function Write-Violation {
         'B' { 'the command''s output is captured into a variable' }
         'C' { 'the command is piped into another command' }
         'D' { 'the command runs inside a function body, where PowerShell gives it a pipe even uncaptured' }
+        'E' { 'Start-Process -Wait waits for the process tree on Windows; a surviving child keeps it waiting' }
         'PARSE' { 'the file does not parse' }
     }
     Write-Host ('FAIL  NO-NATIVE-CAPTURE  {0}:{1}  rule={2}  {3}' -f $Label, $Violation.Line, $Violation.Rule, $ruleText)
@@ -178,7 +191,8 @@ if ($SelfTest) {
             @{ Name = 'captured paren';      Rule = 'B'; Body = '$version = (& $PgBin\postgres.exe -D $PgData) -join " "' },
             @{ Name = 'piped onward';        Rule = 'C'; Body = "& `$pgCtl @('-D', `$PgData, 'start') | Out-Null" },
             @{ Name = 'piped exe onward';    Rule = 'B'; Body = '$rows = postgres.exe -D $PgData | Select-Object -First 1' },
-            @{ Name = 'inside a function';   Rule = 'D'; Body = "function Start-Cluster { & `$pgCtl -D `$PgData start -l `$PgLog }" }
+            @{ Name = 'inside a function';   Rule = 'D'; Body = "function Start-Cluster { & `$pgCtl -D `$PgData start -l `$PgLog }" },
+            @{ Name = 'start-process wait';  Rule = 'E'; Body = "Start-Process -FilePath `$pgCtl -ArgumentList @('-D', `$PgData, 'start') -Wait" }
         )
         foreach ($case in $bad) {
             $file = Join-Path $scratch ('case-' + [guid]::NewGuid().ToString('N') + '.ps1')
@@ -190,7 +204,7 @@ if ($SelfTest) {
             @{ Name = 'cmdlet pipeline';     Body = "Get-ChildItem -Recurse | Where-Object { `$_.Name -like '*.ps1' }" },
             @{ Name = 'commented out';       Body = '# $out = & $exe migrate 2>&1' },
             @{ Name = 'script scope uncaptured'; Body = "& `$pgCtl -D `$PgData start -l `$PgLog" },
-            @{ Name = 'start-process form';  Body = "Start-Process -FilePath `$ApiExe -ArgumentList @('migrate') -NoNewWindow -Wait -PassThru -RedirectStandardOutput `$o -RedirectStandardError `$e" },
+            @{ Name = 'start-process form';  Body = "Start-Process -FilePath `$ApiExe -ArgumentList @('migrate') -NoNewWindow -PassThru -RedirectStandardOutput `$o -RedirectStandardError `$e" },
             @{ Name = 'file redirect';       Body = '& $ApiExe migrate --preflight-only > $preflightJson' }
         )
         foreach ($case in $good) {
@@ -207,7 +221,7 @@ if ($SelfTest) {
         Write-Host ('SELFTEST FAIL  {0} case(s) did not land where expected; the gate itself cannot be trusted' -f $script:Failures)
         exit 1
     }
-    Write-Host 'SELFTEST PASS  all 12 cases matched: the gate catches the merge, the capture, the pipe and the function body, and stays quiet on the allowed forms'
+    Write-Host 'SELFTEST PASS  all 13 cases matched: the gate catches the merge, the capture, the pipe, the function body and the tree-wait, and stays quiet on the allowed forms'
     exit 0
 }
 

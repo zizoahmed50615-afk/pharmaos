@@ -83,7 +83,8 @@ try {
     # --- 1: a forced renewal ------------------------------------------------
     $rotate = Start-Process -FilePath 'powershell.exe' `
         -ArgumentList @('-ExecutionPolicy', 'Bypass', '-File', $p.Rotate, '-Force') `
-        -Wait -PassThru -WindowStyle Hidden
+        -PassThru -WindowStyle Hidden
+    $null = $rotate.WaitForExit(180000)
     Write-Check -Id 'G1b.1' -Name 'forced-renewal-exit' -Expected '0' -Actual ([string]$rotate.ExitCode) -Pass ($rotate.ExitCode -eq 0)
 
     $stateAfter = Get-Content -LiteralPath $p.State -Raw | ConvertFrom-Json
@@ -113,7 +114,8 @@ try {
     $beforeFailure = (Get-Content -LiteralPath $p.State -Raw | ConvertFrom-Json).active_generation
     $failRun = Start-Process -FilePath 'powershell.exe' `
         -ArgumentList @('-ExecutionPolicy', 'Bypass', '-File', $p.Rotate, '-Force', '-InterfaceAddress', '10.255.255.254') `
-        -Wait -PassThru -WindowStyle Hidden
+        -PassThru -WindowStyle Hidden
+    $null = $failRun.WaitForExit(180000)
     $afterFailure = (Get-Content -LiteralPath $p.State -Raw | ConvertFrom-Json).active_generation
     Write-Check -Id 'G1b.7' -Name 'failed-renewal-keeps-pointer' -Expected $beforeFailure -Actual $afterFailure `
         -Pass ($afterFailure -eq $beforeFailure) -Detail ('rotation exit was ' + $failRun.ExitCode)

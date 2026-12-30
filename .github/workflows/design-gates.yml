@@ -256,7 +256,7 @@ jobs:
           # repeat verdict goes to contrast-record keyed by the sha it measured, and the row that reads
           # it (check:contrast-stability) has no branch fallback left to hide behind. Without this fetch
           # that row would answer NOT RUN about every tree the sweep had measured.
-          git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it" 
+          git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it"
       - uses: pnpm/action-setup@v4
         if: steps.relevance.outputs.current == 'true'
         with:
@@ -460,7 +460,7 @@ jobs:
           # repeat verdict goes to contrast-record keyed by the sha it measured, and the row that reads
           # it (check:contrast-stability) has no branch fallback left to hide behind. Without this fetch
           # that row would answer NOT RUN about every tree the sweep had measured.
-          git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it" 
+          git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it"
       - uses: pnpm/action-setup@v4
         if: steps.relevance.outputs.current == 'true'
         with:
@@ -709,6 +709,43 @@ jobs:
   # sentence either way - the counts when the register measured the tip, and "THIS RUN MEASURED NOTHING" with
   # the reason when it did not. It never fails: the jobs above carry the verdict, and a summary that can fail
   # is a second verdict about the same thing.
+  # A RATCHET'S FLOOR IS A NUMBER WITH A TREE BEHIND IT, OR IT IS A CLAIM. Every ratchet that names a
+  # measured_at_commit is checked out at that commit in a throwaway worktree and its own command is run
+  # there; the number it prints must be the number the file claims. This is where the row lives because
+  # it is provenance, not a gate: it makes a worktree per ratchet and runs that ratchet's gate, which is
+  # the wrong shape for check:all.
+  #
+  # EXIT 2 IS NOT A RED HERE, AND IT IS NOT SILENT EITHER: a pin that names a commit nobody can check out
+  # is not a wrong number, it is a claim with no tree - the defect this check exists to name. It is
+  # printed in this job's log with the sha and the reason, and it does not fail the run. A pin whose tree
+  # prints a different number is a wrong number, and that fails.
+  ratchet-pins:
+    name: Every ratchet pin resolves, runs, and prints its own number
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The pins name commits, so the clone must have them.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Prove every pin against the tree it names
+        run: |
+          set +e
+          node tools/design-rules/check-ratchet-hygiene.mjs --prove-pins
+          code=$?
+          echo "check:ratchet-pins exited ${code}"
+          if [ "${code}" -eq 1 ]; then
+            echo "::error::a ratchet pin printed a number its own tree does not print - that is a wrong number, not a gap"
+            exit 1
+          fi
+          if [ "${code}" -eq 2 ]; then
+            echo "::warning::at least one ratchet pin could not be proved - each one is named above with its reason"
+          fi
+          exit 0
+
   verdict:
     name: One sentence - did this run measure the tip, and what did the register say
     if: always()

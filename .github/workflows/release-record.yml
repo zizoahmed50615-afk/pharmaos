@@ -62,6 +62,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      # THE FLOORS THE RECORD QUOTES, CHECKED AGAINST THE TREES THEY NAME. A ratchet pin that names a commit
+      # nobody can check out makes every number below it a claim, and the record is where those numbers are
+      # quoted. Same tolerance as the nightly: a proved-wrong number fails, an unprovable pin is named.
+      - name: Every ratchet pin resolves, runs, and prints its own number
+        run: |
+          set +e
+          node tools/design-rules/check-ratchet-hygiene.mjs --prove-pins
+          code=$?
+          echo "check:ratchet-pins exited ${code}"
+          if [ "${code}" -eq 1 ]; then exit 1; fi
+          if [ "${code}" -eq 2 ]; then
+            echo "::warning::at least one ratchet pin could not be proved - each one is named above with its reason"
+          fi
+          exit 0
+
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.3

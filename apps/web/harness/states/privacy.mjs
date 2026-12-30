@@ -213,7 +213,7 @@ export const privacyStates = {
       // hook carries it so the assertion does not depend on the sentence around it.
       const hook = document.querySelector('[data-require-permission]');
       const named = hook ? hook.getAttribute('data-require-permission') || '' : '';
-      const codes = named.split(/\s+/).filter(Boolean);
+      const codes = named.split(' ').filter(Boolean);
       const namesPermission = codes.includes('privacy.view') && codes.every((c) => text.includes(c));
       return {
         ok: refused && noTabs && noForm && namesPermission,

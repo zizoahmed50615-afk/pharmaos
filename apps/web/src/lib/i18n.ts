@@ -75,7 +75,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'ereceipt.reason.legacy':
       'السبب مسجَّل بالإنجليزية من نسخة أقدم من البرنامج؛ لم يُترجم لأنه لم يُحفظ كرمز.',
     'audit.title': 'سجل التدقيق',
-    'audit.subtitle': 'كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه، وبكام.',
+    'audit.subtitle': 'كل عملية مسجَّلة: من نفّذها، ومتى، وعلى ماذا، وبكم.',
     'audit.from': 'من',
     'audit.to': 'إلى',
     'audit.branch': 'الفرع',
@@ -139,7 +139,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // the old pair was two clauses joined with a dot separator, and the second clause assumed
     // a last seal in the state that says there is none.
     'audit.chain_gap_sealed':
-      'آخر ختم عند القيد {seq}، وآخر السجل داخل في الختم، فمفيش حاجة تتشال من آخره من غير ما تبان.',
+      'آخر ختم عند القيد {seq}، وآخر السجل داخل في الختم، فلا شيء يُحذف من آخره دون أن يظهر.',
     'audit.chain_gap_open':
       'آخر ختم عند القيد {seq}، و{count} قيد بعده غير مختومة: إذا حُذف أحدها فلا شيء يكشفه.',
     'audit.chain_gap_no_seal':
@@ -3935,7 +3935,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'cashier.discrepancy': 'الفرق',
     'cashier.notes': 'ملاحظات الإغلاق',
     'cashier.reason_for_difference': 'سبب الفرق',
-    'cashier.reason_required_hint': 'الفرق لازم يكون ليه سبب مكتوب قبل الإقفال',
+    'cashier.reason_required_hint': 'الفرق يجب أن يكون له سبب مكتوب قبل الإقفال',
     'cashier.short_by': 'الدرج ناقص {amount} {currency}',
     'cashier.over_by': 'الدرج زايد {amount} {currency}',
     'cashier.closing': 'جارٍ الإغلاق…',
@@ -4943,7 +4943,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // A RETRY OF AN APPROVAL THAT LANDED. The 422 this replaces told a client whose response was
     // lost that its approval had failed; this one says it stands and that nothing moved twice.
     'errors.E-STK-010':
-      'تم اعتماد هذا الجرد بالفعل، والاعتماد قائم ولم تُكتب أي حركة مخزون ثانية. لا حاجة لإعادة المحاولة.',
+      'تم اعتماد هذا الجرد بالفعل، والاعتماد قائم ولم تُكتب أي حركة مخزون ثانية. لا داعي لإعادة المحاولة.',
     // عبوة كاملة بهذا السعر تُكلِّف أكثر من سعر العبوة نفسها: قاعدة كانت في قاعدة البيانات وحدها
     'errors.E-PACK-003':
       'سعر الوحدة هذا يجعل العبوة كاملة تُكلِّف أكثر من سعر العبوة نفسه. اخفض سعر الوحدة أو ارفع سعر العبوة ثم احفظ.',

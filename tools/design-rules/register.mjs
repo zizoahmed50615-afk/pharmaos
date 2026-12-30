@@ -36,6 +36,16 @@ export const WORD_MARKERS = [
   ['تاني', 'again or second, where MSA says مرة أخرى or ثانٍ'],
   ['كمان', 'also, where MSA says أيضًا'],
   ['طب', 'well/then (discourse particle)'],
+  // THE INTERROGATIVES AND THE EVERYDAY NOUNS, added 30 Dec 2026 after the detector was shown to be
+  // narrower than the language it judges: audit.subtitle read «كل عملية مسجّلة: مين عملها، وإمتى، وعلى
+  // إيه، وبكام.» - four Egyptian forms in one sentence - and findRegisterHits returned []. A list that
+  // misses the question words is green over the screen that asks the questions.
+  ['مين', 'who, where MSA says من'],
+  ['إمتى', 'when, where MSA says متى'],
+  ['إيه', 'what, where MSA says ماذا or ما'],
+  ['بكام', 'for how much, where MSA says بكم'],
+  ['ليه', 'why, where MSA says لماذا or له'],
+  ['حاجة', 'thing, where MSA says شيء'],
 ];
 
 /**
@@ -149,7 +159,15 @@ export const SELF_TESTS = [
   ['دي مشكلة لازم نحلها', 'دي'],
   ['خلاص اتحفظ', 'خلاص'],
   ['الملف ده كبير أوي', 'ده'],
+  // THE WIDENING'S OWN PROOF, from the sentence that showed the list was too narrow: audit.subtitle
+  // shipped as «كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه، وبكام.» with four Egyptian forms and the
+  // detector returned []. Each of those four is now a case, so the list cannot silently narrow again.
+  ['كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه، وبكام.', 'مين'],
+  ['الفرق لازم يكون ليه سبب مكتوب', 'ليه'],
+  ['لا حاجة لإعادة المحاولة', 'حاجة'],
   // Does not fire: MSA sentences that a naive list would report.
+  ['كل عملية مسجَّلة: من نفّذها، ومتى، وعلى ماذا، وبكم.', null],
+  ['الفرق يجب أن يكون له سبب مكتوب قبل الإقفال', null],
   ['يُسجَّل المبلغ بالكامل دينًا على حساب العميل، ولا يدخل الدرج.', null],
   [
     'السلة في هذا التبويب ما زالت مفتوحة. إغلاق التبويب لا يحذفها: تبقى محفوظة وتعود عند فتح الشاشة مرة أخرى.',

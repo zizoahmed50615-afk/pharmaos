@@ -1216,6 +1216,17 @@ line = (
 if retried:
     line += f": chunk(s) {', '.join(str(i) for i in retried)} - a retry is a repair, not a proof"
 print(line)
+# THE RED CHUNKS ARE NAMED ON A COMPLETED SWEEP TOO, NOT ONLY ON AN INCOMPLETE ONE. This list was printed
+# only under "INCOMPLETE - re-run the same command", so a sweep that finished and ended red printed its
+# counts and no list of which chunks failed. record_gate_verdict.py reads these lines and nothing else, so
+# it wrote "red: none" into a record whose own second line says "verdict: red". Measured 29 Dec 2026 on
+# d4f08aa4: "209 green, 10 red, 220 of 220 chunks with a result" over the same sweep that produced
+# gate-verdicts/d4f08aa....txt reading "red: none" - the announced number not being the real number, in the
+# certificate the register reads. Derived from the final state, like every other line the gate prints
+# about itself, so it cannot describe an earlier attempt.
+red_chunks = sorted(int(i) for i, c in chunks.items() if c.get("status") in ("red", "killed"))
+if red_chunks:
+    print(f"api gate: {len(red_chunks)} chunks are red: {', '.join(str(i) for i in red_chunks)}")
 # EXCLUDED IS TERMINAL AND IT IS NAMED. A run is complete when every chunk is green or excluded,
 # and a complete run that excluded anything says so on its own line, because a number whose
 # exclusion is only in the state file is a number that reads as full coverage.

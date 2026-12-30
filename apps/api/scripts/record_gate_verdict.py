@@ -133,7 +133,12 @@ def verdict_text(
     lines = [
         sha,
         f"verdict: {colour}",
-        f"red: {reds}" if reds else "red: none",
+        # "red: none" IS A CLAIM, AND IT WAS FALSE ON A RED VERDICT. A completed sweep used to print its
+        # counts and no list of which chunks were red, so this line said "none" on a record whose own
+        # verdict line says "red" - measured on d4f08aa4, 10 red chunks and "red: none". The gate now
+        # names them (gate-api.sh, after the summary); this fallback keeps an older log from producing a
+        # false "none", because a reader cannot tell "no reds" from "the run did not say" otherwise.
+        (f"red: {reds}" if reds else ("red: NOT NAMED BY THE RUN" if red else "red: none")),
         "",
         f"# Written {written.isoformat()} by the run that completed the sweep on this commit: "
         f"{green} green, {red} red, {plan} of {plan} chunks with a result.",

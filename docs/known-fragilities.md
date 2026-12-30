@@ -420,3 +420,74 @@ stays red until it is declared - it is not in `response_model_baseline.json`, be
 routes that genuinely cannot declare one yet, and this one can: the payload is a fixed list of access
 events with fixed columns. The repair is a `AccessEventOut` model on the route, the way `SaleOut`
 sits on the POS sale route.
+
+## A web-only push never starts the container gate, and nothing says so at the push
+
+`gate-image.yml` is the only workflow with a path filter, and its paths are `supabase/migrations/**`,
+`apps/api/**`, `Dockerfile.gate` and the workflow file itself (minus two negations for the record
+files). `apps/web` is not in the list. So a commit that touches only the web app starts no container
+sweep, and its only container measurement is one somebody remembers to dispatch. Measured 30 December
+2026 on 17c35d98 - a commit touching `apps/web/harness/states/periods.mjs` and
+`apps/web/src/app/(app)/finance/periods/page.tsx`: the push produced no gate run, and the run that did
+exist (52769215121) existed because it was dispatched on `main`.
+
+What does measure a web-only commit, both without a path filter: `ci.yml` on push to
+`[main, integration, feat/enterprise-transformation, plan-execution, part0-gates]` - jobs "JS — format
+/ lint / typecheck / build / i18n / tests", "Python lint ratchet", "Wheel · SBOM · OSV", "Migrations
+up/down/re-up · seed freshness · double apply", "API gate verdict" - and `design-gates.yml` on the same
+branches plus the 00:45 nightly, which runs the register's four quarters and the rendered gates. The
+harness (`apps/web/harness/render.mjs`) is what a person runs locally before either.
+
+**The rule, so it is not a thing to remember:** after a web-only landing that needs a container
+measurement, dispatch `gate-image.yml` on `main` - `POST
+/repos/.../actions/workflows/gate-image.yml/dispatches -d '{"ref":"main","inputs":{"workers":"1"}}'` -
+and say so in the landing note. Do not widen the path filter: sweeping fifty minutes on every web
+commit is a worse trade than one deliberate dispatch, and the relevance job still ends a dispatch of a
+non-tip sha in seconds.
+
+## A sweep that is superseded claims nothing, and a busy hour can leave the fix unmeasured
+
+The container sweep takes 33 to 51 minutes (measured on the 30 December 2026 runs; one took 87). A
+push to a watched branch during that window makes the run refuse, correctly, with
+
+    SUPERSEDED  this run would have tested <sha>, which <tip> superseded on <branch> before the gate
+    started; this run produces NO VERDICT and claims nothing
+
+and the run reads `failure` while nothing has been measured. Measured across 30 December 2026: 81
+`gate-image` runs were created, 43 ended `failure`, and 17 of those 43 were SUPERSEDED with no verdict
+(16 at the relevance job, 1 at claim time). 26 ended measured-and-red, which is a verdict. Six commits
+got a completed success.
+
+**The hole has a shape:** 8a14dfcd - "the two failures in the month-close sweep, and the manifest
+entry it was missing" - has never been measured in a container. Both of its completed runs refused
+(52767348758 at claim, 52767360806 at relevance) and its other two were cancelled by the concurrency
+group. Six more commits today had only cancelled runs: 063ccc59, 121be66e, 222413e7, 44c412d9,
+81c0a66d, b243e08a.
+
+**The rule for a certification, in one sentence:** a certification is not a commit, it is the last
+commit - quiesce the branch, dispatch the gate on the tip, and do not count any commit whose run was
+superseded or cancelled as measured, whatever the landing note says.
+
+## A ratchet's floor is a number with a tree behind it, and twenty-five ratchets do not have one
+
+`check-ratchet-hygiene --prove-pins` (added 30 December 2026) resolves every ratchet's
+`measured_at_commit`, checks it out in a throwaway worktree, runs that ratchet's own command there, and
+requires the number it prints to be the number the file claims. Exit 0 every pin proved, 1 a pin
+printed a different number, 2 at least one pin could not be proved. Its first run on 17c35d9:
+
+- **`title-facts.ratchet.json` names `a5866839`, and that commit does not exist.** Not a shallow clone:
+  the GitHub API answers "No commit found for SHA: a5866839" for it. Its floor of 2 has no tree.
+- **`row-counts.ratchet.json` (pin `a3441b67`), `three-states.ratchet.json` (pin `202a64e0`) and
+  `date-render.ratchet.json` (pin `d0a59b5`) carry a pin but no numeric `max`** - `rows`, `identities`
+  and `count` respectively - so there is no number a run could be compared against. Their pins can be
+  neither proved nor disproved as written.
+- **Twenty ratchets declare no `measured_at_commit` at all**: icon-order, bidi-isolation, copy-register,
+  date-inputs, display-formatting, dynamic-keys, gate-subjects, hardcoded-colour, logical-direction,
+  money-render, numeral-system, primitives, register, screen-states, state-copy-literals,
+  state-hierarchy, state-pages, state-shape, token-params, use-before-define.
+
+One proved (`nested-reads`, "nested-reads: 0" at 31548d3d), four not provable, twenty pinless. The
+repair for each class is different: a pin that does not resolve is re-measured and re-pinned on a tree
+that exists; a ratchet with no `max` needs the number it governs named; a pinless ratchet is either
+given a pin or declared as a ratchet with no floor to reproduce. Until then the floors above are
+claims, and `check:ratchet-pins` says so on every push and every nightly rather than passing quietly.

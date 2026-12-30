@@ -345,7 +345,12 @@ async def test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail
     actions = (
         (
             await db_session.execute(
-                text("SELECT action FROM audit_log WHERE entity_id = :p"),
+                # THE TABLE IS audit_logs. This read `audit_log` - singular - and nobody saw it
+                # because the close above answered 403 and the test stopped before reaching this
+                # (measured 30 Dec 2026, run 52776983932, chunk 24: "relation \"audit_log\" does not
+                # exist"). Fixing the session that made the 403 exposed it: the assertion the
+                # named for had never run.
+                text("SELECT action FROM audit_logs WHERE entity_id = :p"),
                 {"p": signed.json()["data"]["period_id"]},
             )
         )

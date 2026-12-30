@@ -321,7 +321,7 @@ def test_the_record_is_a_commit_this_repository_knows() -> None:
             "not existing: a verdict for a commit whose branch was deleted resolves on the "
             "remote and "
             "in no checkout, so this clone has to be given the object. Re-running the gate will "
-            "do it - the next run produces the same clone. Fetch the sha "
+            "NOT do it - the next run produces the same clone. Fetch the sha "
             "(`git fetch origin "
             f"{sha}`), or make it reachable from a ref the checkout fetches - a tag such as "
             f"`record-anchor-{sha[:12]}` is what the record expects, and gate-image.yml fetches "

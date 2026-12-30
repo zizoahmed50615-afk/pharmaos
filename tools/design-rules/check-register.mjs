@@ -54,9 +54,24 @@ function arabicStrings(file) {
   const text = readFileSync(file, 'utf8');
   const out = [];
   const re = /'([a-zA-Z0-9_.-]+)'\s*:\s*\n?\s*'((?:[^'\\]|\\.)*)'/g;
+  const CONT = /^\s*\+\s*'((?:[^'\\]|\\.)*)'/;
   let m;
   while ((m = re.exec(text)) !== null) {
-    const [, key, raw] = m;
+    const [, key, first] = m;
+    // A VALUE SPLIT ACROSS LITERALS IS ONE SENTENCE, and this reader used to see only its first half.
+    // audit.chain_seals_missing_desc is written as two concatenated literals, and the Egyptian half sat
+    // in the second one where this loop never looked - so the gate passed a sentence whose own text it
+    // had truncated. The continuation is consumed here and the lastIndex is advanced past it, so a key
+    // cannot be counted twice.
+    let raw = first;
+    let cursor = m.index + m[0].length;
+    let next = CONT.exec(text.slice(cursor));
+    while (next !== null) {
+      raw += next[1];
+      cursor += next[0].length;
+      re.lastIndex = cursor;
+      next = CONT.exec(text.slice(cursor));
+    }
     if (!/[\u0600-\u06FF]/.test(raw)) continue;
     const line = text.slice(0, m.index).split('\n').length;
     out.push({ key, line, value: raw.replace(/\\'/g, "'") });

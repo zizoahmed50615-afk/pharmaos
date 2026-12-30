@@ -217,8 +217,31 @@ if (failures.length) {
   process.exit(1);
 }
 
+// PER SCREEN, BECAUSE "NONE MIXING" WAS QUOTED AS IF IT MEANT "ALL MSA". Measured 30 Dec 2026: the
+// summary said "none mixing voices" and was reported as "the copy register is clean", while the same
+// run said "20 colloquial string(s) waiting for their screen's review". Both sentences were true and
+// the second was the one that mattered: the register counts MIXING and COLLOQUIAL separately, and a
+// sentence about mixing was used to imply a sentence about voice. So the queue is printed by the
+// screen it belongs to, and the summary says which question it answered.
+const byScreen = {};
+for (const key of waiting) {
+  const screen = key.split('.')[0];
+  byScreen[screen] = (byScreen[screen] ?? 0) + 1;
+}
+const perScreen = Object.entries(byScreen)
+  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  .map(([screen, count]) => `${screen} ${count}`)
+  .join(', ');
+
 console.log(
   `✓ copy register: ${strings.size} Arabic strings, none mixing voices, none giving an instruction twice. ` +
     `${waiting.length} colloquial string(s) waiting for their screen's review, ${kept.length} kept with a written reason` +
     '.',
 );
+if (waiting.length) {
+  console.log(
+    `  colloquial strings still waiting, by screen: ${perScreen}. "None mixing voices" answers the ` +
+      'MIXING question only: these are whole strings in Egyptian Arabic, and a screen counted here ' +
+      'is not yet in one voice.',
+  );
+}

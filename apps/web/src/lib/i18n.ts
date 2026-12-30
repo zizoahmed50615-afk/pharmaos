@@ -5161,6 +5161,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'privacy.rows_few': '{rows} سجلات',
     'privacy.rows_many': '{rows} سجلًا',
     'privacy.held_now': 'المحفوظ الآن، بالعدد',
+    'privacy.print_title': 'سجل الخصوصية، نسخة مطبوعة',
+    'privacy.print_person': 'صاحب البيانات:',
+    'privacy.print_note':
+      'نسخة من السجل الذي نحتفظ به عن هذا الشخص، مطبوعة من شاشة الخصوصية. التصدير الكامل للطلب الآلي متاح من الشاشة.',
     'privacy.kept_open_question': 'يبقى، والمدة عند المحامي',
     'privacy.warning_stays':
       'تحذير الحساسية يبقى بعد المحو: {count} علامة تظهر بعبارة «{marker}»، بلا اسم ولا هاتف، لأن إعطاء الدواء الخطأ أخطر من النسيان.',
@@ -10195,6 +10199,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'privacy.rows_few': '{rows} records',
     'privacy.rows_many': '{rows} records',
     'privacy.held_now': 'Held now, with counts',
+    'privacy.print_title': 'Privacy record — printed copy',
+    'privacy.print_person': 'Data subject:',
+    'privacy.print_note':
+      'A copy of the record we hold about this person, printed from the privacy screen. The full export for machine use is on the screen.',
     'privacy.kept_open_question': 'kept; the period is with the lawyer',
     'privacy.warning_stays':
       'The allergy warning survives the erasure: {count} marker(s) reading “{marker}” with no name and no phone, because handing over the wrong drug is worse than being forgotten.',

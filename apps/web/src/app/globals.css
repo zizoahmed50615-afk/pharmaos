@@ -1056,13 +1056,80 @@ input[type='date']::-webkit-calendar-picker-indicator {
    its own page box for the length of its own print job: `printPageBox` in
    src/lib/print-page.ts. */
 
+/* THE PRIVACY RECORD ON PAPER. Same construction as the receipt: on screen it is not in the
+   document at all, and in print media it is one of the few things that is. It is a sheet of its
+   own rather than a state of the screen, because a record a person is entitled to on paper should
+   not depend on which tab happens to be open when someone presses Ctrl+P. */
+.privacy-print {
+  display: none;
+  color: var(--print-ink);
+  background: var(--paper);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.privacy-print-head {
+  border-block-end: 2px solid var(--print-ink);
+  padding-block-end: 8px;
+}
+.privacy-print-head p {
+  margin-block: 2px;
+}
+.privacy-print h1 {
+  font-size: 18px;
+  margin-block-end: 8px;
+}
+.privacy-print h2 {
+  font-size: 14px;
+  margin-block: 16px 6px;
+  border-block-end: 1px solid var(--border);
+  padding-block-end: 4px;
+}
+.privacy-print ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+.privacy-print li {
+  margin-block: 2px;
+}
+.privacy-print-muted {
+  color: var(--text-muted);
+  margin-inline-start: 8px;
+}
+.privacy-print-phone {
+  margin-inline-start: 8px;
+}
+.privacy-print table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.privacy-print th,
+.privacy-print td {
+  border: 1px solid var(--border);
+  padding: 4px 6px;
+  text-align: start;
+}
+.privacy-print footer {
+  margin-block-start: 18px;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 6px;
+}
+
 @media print {
   body * {
     visibility: hidden;
   }
   .receipt-print,
-  .receipt-print * {
+  .receipt-print *,
+  .privacy-print,
+  .privacy-print * {
     visibility: visible;
+  }
+  /* THE RECORD IS PAGINATED, SO IT FLOWS. The receipt is absolutely positioned because it is one
+     short block that must sit at the top of a roll; a record can run past one page, and an
+     absolutely positioned block does not paginate - it clips. Nothing else is in the flow (every
+     other element is display:none below), so the sheet starts at the top of the paper by itself. */
+  .privacy-print {
+    display: block;
   }
   .receipt-print {
     display: block;
@@ -1079,8 +1146,10 @@ input[type='date']::-webkit-calendar-picker-indicator {
      position still has its containing block. */
   body
     *:not(.receipt-print):not(.receipt-print *):not(.till-z-print):not(.till-z-print *):not(
-      :has(.receipt-print)
-    ):not(:has(.till-z-print)) {
+      .privacy-print
+    ):not(.privacy-print *):not(:has(.receipt-print)):not(:has(.till-z-print)):not(
+      :has(.privacy-print)
+    ) {
     display: none !important;
   }
   html,

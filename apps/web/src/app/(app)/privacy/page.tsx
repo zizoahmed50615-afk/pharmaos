@@ -626,6 +626,116 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
           ) : null}
         </CardContent>
       </Card>
+
+      {/* WHAT A PHARMACIST HANDS OVER ON PAPER. The print block in globals.css hides every element
+          on the page and un-hides only the printable sheets, so before this the privacy screen
+          printed a white page - measured, not guessed. This is the sheet: who the record is about,
+          what is held and until when, the consent it rests on and the retention rules behind it.
+          It is the same data the screen shows, read from the same queries, so the paper cannot say
+          something the screen does not. On screen it is not in the document flow at all
+          (`.privacy-print { display: none }`), the way the receipt is not. */}
+      <div className="privacy-print" data-privacy-print="">
+        <header className="privacy-print-head">
+          <h1>{t('privacy.print_title')}</h1>
+          <p>
+            {t('privacy.print_person')}{' '}
+            <strong>{subject.name || t('privacy.chosen_unnamed')}</strong>
+            {subject.phone ? (
+              <span dir="ltr" className="privacy-print-phone">
+                {subject.phone}
+              </span>
+            ) : null}
+          </p>
+          {held.data?.already_erased ? (
+            <p>
+              {t('privacy.already_erased', {
+                date: held.data.anonymised_at ? formatDate(held.data.anonymised_at) : '',
+              })}
+            </p>
+          ) : null}
+        </header>
+
+        <section>
+          <h2>{t('privacy.held_now')}</h2>
+          {held.data && held.data.will_keep.length > 0 ? (
+            <ul>
+              {held.data.will_keep.map((row) => (
+                <li key={row.code}>
+                  {row.data_class}
+                  <span className="privacy-print-muted">
+                    {row.retention_until
+                      ? t('privacy.kept_until', {
+                          date: formatDate(row.retention_until),
+                          records: recordsPhrase(row.rows ?? 0),
+                        })
+                      : t('privacy.kept_open_question')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{t('privacy.nothing_held')}</p>
+          )}
+        </section>
+
+        <section>
+          <h2>{t('privacy.consents_title')}</h2>
+          {currentNotice ? (
+            <p className="privacy-print-muted">
+              {t('privacy.notice_current', {
+                version: String(currentNotice.version),
+                date: formatDate(currentNotice.effective_from),
+              })}
+            </p>
+          ) : null}
+          {consents.data && consents.data.length > 0 ? (
+            <ul>
+              {consents.data.map((consent) => (
+                <li key={consent.id}>
+                  {t(purposeKey(consent.purpose))} ·{' '}
+                  {t('privacy.notice_version', { version: String(consent.notice_version) })}
+                  <span className="privacy-print-muted">
+                    {consent.live ? t('privacy.consent_live') : t('privacy.consent_withdrawn')}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{t('privacy.no_consents')}</p>
+          )}
+          {held.data?.already_erased && consents.data && consents.data.length > 0 ? (
+            <p className="privacy-print-muted">{t('privacy.consent_survives')}</p>
+          ) : null}
+        </section>
+
+        <section>
+          <h2>{t('privacy.retention_title')}</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>{t('privacy.retention_class')}</th>
+                <th>{t('privacy.retention_period')}</th>
+                <th>{t('privacy.retention_basis')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(retention.data?.rules ?? []).map((rule) => (
+                <tr key={rule.code}>
+                  <td>{rule.data_class}</td>
+                  <td>{periodPhrase(rule)}</td>
+                  <td>
+                    {rule.basis
+                      ? t(basisKey(rule.basis))
+                      : (rule.legal_question ?? t('privacy.period.open'))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <footer className="privacy-print-muted">{t('privacy.print_note')}</footer>
+      </div>
     </div>
   );
 }

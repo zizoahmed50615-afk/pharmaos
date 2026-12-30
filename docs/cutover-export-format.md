@@ -148,7 +148,9 @@ path uses, so a dry run and a live import cannot disagree about what a row means
   `expiry_unreadable`, `expiry_hijri`, `expiry_implausible`, `cost_missing`,
   `cost_unreadable`, `negative_cost`, `pack_size_invalid`, `no_supplier`,
   `no_invoice_number`, `amount_missing`, `amount_unreadable`,
-  `invoice_not_outstanding`, `balance_unreadable`.
+  `invoice_not_outstanding`, `balance_unreadable`, `invoice_date_hijri`,
+  `invoice_date_implausible`, `invoice_date_unreadable`, `due_date_hijri`,
+  `due_date_implausible`, `due_date_unreadable`.
 
   Two of those reasons exist because the alternative was a value ACCEPTED with the
   wrong meaning, which is worse than a rejection. `expiry_hijri` is a cell carrying
@@ -159,6 +161,14 @@ path uses, so a dry run and a live import cannot disagree about what a row means
   number written the other way round (`1.234,50`, or a lone `12,5`) is refused with
   the pattern named instead of being read as 1.2345; the correct Egyptian forms
   (`1,234.50`, `1,234`, `1234.50`) still import, and both directions are tested.
+
+  The supplier invoice dates get the same six reasons, and for a sharper reason:
+  those dates are kept in the opening-balance line's `note` ("carried over: dated
+  ..., due ..."), and the note is where a person later reads a date as fact, because
+  there is no per-invoice due-date column and ageing an old debt means reading it. A
+  Hijri `InvoiceDate` parsed as the year 1447 would not lose a detail, it would plant
+  a wrong fact in the only place that fact is kept. A BLANK date cell still imports:
+  the columns are optional, and "the file gave no date" is not a date we invented.
 - **Recognised** - the lot is already on this branch (same item, lot number and
   expiry), so it is **not** received again. That is what makes a corrected file
   safe to re-run; a corrected _quantity_ for an existing lot is a stock

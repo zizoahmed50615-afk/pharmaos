@@ -178,3 +178,84 @@ def test_a_thousands_separator_cost_still_lands_as_the_right_number(tmp_path: Pa
     workbook = read_workbook(path)
     assert workbook.rejected == []
     assert workbook.items[0].cost_per_pack == Decimal("1234.50")
+
+
+# ---------------------------------------------------------------------------
+# The same disease on the supplier invoices, where the date lands in a note
+# ---------------------------------------------------------------------------
+
+
+def _invoices_workbook(path: Path, rows: list[list[object]]) -> Path:
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    sheet = workbook.create_sheet("Items")
+    sheet.append(["TradeName", "Qty", "CostPrice", "BatchNo", "Expiry"])
+    sheet.append(["Augmentin 1g", 1, 84.00, "AU-1", "2027-08-31"])
+    invoices = workbook.create_sheet("SupplierInvoices")
+    invoices.append(["Supplier", "InvoiceNo", "InvoiceDate", "DueDate", "Amount"])
+    for row in rows:
+        invoices.append(row)
+    workbook.save(str(path))
+    return path
+
+
+def test_a_hijri_invoice_date_refuses_the_row_instead_of_landing_in_a_note(
+    tmp_path: Path,
+) -> None:
+    """The invoice date is kept in the opening-balance line's note, and the note is
+    where somebody later reads a date as fact: there is no per-invoice due-date
+    column, so ageing an old debt means reading it. A Hijri date must not become a
+    wrong fact there."""
+    path = _invoices_workbook(
+        tmp_path / "hijri-invoice.xlsx",
+        [
+            ["Ibn Sina Pharma", "INV-1", "30/05/1447", "2027-01-01", 2500.00],
+            ["Ibn Sina Pharma", "INV-2", "2026-11-20", "2027-01-01", 2000.00],
+        ],
+    )
+    workbook = read_workbook(path)
+
+    assert [row.invoice_no for row in workbook.invoices] == ["INV-2"]
+    rejection = next(row for row in workbook.rejected if row.row == 2)
+    assert rejection.sheet == "SupplierInvoices"
+    assert rejection.reason == "invoice_date_implausible"
+    assert "30/05/1447" in rejection.detail
+
+
+def test_a_marked_hijri_due_date_says_hijri_and_names_the_row(tmp_path: Path) -> None:
+    path = _invoices_workbook(
+        tmp_path / "hijri-due.xlsx",
+        [["Ibn Sina Pharma", "INV-3", "2026-11-20", "15/07/1447 هجري", 2500.00]],
+    )
+    workbook = read_workbook(path)
+    assert workbook.invoices == []
+    rejection = workbook.rejected[0]
+    assert rejection.reason == "due_date_hijri"
+    assert "Hijri" in rejection.detail
+
+
+def test_an_invoice_with_no_dates_still_imports(tmp_path: Path) -> None:
+    """The pair that keeps a real file importable: the columns are optional, and a
+    blank cell is not a date we invented."""
+    path = _invoices_workbook(
+        tmp_path / "no-dates.xlsx", [["Multipharma", "INV-4", "", "", 1800.00]]
+    )
+    workbook = read_workbook(path)
+    assert workbook.rejected == []
+    assert workbook.invoices[0].invoice_date is None
+    assert workbook.invoices[0].due_date is None
+
+
+def test_the_invoice_dates_a_supplier_writes_still_import(tmp_path: Path) -> None:
+    path = _invoices_workbook(
+        tmp_path / "normal-dates.xlsx",
+        [
+            ["Ibn Sina Pharma", "INV-5", "2026-11-20", "2027-01-01", 2500.00],
+            ["Ibn Sina Pharma", "INV-6", "20/11/2026", "01/01/2027", 2000.00],
+        ],
+    )
+    workbook = read_workbook(path)
+    assert workbook.rejected == []
+    assert workbook.invoices[0].invoice_date == dt.date(2026, 11, 20)
+    assert workbook.invoices[0].due_date == dt.date(2027, 1, 1)
+    assert workbook.invoices[1].invoice_date == dt.date(2026, 11, 20)

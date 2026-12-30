@@ -90,7 +90,22 @@ function Invoke-Logged {
     if ($timedOut) {
         Fail ("$Tag did not exit within $TimeoutSeconds seconds; its output is in $out and $err")
     }
-    $script:LastCode = $proc.ExitCode
+    # RUN 52733603150 DIED HERE, on its own message: "FAIL  device-init exited " with the number
+    # missing. `Start-Process -PassThru` in Windows PowerShell does not always carry ExitCode after
+    # the timed wait - the parameterless WaitForExit() is the overload that makes it readable - so the
+    # code came back $null and the caller compared $null against 0 and failed the step in seven
+    # seconds. Both halves are fixed: ask for the code properly, and let $null mean "not readable"
+    # rather than "failed", because every gate below now decides on an EFFECT it can see.
+    try { $proc.WaitForExit() } catch { }
+    try { $proc.Refresh() } catch { }
+    $code = $proc.ExitCode
+    if ($null -eq $code) {
+        Say ('  (note: ' + $Tag + ' finished but its exit code was not readable on this PowerShell; the checks that follow decide on the result)')
+        $script:LastCode = $null
+    }
+    else {
+        $script:LastCode = $code
+    }
 }
 
 $Root = if ($InstallRoot) { $InstallRoot } else { Join-Path $env:ProgramFiles 'PharmaOS' }
@@ -116,16 +131,16 @@ Get-Process pharmaos-api -ErrorAction SilentlyContinue | Stop-Process -Force -Er
 Say "=== 1. provision, start, migrate ==="
 Invoke-Logged -Exe $ApiExe -Arguments @('device-init') -Tag 'device-init'
 $deviceInit = $script:LastCode
-if ($deviceInit -ne 0 -and $deviceInit -ne 1) { Fail "device-init exited $deviceInit" }
+if ($null -ne $deviceInit -and $deviceInit -ne 0 -and $deviceInit -ne 1) { Fail "device-init exited $deviceInit" }
 if (-not (Test-Path -LiteralPath (Join-Path $PgData 'PG_VERSION'))) { Fail "no cluster after device-init" }
 
 $pgCtl = Join-Path $PgBin 'pg_ctl.exe'
 Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, 'status') -Tag 'pg-status'
 $status = $script:LastCode
-if ($status -ne 0) {
+if ($null -eq $status -or $status -ne 0) {
     Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog) -Tag 'pg-start'
     $started = $script:LastCode
-    if ($started -ne 0) { Fail "pg_ctl start exited $started (log: $PgLog)" }
+    if ($null -ne $started -and $started -ne 0) { Fail "pg_ctl start exited $started (log: $PgLog)" }
 }
 Invoke-Logged -Exe (Join-Path $PgBin 'pg_isready.exe') -Arguments @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10') -Tag 'pg-isready'
 $ready = $script:LastCode
@@ -134,7 +149,7 @@ Ok "the cluster is running on $PgPort"
 
 Invoke-Logged -Exe $ApiExe -Arguments @('migrate') -Tag 'migrate' -TimeoutSeconds 600
 $migrate = $script:LastCode
-if ($migrate -ne 0) { Fail "migrate exited $migrate" }
+if ($null -ne $migrate -and $migrate -ne 0) { Fail "migrate exited $migrate" }
 # The preflight's JSON is the one output the script must read, and it is a FILE: Start-Process wrote
 # the command's stdout there, so reading it needs neither a pipe nor a captured return value.
 Invoke-Logged -Exe $ApiExe -Arguments @('migrate', '--preflight-only') -Tag 'preflight'
@@ -171,7 +186,7 @@ $backupDir = Join-Path $DataDir 'backups'
 $before = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.pharmaos-backup' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'create') -Tag 'backup-create' -TimeoutSeconds 600
 $backup = $script:LastCode
-if ($backup -ne 0) { Fail "backup create exited $backup; the CLI's own reason is above (it prints 'backup failed: <reason>' to stderr)" }
+if ($null -ne $backup -and $backup -ne 0) { Fail "backup create exited $backup; the CLI's own reason is above (it prints 'backup failed: <reason>' to stderr)" }
 $after = @(Get-ChildItem -LiteralPath $backupDir -Filter '*.pharmaos-backup' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
 $new = @($after | Where-Object { $before -notcontains $_ })
 if ($new.Count -eq 0) { Fail "backup create exited 0 but no new *.pharmaos-backup file appeared in $backupDir" }
@@ -190,7 +205,7 @@ if ($stopped -ne 0) { Say "  (pg_ctl stop exited $stopped - continuing; the rest
 Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'restore', '--file', $backupFile, '--pgdata', $PgData,
     '--live-port', "$PgPort", '--staging-port', "$StagingPort") -Tag 'restore'
 $restore = $script:LastCode
-if ($restore -ne 0) { Fail "backup restore exited $restore" }
+if ($null -ne $restore -and $restore -ne 0) { Fail "backup restore exited $restore" }
 Ok "the restore promoted and verified"
 
 # ---------------------------------------------------------------- 5. the data came back
@@ -200,7 +215,7 @@ $status2 = $script:LastCode
 if ($status2 -ne 0) {
     Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog) -Tag 'pg-start-after'
     $restarted = $script:LastCode
-    if ($restarted -ne 0) { Fail "the promoted cluster did not start (log: $PgLog)" }
+    if ($null -ne $restarted -and $restarted -ne 0) { Fail "the promoted cluster did not start (log: $PgLog)" }
 }
 Invoke-Logged -Exe (Join-Path $PgBin 'pg_isready.exe') -Arguments @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10') -Tag 'pg-isready-after'
 $ready2 = $script:LastCode
@@ -220,8 +235,17 @@ Ok "the schema came back (applied=$appliedAfter, was $appliedBefore)"
 # the signal that the row survived; a device that lost its data would create it happily.
 Invoke-Logged -Exe $ApiExe -Arguments @('bootstrap-branch', '--name', 'Backup-Drill') -Tag 'bootstrap-branch-again'
 $branchAgain = $script:LastCode
-if ($branchAgain -eq 0) {
-    Fail "the branch written before the backup is gone: the product created it again after the restore"
+$gone = "the branch written before the backup is gone: the product created it again after the restore"
+if ($null -eq $branchAgain) {
+    # Unreadable code: the CLI refuses a second first-branch by printing to stderr
+    # "branch already exists: <name> (<id>)" and returning 1 (cli.py:757-759), so the refusal itself
+    # is the evidence that the row survived.
+    $refused = (Test-Path -LiteralPath $script:LastErr) -and
+        ((Get-Content -LiteralPath $script:LastErr -Raw) -match 'branch already exists')
+    if (-not $refused) { Fail $gone }
+}
+elseif ($branchAgain -eq 0) {
+    Fail $gone
 }
 Ok "the branch written before the backup is still there (a second bootstrap refused, exit $branchAgain)"
 

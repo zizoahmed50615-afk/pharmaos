@@ -54,6 +54,11 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
   },
   {
     file: 'app/(app)/privacy/page.tsx',
+    expr: 'channelKey(consent.granted_via)',
+    namespace: 'privacy.channel',
+  },
+  {
+    file: 'app/(app)/privacy/page.tsx',
     expr: 'channelKey(request.channel)',
     namespace: 'privacy.channel',
   },

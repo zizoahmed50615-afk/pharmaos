@@ -1037,3 +1037,19 @@ they could.
 **Verdict: measured.** Both directions were reproduced on this tree while writing the row, and the
 self-test's fifth arm - a clean path whose *content* names a case, exit 0 - is what makes the rule a
 path rule rather than a word rule.
+
+Thirteenth instance, and the first whose subject is the instruction files themselves: `skills/` held 23
+`SKILL.md` files telling a lane to run `scripts/x.mjs` or read `references/y.md`, and no row of the
+register read them. A renamed script, a path that was never committed, or a frontmatter that lost its
+name is a lane following a sentence into an empty directory, and it fails the way a missing tool always
+fails - quietly, with the agent improvising around it and reporting success. The class is this file's
+own subject one level up again: coverage that looks like coverage because the population was never
+named.
+
+| class | gate | proved to fail | what it cannot see |
+| ----- | ---- | -------------- | ------------------ |
+| 13. a skill file that names a file it does not have | `check:skills` (`tools/design-rules/check-skills.mjs`) | three plants inside the real subject, each reverted: an orphan script under `skills/delegate-setup/scripts/` (exit 1, "nothing in its skill names this script"), a reference to `references/does-not-exist.md` in `skills/design-hillclimb/SKILL.md` (exit 1 at line 58), and the same file with its frontmatter `name` removed (exit 1); `--self-test` runs six trees and passes 6 of 6 | a script that exists and does the wrong thing; a path assembled at run time; a `description` that never triggers its skill; and whether the command inside a reachable script works at all |
+
+**Verdict: measured.** Every arm above was run on this tree on 30 Dec 2026, and the clean run prints its
+population - 23 skill files, 363 path references resolved, 26 scripts reachable - so a green here is a
+count and not a silence.

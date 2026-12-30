@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 132 gates in this array, 58 of them named by a workflow step, 74 named by no workflow at all; and 14 more a workflow runs that this array does not describe (check:announced-errors, check:duplicate-definitions, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:ratchet-pins, check:sale-session, check:table-columns, check:test-isolation, check:test-seeds, lint, test, typecheck).
+ * 133 gates in this array, 58 of them named by a workflow step, 75 named by no workflow at all; and 14 more a workflow runs that this array does not describe (check:announced-errors, check:duplicate-definitions, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:ratchet-pins, check:sale-session, check:table-columns, check:test-isolation, check:test-seeds, lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:body-attr, check:build-id, check:bundle-fresh, check:capture-mode, check:cause-arms, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:current-marker, check:design, check:direction, check:drawer-theme, check:enum-in-dom, check:failure-states, check:fields, check:fixture-money, check:fixtures-shadowed, check:focus-ring, check:font-legibility, check:format, check:frames-provenance, check:hidden-overlay, check:i18n, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:migration-versions, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:pos-round1, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:secrets, check:shell-under-500, check:statehierarchy, check:states, check:states-import, check:surface-contrast, check:sweep-verdict, check:tables, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:used-font.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -741,7 +741,15 @@ const GATES = [
   // it out again. It cannot see a case copied to a path that is neither - that is what the separate
   // repository and the different judging agent are for, and the register row says so.
   'check:holdout',
+  // A SKILL FILE IS AN INSTRUCTION, AND ONE THAT NAMES A FILE IT DOES NOT HAVE IS A DEAD END. skills/ holds
+  // 24 SKILL.md files that tell a lane to run `scripts/x.mjs` or read `references/y.md`, and no row of this
+  // register read them until 30 Dec 2026. check-skills reads the frontmatter, the name against its folder,
+  // every literal relative path under scripts|references|assets|evals|examples, and whether each script under
+  // a skill's scripts/ is named anywhere else in that skill. Three plants inside the real subject and a
+  // six-tree self-test. It cannot see whether a script that exists does the right thing.
+  'check:skills',
 ];
+
 
 /**
  * SIX OF THESE TWENTY-NINE CANNOT RUN WITHOUT A FULL INSTALL, and a report that says "all gates

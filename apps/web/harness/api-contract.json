@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 256,
+      "object": 257,
       "list": 43,
       "map-of-records": 1
     }
@@ -877,6 +877,14 @@
         "supplier_id",
         "trade_name",
         "trade_name_ar"
+      ]
+    },
+    "/api/v1/inventory/batches/{batch_id}/trace": {
+      "kind": "object",
+      "properties": [
+        "batch",
+        "invoices",
+        "totals"
       ]
     },
     "/api/v1/inventory/branches": {
@@ -3873,6 +3881,7 @@
     "GET /api/v1/cashier/z-report": "union",
     "GET /api/v1/customers/{customer_id}": "duplicate-path",
     "GET /api/v1/finance/expenses/{expense_id}": "duplicate-path",
+    "GET /api/v1/inventory/lots/trace": "map",
     "GET /api/v1/medications/{medication_id}": "duplicate-path",
     "GET /api/v1/pos/draft": "duplicate-path",
     "GET /api/v1/privacy/notices": "list-of-object",

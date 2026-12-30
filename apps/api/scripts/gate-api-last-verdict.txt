@@ -1,14 +1,14 @@
-d927531370f63b221a94b6d564e302d5a9fb5227
+49c411f44e85ee05f15c8cdad89759380c7b5088
 verdict: red
-red: 128 (FAILED tests/test_no_unbounded_subprocess.py::test_unbounded_subprocesses_in_the_harness_only_fall), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite)
+red: 128 (FAILED tests/test_no_unbounded_subprocess.py::test_unbounded_subprocesses_in_the_harness_only_fall)
 skipped: 15
 
-# Written 2026-12-30T10:47:54.614131+00:00 by the run that completed the sweep on this commit: 230 green, 2 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T11:20:19.746943+00:00 by the run that completed the sweep on this commit: 231 green, 1 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
-# The chunks that were red in that run: 128 (FAILED tests/test_no_unbounded_subprocess.py::test_unbounded_subprocesses_in_the_harness_only_fall), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite).
+# The chunks that were red in that run: 128 (FAILED tests/test_no_unbounded_subprocess.py::test_unbounded_subprocesses_in_the_harness_only_fall).
 # 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
 # The gate named them: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says

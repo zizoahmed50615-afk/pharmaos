@@ -1417,6 +1417,8 @@ export function traceLot(branchId: string, batchNumber: string) {
 }
 
 export type LotTraceInvoice = {
+  /** What opens the receipt. The number below is what a person reads aloud; both, not one. */
+  invoice_id: string;
   invoice_number: string;
   business_day: string;
   sold_at: string;

@@ -4025,6 +4025,7 @@ async def trace_batch_forward(
     rows = (
         await session.execute(
             select(
+                Invoice.id,
                 Invoice.invoice_number,
                 Invoice.business_day,
                 Invoice.created_at,
@@ -4049,6 +4050,10 @@ async def trace_batch_forward(
 
     invoices = [
         {
+            # THE NUMBER IS WHAT A PERSON READS ALOUD; THE ID IS WHAT OPENS THE RECEIPT. A row that
+            # carried only the number would need a second lookup to link anywhere, and a row that
+            # carried only the id would be unreadable on the phone.
+            "invoice_id": str(r.id),
             "invoice_number": r.invoice_number,
             "business_day": r.business_day,
             "sold_at": r.created_at,
@@ -4165,6 +4170,7 @@ async def trace_lot_forward(
 
     invoices = [
         {
+            "invoice_id": str(r.id),
             "invoice_number": r.invoice_number,
             "business_day": r.business_day,
             "sold_at": r.created_at,

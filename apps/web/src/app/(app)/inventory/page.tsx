@@ -3351,7 +3351,7 @@ function BatchTracePanel({
             <ul className="space-y-2" data-inv-trace-invoices="">
               {data.invoices.map((i) => (
                 <li
-                  key={i.invoice_number}
+                  key={i.invoice_id}
                   data-inv-trace-invoice=""
                   className="rounded-[var(--radius-md)] border border-border p-2 text-sm"
                 >

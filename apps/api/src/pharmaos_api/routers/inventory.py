@@ -497,6 +497,7 @@ class BatchTraceInvoice(BaseModel):
     is not on it. The screen says that as a count rather than drawing an empty column.
     """
 
+    invoice_id: str
     invoice_number: str
     business_day: dt.date
     sold_at: dt.datetime

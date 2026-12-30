@@ -24,6 +24,7 @@ from pharmaos_api.models import Branch, User
 from pharmaos_api.services import inventory_service
 from pharmaos_api.timeutil import pharmacy_today
 
+from tests.customer_support import new_customer
 from tests.test_batch_tracking_m4 import (  # noqa: F401  (fixtures are used by name)
     _drawer,
     _make_sellable_med,
@@ -31,6 +32,7 @@ from tests.test_batch_tracking_m4 import (  # noqa: F401  (fixtures are used by 
     actor,
     branch,
 )
+from tests.test_inventory_api import _login, _seed_user
 
 
 @pytest.fixture
@@ -64,8 +66,6 @@ async def lot(db_session: AsyncSession, actor: User, branch: Branch) -> dict[str
 async def test_lot_trace_returns_every_batch_and_counts_invoices(
     db_session: AsyncSession, actor: User, branch: Branch, lot: dict
 ) -> None:
-    from pharmaos_api.services.sales_service import SaleLine
-
     await sales_service_sell(db_session, actor, branch, lot["barcode"], "2")
     result = await inventory_service.trace_lot_forward(
         db_session, branch_id=branch.id, batch_number=lot["number"]
@@ -92,6 +92,29 @@ async def test_batch_trace_returns_only_that_batch(
     assert result["totals"]["walk_in"] == 1
 
 
+async def test_a_sale_with_a_customer_names_them(
+    db_session: AsyncSession, actor: User, branch: Branch, lot: dict
+) -> None:
+    """THE PATH WITH NO TEST BEHIND IT WAS THE FEATURE ITSELF. The difference between a list of receipts
+    and a list of people is the outer join to `customers` -> `data_subjects`, and until this test existed
+    it had never run: every sale in the file was a walk-in, so `with_customer` was asserted to be zero and
+    the join could have been wrong in either direction without a red test."""
+    person = await new_customer(db_session, "سارة أحمد", "01000000001")
+    await sales_service_sell(
+        db_session, actor, branch, lot["barcode"], "1", customer_id=person.id
+    )
+    result = await inventory_service.trace_lot_forward(
+        db_session, branch_id=branch.id, batch_number=lot["number"]
+    )
+    assert result is not None
+    assert result["totals"]["with_customer"] == 1
+    assert result["totals"]["walk_in"] == 0
+    assert result["invoices"][0]["customer_name"] == "سارة أحمد"
+    # THE ID AND THE NUMBER BOTH. One opens the receipt, the other is what a person reads aloud.
+    assert result["invoices"][0]["invoice_id"]
+    assert result["invoices"][0]["invoice_number"]
+
+
 async def test_an_unknown_lot_is_none_and_not_an_empty_answer(
     db_session: AsyncSession, actor: User, branch: Branch
 ) -> None:
@@ -105,9 +128,23 @@ async def test_an_unknown_lot_is_none_and_not_an_empty_answer(
     )
 
 
+@pytest.fixture
+async def signed_in(
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+) -> httpx.AsyncClient:
+    """THE ROUTE TEST NEEDS A SESSION, NOT A DEPENDENCY OVERRIDE.
+
+    The first version of this test used the suite's bare `client` and got 401 E-AUTH-001: the refusal
+    comes from middleware before any dependency, so overriding `get_current_user` changes nothing. The
+    login helper the other route tests use is the pattern that reaches the route."""
+    await _login(client, await _seed_user(db_session, "super_admin", branch.id))
+    return client
+
+
 async def test_the_lot_route_answers_and_404s(
-    db_session: AsyncSession, actor: User, branch: Branch, lot: dict, client: httpx.AsyncClient
+    db_session: AsyncSession, actor: User, branch: Branch, lot: dict, signed_in: httpx.AsyncClient
 ) -> None:
+    client = signed_in
     ok = await client.get(
         "/api/v1/inventory/lots/trace",
         params={"batch_number": lot["number"], "branch_id": str(branch.id)},
@@ -122,7 +159,9 @@ async def test_the_lot_route_answers_and_404s(
     assert missing.status_code == 404
 
 
-async def sales_service_sell(db_session, actor, branch, barcode: str, qty: str):
+async def sales_service_sell(
+    db_session, actor, branch, barcode: str, qty: str, customer_id=None
+):
     from pharmaos_api.services import sales_service
     from pharmaos_api.services.sales_service import SaleLine
 
@@ -131,4 +170,5 @@ async def sales_service_sell(db_session, actor, branch, barcode: str, qty: str):
         branch_id=branch.id,
         lines=[SaleLine(quantity=Decimal(qty), barcode=barcode)],
         cashier=actor,
+        customer_id=customer_id,
     )

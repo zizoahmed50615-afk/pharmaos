@@ -66,7 +66,12 @@ export const periodsStates = {
         ok:
           rows.length === 12 &&
           unclosed.length === 2 &&
-          close.length === 2 &&
+          // THE ACT IS OFFERED TWICE PER UNCLOSED MONTH, which is what this state's own duplicates
+          // declaration says: once on the month in the list that leads the screen, once on its row in
+          // the table. Measured 2026-12-30 on the merged tree: 2 unclosed months, 4 close buttons. The
+          // first version asserted 2, a number that was never true of this screen - it would have
+          // failed on the branch that wrote it, and did fail the moment a capture ran.
+          close.length === open.length * 2 &&
           reopen.length === 10 &&
           signed.length === 10 &&
           open.length === 2 &&

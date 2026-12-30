@@ -214,25 +214,21 @@ export default function PeriodsPage() {
               stickyHeader={false}
               rows={periods}
               rowKey={(p) => p.period_start}
+              // THE ROW'S OWN HOOKS. The month, the status and the marker travel on the element that
+              // holds the whole row, so a state can ask a row for its month or its total without
+              // recognising it by wording or by table position.
+              rowAttributes={(p) => ({
+                'data-periods-row': '',
+                'data-periods-status': p.status,
+                'data-periods-month': monthLabel(p.period_start),
+              })}
               caption={t('periods.months_title')}
               columns={[
                 {
                   key: 'month',
                   header: t('periods.month'),
                   cellClassName: 'tabular-nums',
-                  // THE ROW'S OWN HOOKS, on the element the harness reads: the month, the status and
-                  // the row marker sit on one node, so a state never has to recognise a row by its
-                  // wording or by a table position. Carried into the DataTable rather than left on a
-                  // raw <tr>: the table shape gate requires this table to be a DataTable.
-                  cell: (p) => (
-                    <span
-                      data-periods-row
-                      data-periods-status={p.status}
-                      data-periods-month={monthLabel(p.period_start)}
-                    >
-                      {monthLabel(p.period_start)}
-                    </span>
-                  ),
+                  cell: (p) => monthLabel(p.period_start),
                 },
                 {
                   key: 'status',
@@ -247,6 +243,8 @@ export default function PeriodsPage() {
                   key: 'expenses_total',
                   header: t('periods.expenses_total'),
                   cellClassName: 'tabular-nums',
+                  // The figure the close dialog has to repeat, marked where it is printed: a state
+                  // compares the dialog against THIS number, never against a number it typed itself.
                   cell: (p) => (
                     <span data-periods-total>{formatMoney(p.expenses_total, 'EGP')}</span>
                   ),

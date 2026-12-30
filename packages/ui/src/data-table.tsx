@@ -89,6 +89,14 @@ export interface DataTableProps<T> {
   caption?: string;
   /** Applied to each row, for the screen's own affordances (a click, a highlight). */
   rowClassName?: string | ((row: T) => string);
+  /**
+   * The row's own hooks, spread onto the element that holds the whole row - the `tr` in the table
+   * and the `li` in the card-on-phone layout. A screen that has to be found by a harness needs a
+   * stable handle on the ROW, and the alternative is worse in both directions: a hook on one cell
+   * cannot be asked for the row's other cells, and a state that recognises a row by its wording goes
+   * red the day somebody improves a sentence.
+   */
+  rowAttributes?: (row: T, index: number) => Record<string, string | number | undefined>;
   className?: string;
   /**
    * Makes the rows activate: a row becomes focusable, takes Enter and Space, and shows a focus
@@ -157,6 +165,7 @@ export function DataTable<T>({
   rowKey,
   caption,
   rowClassName,
+  rowAttributes,
   className,
   onRowActivate,
   rowLabel,
@@ -224,7 +233,11 @@ export function DataTable<T>({
     return (
       <ul className="divide-y divide-border" data-card-on-phone>
         {rows.map((row, index) => (
-          <li key={rowKey(row, index)} className="flex flex-col gap-2 py-3">
+          <li
+            key={rowKey(row, index)}
+            {...(rowAttributes ? rowAttributes(row, index) : {})}
+            className="flex flex-col gap-2 py-3"
+          >
             <div className="flex items-start justify-between gap-3">
               {title ? <div className="min-w-0 flex-1 text-base">{title.cell(row, index)}</div> : null}
               {actions ? <div className="shrink-0">{actions.cell(row, index)}</div> : null}
@@ -415,6 +428,7 @@ export function DataTable<T>({
         {rows.map((row, index) => (
           <tr
             key={rowKey(row, index)}
+            {...(rowAttributes ? rowAttributes(row, index) : {})}
             {...(onRowActivate
               ? {
                   tabIndex: 0,

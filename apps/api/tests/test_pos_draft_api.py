@@ -43,6 +43,7 @@ from pharmaos_api.models import (
     User,
 )
 from pharmaos_api.services import pos_draft_service
+from tests.device_state_support import clear_tills
 from tests.session_rollback_probe import session_that_must_roll_back
 from tests.test_pos_api import _login, _seed_role_user
 from tests.test_receivables_w2 import (  # noqa: F401  (fixtures + helpers)
@@ -57,11 +58,27 @@ TILL_ADDRESS = "127.0.0.1"
 
 @pytest.fixture(autouse=True)
 async def _clean_drafts() -> object:
-    """pos_draft_invoices is device state on a SHARED test database."""
+    """pos_draft_invoices is device state on a SHARED test database - and so is the till.
+
+    `_till` keeps ONE LIVE TILL PER ADDRESS and commits it, and the counter a request comes from is
+    resolved by that address (routers/cashier.py:463 -> till_service.get_by_address, which skips
+    soft-deleted rows). So a row this module leaves live at 127.0.0.1 is the till every later test
+    in the same process is standing at: test_cashier_m10 and test_critical_path_journey open a
+    session for their own branch on this module's till and are refused with E-VAL-001 "Unknown till
+    for this branch". Measured on a fresh database at c65ab89's tree: this module alone, then those
+    two files, is 2 failed; the same two files alone are 2 passed.
+
+    The reset is tests/device_state_support.clear_tills, the one the till tests already run around
+    themselves: it deletes what nothing points at and parks what money history pins, so the address
+    is free for the next file whatever order the chunk runs in. Not a relaxation - the guards the
+    helper works within are the point.
+    """
 
     async def _clear() -> None:
         async with get_session_factory()() as session:
             await session.execute(text("DELETE FROM pos_draft_invoices"))
+            await session.commit()
+            await clear_tills(session)
             await session.commit()
 
     await _clear()

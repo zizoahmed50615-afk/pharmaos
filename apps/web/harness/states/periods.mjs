@@ -211,13 +211,27 @@ export const periodsStates = {
       const close = Array.from(document.querySelectorAll('[data-periods-close]')).filter(vis);
       const reopen = Array.from(document.querySelectorAll('[data-periods-reopen]')).filter(vis);
       const heading = Array.from(document.querySelectorAll('h1')).filter(vis).some((h) => (h.textContent || '').includes(say('periods.title')));
+      // THE HEADER GOES WITH THE CONTROLS. A column called «إجراء» over twelve empty cells tells a
+      // cashier an act exists that the screen never offers, which is the same defect as a button that
+      // answers 403 one step quieter - so the state that proves the controls are gone proves the
+      // column is gone too, and that the rows it used to sit beside are still painted.
+      const actionHeader = Array.from(document.querySelectorAll('th')).filter(
+        (th) => vis(th) && (th.textContent || '').includes(say('periods.action')),
+      );
       return {
-        ok: heading && rows.length === 12 && unclosed.length === 2 && close.length === 0 && reopen.length === 0,
+        ok:
+          heading &&
+          rows.length === 12 &&
+          unclosed.length === 2 &&
+          close.length === 0 &&
+          reopen.length === 0 &&
+          actionHeader.length === 0,
         heading,
         rows: rows.length,
         unclosed: unclosed.length,
         close: close.length,
         reopen: reopen.length,
+        actionHeader: actionHeader.length,
       };
     })()`,
   },

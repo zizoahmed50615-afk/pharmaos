@@ -196,17 +196,15 @@ export default function PeriodsPage() {
                     className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
                     <div>
-                      <div className="text-sm font-medium text-ink">{monthLabel(p.period_start)}</div>
+                      <div className="text-sm font-medium text-ink">
+                        {monthLabel(p.period_start)}
+                      </div>
                       <div className="text-xs text-ink-muted">
                         {t('periods.expenses_held')}: {p.expenses_count}
                       </div>
                     </div>
                     {canSign ? (
-                      <Button
-                        variant="outline"
-                        data-periods-close
-                        onClick={() => setClosing(p)}
-                      >
+                      <Button variant="outline" data-periods-close onClick={() => setClosing(p)}>
                         {t('periods.close_month')}
                       </Button>
                     ) : null}
@@ -254,40 +252,46 @@ export default function PeriodsPage() {
                     <span data-periods-total>{formatMoney(p.expenses_total, 'EGP')}</span>
                   ),
                 },
-                {
-                  key: 'action',
-                  header: t('periods.action'),
-                  // A READER WITHOUT `finance.periods` SEES THE MONTH AND NO ACT ON IT. The cell
-                  // stays (the column is the month's state), the control inside it does not.
-                  cell: (p) =>
-                    !canSign ? null : p.status === 'closed' ? (
-                      <Button
-                        variant="ghost"
-                        data-periods-reopen
-                        onClick={() => {
-                          setReopening(p);
-                          setReason('');
-                        }}
-                      >
-                        {t('periods.reopen')}
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        data-periods-close
-                        onClick={() => setClosing(p)}
-                      >
-                        {t('periods.close_month')}
-                      </Button>
-                    ),
-                },
+                // A COLUMN CALLED "ACTION" OVER NOTHING IS THE SAME DEFECT ONE STEP QUIETER. A reader
+                // without `finance.periods` gets no act and therefore no column: the header goes with
+                // the controls, and the twelve months, their totals and their statuses stay.
+                ...(canSign
+                  ? [
+                      {
+                        key: 'action',
+                        header: t('periods.action'),
+                        cell: (p) =>
+                          p.status === 'closed' ? (
+                            <Button
+                              variant="ghost"
+                              data-periods-reopen
+                              onClick={() => {
+                                setReopening(p);
+                                setReason('');
+                              }}
+                            >
+                              {t('periods.reopen')}
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              data-periods-close
+                              onClick={() => setClosing(p)}
+                            >
+                              {t('periods.close_month')}
+                            </Button>
+                          ),
+                      },
+                    ]
+                  : []),
               ]}
             />
           </CardContent>
         </Card>
       </QueryState>
 
-      <Modal data-dialog-finance-periods-close
+      <Modal
+        data-dialog-finance-periods-close
         open={!!closing}
         onClose={() => setClosing(null)}
         title={t('periods.close_dialog_title')}
@@ -360,7 +364,8 @@ export default function PeriodsPage() {
         )}
       </Modal>
 
-      <Modal data-dialog-finance-periods-reopen
+      <Modal
+        data-dialog-finance-periods-reopen
         open={!!reopening}
         onClose={() => setReopening(null)}
         title={t('periods.reopen_dialog_title')}

@@ -211,10 +211,12 @@
     "test_form_body_is_not_consumed.py",
     "test_function_dependencies.py",
     "test_function_search_path_resolution.py",
+    "test_gate_api_closing.py",
     "test_gate_claim.py",
     "test_gate_environment.py",
     "test_gate_external_chunks.py",
     "test_gate_last_green.py",
+    "test_gate_records_are_dated.py",
     "test_hardening_m11.py",
     "test_hardening_m8.py",
     "test_harness_contract.py",
@@ -1199,6 +1201,12 @@
     ],
     [
       "test_supplier_payment_reversal.py"
+    ],
+    [
+      "test_gate_api_closing.py"
+    ],
+    [
+      "test_gate_records_are_dated.py"
     ]
   ],
   "meta": {

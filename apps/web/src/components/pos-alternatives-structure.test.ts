@@ -32,7 +32,12 @@ describe('substitutes sheet structure', () => {
   });
 
   it('sheet.note-is-a-sibling-of-the-list: the rule never scrolls away', () => {
-    const note = page.indexOf('altQuery.data.note', page.indexOf('data-pos-alternatives=""'));
+    // THE LITERAL MOVED, THE STRUCTURE DID NOT. This read `altQuery.data.note` until 83218d3 (30 Dec
+    // 2026, 16:00) bound the alternatives where they are read - `const alternatives = altQuery.data ??
+    // null` - so the panel now prints `alternatives.note`. The test named a literal the product owns,
+    // and when the product renamed it the assertion failed about a note that was still exactly where
+    // it should be. It names the expression the sheet prints now.
+    const note = page.indexOf('alternatives.note', page.indexOf('data-pos-alternatives=""'));
     expect(note).toBeGreaterThan(-1);
     // The list's closing tag comes before the note, so the note is outside it.
     const listOpen = page.indexOf(

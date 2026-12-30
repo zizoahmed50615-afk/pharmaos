@@ -8,6 +8,15 @@
 >
 > - and say so in the landing note. A dispatch of a sha that is not the tip ends itself in seconds.
 >
+> **A dispatch buys a measurement only if the branch is QUIESCED until the run claims.** The queue is
+> ten to fifteen minutes and a commit cadence of minutes beats it. Measured 30 December 2026: run
+> 52780685087 was the dispatch of 34e55ea on main, created 15:27:10; its "Is this run still relevant?"
+> job did not start until 15:41:35 - fourteen minutes of queue - and by then main was d28e7dab at
+> 15:30:22. The relevance step failed, the gate job was skipped, and the run completed failure with NO
+> VERDICT for 34e55ea. It was the tip when it was dispatched and stopped being the tip while waiting.
+> So the rule is **dispatch AND freeze**, not dispatch: no commit lands on the branch from the dispatch
+> until the run's claim names the sha.
+>
 > **And a second line, learned the hard way at 16:29 on 30 December 2026.** Artifact and documentation
 > commits go in BEFORE a dispatch, never during one. A docs-only commit (3dc6712, the frames commit)
 > landed while the design register was running for 17c35d9 and superseded it before a single quarter

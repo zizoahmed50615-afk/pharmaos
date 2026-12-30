@@ -196,6 +196,23 @@ The instruments built from this: `check:state-copy-literals` (a state that pins 
 finding, ratcheted at the 245 that already exist), the pack `name`/`nameSource` field, and
 `check:dynamic-keys` (a key that no author can see fail, in three source shapes and two text shapes).
 
+**AND THE SAME SHAPE, MEASURED AGAIN ON 30 DECEMBER 2026, WITH THE DURABLE FIX NAMED.** 83218d3 (16:00)
+bound the POS alternatives where they are read - `const alternatives = altQuery.data ?? null` - and the
+sheet printed `{alternatives.note}` instead of `altQuery.data.note`. The note had not moved: same
+`shrink-0` paragraph, same place outside the scrolling list. `pos-alternatives-structure.test.ts` greps
+the SOURCE for the old literal, so it went red about a note that was exactly where it should be, and the
+first JS verdict in five hours carried it. The rename in that test is a repair, not a fix: the next
+rename breaks it the same way. **The durable fix is to assert the RENDERED structure** - the note is a
+sibling of the list and outside the scroller, which is a fact about the DOM the harness can see and not
+about a string in a source file. A structure test that greps source can only ever be as stable as the
+identifiers in it. Recorded as a row for after launch, not for tonight.
+
+**A FAILURE THAT REPEATS IDENTICALLY UNDER THREE TIMEZONES IS NOT A CLOCK.** The three-timezone run
+exists to catch time-dependent tests, and it earned its keep the other way round here: the same
+assertion failed under UTC, Africa/Cairo and Pacific/Kiritimati with the same line, which says at once
+that time is irrelevant and the defect is static. Worth remembering when reading a red - identical
+across timezones means the diagnosis does not need to think about time at all.
+
 ## The population is narrower than the name (open, named 2026-12-20)
 
 Four measurements on the night of 2026-12-20 had the same shape: a count whose name claimed more than its

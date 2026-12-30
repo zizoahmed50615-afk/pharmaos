@@ -45,8 +45,15 @@ from pathlib import Path
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
 VERDICT = re.compile(r"^verdict: (red|green)$", re.MULTILINE)
-# A red verdict's failing chunk with the node id the gate named: "red: 24 (FAILED tests/x.py::y)".
-RED = re.compile(r"^red: (\d+) \(FAILED (\S+)\)$", re.MULTILINE)
+# THE RED LINE IS A LIST, AND IT WAS READ AS IF IT WERE ONE ENTRY PER LINE. Measured 30 Dec 2026 on
+# the record as it stands: 42 verdict files, 34 of them with a red line, 10 of those carrying two
+# to four entries on that one line ("red: 24 (FAILED a), 117 (FAILED b), 149 (FAILED c)"), 12
+# distinct failing nodes in the whole record. A pattern anchored per line and terminated at
+# end-of-line matched the 24 single-entry files and none of the rest: the instrument saw 4 of the 12
+# nodes and reported a clean record. So the entries are FOUND, not line-matched: every
+# "<chunk> (<body>)" group on the red line, with the node id inside it when the gate could name one.
+RED = re.compile(r"(\d+) \(([^)]*)\)")
+FAILED = re.compile(r"FAILED ([^\s(),]+::[^\s(),]+)")
 # "Written 2026-12-30T15:59:03.306734+00:00 by the run..." on a completed verdict of any colour,
 # "Recorded by the CI run that certified this commit, at 2026-12-30T13:33:10Z." on a certificate.
 WRITTEN = re.compile(r"^# Written (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)", re.MULTILINE)
@@ -61,7 +68,7 @@ class Verdict:
     sha: str
     colour: str
     written: str
-    reds: list[tuple[str, str]] = field(default_factory=list)  # (chunk, node id)
+    reds: list[tuple[str, str | None]] = field(default_factory=list)  # (chunk, node id)
 
     def order(self) -> tuple[str, str]:
         """Written time, then sha - a file with no readable time sorts last, never first."""
@@ -84,12 +91,14 @@ def parse(name: str, body: str) -> Verdict | None:
         if hit:
             written = hit.group(1)
             break
-    return Verdict(
-        sha=sha,
-        colour=colour,
-        written=written,
-        reds=[(chunk, node) for chunk, node in RED.findall(body)],
-    )
+    reds: list[tuple[str, str | None]] = []
+    for line in body.splitlines():
+        if not line.startswith("red: "):
+            continue
+        for chunk, inner in RED.findall(line):
+            named = FAILED.search(inner)
+            reds.append((chunk, named.group(1) if named else None))
+    return Verdict(sha=sha, colour=colour, written=written, reds=reds)
 
 
 def from_dir(directory: Path) -> list[Verdict] | None:
@@ -162,6 +171,10 @@ def never_green(verdicts: list[Verdict]) -> tuple[list[Candidate], int, int]:
     reds: dict[str, list[tuple[Verdict, str]]] = {}
     for verdict in ordered:
         for chunk, node in verdict.reds:
+            # A chunk the gate could not name is not a test and cannot be a candidate: it is a red
+            # with no id, and counting it as one would put a chunk number in a list of test names.
+            if node is None:
+                continue
             reds.setdefault(node, []).append((verdict, chunk))
     greens = [v.written for v in ordered if v.colour == "green"]
 
@@ -188,6 +201,80 @@ def never_green(verdicts: list[Verdict]) -> tuple[list[Candidate], int, int]:
     return candidates, len(ordered), len(reds)
 
 
+def still_red(verdicts: list[Verdict]) -> list[Candidate]:
+    """Tests red in every sweep SINCE the suite was last fully green.
+
+    THE SECOND QUESTION, AND THE ONE THAT WOULD HAVE FOUND CHUNK 24. "Has never once passed" is
+    narrow on purpose, and on the record as it stands it answers "none" - truthfully, because every
+    test that has ever been red passed a sweep before 30 December. The reversal test is in that set:
+    it passed on d94e46e3 at 13:33 and then went red on the five sweeps after it. A test that passed
+    once and has been red ever since is not "never green"; it is a regression the record carries and
+    nobody read. So this asks the same question of the same data with the window opened at the last
+    green sweep instead of at the beginning of time.
+    """
+    ordered = sorted(verdicts, key=Verdict.order)
+    greens = [v.written for v in ordered if v.colour == "green"]
+    since = max(greens) if greens else ""
+    hits: dict[str, list[tuple[Verdict, str]]] = {}
+    for verdict in ordered:
+        if since and verdict.written <= since:
+            continue
+        for chunk, node in verdict.reds:
+            if node is None:
+                continue
+            hits.setdefault(node, []).append((verdict, chunk))
+    candidates = []
+    for node, found in hits.items():
+        last, chunk = found[-1]
+        candidates.append(
+            Candidate(
+                node=node,
+                sweeps=len(found),
+                last=last,
+                last_chunk=chunk,
+                shas=[v.sha[:8] for v, _ in found],
+            )
+        )
+    candidates.sort(key=lambda c: (c.sweeps, c.node), reverse=True)
+    return candidates
+
+
+def last_green(verdicts: list[Verdict]) -> Verdict | None:
+    """The most recent full green sweep in the record, which is the window the first list uses."""
+    greens = [v for v in verdicts if v.colour == "green"]
+    return max(greens, key=Verdict.order) if greens else None
+
+
+def render_still_red(candidates: list[Candidate], read: int, green: Verdict | None) -> str:
+    """THE HEADLINE: red in every sweep since the suite was last fully green.
+
+    This is the question that catches a regression, and it is printed first because the other one is
+    nearly always empty: on the record as it stands every test that has ever been red passed a
+    sweep earlier the same day, so "never once passed" answers none and an empty list reads as
+    health. Each line says which question it answers, because a reader given two unlabelled lists
+    will assume the wrong one is the strict one.
+    """
+    if read == 0:
+        return ""
+    window = (
+        f"since the last green sweep ({green.sha[:8]} at {green.written or 'an unreadable time'})"
+        if green
+        else "and no green sweep is in the record at all, so the window is the whole record"
+    )
+    label = f"{PREFIX}RED SINCE THE LAST GREEN SWEEP (the regression question) - "
+    if not candidates:
+        return f"{label}none: nothing is red {window}.\n"
+    out = [f"{label}{len(candidates)} test(s) red in every sweep {window}:"]
+    for candidate in candidates:
+        out.append(
+            f"{PREFIX}  {candidate.node} - {candidate.sweeps} sweep(s) red, "
+            f"last {candidate.last.written or 'at an unreadable time'} on "
+            f"{candidate.last.sha[:8]}: red: {candidate.last_chunk} (FAILED {candidate.node})"
+        )
+        out.append(f"{PREFIX}    the sweeps: {', '.join(candidate.shas)}")
+    return "\n".join(out) + "\n"
+
+
 def unreadable(source: str) -> str:
     """What to print when the record could not be read - never the word "none"."""
     return (
@@ -198,13 +285,24 @@ def unreadable(source: str) -> str:
 
 def render(candidates: list[Candidate], read: int, ever_red: int) -> str:
     """The summary, in the gate's own voice, so it can be grepped out of a log."""
+    # ZERO VERDICTS IS NOT A CLEAN RECORD. An empty directory and a directory of green verdicts
+    # both produce "no candidates", and printing "none" for the first is the confident answer
+    # across zero verdicts this file exists to refuse - from_dir's docstring says the difference
+    # matters and the sentence did not.
+    if read == 0:
+        return (
+            f"{PREFIX}no verdict was examined: the record was read and holds no verdict file, so "
+            "this says nothing about any test.\n"
+        )
     if not candidates:
         return (
-            f"{PREFIX}none. {ever_red} test(s) have been red at least once across the {read} "
-            f"verdict(s) on the record, and every one of them has passed a sweep since.\n"
+            f"{PREFIX}NEVER ONCE PASSED (the masking question) - none: {ever_red} test(s) have "
+            f"been red at least once across the {read} verdict(s) on the record, and every one of "
+            "them has passed a sweep at some point.\n"
         )
     out = [
-        f"{PREFIX}{len(candidates)} test(s) red in every sweep they appear in, never once passed "
+        f"{PREFIX}NEVER ONCE PASSED (the masking question) - {len(candidates)} test(s) red in "
+        f"every sweep they appear in and never green in any of them "
         f"({ever_red} test(s) have been red at least once across {read} verdict(s)):"
     ]
     for candidate in candidates:
@@ -240,6 +338,9 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(unreadable(source))
         return 0
     candidates, read, ever_red = never_green(verdicts)
+    # THE REGRESSION QUESTION FIRST. An empty "never once passed" reads as health, and it is empty
+    # whenever every test has passed at some point - which is most of the time.
+    sys.stdout.write(render_still_red(still_red(verdicts), read, last_green(verdicts)))
     sys.stdout.write(render(candidates, read, ever_red))
     # NEVER A FAILING EXIT. A list of candidates is a question for a person, not a verdict about the
     # tree - failing a sweep because a test has been red for a while would turn this into one more

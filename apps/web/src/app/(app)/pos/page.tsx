@@ -1635,6 +1635,14 @@ export default function PosPage() {
     retry: false,
     staleTime: 30_000,
   });
+  // THE ALTERNATIVES PANEL READS A LIST THE PAYLOAD MAY NOT CARRY. `altQuery.data.items` was read
+  // straight in the render at five sites, and `altQuery.data?.items.map` at a sixth: a 200 whose body
+  // has no `items` threw at the first and took the till with it - the class that blanked two screens
+  // on 2026-12-19. The list, the basis and the payload are bound once here, so the panel's three
+  // states (waiting, none, list) read a value that exists rather than the response's promise.
+  const alternatives = altQuery.data ?? null;
+  const alternativeItems = alternatives?.items ?? [];
+  const alternativeBasis = alternatives?.basis ?? null;
   const clientTotalCents = sumCents(totalsCents);
   const clientTotal = amountOf(clientTotalCents);
   // P2-M5 (C3) — loyalty redemption: 10 pts = 1 currency unit, capped by the
@@ -4334,15 +4342,15 @@ export default function PosPage() {
                     each true, the sequence a contradiction. The header now states the fact (what the list
                     holds), the caution appears with the list it applies to, and the empty sentence says
                     "none" once and stops. */}
-                    {altQuery.data && altQuery.data.items.length > 0 && (
+                    {alternatives && alternativeItems.length > 0 && (
                       <p className="px-2 pb-1 text-xs text-ink-muted">
                         {t('pos.alternatives_caution')}
-                        {altQuery.data.basis === 'scientific_name'
+                        {alternativeBasis === 'scientific_name'
                           ? ` ${t('pos.alternatives_basis_by_name')}`
                           : ''}
                       </p>
                     )}
-                    {!altQuery.data && !altQuery.isError && !altQuery.isPending && (
+                    {!alternatives && !altQuery.isError && !altQuery.isPending && (
                       <p className="p-2 text-xs text-ink-muted" data-pos-alternatives-waiting="">
                         {t('pos.alternatives_loading')}
                       </p>
@@ -4355,8 +4363,8 @@ export default function PosPage() {
                     pharmacist to the shelf; a sheet with three wrong options sends them somewhere
                     worse. The link lives in the catalogue, and the options come back when the data
                     is real. */}
-                    {altQuery.data &&
-                      (altQuery.data.items.length === 0 || altQuery.data.basis === 'none') && (
+                    {alternatives &&
+                      (alternativeItems.length === 0 || alternativeBasis === 'none') && (
                         // A DEAD END IS NOT AN EMPTY LIST. The chip says «بدائل متاحة» and this panel
                         // answered "there are none", with nothing to press and one way out - so the
                         // cashier was told to choose an alternative and given nothing to choose, while
@@ -4366,9 +4374,9 @@ export default function PosPage() {
                         // place to make it.
                         <div data-pos-alternatives-empty="" className="p-2">
                           <p className="text-xs text-ink-muted">
-                            {altQuery.data.basis === 'none'
+                            {alternativeBasis === 'none'
                               ? t('pos.alternatives_basis_none')
-                              : altQuery.data.basis === 'scientific_name'
+                              : alternativeBasis === 'scientific_name'
                                 ? t('pos.alternatives_empty_by_name')
                                 : t('pos.alternatives_empty')}
                           </p>
@@ -4484,8 +4492,8 @@ export default function PosPage() {
                           )}
                         </div>
                       )}
-                    {altQuery.data?.basis !== 'none' &&
-                      altQuery.data?.items.map((alt) => (
+                    {alternativeBasis !== 'none' &&
+                      alternativeItems.map((alt) => (
                         <div
                           key={alt.medication_id}
                           data-alternative={alt.medication_id}
@@ -4559,9 +4567,9 @@ export default function PosPage() {
                   {/* The rule for substituting is the one line on this sheet that must
                   never be the thing that falls behind a bar, so it is outside the
                   scrolling list: the candidates scroll, the note does not. */}
-                  {altQuery.data && altQuery.data.items.length > 0 && (
+                  {alternatives && alternativeItems.length > 0 && (
                     <p className="shrink-0 border-t border-[var(--border)] px-3 py-2 text-xs text-ink-muted">
-                      {altQuery.data.note}
+                      {alternatives.note}
                     </p>
                   )}
                 </div>
@@ -7420,6 +7428,10 @@ function PrescriptionPickerModal({
     queryFn: () => getPrescription(openId as string),
     enabled: !!openId,
   });
+  // THE LINES OF THE PAPER, BOUND ONCE. The render read `detailQuery.data.items.map` behind a guard
+  // on the payload alone, so a 200 carrying no `items` threw inside the picker. One binding, read by
+  // the list: a paper with no lines draws no rows rather than a crashed sheet.
+  const detailItems = detailQuery.data?.items ?? [];
 
   return (
     <Modal
@@ -7478,7 +7490,7 @@ function PrescriptionPickerModal({
             </div>
           ) : (
             <div className="space-y-2">
-              {detailQuery.data.items.map((item) => {
+              {detailItems.map((item) => {
                 const matches = item.medication_id === medicationId;
                 const remaining = Number(item.remaining_qty_smallest);
                 const selectable = matches && remaining > 0;

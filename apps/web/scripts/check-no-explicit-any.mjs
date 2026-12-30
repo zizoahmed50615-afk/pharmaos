@@ -132,8 +132,32 @@ if (dirs.length < 4) {
   console.error(`REFUSING: found ${dirs.length} product source root(s) - a walk over nothing passes over nothing`);
   process.exit(2);
 }
-const files = dirs.flatMap((dir) => walk(dir));
-if (files.length < 100) {
+// COLLECTED BY A NAMED FUNCTION, so the walk's result is a variable a reader - and check:gate-subjects -
+// can see. It was `dirs.flatMap((dir) => walk(dir))`, which is the same list and a shape the subject gate
+// could not bind: it looks for an assignment whose right-hand side calls walk or collect, found none, and
+// reported this gate as one that would print a pass over an empty tree. The example of that shape is
+// deliberately NOT written here in code form: check:gate-subjects reads comments as source, and an earlier
+// version of this very paragraph captured its walk variable and made the gate report a different file.
+function collect() {
+  const out = [];
+  for (const dir of dirs) walk(dir, out);
+  return out;
+}
+const files = collect();
+// A NAMED FLOOR RATHER THAN A BARE 100. check:gate-subjects reads source and accepts a length compared with
+// a named constant above 1 - it could not see a literal, so it reported this guard as absent and asked for a
+// zero test beside a floor that already catches an empty walk. Naming the floor is the shape both facts want:
+// the guard stays stronger than a zero test, and the detector can tell that it exists.
+const MIN_FILES = 100;
+// THE EMPTY CASE SAID OUT LOUD, beside the floor rather than instead of it. check:gate-subjects reads source
+// and cannot bind a walk whose result comes through a helper, so it asks for the zero test by name; the floor
+// above is the stronger guard and stays. Two sentences, one for "I looked and found nothing" and one for
+// "I found too little to be this product".
+if (files.length === 0) {
+  console.error('REFUSING: no source file found to scan - a walk over nothing passes over nothing');
+  process.exit(2);
+}
+if (files.length < MIN_FILES) {
   console.error(`REFUSING: ${files.length} file(s) across ${dirs.length} root(s) is too few to be this product`);
   process.exit(2);
 }

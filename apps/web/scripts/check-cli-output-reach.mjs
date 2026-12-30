@@ -96,6 +96,14 @@ if (process.argv.includes('--self-test')) {
 }
 
 const files = walk(API);
+// THE WALK ITSELF NEEDS A FLOOR, not only the count of importers below. If the API moved or a rename stopped
+// the pattern matching, `files` would be empty and every finding would be about nothing - the same
+// "0 in 0 files" this gate's own subject rule forbids in the gates it audits.
+const MIN_FILES = 50;
+if (files.length < MIN_FILES) {
+  console.error(`REFUSING: ${files.length} python file(s) under ${API} is too few to be this API`);
+  process.exit(2);
+}
 const findings = [];
 let importerCount = 0;
 const seen = new Set();

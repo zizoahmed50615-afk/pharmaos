@@ -124,6 +124,14 @@
    "open": "[data-periods-reopen]",
    "why": "the reopen of a signed month: a reason field and a confirm that stays disabled under five characters. It is the only way a closed month becomes writable again, so the control that does it is measured rather than described",
    "panel": "إعادة فتح شهر موقَّع"
+  },
+  {
+   "name": "privacy/erase",
+   "page": "privacy",
+   "open": "[data-privacy-erase-button]",
+   "state": "router=1&id=cus-harness-0007&tab=erasure&click=%23privacy-confirm-box",
+   "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens - and its trigger is disabled until the pharmacist ticks that they read what survives, so the state ticks the box first and then presses the button.",
+   "panel": "هل تمسح هوية"
   }
  ]
 }

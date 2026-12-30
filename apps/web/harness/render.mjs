@@ -163,6 +163,11 @@ if (STATE_DEF) {
     // cannot tell a state that abstains from one that has nothing to judge, and the only way past it
     // would be to give the erased person a name back - which is the defect.
     'nameless',
+    // A DIALOG THE STATE OPENS BY CLICKING ITS TRIGGER. entry.tsx has read `dialog=` since the dialog-reach
+    // gate was written, and no state could reach it, so a dialog could be declared in dialogs.json and
+    // photographed by nobody. Same class as the nameless arm: a selector that cannot travel is a state that
+    // cannot be reached.
+    'dialog',
   ]) {
     const value = STATE_DEF[key];
     if (value === undefined) continue;
@@ -1282,9 +1287,19 @@ async function captureViaCdp(size, url, png, label) {
   // marks the body when the step has run; the assertion used to run first, so a click-driven state
   // was judged on the pre-click page and the click landed after the verdict. Proved: a selector that
   // matches nothing still wrote a frame.
-  if (process.env.HARNESS_CLICK) {
+  // THE DIALOG IS A STEP TOO. `dialog=` is driven by the same 1600ms handshake as `click=`, and this
+  // wait only knew about the click - so a state that opened a dialog was asserted on the page BEFORE
+  // the dialog opened and reported "no panel" for a panel that arrived a second later. The wait now
+  // covers both, and a step that reports failure (`|0`) is refused with its own reason rather than
+  // photographed.
+  const STEP = process.env.HARNESS_CLICK
+    ? `click=${process.env.HARNESS_CLICK}`
+    : process.env.HARNESS_DIALOG
+      ? `dialog=${process.env.HARNESS_DIALOG}`
+      : null;
+  if (STEP) {
     let done = null;
-    for (let attempt = 0; attempt < 40 && !done; attempt += 1) {
+    for (let attempt = 0; attempt < 60 && !done; attempt += 1) {
       const probe = await tSend('Runtime.evaluate', {
         expression: "document.body.getAttribute('data-open-done')",
         returnByValue: true,
@@ -1294,7 +1309,12 @@ async function captureViaCdp(size, url, png, label) {
     }
     if (!done) {
       throw new Error(
-        `the click never ran at ${label}: HARNESS_CLICK=${process.env.HARNESS_CLICK} was never marked done - the page did not finish its own step, so there is nothing to photograph`,
+        `the step never ran at ${label}: ${STEP} was never marked done - the page did not finish its own step, so there is nothing to photograph`,
+      );
+    }
+    if (String(done).endsWith('|0')) {
+      throw new Error(
+        `the step failed at ${label}: ${STEP} reported ${done} - the control it names was missing or refused, so the frame would have been the resting screen wearing the state's name`,
       );
     }
   }
@@ -2502,7 +2522,7 @@ for (const theme of THEMES) {
     // pack is asked for, the frame and its sidecar are written to the same directory.
     const FRAME_DIR = PACK_DIR || RUN_DIR;
     const png = `${FRAME_DIR}/${process.env.HARNESS_STATE ? process.env.HARNESS_STATE + '-' : ''}${PAGE}${routerFlag ? '-router' : ''}${route ? '-' + route.replace(/\//g, '_') : ''}${process.env.HARNESS_CART ? (process.env.HARNESS_CART === '1' ? '-cart' : '-cart-' + process.env.HARNESS_CART) : ''}${process.env.HARNESS_ROLE ? '-' + process.env.HARNESS_ROLE : ''}${process.env.HARNESS_OPEN ? '-' + process.env.HARNESS_OPEN : ''}${process.env.HARNESS_QUERY ? '-' + process.env.HARNESS_QUERY : ''}${process.env.HARNESS_DRAWER ? '-' + process.env.HARNESS_DRAWER : ''}${process.env.HARNESS_RANGE ? '-range' + process.env.HARNESS_RANGE : ''}${process.env.HARNESS_DIR ? '-' + process.env.HARNESS_DIR : ''}${process.env.HARNESS_NOTIFICATIONS ? '-notifications-' + process.env.HARNESS_NOTIFICATIONS : ''}${SCROLL ? (SCROLL.startsWith('to:') ? '-scroll-to' : '-scroll' + SCROLL) : ''}${forcedTag}-${name}-${theme}.png`;
-    const url = `file://${OUT}/page.html?theme=${theme}&page=${PAGE}${routerFlag ? '&router=1' : ''}${route ? `&route=${encodeURIComponent(route)}` : ''}${process.env.HARNESS_ID ? `&id=${encodeURIComponent(process.env.HARNESS_ID)}` : ''}${process.env.HARNESS_OPEN ? `&open=${process.env.HARNESS_OPEN}` : ''}${process.env.HARNESS_QUERY ? `&query=${encodeURIComponent(process.env.HARNESS_QUERY)}` : ''}${process.env.HARNESS_NOTIFICATIONS ? `&notifications=${encodeURIComponent(process.env.HARNESS_NOTIFICATIONS)}` : ''}${SCROLL ? `&scroll=${encodeURIComponent(SCROLL)}` : ''}${process.env.HARNESS_ROLE ? `&role=${process.env.HARNESS_ROLE}` : ''}${process.env.HARNESS_CART ? `&cart=${process.env.HARNESS_CART}` : ''}${STOCK ? `&stock=${STOCK}` : ''}${process.env.HARNESS_DRAWER ? `&drawer=${process.env.HARNESS_DRAWER}` : ''}${process.env.HARNESS_TAB ? `&tab=${process.env.HARNESS_TAB}` : ''}${process.env.HARNESS_NAMELESS ? `&nameless=${encodeURIComponent(process.env.HARNESS_NAMELESS)}` : ''}${process.env.HARNESS_RANGE ? `&range=${encodeURIComponent(process.env.HARNESS_RANGE)}` : ''}${process.env.HARNESS_DIR ? `&dir=${process.env.HARNESS_DIR}` : ''}${process.env.HARNESS_POPOVER ? `&popover=${process.env.HARNESS_POPOVER}` : ''}${process.env.HARNESS_CLICK ? `&click=${encodeURIComponent(process.env.HARNESS_CLICK)}` : ''}${process.env.HARNESS_ERROR ? `&fail=${encodeURIComponent(process.env.HARNESS_ERROR)}` : ''}${process.env.HARNESS_BUSY ? `&busy=${encodeURIComponent(process.env.HARNESS_BUSY)}&busy_after=${encodeURIComponent(process.env.HARNESS_BUSY_AFTER ?? '2')}` : ''}${process.env.HARNESS_PLANT ? `&fail=${encodeURIComponent(process.env.HARNESS_PLANTPATH ?? process.env.HARNESS_PLANT)}&plant=${encodeURIComponent(process.env.HARNESS_PLANT)}` : ''}${process.env.HARNESS_HANG ? `&hang=${encodeURIComponent(process.env.HARNESS_HANG)}` : ''}${process.env.HARNESS_DDI ? `&ddi=${encodeURIComponent(process.env.HARNESS_DDI)}` : ''}${process.env.HARNESS_DDIDELAY ? `&ddiDelay=${process.env.HARNESS_DDIDELAY}` : ''}${process.env.HARNESS_FIXTURE ? `&fixture=${process.env.HARNESS_FIXTURE}` : ''}${process.env.HARNESS_ARITH ? `&arith=${process.env.HARNESS_ARITH}` : ''}${process.env.HARNESS_PARKED ? `&parked=${encodeURIComponent(process.env.HARNESS_PARKED)}` : ''}${process.env.HARNESS_RETURNS ? `&returns=${encodeURIComponent(process.env.HARNESS_RETURNS)}` : ''}`;
+    const url = `file://${OUT}/page.html?theme=${theme}&page=${PAGE}${routerFlag ? '&router=1' : ''}${route ? `&route=${encodeURIComponent(route)}` : ''}${process.env.HARNESS_ID ? `&id=${encodeURIComponent(process.env.HARNESS_ID)}` : ''}${process.env.HARNESS_OPEN ? `&open=${process.env.HARNESS_OPEN}` : ''}${process.env.HARNESS_QUERY ? `&query=${encodeURIComponent(process.env.HARNESS_QUERY)}` : ''}${process.env.HARNESS_NOTIFICATIONS ? `&notifications=${encodeURIComponent(process.env.HARNESS_NOTIFICATIONS)}` : ''}${SCROLL ? `&scroll=${encodeURIComponent(SCROLL)}` : ''}${process.env.HARNESS_ROLE ? `&role=${process.env.HARNESS_ROLE}` : ''}${process.env.HARNESS_CART ? `&cart=${process.env.HARNESS_CART}` : ''}${STOCK ? `&stock=${STOCK}` : ''}${process.env.HARNESS_DRAWER ? `&drawer=${process.env.HARNESS_DRAWER}` : ''}${process.env.HARNESS_TAB ? `&tab=${process.env.HARNESS_TAB}` : ''}${process.env.HARNESS_NAMELESS ? `&nameless=${encodeURIComponent(process.env.HARNESS_NAMELESS)}` : ''}${process.env.HARNESS_DIALOG ? `&dialog=${encodeURIComponent(process.env.HARNESS_DIALOG)}` : ''}${process.env.HARNESS_RANGE ? `&range=${encodeURIComponent(process.env.HARNESS_RANGE)}` : ''}${process.env.HARNESS_DIR ? `&dir=${process.env.HARNESS_DIR}` : ''}${process.env.HARNESS_POPOVER ? `&popover=${process.env.HARNESS_POPOVER}` : ''}${process.env.HARNESS_CLICK ? `&click=${encodeURIComponent(process.env.HARNESS_CLICK)}` : ''}${process.env.HARNESS_ERROR ? `&fail=${encodeURIComponent(process.env.HARNESS_ERROR)}` : ''}${process.env.HARNESS_BUSY ? `&busy=${encodeURIComponent(process.env.HARNESS_BUSY)}&busy_after=${encodeURIComponent(process.env.HARNESS_BUSY_AFTER ?? '2')}` : ''}${process.env.HARNESS_PLANT ? `&fail=${encodeURIComponent(process.env.HARNESS_PLANTPATH ?? process.env.HARNESS_PLANT)}&plant=${encodeURIComponent(process.env.HARNESS_PLANT)}` : ''}${process.env.HARNESS_HANG ? `&hang=${encodeURIComponent(process.env.HARNESS_HANG)}` : ''}${process.env.HARNESS_DDI ? `&ddi=${encodeURIComponent(process.env.HARNESS_DDI)}` : ''}${process.env.HARNESS_DDIDELAY ? `&ddiDelay=${process.env.HARNESS_DDIDELAY}` : ''}${process.env.HARNESS_FIXTURE ? `&fixture=${process.env.HARNESS_FIXTURE}` : ''}${process.env.HARNESS_ARITH ? `&arith=${process.env.HARNESS_ARITH}` : ''}${process.env.HARNESS_PARKED ? `&parked=${encodeURIComponent(process.env.HARNESS_PARKED)}` : ''}${process.env.HARNESS_RETURNS ? `&returns=${encodeURIComponent(process.env.HARNESS_RETURNS)}` : ''}`;
     await captureViaCdp(size, url, png, `${name}/${theme}`);
     stamp(`capture done  ${name}/${theme}`);
     shots.push(png);

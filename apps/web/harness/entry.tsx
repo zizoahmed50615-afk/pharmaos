@@ -4781,12 +4781,22 @@ if (params.get('dialog')) {
               .filter((el) => visible(el) && (el.textContent ?? '').trim() === one.slice(5))
               .find((el) => usable(el as HTMLElement))
           : root.querySelector(one);
+      // A TRIGGER THAT IS THERE BUT DISABLED IS NOT A TRIGGER YET. The previous step may be what
+      // enables it - the privacy erasure dialog's button stays disabled until the pharmacist ticks
+      // that they read what survives - and returning it on the first poll reported "the trigger is
+      // disabled" for a two-step row that only needed the second step to wait. The disabled match is
+      // remembered, not returned: if nothing usable appears within the same window, the caller still
+      // reports the honest "disabled" verdict, which is the case this must not paper over.
+      let sawDisabled: Element | null = null;
       for (let attempt = 0; attempt < 40; attempt += 1) {
         const found = match(topPanel() ?? document) ?? match(document);
-        if (found) return found;
+        if (found) {
+          if (usable(found as HTMLElement)) return found;
+          sawDisabled = found;
+        }
         await new Promise((r) => setTimeout(r, 250));
       }
-      return null;
+      return sawDisabled;
     };
     // EVERY STEP IS WALKED, AND A STEP THAT CANNOT FIND ITS CONTROL NAMES ITSELF. No silent skip and no
     // falling through: a row that needed two steps and scored a one-step panel is the failure this shape

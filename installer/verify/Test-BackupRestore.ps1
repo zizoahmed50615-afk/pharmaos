@@ -17,8 +17,7 @@
 # product's own commands, not through psql, so the check needs no database password of its own.
 param(
     [string]$InstallRoot = "",
-    [int]$PgPort = 5433,
-    [int]$StagingPort = 55433
+    [int]$PgPort = 5433
 )
 
 $ErrorActionPreference = 'Stop'
@@ -230,10 +229,24 @@ Say "=== 4. backup restore (staging -> verify -> promote) ==="
 Invoke-Logged -Exe $pgCtl -Arguments @('-D', $PgData, '-m', 'fast', '-w', 'stop') -Tag 'pg-stop'
 $stopped = $script:LastCode
 if ($stopped -ne 0) { Say "  (pg_ctl stop exited $stopped - continuing; the restore stops it itself)" }
+# NO --staging-port. The route a pharmacist clicks does not pass one either: with no staging port the
+# service asks the OS for a free loopback port and retries until it finds one. A drill that pinned
+# 55433 was measuring a path the product does not have - and worse, 55433 sits inside Windows'
+# ephemeral range, so the drill was the fragile thing and the product was fine.
 Invoke-Logged -Exe $ApiExe -Arguments @('backup', 'restore', '--file', $backupFile, '--pgdata', $PgData,
-    '--live-port', "$PgPort", '--staging-port', "$StagingPort") -Tag 'restore'
+    '--live-port', "$PgPort") -Tag 'restore'
 $restore = $script:LastCode
 if ($null -ne $restore -and $restore -ne 0) { Fail "backup restore exited $restore" }
+# The port the restore took, read from its own log line rather than assumed: the service logs
+# "restore staging cluster will listen on 127.0.0.1:<port>" before it builds anything.
+$restoreErr = if (Test-Path -LiteralPath $script:LastErr) { Get-Content -LiteralPath $script:LastErr -Raw -Encoding UTF8 } else { '' }
+$stagingMatch = [regex]::Match([string]$restoreErr, 'restore staging cluster will listen on 127\.0\.0\.1:(\d+)')
+if ($stagingMatch.Success) {
+    Say ("  the restore took staging port " + $stagingMatch.Groups[1].Value + " from the OS, not a fixed one")
+}
+else {
+    Say "  (the restore's log did not name its staging port - the report below is still the evidence)"
+}
 Ok "the restore promoted and verified"
 
 # ---------------------------------------------------------------- 5. the data came back

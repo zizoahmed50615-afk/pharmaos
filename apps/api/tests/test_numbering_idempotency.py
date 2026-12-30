@@ -373,7 +373,7 @@ async def test_no_service_builds_a_document_number_by_hand() -> None:
 
     services = Path(__file__).resolve().parents[1] / "src" / "pharmaos_api" / "services"
     prefixes = ("INV", "RET", "PO", "RX", "TRF", "RCP", "EXP", "CM", "SP", "CXL")
-    pattern = re.compile(r'f"\s*(?:' + "|".join(prefixes) + r')-\{')
+    pattern = re.compile(r'f"\s*(?:' + "|".join(prefixes) + r")-\{")
     offenders = [
         f"{path.name}:{i}"
         for path in sorted(services.glob("*.py"))

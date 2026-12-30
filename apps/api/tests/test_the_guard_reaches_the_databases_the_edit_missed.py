@@ -1,4 +1,7 @@
-"""20261230001000 — a fix to a migration is a new migration, and this proves it reaches the old databases.
+"""20261230001000 - a fix to a migration is a new migration.
+
+This proves the new stem reaches the databases the edit could not: the ones that applied the
+edited file before it was edited, and so never received the guard.
 
 THE DEFECT THIS CLOSES. `20261230000100` was edited after it was created (99d1e6f added
 `cash_movements` to its arrays). The runner keys its ledger on the file stem, so every database that
@@ -16,7 +19,6 @@ import os
 import pathlib
 
 import psycopg2
-import pytest
 
 MIGRATION = (
     pathlib.Path(__file__).resolve().parents[3]

@@ -9,9 +9,10 @@ the family's two triggers, and four money tables carried neither:
 `expenses` had the triggers but not the privilege half (20261212000300 granted `app_user` DELETE
 on every table and only six ledgers got it revoked), so its gap was a grant.
 
-`cash_movements` is the sixth name in the migration and was never a gap: `trg_cash_movements_immutable`
-(20261209000100) has refused UPDATE and DELETE since the drawer was built. It is in this test anyway,
-because a lock nobody asserts is a lock a later migration can drop unnoticed.
+`cash_movements` is the sixth name in the migration and was never a gap:
+`trg_cash_movements_immutable` (20261209000100) has refused UPDATE and DELETE since the drawer was
+built. It is in this test anyway, because a lock nobody asserts is a lock a later migration can drop
+unnoticed.
 
 WHAT IS ASSERTED, table by table: an UPDATE of a money column raises, a DELETE raises, and the
 least-privilege application role no longer holds DELETE on any of the five. The triggers fire for

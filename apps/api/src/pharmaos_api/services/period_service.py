@@ -130,9 +130,7 @@ async def reopen_period(
     writable with nobody's name on the decision. The reason is the document for that decision.
     """
     if period.status != "closed":
-        raise ApiError(
-            ErrorCode.VALIDATION_FAILED, 409, message="That period is not closed."
-        )
+        raise ApiError(ErrorCode.VALIDATION_FAILED, 409, message="That period is not closed.")
     if len(reason.strip()) < 5:
         raise ApiError(
             ErrorCode.VALIDATION_FAILED,
@@ -164,8 +162,7 @@ async def unclosed_past_periods(
     current_start, _ = month_span(today)
     rows = (
         await session.execute(
-            text(
-                """
+            text("""
                 SELECT date_trunc('month', e.expense_date)::date AS month_start,
                        count(*) AS rows_held
                   FROM expenses e
@@ -173,8 +170,7 @@ async def unclosed_past_periods(
                    AND e.expense_date < :current
                  GROUP BY 1
                  ORDER BY 1
-                """
-            ),
+                """),
             {"b": branch_id, "current": current_start},
         )
     ).all()

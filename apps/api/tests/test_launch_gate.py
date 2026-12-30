@@ -429,9 +429,7 @@ def test_a_proof_file_that_contributed_nothing_is_red(
     assert "tests/test_silent.py" in row["detail"]
 
 
-def test_an_undated_record_is_not_measured(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_an_undated_record_is_not_measured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A green row that cannot be dated is the same defect as a red count under "red: none"."""
     _gate(monkeypatch, ["test_a"])
     evidence = tmp_path / "evidence"

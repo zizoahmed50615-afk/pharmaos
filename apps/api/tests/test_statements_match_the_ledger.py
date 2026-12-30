@@ -33,10 +33,14 @@ async def branch(db_session: AsyncSession) -> Branch:
 @pytest.fixture
 async def actor(db_session: AsyncSession, seeded_user: dict) -> User:
     return (
-        await db_session.execute(
-            text("SELECT * FROM users WHERE username = :u"), {"u": seeded_user["username"]}
+        (
+            await db_session.execute(
+                text("SELECT * FROM users WHERE username = :u"), {"u": seeded_user["username"]}
+            )
         )
-    ).mappings().one()  # type: ignore[return-value]
+        .mappings()
+        .one()
+    )  # type: ignore[return-value]
 
 
 async def test_the_supplier_statement_matches_the_ledger_to_the_piastre(
@@ -125,7 +129,14 @@ async def test_the_customer_statement_matches_the_ledger_to_the_piastre(
                 " (branch_id, customer_id, entry_type, amount, method, business_day, note)"
                 " VALUES (:b, :c, :t, :a, :m, :d, 'كشف')"
             ),
-            {"b": branch.id, "c": customer.id, "t": entry_type, "a": amount, "m": method, "d": today},
+            {
+                "b": branch.id,
+                "c": customer.id,
+                "t": entry_type,
+                "a": amount,
+                "m": method,
+                "d": today,
+            },
         )
     await db_session.commit()
 

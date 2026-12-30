@@ -91,7 +91,7 @@ async def test_a_closed_period_refuses_a_new_expense(
     assert "reverse the row" in refused.value.message
 
     # The open period takes it, and that is the way out the refusal names.
-    open_day = (period_service.month_span(today)[1] + dt.timedelta(days=1))
+    open_day = period_service.month_span(today)[1] + dt.timedelta(days=1)
     accepted = await _expense(
         db_session, owner=owner, branch=branch, category=category, day=open_day
     )
@@ -103,9 +103,7 @@ async def test_a_reversal_is_the_only_row_a_closed_month_accepts(
     db_session: AsyncSession, owner: User, branch: Branch, category
 ) -> None:
     today = pharmacy_today()
-    original = await _expense(
-        db_session, owner=owner, branch=branch, category=category, day=today
-    )
+    original = await _expense(db_session, owner=owner, branch=branch, category=category, day=today)
     await db_session.commit()
 
     await period_service.close_period(db_session, actor=owner, branch_id=branch.id, day=today)
@@ -140,9 +138,7 @@ async def test_a_month_nobody_closed_is_reported_unclosed(
     """
     today = pharmacy_today()
     last_month_end = today.replace(day=1) - dt.timedelta(days=1)
-    await _expense(
-        db_session, owner=owner, branch=branch, category=category, day=last_month_end
-    )
+    await _expense(db_session, owner=owner, branch=branch, category=category, day=last_month_end)
     await db_session.commit()
 
     unclosed = await period_service.unclosed_past_periods(
@@ -162,9 +158,7 @@ async def test_a_month_nobody_closed_is_reported_unclosed(
         db_session, actor=owner, branch_id=branch.id, day=last_month_end
     )
     await db_session.commit()
-    after = await period_service.unclosed_past_periods(
-        db_session, branch_id=branch.id, today=today
-    )
+    after = await period_service.unclosed_past_periods(db_session, branch_id=branch.id, today=today)
     assert last_month_end.replace(day=1) not in [r["period_start"] for r in after]
 
 
@@ -199,9 +193,7 @@ async def test_a_closed_month_cannot_be_reopened_without_a_reason(
     await db_session.commit()
 
     with pytest.raises(ApiError) as refused:
-        await period_service.reopen_period(
-            db_session, actor=owner, period=period, reason="  "
-        )
+        await period_service.reopen_period(db_session, actor=owner, period=period, reason="  ")
     assert "reason" in refused.value.message
 
     reopened = await period_service.reopen_period(

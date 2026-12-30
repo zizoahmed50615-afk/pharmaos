@@ -433,9 +433,7 @@ async def list_periods(
         session, branch_id=branch_id, today=today
     ):
         start = row["period_start"]
-        if isinstance(start, dt.date) and not any(
-            p["period_start"] == start for p in unclosed
-        ):
+        if isinstance(start, dt.date) and not any(p["period_start"] == start for p in unclosed):
             unclosed.append(
                 {
                     "period_id": None,
@@ -526,7 +524,9 @@ async def reopen_period(
     )
     await session.flush()
     reading = await _month_reading(
-        session, branch_id=period.branch_id, year=period.period_start.year,
+        session,
+        branch_id=period.branch_id,
+        year=period.period_start.year,
         month=period.period_start.month,
     )
     return success_envelope(
@@ -538,4 +538,3 @@ async def reopen_period(
             "closed_by": period.closed_by,
         }
     )
-

@@ -1,0 +1,77 @@
+# The vendor's licence tool, ON WINDOWS, executed.
+#
+# WHY THIS WORKFLOW EXISTS AT ALL. `tools/license-cli` is the tool the vendor runs to issue a
+# customer's licence, and Windows is the only platform it is ever run on. Until this file, no
+# Windows arm of its tests had ever executed: the suite's Windows job lives in suite-windows.yml,
+# which runs the whole 1,679-test suite on the maintainer's self-hosted machine, is dispatched by
+# hand, and is STOPPED BY HIS ORDER until 26 January. So the one platform that matters had no gate
+# of its own, and the permission check inside the CLI refused every private key on Windows for a
+# week while every test that could run was green.
+#
+# `runs-on: windows-latest` IS WRITTEN OUT ON PURPOSE. DO NOT "IMPROVE" IT INTO A VARIABLE.
+# suite-windows.yml reads `vars.PHARMAOS_RUNNER_LABELS` and falls back to windows-latest; the moment
+# that variable names the self-hosted labels, a job in this file that shared the indirection would
+# queue on the machine the owner has told us to leave alone. A hosted runner is a fresh VM, the
+# repository is public so the minutes cost nothing, and nothing here needs hardware, a database or
+# the pharmacy's build artefacts. This job must be unable to reach his machine even by accident.
+#
+# The tests it runs are tests/test_private_key_windows_live.py: they read a REAL descriptor that
+# Windows produced, mint a key, sign a licence with it and verify the signature. On any other
+# platform they skip, which is why a green Linux run proves nothing about this file.
+
+name: License CLI on Windows
+
+on:
+  push:
+    paths:
+      - 'tools/license-cli/**'
+      - '.github/workflows/license-cli-windows.yml'
+  pull_request:
+    paths:
+      - 'tools/license-cli/**'
+      - '.github/workflows/license-cli-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: license-cli-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: license-cli — the vendor's own tool on the platform it ships to
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/license-cli
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the tool and its test dependencies
+        run: python -m pip install --disable-pip-version-check -e ".[dev]"
+
+      - name: The Windows arm, executed
+        run: python -m pytest -q tests
+
+      - name: The launch act, in the log: init, issue, verify
+        shell: pwsh
+        env:
+          PHARMAOS_LICENSE_PASSPHRASE: windows-ci-passphrase
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP 'launch-act\vendor.key'
+          $ledger = Join-Path $env:RUNNER_TEMP 'launch-act\ledger.jsonl'
+          python -m pharmaos_license_cli --key-file $key --ledger $ledger init
+          python -m pharmaos_license_cli --key-file $key --ledger $ledger issue `
+            --customer 'صيدلية الاختبار' --hwid 'PHAR-A1B2-C3D4-E5F6-7890' --preset annual `
+            --out (Join-Path $env:RUNNER_TEMP 'launch-act\customer.license')
+          python -m pharmaos_license_cli --key-file $key --ledger $ledger verify `
+            --file (Join-Path $env:RUNNER_TEMP 'launch-act\customer.license')
+          Write-Host 'what the key file ACL actually is on this machine:'
+          (Get-Acl -LiteralPath $key).Sddl

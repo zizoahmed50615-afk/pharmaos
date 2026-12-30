@@ -240,6 +240,23 @@ def _windows_acl_sddl(path: Path) -> str:
     return done.stdout.strip()
 
 
+def _dacl_is_absent(sddl: str) -> bool:
+    """True when this descriptor has no DACL at all, or a NULL one.
+
+    AN ABSENT DACL IS NOT AN EMPTY ONE. `D:` with nothing after it, and `D:NO_ACCESS_CONTROL`, both
+    mean the object is protected by NO access control: every account that can reach the path can
+    read it. A parser that only looks for broad ALLOW aces finds none in either and would accept
+    the file, which is the same fail-open as the localised-name comparison, arriving from the other
+    direction.
+    """
+    dacl = _dacl_part(sddl)
+    if not dacl.strip():
+        return True
+    if dacl.strip().upper().startswith("NO_ACCESS_CONTROL"):
+        return True
+    return not re.search(r"\([^)]*\)", dacl)
+
+
 def _is_windows() -> bool:
     """Which permission model applies. A function, so a test can ask for the Windows branch
     without patching os.name - patching that makes pathlib refuse to build a PosixPath.
@@ -256,15 +273,25 @@ def _require_private(path: Path) -> None:
                 f"{path} is readable by group or others (mode {mode:03o}); a private key must be 0600"
             )
         return
-    broad = _broad_aces_in(_windows_acl_sddl(path))
+    sddl = _windows_acl_sddl(path)
+    broad = _broad_aces_in(sddl)
     if broad:
         named = ", ".join(f"{_WINDOWS_BROAD_SIDS[sid]} ({sid})" for sid in broad)
         raise keys_mod.KeyFileError(
             f"{path} is readable by {named}; a private key must be readable by its owner only "
-            "(checked by SID, which is what NTFS has instead of a mode)"
+            "(checked by SID, which is what NTFS has instead of a mode). To fix it on this "
+            f'machine: icacls "{path}" /inheritance:r /grant:r "%USERNAME%:F"'
         )
+    if _dacl_is_absent(sddl):
+        raise keys_mod.KeyFileError(
+            f"{path} carries no DACL ({sddl!r}), which leaves it readable by every account that "
+            "can reach it; a private key must be readable by its owner only"
+        )
+    # WHAT WAS LOOKED AT, not merely that it passed: a green run that names the descriptor it read
+    # is the difference between a check that ran and a check that abstained.
     print(
-        f"private key permissions: {path} readable by its owner, SYSTEM and Administrators only"
+        f"private key permissions: {path} readable by its owner, SYSTEM and Administrators only "
+        f"(DACL: {_dacl_part(sddl).strip()})"
     )
 
 
@@ -330,6 +357,17 @@ def cmd_init(args: argparse.Namespace) -> int:
         private_key = Ed25519PrivateKey.from_private_bytes(seed)
         print()
         print("Issuer keypair generated.")
+    # THE KEY IT JUST WROTE IS CHECKED BY THE SAME RULE `issue` WILL APPLY. On Windows the write used
+    # to leave whatever DACL the folder handed it, so `init` could succeed and the very next
+    # `issue` refuse the key it had just created - and before the ACL read existed, the reverse: a
+    # key anyone could read was accepted silently. Checking here turns both into one failure at the
+    # moment of writing, and it is the read side of the pair whose write side is
+    # keys.protect_private_file.
+    try:
+        _require_private(key_path)
+    except keys_mod.KeyFileError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(f"  kid:       {kid}")
     print(f"  key file:  {key_path}  (passphrase-encrypted, NEVER commit)")
     print()
@@ -629,9 +667,10 @@ def cmd_import(args: argparse.Namespace) -> int:
         return 1
     dst.write_bytes(Path(args.file).read_bytes())
     try:
-        dst.chmod(0o600)
-    except OSError:
-        pass
+        keys_mod.protect_private_file(dst)
+    except keys_mod.KeyFileError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(f"imported key file to {dst}")
     return 0
 

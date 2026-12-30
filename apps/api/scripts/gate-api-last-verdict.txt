@@ -1,9 +1,9 @@
-a1af36a5f77c571b05f2a79e6b75584824781c6f
+1ca5f3b81bc43052db9f2cfa05f15c4c8f4f05f3
 verdict: red
 red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cash_reversal_of_a_closed_month_needs_a_drawer_that_is_open_now), 116 (FAILED tests/test_lint_ratchet.py::test_the_gate_passes_on_this_tree), 207 (FAILED tests/test_suite_manifest_matches_the_tree.py::test_the_manifest_lists_exactly_the_suite)
 skipped: 15
 
-# Written 2026-12-30T14:04:46.835010+00:00 by the run that completed the sweep on this commit: 229 green, 3 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T14:09:07.818370+00:00 by the run that completed the sweep on this commit: 229 green, 3 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question

@@ -17,6 +17,15 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 FAST=0; [ "${1:-}" = "--fast" ] && FAST=1
 PY=${PY:-python3}
+# THE 3.12 ENVIRONMENT: apps/api/.venv, created by `uv run --python 3.12` in apps/api, is a real 3.12 with the
+# API's dependencies and pytest in it. `uv run` alone gives a bare interpreter with no packages (and refuses to
+# install into it: "externally-managed-environment"), which is a venv, not an environment.
+PY312="$ROOT/apps/api/.venv/bin/python"; [ -x "$PY312" ] || PY312=""
+# ON PATH, NOT ONLY AS A VARIABLE: the gates that shell out to `python3` (check:duplicate-definitions,
+# check:test-isolation) take the first python3 they find, and on this host that is a 3.10 that cannot parse the
+# tree - which reads as "cannot tell - 1 path(s) could not be read or parsed", a red that is the host.
+[ -n "$PY312" ] && PATH="$(dirname "$PY312"):$PATH" && export PATH
+UV=""; [ -n "$PY312" ] && UV="$PY312"
 fail=0; ran=0; skipped=()
 run() { # run <label> <dir> <command...>
   local label=$1 dir=$2; shift 2
@@ -44,18 +53,21 @@ if [ "$FAST" = 0 ]; then
 else note "JS web suite (--fast)"; fi
 
 # ---- job: Python lint ratchet (ruff), the manifest, black, the database-free tests
+# THE 3.12 ENVIRONMENT HAS NO PACKAGES UNTIL THEY ARE PUT THERE. `uv run --python 3.12` creates an empty venv,
+# so pytest and pyyaml are installed once here rather than reported as a failing gate that never ran.
+
 run "ruff ratchet"         . "$PY" tools/lint-rules/check_ruff.py --ratchet tools/lint-rules/ruff.ratchet.json
 run "black --check"        apps/api "$PY" -m black --check src tests
 # tomllib arrived in 3.11, so four of these cannot even import on a 3.10 host; run them under 3.12 when uv is
 # here, because a test that cannot import is UNMEASURED and must not be counted as either colour.
-run "pytest tools/tests"   . $UV "$PY" -m pytest -q tools/tests/
+run "pytest tools/tests"   . ${UV:-$PY} -m pytest -q tools/tests/
 # THE API-SIDE GATES NEED AN INTERPRETER THAT CAN PARSE THE TREE. On 30 Dec 2026 `check:duplicate-definitions`
 # refused on a laptop with "apps/api/src/pharmaos_api/utils_async.py: cannot parse: invalid syntax (line 16)" -
 # Python 3.10 against source that needs 3.12 - and a refusal is not a pass. `uv run --python 3.12` is used when
 # uv is present, so the gate measures the tree rather than the host.
-UV=""; command -v uv >/dev/null 2>&1 && UV="uv run --python 3.12 --quiet"
-run "duplicate definitions" apps/api $UV npm run -s check:duplicate-definitions
-run "test isolation"       apps/api $UV npm run -s check:test-isolation
+
+run "duplicate definitions" apps/api npm run -s check:duplicate-definitions
+run "test isolation"       apps/api npm run -s check:test-isolation
 
 # ---- job: the API's typing ratchet (needs an interpreter with the API importable)
 # the step's real command is `node tools/design-rules/check-api-types.mjs`, with mypy 2.2.0 pinned and the API

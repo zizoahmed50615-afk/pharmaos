@@ -331,7 +331,11 @@ function PrivacyScreens() {
                 <li
                   key={person.id}
                   data-privacy-search-hit=""
-                  className="flex items-center justify-between gap-3 py-2"
+                  /* THE ACTION SITS WITH THE PERSON IT ACTS ON. Across the card's full width the name
+                     sat at the right edge and «اختيار» at the left, a thousand pixels apart, so the row
+                     read as a button belonging to nothing - the stretched-phone-layout defect again, on
+                     the one list nobody had photographed. */
+                  className="flex flex-wrap items-center gap-3 py-2"
                 >
                   <span className="text-sm text-ink">
                     {person.name}

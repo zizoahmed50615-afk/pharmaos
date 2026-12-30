@@ -41,7 +41,7 @@ export function RequirePermission({
       <p className="text-lg font-semibold text-ink">{t('errors.E-AUTH-002')}</p>
       <p className="text-sm text-ink-muted">{t('require_permission.hint')}</p>
       <p className="text-sm text-ink-muted">
-        {t('require_permission.required')}{' '}
+        {list.length > 1 ? t('require_permission.required_any') : t('require_permission.required')}{' '}
         <span dir="ltr" className="font-mono text-ink">
           {list.join(' · ')}
         </span>

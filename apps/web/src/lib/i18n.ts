@@ -440,6 +440,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-AUTH-002': 'ليست لديك صلاحية لهذا الإجراء',
     'require_permission.hint': 'لعرض هذه الشاشة صلاحية إضافية. تواصل مع مالك النظام.',
     'require_permission.required': 'الصلاحية المطلوبة:',
+    'require_permission.required_any': 'تكفي إحدى هذه الصلاحيات:',
     'errors.E-AUTH-003': 'تم قفل الحساب مؤقتاً بعد محاولات متكررة. حاول بعد 15 دقيقة',
     'errors.E-AUTH-004': 'فشل التحقق الأمني. أعد تحميل الصفحة',
     'errors.E-AUTH-005': 'محاولات دخول كثيرة على هذا الحساب. انتظر دقيقة ثم أعد المحاولة',
@@ -5589,6 +5590,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'require_permission.hint':
       'This screen requires an additional permission — contact the system owner.',
     'require_permission.required': 'Required permission:',
+    'require_permission.required_any': 'Any one of these permissions:',
     'errors.E-AUTH-003': 'Account temporarily locked — try again in 15 minutes',
     'errors.E-AUTH-004': 'Security check failed — reload the page',
     'errors.E-AUTH-005': 'Too many sign-in attempts on this account — wait a minute and retry',

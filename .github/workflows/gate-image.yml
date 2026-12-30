@@ -254,19 +254,37 @@ jobs:
           # that tree (5e2ef4d9:gate-image.yml:245-251), so the record was rebuilt on a code tree with the
           # fix in place: the silent fallback defeated it. A step that cannot name the ref has nothing to
           # build on, and failing is cheaper than rewriting a record.
-          if ! parent=$(git rev-parse --verify -q refs/heads/api-gate-record); then
-            echo "::error title=no-record-ref::refs/heads/api-gate-record could not be resolved, so this step has no parent to build on. A record commit built on this checkout replaces the archive with a code tree; that is how 2cc4cc87's certificate was deleted twice. The fetch step above must put the ref here by name - failing is cheaper than rewriting the record."
-            exit 1
-          fi
-          blob=$(git hash-object -w "$claim")
-          git read-tree "$parent"
-          git update-index --add --cacheinfo "100644,${blob},gate-claims/${GITHUB_SHA}.claim.txt"
-          tree=$(git write-tree)
-          commit=$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
-            commit-tree "$tree" -p "$parent" \
-            -m "chore(gates): the API gate claims ${GITHUB_SHA:0:8} before measuring")
-          git reset -q
-          if git push --force origin "${commit}:refs/heads/api-gate-record"; then
+          # THE REF IS RE-READ AT PUSH TIME AND THE PUSH IS A LEASE, BECAUSE THE RACE IS THE BUG. The ref was
+          # fetched once at the start of the job, so a record commit built forty minutes later was built on a
+          # base that had already moved, and `git push --force` applied it anyway. Measured 30 Dec 2026: a
+          # restore at 970b6dc was correct and true, and 2m39s later c7aba48 - built on a base from 00:01 -
+          # was force-pushed over it, and the head lost the green certificate, the scan document and
+          # 5e2ef4d9's verdict. Two writers, each building on whatever base it read; the later push wins.
+          # So each writer now fetches HERE, builds on what it fetched, and leases the push against it: a
+          # base that moved is REFUSED, not applied, and the write is retried on the new head.
+          published=0
+          for attempt in 1 2 3; do
+            if ! err=$(git fetch --no-tags origin "+refs/heads/api-gate-record:refs/heads/api-gate-record" 2>&1); then
+              echo "::error title=no-record-ref::refs/heads/api-gate-record could not be fetched at push time, so there is no head to build the claim on. A record commit built on this checkout replaces the archive with a code tree. git said: $(printf '%s' "$err" | tail -1)"
+              exit 1
+            fi
+            parent=$(git rev-parse refs/heads/api-gate-record)
+            blob=$(git hash-object -w "$claim")
+            git read-tree "$parent"
+            git update-index --add --cacheinfo "100644,${blob},gate-claims/${GITHUB_SHA}.claim.txt"
+            tree=$(git write-tree)
+            git reset -q
+            commit=$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
+              commit-tree "$tree" -p "$parent" \
+              -m "chore(gates): the API gate claims ${GITHUB_SHA:0:8} before measuring")
+            if git push --force-with-lease="refs/heads/api-gate-record:${parent}" origin "${commit}:refs/heads/api-gate-record"; then
+              published=1
+              break
+            fi
+            echo "the ref moved between the fetch and the push; rebuilding the claim on the new head (attempt ${attempt} of 3)"
+            sleep 3
+          done
+          if [ "$published" = 1 ]; then
             echo "claimed ${GITHUB_SHA:0:8} for run ${GITHUB_RUN_ID}: gate-claims/${GITHUB_SHA}.claim.txt is on api-gate-record, expiring with this job's own 90-minute ceiling"
           else
             # NOT FATAL, AND LOUD. The certificate this run is about to produce is worth more than the
@@ -274,9 +292,8 @@ jobs:
             # before, while aborting here would leave no certificate at all. The line is the signal, and
             # the reader's own red sentence says a claim file is absent, so a reader is never told a run
             # claimed a sha when it did not.
-            echo "CLAIM NOT WRITTEN: the claim for ${GITHUB_SHA:0:8} could not be pushed to api-gate-record; the register reads this sha as unclaimed until a certificate lands"
+            echo "CLAIM NOT WRITTEN: the claim for ${GITHUB_SHA:0:8} could not be pushed to api-gate-record after three attempts; the register reads this sha as unclaimed until a certificate lands"
           fi
-
       # The build itself is a capability check: the image's last layer runs
       # pharmaos_api.services.gate_environment, which executes initdb with the product's
       # ICU ar-EG contract and compares pg_dump's major with the server's.
@@ -374,31 +391,40 @@ jobs:
           # that tree (5e2ef4d9:gate-image.yml:245-251), so the record was rebuilt on a code tree with the
           # fix in place: the silent fallback defeated it. A step that cannot name the ref has nothing to
           # build on, and failing is cheaper than rewriting a record.
-          if ! parent=$(git rev-parse --verify -q refs/heads/api-gate-record); then
-            echo "::error title=no-record-ref::refs/heads/api-gate-record could not be resolved, so this step has no parent to build on. A record commit built on this checkout replaces the archive with a code tree; that is how 2cc4cc87's certificate was deleted twice. The fetch step above must put the ref here by name - failing is cheaper than rewriting the record."
+          published=0
+          for attempt in 1 2 3; do
+            # THE REF IS RE-READ HERE, AT PUSH TIME, AND THE PUSH IS A LEASE. See the claim step above for
+            # the incident: a commit built on a stale base was force-pushed over a correct restore, and the
+            # archive lost three files. A lease makes that a refusal instead of a deletion.
+            if ! err=$(git fetch --no-tags origin "+refs/heads/api-gate-record:refs/heads/api-gate-record" 2>&1); then
+              echo "::error title=no-record-ref::refs/heads/api-gate-record could not be fetched at push time, so there is no head to build the certificate on. A record commit built on this checkout replaces the archive with a code tree. git said: $(printf '%s' "$err" | tail -1)"
+              exit 1
+            fi
+            parent="$(git rev-parse refs/heads/api-gate-record)"
+            green_blob="$(git hash-object -w apps/api/scripts/gate-api-last-green.txt)"
+            record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.green.txt")"
+            git read-tree "$parent"
+            git update-index --add --cacheinfo "100644,${green_blob},apps/api/scripts/gate-api-last-green.txt"
+            git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${GITHUB_SHA}.green.txt"
+            tree="$(git write-tree)"
+            git reset -q
+            if [ "$tree" = "$(git rev-parse "${parent}^{tree}")" ]; then
+              echo "the ref already carries this record; nothing to commit"
+              exit 0
+            fi
+            commit="$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
+              commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate certifies ${GITHUB_SHA:0:8}")"
+            if git push --force-with-lease="refs/heads/api-gate-record:${parent}" origin "${commit}:refs/heads/api-gate-record"; then
+              published=1
+              break
+            fi
+            echo "the ref moved between the fetch and the push; rebuilding the certificate on the new head (attempt ${attempt} of 3)"
+            sleep 3
+          done
+          if [ "$published" != 1 ]; then
+            echo "::error title=the certificate was not published::three attempts, each refused because the ref moved under it. The certificate for ${GITHUB_SHA} is NOT on api-gate-record, and a reader will find no file for it."
             exit 1
           fi
-          green_blob="$(git hash-object -w apps/api/scripts/gate-api-last-green.txt)"
-          record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.green.txt")"
-          git read-tree "$parent"
-          git update-index --add --cacheinfo "100644,${green_blob},apps/api/scripts/gate-api-last-green.txt"
-          git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${GITHUB_SHA}.green.txt"
-          tree="$(git write-tree)"
-          git reset -q
-          if [ "$tree" = "$(git rev-parse "${parent}^{tree}")" ]; then
-            echo "the ref already carries this record; nothing to commit"
-            exit 0
-          fi
-          commit="$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
-            commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate certifies ${GITHUB_SHA:0:8}")"
-          # THE REF, AND ONLY THE REF. Until 28 Dec 2026 this step also pushed the record commit to the
-          # branch, best effort. That courtesy created the loop the register could not escape: the record
-          # commit lands on top of the sha it certifies, so the tip is never the certified sha, and the
-          # freshness row has to accept a record-only child - which it now does, but a second source commit
-          # after a verdict still needs a whole new 43-minute sweep. Writing only to the ref removes the
-          # commit that stood between a push and a green design run: one push produces both verdicts on the
-          # same sha. The ref is keyed by the sha the run measured, so nothing else can move it.
-          git push --force origin "${commit}:refs/heads/api-gate-record"
           echo "the record for ${GITHUB_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME} - a reader who finds no record file in the tree has found this decision, not a missing verdict"
 
       - name: Carry the completed verdict back, red or green
@@ -453,24 +479,39 @@ jobs:
           # that tree (5e2ef4d9:gate-image.yml:245-251), so the record was rebuilt on a code tree with the
           # fix in place: the silent fallback defeated it. A step that cannot name the ref has nothing to
           # build on, and failing is cheaper than rewriting a record.
-          if ! parent=$(git rev-parse --verify -q refs/heads/api-gate-record); then
-            echo "::error title=no-record-ref::refs/heads/api-gate-record could not be resolved, so this step has no parent to build on. A record commit built on this checkout replaces the archive with a code tree; that is how 2cc4cc87's certificate was deleted twice. The fetch step above must put the ref here by name - failing is cheaper than rewriting the record."
+          published=0
+          for attempt in 1 2 3; do
+            # RE-READ AT PUSH TIME AND LEASE THE PUSH: the claim step above has the incident. A verdict that
+            # deletes the certificates before it is not a record, and a blind force is how that happened.
+            if ! err=$(git fetch --no-tags origin "+refs/heads/api-gate-record:refs/heads/api-gate-record" 2>&1); then
+              echo "::error title=no-record-ref::refs/heads/api-gate-record could not be fetched at push time, so there is no head to build the verdict on. A record commit built on this checkout replaces the archive with a code tree. git said: $(printf '%s' "$err" | tail -1)"
+              exit 1
+            fi
+            parent="$(git rev-parse refs/heads/api-gate-record)"
+            verdict_blob="$(git hash-object -w apps/api/scripts/gate-api-last-verdict.txt)"
+            record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.txt")"
+            git read-tree "$parent"
+            git update-index --add --cacheinfo "100644,${verdict_blob},apps/api/scripts/gate-api-last-verdict.txt"
+            git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${GITHUB_SHA}.txt"
+            tree="$(git write-tree)"
+            git reset -q
+            if [ "$tree" = "$(git rev-parse "${parent}^{tree}")" ]; then
+              echo "the ref already carries this verdict; nothing to commit"
+              exit 0
+            fi
+            commit="$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
+              commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate's verdict on ${GITHUB_SHA:0:8}")"
+            if git push --force-with-lease="refs/heads/api-gate-record:${parent}" origin "${commit}:refs/heads/api-gate-record"; then
+              published=1
+              break
+            fi
+            echo "the ref moved between the fetch and the push; rebuilding the verdict on the new head (attempt ${attempt} of 3)"
+            sleep 3
+          done
+          if [ "$published" != 1 ]; then
+            echo "::error title=the verdict was not published::three attempts, each refused because the ref moved under it. The verdict for ${GITHUB_SHA} is NOT on api-gate-record."
             exit 1
           fi
-          verdict_blob="$(git hash-object -w apps/api/scripts/gate-api-last-verdict.txt)"
-          record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.txt")"
-          git read-tree "$parent"
-          git update-index --add --cacheinfo "100644,${verdict_blob},apps/api/scripts/gate-api-last-verdict.txt"
-          git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${GITHUB_SHA}.txt"
-          tree="$(git write-tree)"
-          git reset -q
-          if [ "$tree" = "$(git rev-parse "${parent}^{tree}")" ]; then
-            echo "the ref already carries this verdict; nothing to commit"
-            exit 0
-          fi
-          commit="$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
-            commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate's verdict on ${GITHUB_SHA:0:8}")"
-          git push --force origin "${commit}:refs/heads/api-gate-record"
           echo "the verdict for ${GITHUB_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME}"
 
       - name: The worker count that ran is the worker count that was asked for

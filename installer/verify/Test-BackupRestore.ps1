@@ -101,9 +101,14 @@ function Invoke-Logged {
     finally {
         if ($timedOut) { try { $proc.Kill() } catch { } }
     }
+    # -Encoding UTF8, because the CLI now writes UTF-8 (it sets the console to code page 65001 and
+    # reconfigures its streams) and Windows PowerShell's default file encoding would decode those
+    # bytes as ANSI: run 52749308819's log shows the Arabic reminder as "ØªÙ†Ø¨ÙŠÙ‡" - the right
+    # bytes read through the wrong decoder, which is this drill misreporting the child rather than the
+    # child being wrong.
     foreach ($file in @($out, $err)) {
         if (Test-Path -LiteralPath $file) {
-            Get-Content -LiteralPath $file | ForEach-Object { Say ('  | ' + $_) }
+            Get-Content -LiteralPath $file -Encoding UTF8 | ForEach-Object { Say ('  | ' + $_) }
         }
     }
     $script:LastOut = $out

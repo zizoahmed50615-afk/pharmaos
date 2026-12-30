@@ -44,7 +44,8 @@
 // offenders, FEWER fails as a stale baseline that must be lowered in the same commit, and equal passes.
 // A baseline with no sha is refused, because a number without provenance is how a defect becomes a policy.
 import { requireProductFace } from './font-guard.mjs';
-import { execSync, spawn } from 'node:child_process';
+import { execSync, spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 
@@ -286,24 +287,97 @@ const STATE_SUFFIX = value('--suffix', '');
 // a state that was chosen from a state that was convenient. Fourteen states, in the order the parent set:
 // the till's six, the exchange driver's two, the support screen's six.
 const STATE_ROWS = [
-  { page: 'pos', state: 'cart', suffix: '&cart=1', why: 'the cart is a different screen from the empty till: its own totals bar, its own line buttons' },
-  { page: 'pos', state: 'customer', suffix: '&cart=1&open=customer', why: 'the customer sheet is the first thing a cashier opens on a cart, and its fields are the presses' },
-  { page: 'pos', state: 'parked', suffix: '&cart=1&open=parked', why: 'a parked sale is what a till does between customers; its list is the press' },
-  { page: 'pos', state: 'fullscreen', suffix: '&cart=1&open=fullscreen', why: 'the fullscreen cart hides the rail and moves every control; the row that proves it is a different screen' },
-  { page: 'pos', state: 'results', suffix: '&cart=1&type=%5Bdata-pos-scan%5D%7C%D8%A8%D8%A7%D8%B1%D8%A7%D8%B3%D9%8A%D8%AA%D8%A7%D9%85%D9%88%D9%84', waitFor: '[data-pos-results]', why: 'the scan results panel arrives after a fetch, so it is a screen the resting page never shows' },
-  { page: 'pos', state: 'alternatives', suffix: '&cart=1&open=alternatives', waitFor: '[data-pos-alternatives]', why: 'the alternatives sheet is the counter path for an out-of-stock line, and its list rows are the presses' },
-  { page: 'exchange', state: 'figures', suffix: '&open=exchange', why: 'the exchange screen is driven open; its quantities and buttons do not exist on the returns tab it lands on' },
-  { page: 'exchange', state: 'result', suffix: '&open=exchange-result', why: 'the exchange result is a second screen after submit, and its money figures are the thing a thumb reads' },
-  { page: 'about', state: 'readonly', suffix: '&query=about-readonly', why: 'a read-only licence renders a different card and different actions from a licensed one' },
-  { page: 'about', state: 'expiring', suffix: '&query=about-expiring', why: 'an expiring licence is the state that makes a support call; its actions are the presses' },
-  { page: 'about', state: 'grace', suffix: '&query=about-grace', why: 'the grace state is the one a till sells through, and it draws its own banner over the content' },
-  { page: 'about', state: 'mismatch', suffix: '&query=about-mismatch', why: 'a hardware mismatch adds a device block and its own actions to the same screen' },
-  { page: 'about', state: 'read-failed', suffix: '&fail=/api/v1/license/status', why: 'a failed licence read is the state a support call arrives in, and it must still have pressable actions' },
+  {
+    page: 'pos',
+    state: 'cart',
+    suffix: '&cart=1',
+    why: 'the cart is a different screen from the empty till: its own totals bar, its own line buttons',
+  },
+  {
+    page: 'pos',
+    state: 'customer',
+    suffix: '&cart=1&open=customer',
+    why: 'the customer sheet is the first thing a cashier opens on a cart, and its fields are the presses',
+  },
+  {
+    page: 'pos',
+    state: 'parked',
+    suffix: '&cart=1&open=parked',
+    why: 'a parked sale is what a till does between customers; its list is the press',
+  },
+  {
+    page: 'pos',
+    state: 'fullscreen',
+    suffix: '&cart=1&open=fullscreen',
+    why: 'the fullscreen cart hides the rail and moves every control; the row that proves it is a different screen',
+  },
+  {
+    page: 'pos',
+    state: 'results',
+    suffix:
+      '&cart=1&type=%5Bdata-pos-scan%5D%7C%D8%A8%D8%A7%D8%B1%D8%A7%D8%B3%D9%8A%D8%AA%D8%A7%D9%85%D9%88%D9%84',
+    waitFor: '[data-pos-results]',
+    why: 'the scan results panel arrives after a fetch, so it is a screen the resting page never shows',
+  },
+  {
+    page: 'pos',
+    state: 'alternatives',
+    suffix: '&cart=1&open=alternatives',
+    waitFor: '[data-pos-alternatives]',
+    why: 'the alternatives sheet is the counter path for an out-of-stock line, and its list rows are the presses',
+  },
+  {
+    page: 'exchange',
+    state: 'figures',
+    suffix: '&open=exchange',
+    why: 'the exchange screen is driven open; its quantities and buttons do not exist on the returns tab it lands on',
+  },
+  {
+    page: 'exchange',
+    state: 'result',
+    suffix: '&open=exchange-result',
+    why: 'the exchange result is a second screen after submit, and its money figures are the thing a thumb reads',
+  },
+  {
+    page: 'about',
+    state: 'readonly',
+    suffix: '&query=about-readonly',
+    why: 'a read-only licence renders a different card and different actions from a licensed one',
+  },
+  {
+    page: 'about',
+    state: 'expiring',
+    suffix: '&query=about-expiring',
+    why: 'an expiring licence is the state that makes a support call; its actions are the presses',
+  },
+  {
+    page: 'about',
+    state: 'grace',
+    suffix: '&query=about-grace',
+    why: 'the grace state is the one a till sells through, and it draws its own banner over the content',
+  },
+  {
+    page: 'about',
+    state: 'mismatch',
+    suffix: '&query=about-mismatch',
+    why: 'a hardware mismatch adds a device block and its own actions to the same screen',
+  },
+  {
+    page: 'about',
+    state: 'read-failed',
+    suffix: '&fail=/api/v1/license/status',
+    why: 'a failed licence read is the state a support call arrives in, and it must still have pressable actions',
+  },
   // THE RESTING SCREEN, NAMED AS THE STATE check:bidi SCORES. Its suffix is empty, so this row measures the
   // same screen as `about`'s default row - on purpose: check:bidi scores `about/licensed` as a state, and the
   // two gates must measure the same population or their numbers are about different screens. If it ever stops
   // measuring identically to the default row, one of the two is opening something the other is not.
-  { page: 'about', state: 'licensed', suffix: '', why: 'the licensed device is what almost every till is, and check:bidi scores it as its own state' },
+  {
+    page: 'about',
+    state: 'licensed',
+    suffix: '',
+    why: 'the licensed device is what almost every till is, and check:bidi scores it as its own state',
+  },
 ];
 // THE TWO WIDTHS A STATE IS MEASURED AT. The state dimension is for the screens where the difference between
 // states is a LAYOUT difference - 390 and 1440 are where that shows. The four widths the default rows keep are
@@ -324,7 +398,14 @@ const rowsFor = (width) => {
   if (!STATE_WIDTHS.includes(width)) return rows;
   for (const st of STATE_ROWS) {
     if (!MEASURED_PAGES.includes(st.page)) continue;
-    rows.push({ page: st.page, state: st.state, suffix: st.suffix, waitFor: st.waitFor, why: st.why, label: `${st.page}/${st.state}` });
+    rows.push({
+      page: st.page,
+      state: st.state,
+      suffix: st.suffix,
+      waitFor: st.waitFor,
+      why: st.why,
+      label: `${st.page}/${st.state}`,
+    });
   }
   return rows;
 };
@@ -1049,16 +1130,19 @@ const planDirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim(
 // THE PLAN COUNTS WHAT WILL ACTUALLY BE MEASURED, states included: the first version said 23 pages x 4 widths x
 // 2 pointers and could not be checked against the log it preceded, because the loop it described was a
 // different loop. Rows are counted from the same function the loop uses.
-const rowCount =
-  WIDTHS.reduce((n, width) => n + rowsFor(width).length, 0) * POINTER_MODES.length;
+const rowCount = WIDTHS.reduce((n, width) => n + rowsFor(width).length, 0) * POINTER_MODES.length;
 // THE ROW POPULATION, AS THE BASELINE MUST CARRY IT. It used to be the page list, because a row was a page; a
 // row can now be a state, so the set the baseline is compared against has to be the set of row names or a state
 // row would be measured and never compared.
-const ROW_LABELS = [...new Set(WIDTHS.flatMap((width) => rowsFor(width).map((r) => r.label)))].sort();
+const ROW_LABELS = [
+  ...new Set(WIDTHS.flatMap((width) => rowsFor(width).map((r) => r.label))),
+].sort();
 // THE LABELS THIS RUN COVERS, which is what the baseline records and therefore what it must be compared
 // with. A full run covers ROW_LABELS exactly; a narrowed one covers fewer, and the refusal below names both
 // numbers so the difference is the sentence rather than a mystery.
-const thisRowLabels = [...new Set(WIDTHS.flatMap((width) => rowsFor(width).map((r) => r.label)))].sort();
+const thisRowLabels = [
+  ...new Set(WIDTHS.flatMap((width) => rowsFor(width).map((r) => r.label))),
+].sort();
 console.log(
   `target size plan: ${PAGES.length} page(s), ${STATE_ROWS.length} declared state(s) at ${STATE_WIDTHS.join('/')}px, ${WIDTHS.length} width(s) x ${POINTER_MODES.length} pointer mode(s) = ${rowCount} row(s) to measure, on ${planBranch} at ${planCommit}${planDirty ? '+dirty' : ''}`,
 );
@@ -1441,6 +1525,25 @@ if (writeBaseline) {
     note: 'A RATCHET: it may only go down. Raising it is a decision with a reason, written in the commit that raises it.',
   };
   writeFileSync(BASELINE, JSON.stringify(body, null, 2) + '\n', 'utf8');
+  // THE FILE THIS GATE READS BACK HAS TO PASS THE REPOSITORY'S OWN FORMAT GATE. JSON.stringify expands the
+  // short `widths` and `pointer_modes` arrays and prettier keeps them on one line, so a freshly written
+  // baseline was an unformatted file the moment it was committed - and check-format.mjs now judges the commit
+  // as well as the working tree, so it would name the baseline in the very commit that refreshed it. The
+  // writer therefore formats what it wrote, with the same prettier the format gate runs, and refuses rather
+  // than leaving a file the next gate will reject. Measured 30 Dec 2026: the d995308 baseline differed from
+  // prettier's output in exactly those two arrays.
+  const prettier = new URL('../../../node_modules/.bin/prettier', import.meta.url);
+  const formatted = spawnSync(fileURLToPath(prettier), ['--write', fileURLToPath(BASELINE)], {
+    encoding: 'utf8',
+  });
+  if (formatted.status !== 0) {
+    console.error(
+      '\nREFUSING to leave a baseline the format gate will reject: prettier could not run (' +
+        `${formatted.error?.message ?? formatted.stderr?.trim() ?? 'no output'}). Run ` +
+        '`npx prettier --write apps/web/harness/target-size.baseline.json` and commit the result with the baseline.',
+    );
+    process.exit(2);
+  }
   console.log(`\nbaseline written: ${offenders} control(s) under the floor at ${head.slice(0, 9)}`);
   process.exit(0);
 }
@@ -1502,7 +1605,8 @@ const baselineWidths = Array.isArray(baseline.widths) ? baseline.widths : null;
 // a narrowed run refusing - a --pages pos run has a different row set, not a different page count.
 const samePages =
   !baselinePages ||
-  (baselinePages.length === ROW_LABELS.length && ROW_LABELS.every((p) => baselinePages.includes(p)));
+  (baselinePages.length === ROW_LABELS.length &&
+    ROW_LABELS.every((p) => baselinePages.includes(p)));
 const sameWidths =
   !baselineWidths ||
   (baselineWidths.length === WIDTHS.length && WIDTHS.every((w) => baselineWidths.includes(w)));

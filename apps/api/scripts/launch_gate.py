@@ -139,6 +139,13 @@ BINDINGS: dict[str, dict[str, object]] = {
 #: write an evidence file for it rather than writing an empty one.
 PROOFS: dict[str, list[str]] = {
     "2": [
+        # THE ONE THAT MEASURES THE EXIT CONDITION. The other four are near it: they prove the
+        # sheet names, the import, the cutover and the stock population. This one proves the thing
+        # part 2's exit condition actually says - a workbook built from the screen's own column
+        # list goes through the wizard's route and lands in the tables the till reads. It lives on
+        # `part2-install-import`; until that branch merges, part 2 reads RED for a missing proof,
+        # which is the true state rather than a row green off the wrong four.
+        "tests/test_setup_import_path.py",
         "tests/test_workbook_sheet_names.py",
         "tests/test_catalog_workbook_import.py",
         "tests/test_cutover_import.py",
@@ -315,16 +322,25 @@ def evaluate_part(
     measured_sha = str(measurement.get("git_sha") or "")
     here_sha = _tree_sha()
     if measured_sha and here_sha and measured_sha != here_sha:
-        return Row(
-            part=part,
-            condition=condition.text,
-            verdict=NOT_MEASURED,
-            evidence=f"evidence/launch/{binding['file']} (measured at {measured_sha[:12]})",
-            detail=(
-                "NOT MEASURED FOR THIS TREE: the evidence was recorded at "
-                f"{measured_sha[:12]} and this tree is {here_sha[:12]}. Re-record it here."
-            ),
-        )
+        # THE RECORD MOVING IS NOT THE CODE MOVING. Recording writes the evidence into the working
+        # tree, so committing it necessarily moves HEAD one commit past the sha the file names -
+        # an equality test therefore makes a COMMITTED certification impossible and passes only in
+        # a dirty checkout, which certifies one person's working copy and nothing anyone can read
+        # later. What matters is whether the code that produced the numbers changed: if the only
+        # difference between the measured commit and this one is the record itself, the
+        # measurement still describes this tree.
+        if _code_changed_between(measured_sha, here_sha):
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=NOT_MEASURED,
+                evidence=f"evidence/launch/{binding['file']} (measured at {measured_sha[:12]})",
+                detail=(
+                    "NOT MEASURED FOR THIS TREE: the evidence was recorded at "
+                    f"{measured_sha[:12]}, this tree is {here_sha[:12]}, and the code changed in "
+                    "between. Re-record it here."
+                ),
+            )
 
     source = str(measurement.get("source", "unstated"))
 
@@ -550,6 +566,36 @@ def _junit_outcomes(path: Path) -> tuple[list[str], list[str]]:
         elif case.find("skipped") is None:
             passed.append(name)
     return sorted(passed), sorted(failed)
+
+
+def _code_changed_between(base: str, head: str) -> bool:
+    """Did anything other than the evidence record move between two commits?
+
+    `True` means the measurement no longer describes this tree. The evidence directory is excluded
+    on purpose: committing the record is what makes a certification readable, and treating it as a
+    code change would mean a green row could only ever exist in an uncommitted checkout.
+    """
+    import subprocess
+
+    out = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--name-only",
+            f"{base}..{head}",
+            "--",
+            ".",
+            ":(exclude)evidence/launch/**",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if out.returncode != 0:
+        # A sha this repository cannot resolve cannot be shown to describe it.
+        return True
+    return bool(out.stdout.strip())
 
 
 if __name__ == "__main__":  # pragma: no cover - the CLI itself

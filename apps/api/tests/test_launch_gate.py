@@ -300,3 +300,84 @@ def test_evidence_from_another_tree_is_not_measured_here(
     row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
     assert row["verdict"] == gate.NOT_MEASURED, row
     assert "NOT MEASURED FOR THIS TREE" in row["detail"]
+
+
+def test_committing_the_record_does_not_invalidate_the_measurement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The loop this closes: recording writes the evidence, committing it moves HEAD.
+
+    An equality test between the evidence's sha and HEAD means a committed certification can
+    never be green - only a dirty checkout could pass, which certifies one person's working copy.
+    The question is whether the CODE moved, and committing the record does not move it.
+    """
+    _gate(monkeypatch, ["test_a"])
+    monkeypatch.setattr(gate, "_tree_sha", lambda: "b" * 40)
+    monkeypatch.setattr(gate, "_code_changed_between", lambda base, head: False)
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {"passed": ["test_a"], "source": "pytest — run 1", "git_sha": "a" * 40},
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.GREEN, row
+
+
+def test_a_code_commit_after_the_measurement_is_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without this arm the fix above is a hole: any old green would certify any new tree."""
+    _gate(monkeypatch, ["test_a"])
+    monkeypatch.setattr(gate, "_tree_sha", lambda: "b" * 40)
+    monkeypatch.setattr(gate, "_code_changed_between", lambda base, head: True)
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {"passed": ["test_a"], "source": "pytest — run 1", "git_sha": "a" * 40},
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.NOT_MEASURED, row
+    assert "the code changed in between" in row["detail"]
+
+
+def test_the_record_alone_does_not_count_as_a_code_change(tmp_path: Path) -> None:
+    """The helper itself, on a real repository: an evidence-only commit is not a code change."""
+    import subprocess
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    run = lambda *a: subprocess.run(a, cwd=repo, check=True, capture_output=True)  # noqa: E731
+    run("git", "init", "-q")
+    run("git", "config", "user.email", "t@example.test")
+    run("git", "config", "user.name", "t")
+    (repo / "code.py").write_text("x = 1\n", encoding="utf-8")
+    run("git", "add", "-A")
+    run("git", "commit", "-qm", "code")
+    base = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+    (repo / "evidence" / "launch").mkdir(parents=True)
+    (repo / "evidence" / "launch" / "part-3.json").write_text("{}\n", encoding="utf-8")
+    run("git", "add", "-A")
+    run("git", "commit", "-qm", "record")
+    record_only = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+    (repo / "code.py").write_text("x = 2\n", encoding="utf-8")
+    run("git", "add", "-A")
+    run("git", "commit", "-qm", "code again")
+    code_moved = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+    original = gate.REPO
+    gate.REPO = repo
+    try:
+        assert gate._code_changed_between(base, record_only) is False
+        assert gate._code_changed_between(base, code_moved) is True
+    finally:
+        gate.REPO = original

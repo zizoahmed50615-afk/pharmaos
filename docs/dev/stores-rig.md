@@ -191,3 +191,11 @@ Three things that cost minutes each:
   instead.
 - **A server already bound to 3100 keeps serving its own build**, so a frame can come from the
   previous commit. `harness/real-route.mjs` starts and stops its own server; do not leave one behind.
+  **This is also what "my page is broken" looks like.** Measured 31 Dec 2026: two `next-server`
+  processes left over from earlier shots made every frame taken after a rebuild land on
+  «جارٍ التحميل…» in one box and on the error boundary («تعذر عرض هذه الصفحة لأن رد الخادم لم يكن بالشكل
+  المتوقع») in another, with tsc clean, a clean rebuild changing nothing, and five pure-className edits
+  enough to "trigger" it - because the rebuild replaces the chunk files the stale server is still
+  serving. Killing them made the same build shoot clean. `tools/preflight/shoot-opening.sh` now kills
+  them at the top of `build` and `shoot` and refuses if port 3100 is still bound; a frame shot against
+  a stale server is not evidence about the tree.

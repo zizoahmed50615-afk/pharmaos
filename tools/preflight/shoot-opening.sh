@@ -46,6 +46,29 @@ mkdir -p "$OUT"
 say() { printf '\n== %s\n' "$1"; }
 API_URL="${PHARMAOS_API_URL:-http://127.0.0.1:8000}"
 
+# A SERVER THAT OWNS PORT 3100 KEEPS SERVING ITS OWN BUILD, and `npm run build` replaces the chunk
+# files it is still serving. Measured 31 Dec 2026: two next-server processes left over from earlier
+# shots made every frame taken after a rebuild land on «جارٍ التحميل…» in one box and on the error
+# boundary in another, with tsc clean and a clean rebuild changing nothing - because the rebuild
+# replaced the files under the stale server. Killing them made the same build shoot clean. A frame
+# shot against a stale server is not evidence of the tree, so the shoot kills them first. The pattern
+# is bracketed (`next-serve[r]`) so it cannot match the shell that is running this script.
+kill_stale_next() {
+  local pids
+  pids=$(pgrep -f 'next-serve[r]' 2>/dev/null || true)
+  if [ -n "$pids" ]; then
+    echo "   stale next-server process(es): $(echo "$pids" | tr '\n' ' ') - killing them"
+    # shellcheck disable=SC2086
+    kill $pids 2>/dev/null || true
+    sleep 2
+  fi
+  if (ss -ltn 2>/dev/null || netstat -ltn 2>/dev/null) | grep -q ':3100 '; then
+    echo "   port 3100 is still bound after the kill: a frame taken now would describe a build that" >&2
+    echo "   may not be the one on disk. Stop and find the process holding it." >&2
+    return 1
+  fi
+}
+
 phase_cluster() {
   say "cluster: the QA database, up and migrated"
   tools/preflight/qa-cluster.sh start || return 1
@@ -55,6 +78,7 @@ phase_cluster() {
 
 phase_build() {
   say "build: the production bundle the frames come from"
+  kill_stale_next || return 1
   if [ -f "$WEB/.next/BUILD_ID" ] && [ -z "$(find "$WEB/src" -newer "$WEB/.next/BUILD_ID" -name '*.ts*' -print -quit)" ]; then
     echo "   the bundle is newer than src/ - reusing it ($(cat "$WEB/.next/BUILD_ID"))"
     return 0
@@ -125,6 +149,7 @@ shoot_one() { # shoot_one <tag> <extra real-route args...>
 }
 
 phase_shoot() {
+  kill_stale_next || return 1
   shoot_one resting-waiting || return 1
   shoot_one counted --themes light || return 1
   shoot_one reverse-confirm || return 1

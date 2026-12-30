@@ -105,6 +105,29 @@ _BLANK = {"", "-", "--", "n/a", "na", "none", "null", "#n/a"}
 #: float). A cell carrying more precision than the column can hold is rounded
 #: once, here, and the row is still imported - a pharmacy's cost cell reading
 #: 12.3456 is a spreadsheet, not a defect.
+#: THE WINDOW AN EXPIRY MAY FALL IN, and why it is a window and not "any date".
+#: A lot on a pharmacy shelf cannot expire before 2000: nothing that old is still
+#: being dispensed, and the product's own data starts there. And a date past 2100 is
+#: not a typo we should interpret, it is a cell we could not read.
+#:
+#: THE CASE THIS EXISTS FOR: a Hijri date read as Gregorian. "30/05/1447" parses as
+#: the year 1447 and lands as a lot expired six centuries ago, and it RECONCILES
+#: CLEANLY, because the file and the shelf agree on the wrong date. Every check we
+#: own then says the import is fine. So an out-of-window year is a rejection with
+#: its row, never a date we interpret.
+_EXPIRY_FLOOR = dt.date(2000, 1, 1)
+_EXPIRY_CEILING = dt.date(2100, 12, 31)
+
+#: Markers a cell uses to say it is Hijri. Named in the rejection when present, so
+#: the pharmacist reads "this is a Hijri date" rather than "this file is corrupt".
+_HIJRI_MARKERS = re.compile(
+    r"هـ|هجري|هجرية|hijri|um\s*al|أم\s*القرى|\bah\b"
+    # The month names, because "30 رجب 1447" carries no other marker and a month
+    # name is the clearest statement there is that this is not a Gregorian date.
+    r"|رجب|شعبان|رمضان|شوال|محرم|ربيع|جمادى|القعدة|الحجة",
+    re.IGNORECASE,
+)
+
 _QTY_SCALE = Decimal("0.001")
 _MONEY_SCALE = Decimal("0.01")
 _COST_SCALE = Decimal("0.0001")
@@ -294,6 +317,22 @@ def _decimal_cell(value: object) -> tuple[Decimal | None, str]:
     text = _cell(value)
     if not text:
         return None, ""
+    # A NUMBER WRITTEN THE OTHER WAY ROUND IS REFUSED, NOT GUESSED (2026-12-30).
+    # "1.234,50" is 1234.50 in a European locale and reads as 1.2345 once the comma
+    # is stripped as a thousands separator: a cost a thousand times too small, on a
+    # shelf that reconciles cleanly against the file because both sides came from
+    # it. So a cell where the last comma comes after the last dot is refused with
+    # its row. The same care the other way: "1,234.50" must still import, and a
+    # comma followed by three digits is still thousands, or a correct Egyptian file
+    # would be refused for being correct.
+    if "," in text and "." in text and text.rfind(",") > text.rfind("."):
+        return None, f"{text} (decimal comma after a thousands dot: a European-format number)"
+    if "," in text and "." not in text:
+        for match in re.finditer(r",(\d+)", text):
+            if len(match.group(1)) != 3:
+                # "12,5" is 12.5 in one convention and 125 in another. Refusing it is
+                # the only answer that cannot be silently wrong.
+                return None, f"{text} (a decimal comma, not a thousands separator)"
     # Arabic decimal separator, thousands separators, a currency suffix and a
     # parenthesised negative are all things a spreadsheet produces.
     cleaned = text.replace("\u066b", ".").replace(",", "").replace("\u066c", "")
@@ -346,6 +385,32 @@ def _date_cell(value: object, extra_formats: Sequence[str] = ()) -> dt.date | No
             first_next = dt.date(year + (month == 12), month % 12 + 1, 1)
             return first_next - dt.timedelta(days=1)
     return None
+
+
+def _date_cell_checked(
+    value: object, extra_formats: Sequence[str] = ()
+) -> tuple[dt.date | None, str]:
+    """A date cell, or (None, the reason it is not one).
+
+    Two refusals beyond "unreadable", both of them dates that would otherwise be
+    ACCEPTED with the wrong meaning:
+
+    * ``expiry_hijri`` - the cell carries a Hijri marker, so the year is not a
+      Gregorian year and reading it as one is an invention;
+    * ``expiry_implausible`` - the year is outside 2000..2100. A Hijri year read as
+      Gregorian lands here, and so does a typo that produced the year 4712.
+    """
+    text = _cell(value)
+    # The marker is checked before the parse, because a cell that says "هـ" cannot be
+    # read by any Gregorian format anyway, and "unreadable" would hide the reason.
+    if text and _HIJRI_MARKERS.search(text):
+        return None, "hijri"
+    parsed = _date_cell(value, extra_formats)
+    if parsed is None:
+        return None, ""
+    if parsed.year < _EXPIRY_FLOOR.year or parsed.year > _EXPIRY_CEILING.year:
+        return None, "implausible"
+    return parsed, ""
 
 
 def _column_map(header: Sequence[object], aliases: Mapping[str, tuple[str, ...]]) -> dict[str, int]:
@@ -506,7 +571,7 @@ def _read_items(
         pack_size, pack_text = _decimal_cell(record.get("PackSize"))
         retail, _retail_text = _decimal_cell(record.get("RetailPrice"))
         expiry_raw = record.get("Expiry")
-        expiry = _date_cell(expiry_raw, date_formats)
+        expiry, expiry_problem = _date_cell_checked(expiry_raw, date_formats)
         batch = _cell(record.get("BatchNo"))
 
         if not name:
@@ -546,6 +611,36 @@ def _read_items(
                 out.rejected.append(RejectedRow(SHEET_ITEMS, row, "batch_missing", name=name))
                 continue
             if expiry is None:
+                if expiry_problem == "hijri":
+                    out.rejected.append(
+                        RejectedRow(
+                            SHEET_ITEMS,
+                            row,
+                            "expiry_hijri",
+                            detail=(
+                                f"{_cell(expiry_raw)} (a Hijri date: its year is not a"
+                                " Gregorian year, and reading it as one would expire"
+                                " the lot centuries ago)"
+                            ),
+                            name=name,
+                        )
+                    )
+                    continue
+                if expiry_problem == "implausible":
+                    out.rejected.append(
+                        RejectedRow(
+                            SHEET_ITEMS,
+                            row,
+                            "expiry_implausible",
+                            detail=(
+                                f"{_cell(expiry_raw)} (the year is outside"
+                                f" {_EXPIRY_FLOOR.year}-{_EXPIRY_CEILING.year}, so this"
+                                " is not a date we interpret)"
+                            ),
+                            name=name,
+                        )
+                    )
+                    continue
                 out.rejected.append(
                     RejectedRow(
                         SHEET_ITEMS,

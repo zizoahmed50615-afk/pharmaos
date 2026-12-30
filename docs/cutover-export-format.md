@@ -80,7 +80,7 @@ weeks later can point at the line in their own spreadsheet.
 | `CostPrice`   | required when `Qty` > 0 | cost of **one pack** in EGP                                                             |
 | `RetailPrice` | no                      | the pack's retail price; recorded in the report, not written (see limits)               |
 | `BatchNo`     | required when `Qty` > 0 | the lot number printed on the carton                                                    |
-| `Expiry`      | required when `Qty` > 0 | `YYYY-MM-DD`, `DD/MM/YYYY`, `DD-MM-YYYY` or `MM/YYYY`                                   |
+| `Expiry`      | required when `Qty` > 0 | `YYYY-MM-DD`, `DD/MM/YYYY`, `DD-MM-YYYY` or `MM/YYYY`; year in 2000-2100                |
 | `Shelf`       | no                      | their shelf or bin label                                                                |
 | `Supplier`    | no                      | the distributor that supplied this lot                                                  |
 
@@ -161,9 +161,20 @@ path uses, so a dry run and a live import cannot disagree about what a row means
 - **Rejected** - reported with its sheet and row number, and skipped. The rest of
   the file still imports. Reasons: `no_name`, `quantity_missing`,
   `quantity_unreadable`, `negative_quantity`, `batch_missing`, `expiry_missing`,
-  `expiry_unreadable`, `cost_missing`, `cost_unreadable`, `negative_cost`,
-  `pack_size_invalid`, `no_supplier`, `no_invoice_number`, `amount_missing`,
-  `amount_unreadable`, `invoice_not_outstanding`, `balance_unreadable`.
+  `expiry_unreadable`, `expiry_hijri`, `expiry_implausible`, `cost_missing`,
+  `cost_unreadable`, `negative_cost`, `pack_size_invalid`, `no_supplier`,
+  `no_invoice_number`, `amount_missing`, `amount_unreadable`,
+  `invoice_not_outstanding`, `balance_unreadable`.
+
+  Two of those reasons exist because the alternative was a value ACCEPTED with the
+  wrong meaning, which is worse than a rejection. `expiry_hijri` is a cell carrying
+  a Hijri marker (a Hijri month name, `هـ`, `AH`): its year is not a Gregorian year.
+  `expiry_implausible` is a date outside 2000-2100, which is what a Hijri year read
+  as Gregorian produces: 1447 lands six centuries in the past, and the lot then
+  reconciles cleanly because the file and the shelf agree on the wrong date. And a
+  number written the other way round (`1.234,50`, or a lone `12,5`) is refused with
+  the pattern named instead of being read as 1.2345; the correct Egyptian forms
+  (`1,234.50`, `1,234`, `1234.50`) still import, and both directions are tested.
 - **Recognised** - the lot is already on this branch (same item, lot number and
   expiry), so it is **not** received again. That is what makes a corrected file
   safe to re-run; a corrected _quantity_ for an existing lot is a stock
@@ -399,6 +410,25 @@ documents rather than to the cutover.
    not a promise.
 6. **No pharmacy has run this on its own export.** The next section says exactly
    what that leaves unproven.
+7. **A quantity in a different unit cannot be detected.** If the old system's
+   quantity column counts units where this format expects packs, and the file names
+   no `PackSize`, the conversion uses the catalogue's pack content or the pack
+   itself and the shelf lands wrong by that multiplier. Nothing in the importer can
+   tell the difference: both readings are a number. What catches it are the two
+   checks around the import - twenty items counted by eye against the pharmacy's own
+   list before the first sale, and the pharmacist's signed reconciliation on the
+   three figures. A run that reconciles perfectly can still be wrong by this
+   multiplier, because the file is the only source for both sides.
+8. **Two products sharing one name, with no catalogue barcode, are not split.**
+   Both rows land as separate lots (batch and expiry keep them apart), but the item
+   link is by barcode first and then by normalised name, so both attach to one item;
+   `pack_mismatches` fires only when their pack sizes differ. The same two checks
+   catch it, plus that list when the sizes differ. Nothing else does.
+9. **Volume is unmeasured on this path.** The run measured here is eight item rows;
+   the 33,374-row figure in `docs/pilot-checklist.md` belongs to the catalogue
+   import, not to a cutover, and a real shelf of 20,000-40,000 lots has never been
+   through it. The reconciliation query is chunked so a large file cannot build a
+   statement the driver refuses, but "it is chunked" is not "it was measured".
 
 ## What a real export would prove that the synthetic file cannot
 

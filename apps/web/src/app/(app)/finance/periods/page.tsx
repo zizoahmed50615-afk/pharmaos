@@ -260,7 +260,10 @@ export default function PeriodsPage() {
                       {
                         key: 'action',
                         header: t('periods.action'),
-                        cell: (p) =>
+                        // The type is written out because a conditional spread is not a place TypeScript
+                        // infers the DataTable's row type from: without it the parameter is `any` and the
+                        // whole array stops being checked.
+                        cell: (p: PeriodMonth) =>
                           p.status === 'closed' ? (
                             <Button
                               variant="ghost"

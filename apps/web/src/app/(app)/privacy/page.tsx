@@ -281,6 +281,7 @@ function PrivacyScreens() {
           {subject !== null ? (
             <div
               data-privacy-chosen=""
+              data-privacy-named={subject.name ? 'true' : 'false'}
               className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface-2 px-3 py-2"
             >
               <span className="text-sm font-semibold text-ink">
@@ -409,7 +410,13 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
               <h3 className="text-sm font-semibold text-ink">{t('privacy.held_now')}</h3>
               <ul className="mt-1 space-y-1 text-sm">
                 {held.data.will_keep.map((row) => (
-                  <li key={row.code} className="text-ink">
+                  <li
+                    key={row.code}
+                    data-privacy-keep-row=""
+                    data-privacy-keep-until={row.retention_until ?? ''}
+                    data-privacy-keep-rows={String(row.rows ?? 0)}
+                    className="text-ink"
+                  >
                     {row.data_class}
                     <span className="ms-2 text-ink-muted">
                       {row.retention_until
@@ -435,6 +442,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                 failed check:tokens and the contrast sweep had nothing to measure. */}
             <a
               className={cn(buttonVariants({ variant: 'primary' }), 'inline-flex items-center')}
+              data-privacy-export="csv"
               href={subjectAccessExportUrl(subject.id, 'csv')}
               download
             >
@@ -442,6 +450,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
             </a>
             <a
               className={cn(buttonVariants({ variant: 'outline' }), 'inline-flex items-center')}
+              data-privacy-export="json"
               href={subjectAccessExportUrl(subject.id, 'json')}
               download
             >
@@ -468,7 +477,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
             <p className="text-sm text-ink-muted">{t('privacy.no_notice')}</p>
           ) : null}
           {currentNotice ? (
-            <p className="text-sm text-ink-muted">
+            <p data-privacy-notice="" className="text-sm text-ink-muted">
               {t('privacy.notice_current', {
                 version: String(currentNotice.version),
                 date: formatDate(currentNotice.effective_from),
@@ -485,7 +494,12 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                   the far edge with the whole card between it and «المعالجة · v1», which reads as a
                   status of the card rather than of that consent. */}
               {consents.data.map((consent) => (
-                <li key={consent.id} className="flex flex-wrap items-center gap-2 py-2">
+                <li
+                  key={consent.id}
+                  data-privacy-consent=""
+                  data-privacy-consent-live={consent.live ? 'true' : 'false'}
+                  className="flex flex-wrap items-center gap-2 py-2"
+                >
                   <span className="text-sm text-ink">
                     {t(purposeKey(consent.purpose))} ·{' '}
                     {t('privacy.notice_version', { version: String(consent.notice_version) })}
@@ -522,6 +536,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                harness duplicate guard refused the state, which means it could not be packed. The
                heading is a real heading in the document and is announced once; a table that also
                wants its own name should get it by reference, not by a second copy of the words. */
+            <div data-privacy-retention="">
             <DataTable
               stickyHeader={false}
               rows={retention.data.rules}
@@ -559,6 +574,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                 },
               ]}
             />
+            </div>
           ) : null}
         </CardContent>
       </Card>
@@ -619,7 +635,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
             {preview.data?.already_erased ? t('privacy.preview_title_after') : t('privacy.preview_title')}
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent data-privacy-preview="" className="space-y-4">
           {preview.isPending ? <Spinner /> : null}
           {refusal ? <QueryError error={refusal} onRetry={() => void preview.refetch()} /> : null}
           {preview.data ? (
@@ -642,7 +658,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                 <h3 className="text-sm font-semibold text-ink">{t('privacy.will_scrub')}</h3>
                 <ul className="mt-1 space-y-1 text-sm">
                   {preview.data.will_scrub.map((field) => (
-                    <li key={field.field} className="text-ink">
+                    <li key={field.field} data-privacy-scrub-row="" className="text-ink">
                       {t(fieldKey(field.field))}
                         <span className="ms-2 text-ink-muted">
                         {t(fieldStateKey(field.field, field.present))}
@@ -657,7 +673,13 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                 <h3 className="text-sm font-semibold text-ink">{t('privacy.will_keep')}</h3>
                 <ul className="mt-1 space-y-1 text-sm">
                   {preview.data.will_keep.map((row) => (
-                    <li key={row.code} className="text-ink">
+                    <li
+                      key={row.code}
+                      data-privacy-keep-row=""
+                      data-privacy-keep-until={row.retention_until ?? ''}
+                      data-privacy-keep-rows={String(row.rows ?? 0)}
+                      className="text-ink"
+                    >
                       {row.data_class}
                       <span className="ms-2 text-ink-muted">
                         {row.retention_until
@@ -743,6 +765,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
             />
             <Button
               variant="danger"
+              data-privacy-erase-button=""
               disabled={!confirmed || erase.isPending}
               onClick={() => setConfirming(true)}
             >
@@ -796,7 +819,11 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
                   cannot produce, and a column whose value is always the same teaches a reader to
                   stop reading it. */}
               {history.data.requests.map((request) => (
-                <li key={request.id} className="flex items-center justify-between gap-3 py-2">
+                <li
+                  key={request.id}
+                  data-privacy-history-row=""
+                  className="flex items-center justify-between gap-3 py-2"
+                >
                   <span className="text-sm text-ink">
                     {formatDate(request.received_at)} · {t(channelKey(request.channel))}
                   </span>

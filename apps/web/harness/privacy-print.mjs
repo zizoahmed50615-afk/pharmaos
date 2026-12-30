@@ -14,7 +14,9 @@ import { OUT, shootPrintMedia } from './print-media.mjs';
 const PACK = process.env.HARNESS_PRINT_PACK ?? '/downloads/privacy-print';
 
 const SHOTS = [
-  { name: 'access', state: 'PR2access', width: 1440, height: 1000 },
+  // A4 AT 96DPI IS THE PAGE BOX A PRINTER USES. A 1440 capture is not a paper width, and a
+  // sheet measured at 1440 says nothing about what comes out of an office printer.
+  { name: 'access-a4', state: 'PR2access', width: 794, height: 1123 },
   { name: 'access-narrow', state: 'PR2access', width: 390, height: 844 },
 ];
 

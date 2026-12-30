@@ -1098,6 +1098,11 @@ input[type='date']::-webkit-calendar-picker-indicator {
 .privacy-print table {
   width: 100%;
   border-collapse: collapse;
+  /* FIXED, SO A NARROW PAGE REFLOWS INSTEAD OF OVERFLOWING. Auto layout takes the widest cell's
+     min-content as its floor, and a three-column table of Arabic class names pushed the sheet past
+     a narrow page box - measured at 390: document scrollWidth 500 against a 390 viewport, with the
+     right-hand column cut off the paper. */
+  table-layout: fixed;
 }
 .privacy-print th,
 .privacy-print td {

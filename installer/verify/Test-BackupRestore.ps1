@@ -239,10 +239,17 @@ $restore = $script:LastCode
 if ($null -ne $restore -and $restore -ne 0) { Fail "backup restore exited $restore" }
 # The port the restore took, read from its own log line rather than assumed: the service logs
 # "restore staging cluster will listen on 127.0.0.1:<port>" before it builds anything.
-$restoreErr = if (Test-Path -LiteralPath $script:LastErr) { Get-Content -LiteralPath $script:LastErr -Raw -Encoding UTF8 } else { '' }
-$stagingMatch = [regex]::Match([string]$restoreErr, 'restore staging cluster will listen on 127\.0\.0\.1:(\d+)')
-if ($stagingMatch.Success) {
-    Say ("  the restore took staging port " + $stagingMatch.Groups[1].Value + " from the OS, not a fixed one")
+# `-match`, not [regex]::Match: on Windows PowerShell 5.1 the .NET overload was handed a null input
+# and threw ArgumentNullException after the restore had already succeeded (run 52758542486), which
+# turned a passing restore into a failed step. The -match operator treats null as "no match".
+$restoreErr = ''
+if ($script:LastErr -and (Test-Path -LiteralPath $script:LastErr)) {
+    $restoreErr = [string](Get-Content -LiteralPath $script:LastErr -Raw -Encoding UTF8)
+}
+$stagingPort = ''
+if ($restoreErr -match 'restore staging cluster will listen on 127\.0\.0\.1:(\d+)') { $stagingPort = $Matches[1] }
+if ($stagingPort) {
+    Say ("  the restore took staging port " + $stagingPort + " from the OS, not a fixed one")
 }
 else {
     Say "  (the restore's log did not name its staging port - the report below is still the evidence)"

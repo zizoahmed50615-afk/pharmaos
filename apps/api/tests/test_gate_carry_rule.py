@@ -40,6 +40,7 @@ def _git(root: Path, *args: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        timeout=60,
     ).stdout.strip()
 
 
@@ -59,6 +60,7 @@ def _commit(root: Path, message: str) -> str:
         cwd=root,
         check=True,
         capture_output=True,
+        timeout=60,
     )
     return _git(root, "rev-parse", "HEAD")
 

@@ -487,7 +487,8 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
               {consents.data.map((consent) => (
                 <li key={consent.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="text-sm text-ink">
-                    {t(purposeKey(consent.purpose))} · v{consent.notice_version}
+                    {t(purposeKey(consent.purpose))} ·{' '}
+                    {t('privacy.notice_version', { version: String(consent.notice_version) })}
                   </span>
                   <Badge tone={consent.live ? 'success' : 'neutral'}>
                     {consent.live ? t('privacy.consent_live') : t('privacy.consent_withdrawn')}
@@ -517,7 +518,11 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
               stickyHeader={false}
               rows={retention.data.rules}
               rowKey={(rule) => rule.code}
-              caption={t('privacy.retention_title')}
+              /* NO CAPTION, BECAUSE THE CARD ALREADY SAYS IT. The sr-only caption repeated the card
+                 heading word for word, so a screen reader heard «مدد الاحتفاظ» twice - and the
+                 harness duplicate guard refused the state, which means it could not be packed. The
+                 heading is a real heading in the document and is announced once; a table that also
+                 wants its own name should get it by reference, not by a second copy of the words. */
               columns={[
                 {
                   key: 'class',

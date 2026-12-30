@@ -69,20 +69,33 @@ async def _drawer(db_session: AsyncSession, owner: User, branch: Branch) -> None
 
 
 @pytest.fixture(autouse=True)
-async def _two_rates(db_session: AsyncSession) -> object:
+async def _two_rates(db_session: AsyncSession, branch: Branch) -> object:
     """Egypt's profile with BOTH rates set: 14% standard, 5% on medicines.
 
     The seed leaves `medicine_vat_rate` NULL (medicines exempt), which would make a mixed
     basket two rates of 14 and 0 and prove less: a 0% row is a rate row too, but it cannot show
     that the label follows the SETTING rather than the line. Restored afterwards - `tax_profiles`
     is shared by every branch in the country.
+
+    THE PROFILE IS THE BRANCH'S OWN, NOT "THE FIRST ONE BY NAME" (30 Dec 2026). This fixture used
+    to take `ORDER BY name LIMIT 1` across every profile in the database, and the seeded Egyptian
+    profile is not the first by name once another file has committed a throwaway one
+    (`test_vat_m6` leaves "Test VAT" behind). The rates then landed on a profile no sale reads,
+    the medicine line came out exempt, and the test failed on its own setup with a message about
+    the medicine rate - which reads like the one-number claim breaking and was really this line.
+    The join below is the product's own resolution (`tax_service.resolve_for_branch`), so the
+    fixture edits exactly the profile the sale will read, whatever else is in the table.
     """
     row = (
         await db_session.execute(
             text(
-                "SELECT id, vat_rate, medicine_vat_rate FROM tax_profiles"
-                " WHERE NOT is_deleted ORDER BY name LIMIT 1"
-            )
+                "SELECT tp.id, tp.vat_rate, tp.medicine_vat_rate"
+                " FROM branches b"
+                " JOIN countries c ON c.code = b.country_code AND NOT c.is_deleted"
+                " JOIN tax_profiles tp ON tp.id = c.tax_profile_id AND NOT tp.is_deleted"
+                " WHERE b.id = :b AND NOT b.is_deleted"
+            ),
+            {"b": branch.id},
         )
     ).one()
     await db_session.execute(
@@ -220,10 +233,14 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     by_rate = z["vat_by_rate"]
     assert sum((Decimal(row["sales_vat"]) for row in by_rate), Decimal("0")) == vat.sales_vat
     assert sum((Decimal(row["returns_vat"]) for row in by_rate), Decimal("0")) == vat.returns_vat
-    classes = {row["rate"]: row["rate_class"] for row in by_rate}
-    assert classes["14.00"] == "standard"
+    # THE RATE IS A NUMBER ON THE WIRE (30 Dec 2026, `test_percent_fields`): the Z's `rate` was
+    # one of the three fields still sending a string, so the key here is `14.0`. Read through
+    # Decimal so the comparison is against the rate the tax service computed, not a float's
+    # approximation of it.
+    classes = {Decimal(str(row["rate"])): row["rate_class"] for row in by_rate}
+    assert classes[Decimal("14.00")] == "standard"
     assert (
-        classes["5.00"] == "medicine"
+        classes[Decimal("5.00")] == "medicine"
     ), "the medicine rate is labelled from the branch's tax profile, not assumed"
 
     # 3) THE RECEIPT: the paper's breakdown is the same function's answer for this invoice.
@@ -255,7 +272,11 @@ async def test_the_z_the_bundle_and_the_receipt_print_the_same_tax(
     manifest = json.loads(members["manifest.json"])
     assert Decimal(manifest["totals"]["output_vat"]) == vat.sales_vat
     assert Decimal(manifest["totals"]["returns_vat"]) == vat.returns_vat
-    manifest_rates = {row["rate"]: row["rate_class"] for row in manifest["vat_by_rate"]}
+    # The bundle's manifest is a FILE format, not the API: it writes its own two-decimal strings,
+    # so the comparison normalises both sides to the rate rather than to a wire type.
+    manifest_rates = {
+        Decimal(str(row["rate"])): row["rate_class"] for row in manifest["vat_by_rate"]
+    }
     assert manifest_rates == classes
 
     # The credit note has its own register, with a row in it.

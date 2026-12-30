@@ -483,8 +483,10 @@ a verdict that was never started, and it is the cheapest of the three ways to le
 
 **THE SENTENCE FOR THE LAUNCH FILE, PRECISE:** on the six completed sweeps of 30 December 2026, chunk
 24 and chunk 207 were red every time; the commit that claims to fix them (8a14dfcd) has never been
-swept, and the first sweep that names it is 52769215121 on 17c35d9. "Fixed in 8a14dfcd" is not a
-statement any run has made.
+swept, and the first sweep whose TREE CONTAINS it is 52769215121 on 17c35d9. "Fixed in 8a14dfcd" is
+not a statement any run has made - and no run ever will name 8a14dfcd, because it is no longer a tip:
+it will read uncertified forever, and what a green 52769215121 certifies is a tree that carries the
+fix, not the commit that wrote it.
 
 **WHY THEY WERE SUPERSEDED, from the commits rather than from memory** (each superseded run paired
 with the first commit pushed after it started): 13 of the 17 were superseded by a genuine product
@@ -534,3 +536,25 @@ because it compared the tip at claim time, and until the claim recorded that com
 take the refusal's word for it. This is a fix, not a fragility: it is written down here because the
 next person to read a claim file should know which fields can be trusted to answer that question, and
 because a field that answers "was this the tip" only started existing today.
+
+## A step that reported success while carrying nothing (fixed 30 December 2026, and read correctly once)
+
+The workflow learned at the RUN level that a sweep which measured nothing must not read as green, and
+left the same lie one level down: the step "Carry the completed verdict back, red or green" reported
+`success` on cancelled runs while writing no verdict at all. Measured on 52655797281 (44c412d9,
+created 01:59:32Z) and 52658598733 (b243e08a, created 01:56:09Z): the gate job was cancelled, the
+recorder printed "refusing: the gate's output has no completed sweep ... so there is no verdict to
+record", and the step went green over it, so neither sha had a verdict and both read as though one had
+been carried.
+
+**It was fixed at b62dadf, 04:56 on the same day**, and the fix is proved by the runs on either side
+of it: 52698769860 (121be66e, created 06:56:48Z) is the same situation - cancelled gate job, no
+verdict - and its carry-back step reports `failure`, which is the correct answer. The recorder itself
+refuses an empty log with exit 1, checked directly: "refusing: the gate's output has no completed sweep
+(no 'api gate: N green, M red' summary with every chunk accounted for), so there is no verdict to
+record", exit 1.
+
+The lesson is the one this file keeps recording in different clothes: a fix applied at one level of a
+system is not a fix at the level below it, and the only way to know which level a reader is looking at
+is to check a run on each side of the change. The two green steps are real and they are historical -
+which is why a count of "green steps" without the commit that wrote them is not a count of anything.

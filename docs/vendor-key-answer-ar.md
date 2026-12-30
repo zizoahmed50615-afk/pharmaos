@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | لا مفتاح خاص في الشجرة | `grep -rn -- '-----BEGIN PRIVATE KEY' .` (بلا `node_modules`) | ٠ سطر |
 | المجموعة تحمل مفتاحًا واحدًا | قراءة `VENDOR_LICENSE_PUBLIC_KEYS` من الملف | `['35a6ff5e']`، و`VENDOR_KID = "35a6ff5e"` |
-| بوابة النشر تقبل الشجرة | `node tools/check-packaged-trust.mjs` | `PASS ... trusts the vendor kid (35a6ff5e), and no key we hold` — الخروج ٠ |
+| بوابة النشر تقبل الشجرة | `node tools/check-packaged-trust.mjs` | `PASS ... trusts the vendor kid (35a6ff5e), no key we hold, and nothing undeclared` — الخروج ٠ |
 | قاعدة الإنتاج تقبل المجموعة | `refusal_reason(['35a6ff5e'], '35a6ff5e')` | `None` (لا رفض) |
 | قاعدة الإنتاج ترفض مفتاحًا نملكه | `refusal_reason(['35a6ff5e','2b5c2c97'], '35a6ff5e')` | `refusing to start: ... carries 2b5c2c97, a key we hold` |
 | تأكيد الإقلاع نفسه، في وضع إنتاج | `PHARMAOS_ENV=production` ثم `assert_vendor_trust_set_in_production()` | مرّ: «startup assertion accepted the baked trust set (kid 35a6ff5e)» |

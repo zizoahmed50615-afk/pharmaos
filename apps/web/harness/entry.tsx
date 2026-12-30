@@ -1331,24 +1331,26 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
             { field: 'insurance_number', present: false },
             { field: 'notes', present: false },
           ],
-          will_keep: empty ? [] : [
-            {
-              code: 'dispensing_record',
-              data_class: 'فواتير ومرتجعات تخص المريض',
-              rows: 7,
-              basis: 'tax_law_record_keeping',
-              retention_until: '2031-12-30',
-              legal_question: null,
-            },
-            {
-              code: 'prescription_record',
-              data_class: 'الوصفات الطبية',
-              rows: 2,
-              basis: 'pharmacy_recall_and_repeat_check',
-              retention_until: '2028-12-29',
-              legal_question: null,
-            },
-          ],
+          will_keep: empty
+            ? []
+            : [
+                {
+                  code: 'dispensing_record',
+                  data_class: 'فواتير ومرتجعات تخص المريض',
+                  rows: 7,
+                  basis: 'tax_law_record_keeping',
+                  retention_until: '2031-12-30',
+                  legal_question: null,
+                },
+                {
+                  code: 'prescription_record',
+                  data_class: 'الوصفات الطبية',
+                  rows: 2,
+                  basis: 'pharmacy_recall_and_repeat_check',
+                  retention_until: '2028-12-29',
+                  legal_question: null,
+                },
+              ],
           accounts_closed: empty ? 0 : 1,
           clinical_flags: empty
             ? { kept_as_warning: 0, detail_cleared: 0, marker: {} }
@@ -1949,8 +1951,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     // them has no frame, and a field nobody can photograph is a field nobody has read.
     const announced = params.get('query') === 'announced';
     const cancelled = 30;
-    const drop = (value: string) =>
-      (Number(value) - cancelled).toFixed(2);
+    const drop = (value: string) => (Number(value) - cancelled).toFixed(2);
     return new Response(
       JSON.stringify({
         success: true,
@@ -2003,9 +2004,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
           collections_card: zero,
           total_refunds: BRANCH_REFUNDS,
           net_total_sales: (() => {
-            const net = (
-              Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))
-            ).toFixed(2);
+            const net = (Number(sumMoney('cash_total')) + Number(sumMoney('card_total'))).toFixed(
+              2,
+            );
             return announced ? drop(net) : net;
           })(),
           // THE SAME DERIVATION AS THE PLANTED DAY. This was a typed 150.00 beside session rows whose
@@ -2992,7 +2993,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       // said so. `details` carries the price always and the cost only for a caller holding reports.financial,
       // so the fixture sends both and the screen's redaction path stays untested here on purpose.
       (window as unknown as { __requests: unknown[] }).__requests ??= [];
-      (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 409, code: 'E-POS-002' });
+      (window as unknown as { __requests: unknown[] }).__requests.push({
+        path,
+        status: 409,
+        code: 'E-POS-002',
+      });
       return new Response(
         JSON.stringify({
           success: false,
@@ -3020,7 +3025,11 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       // details[0] - there is no code to switch on - and re-prices the cart from these numbers, not from a
       // second catalogue read.
       (window as unknown as { __requests: unknown[] }).__requests ??= [];
-      (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 409, code: 'E-POS-001' });
+      (window as unknown as { __requests: unknown[] }).__requests.push({
+        path,
+        status: 409,
+        code: 'E-POS-001',
+      });
       return new Response(
         JSON.stringify({
           success: false,
@@ -3054,7 +3063,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       (window as unknown as { __requests: unknown[] }).__requests ??= [];
       (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 503 });
       return new Response(
-        JSON.stringify({ success: false, error: { code: 'E-SYS-001', message: 'الخدمة غير متاحة الآن' } }),
+        JSON.stringify({
+          success: false,
+          error: { code: 'E-SYS-001', message: 'الخدمة غير متاحة الآن' },
+        }),
         { status: 503, headers: { 'Content-Type': 'application/json' } },
       );
     }
@@ -5029,7 +5041,10 @@ if (params.get('open') === 'results') {
   };
   setTimeout(() => {
     const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
-    if (!box) { giveUp('pos-scan'); return; }
+    if (!box) {
+      giveUp('pos-scan');
+      return;
+    }
     box.focus();
     // Type and stop. Pressing Enter here picks the first result and adds it to the cart,
     // because the page's own Enter handler takes the highlighted row when a result list is
@@ -5083,7 +5098,10 @@ if (params.get('open') === 'scanfail') {
   };
   setTimeout(() => {
     const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
-    if (!box) { giveUp('pos-scan'); return; }
+    if (!box) {
+      giveUp('pos-scan');
+      return;
+    }
     box.focus();
     type(box, '1234567890123');
     box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }));
@@ -5333,7 +5351,10 @@ if (params.get('open') === 'exchange' || params.get('open') === 'exchange-result
     // than this driver takes (tab, lookup, quantity, search, pick, tender, submit), so the row was
     // photographed mid-drive and both exchange rows measured the RETURNS tab. data-open-done is the
     // harness's own handshake and it was the one thing this driver never sent.
-    document.body.setAttribute('data-open-done', `exchange${params.get('open') === 'exchange-result' ? '-result' : ''}|1`);
+    document.body.setAttribute(
+      'data-open-done',
+      `exchange${params.get('open') === 'exchange-result' ? '-result' : ''}|1`,
+    );
   })();
 }
 
@@ -5435,7 +5456,10 @@ if (params.get('returns')) {
       return;
     }
     const box = document.querySelector('[data-returns-invoice]') as HTMLInputElement | null;
-    if (!box) { giveUp('returns-invoice'); return; }
+    if (!box) {
+      giveUp('returns-invoice');
+      return;
+    }
     typeInto(box, 'INV-20261219-0042');
     await wait(120);
     box.closest('form')?.requestSubmit();
@@ -5506,6 +5530,15 @@ if (params.get('returns')) {
 // (lib/opening-balance.ts:76-97, both gated on `inventory.opening_approve`), so a fixture with two
 // drafts would leave the reverse dialog unopenable and a fixture with none would leave both. Shape is
 // api.ts's `OpeningStateResponse`; the customer side is the draft, the supplier side the approved one.
+// FIVE SIDES, FOUR STATES (plan 5.14, migration 20261230000900). Two sides was the fixture that let
+// the screen label cash, stock and capital "supplier account" without a frame disagreeing: a frame
+// of a two-side answer cannot show a side the answer never carried. One state per shape a card has:
+// a draft that carries the approve button (customer), an approved party balance that carries the
+// reverse button (supplier), a side with nothing recorded at all (cash), an approved operational
+// figure with a comparison that does NOT match (stock: recorded 45,000.00, shelves at cost
+// 44,650.00, difference 350.00, so the mismatch sentence is on the frame), and an approved
+// operational figure with no comparison to make (capital). The stock figures are the arithmetic the
+// card prints, not decoration: 45000.00 - 44650.00 = 350.00.
 fixtures['/api/v1/inventory/opening'] = {
   success: true,
   data: {
@@ -5515,7 +5548,10 @@ fixtures['/api/v1/inventory/opening'] = {
         side: 'customer',
         state: 'draft',
         id: 'ob-customer-1',
+        version: 1,
+        currency_code: 'EGP',
         total_amount: '1200.00',
+        note: null,
         posted_total: '0.00',
         posted_rows: 0,
         approved_by: null,
@@ -5525,12 +5561,17 @@ fixtures['/api/v1/inventory/opening'] = {
         switch_date: '2026-12-01',
         reversal_reason: null,
         reversed_at: null,
+        operational_total: null,
+        difference: null,
       },
       {
         side: 'supplier',
         state: 'approved',
         id: 'ob-supplier-1',
+        version: 1,
+        currency_code: 'EGP',
         total_amount: '800.00',
+        note: null,
         posted_total: '800.00',
         posted_rows: 3,
         approved_by: 'مصطفى',
@@ -5540,6 +5581,68 @@ fixtures['/api/v1/inventory/opening'] = {
         switch_date: '2026-12-01',
         reversal_reason: null,
         reversed_at: null,
+        operational_total: null,
+        difference: null,
+      },
+      {
+        side: 'cash',
+        state: 'none',
+        id: null,
+        version: null,
+        currency_code: null,
+        total_amount: null,
+        note: null,
+        posted_total: '0.00',
+        posted_rows: 0,
+        approved_by: null,
+        approved_at: null,
+        self_approved: false,
+        locked: false,
+        switch_date: null,
+        reversal_reason: null,
+        reversed_at: null,
+        operational_total: null,
+        difference: null,
+      },
+      {
+        side: 'stock',
+        state: 'approved',
+        id: 'ob-stock-1',
+        version: 1,
+        currency_code: 'EGP',
+        total_amount: '45000.00',
+        note: null,
+        posted_total: '45000.00',
+        posted_rows: 1,
+        approved_by: 'مصطفى',
+        approved_at: '2026-12-02T09:20:00+02:00',
+        self_approved: false,
+        locked: false,
+        switch_date: '2026-12-01',
+        reversal_reason: null,
+        reversed_at: null,
+        operational_total: '44650.00',
+        difference: '350.00',
+      },
+      {
+        side: 'capital',
+        state: 'approved',
+        id: 'ob-capital-1',
+        version: 1,
+        currency_code: 'EGP',
+        total_amount: '50200.00',
+        note: null,
+        posted_total: '50200.00',
+        posted_rows: 1,
+        approved_by: 'مصطفى',
+        approved_at: '2026-12-02T09:25:00+02:00',
+        self_approved: false,
+        locked: false,
+        switch_date: '2026-12-01',
+        reversal_reason: null,
+        reversed_at: null,
+        operational_total: null,
+        difference: null,
       },
     ],
   },
@@ -5764,7 +5867,10 @@ if (params.get('open') === 'alternatives') {
   };
   setTimeout(() => {
     const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
-    if (!box) { giveUp('pos-scan'); return; }
+    if (!box) {
+      giveUp('pos-scan');
+      return;
+    }
     type(box, 'أوجمنتين');
     setTimeout(() => {
       // One click, no synthetic Enter: the Enter key both took the highlighted
@@ -5857,7 +5963,9 @@ if (posOpen === 'fullscreen') {
           );
           setTimeout(() => {
             if (document.fullscreenElement && !document.querySelector('[data-pos-fullscreen]')) {
-              giveUp('fullscreen driver: the browser entered fullscreen and the till did not reflect it');
+              giveUp(
+                'fullscreen driver: the browser entered fullscreen and the till did not reflect it',
+              );
             }
           }, 2200);
         },
@@ -5888,7 +5996,10 @@ if (params.get('open') === 'sale') {
   };
   setTimeout(() => {
     const box = document.querySelector('[data-pos-scan]') as HTMLInputElement | null;
-    if (!box) { giveUp('pos-scan'); return; }
+    if (!box) {
+      giveUp('pos-scan');
+      return;
+    }
     type(box, 'باراسيتامول');
     setTimeout(() => {
       // Enter on the input itself, the way a cashier's keyboard sends it.

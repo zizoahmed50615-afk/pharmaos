@@ -5,18 +5,34 @@
  * must not look like a branch with no debt. A zero, an empty card or a blank amount
  * would all be the same lie, so the draft branch asserts the opposite of every one
  * of those.
+ *
+ * The second family of tests is plan 5.14 (migration 20261230000900): cash, stock and
+ * capital are five sides, not two, and the words for them are not the words for a
+ * party's ledger. "Approved and counted" is true of a customer balance and a lie
+ * about the cash in the safe, so the family decides the copy.
  */
 
 import { describe, expect, it } from 'vitest';
 
-import { describeOpeningSide, hasUnapprovedDraft, type OpeningSide } from './opening-balance';
+import {
+  OPENING_OPERATIONAL_SIDES,
+  OPENING_PARTY_SIDES,
+  describeOpeningSide,
+  hasUnapprovedDraft,
+  isZeroAmount,
+  openingSideFamily,
+  type OpeningSide,
+} from './opening-balance';
 
 function side(over: Partial<OpeningSide> = {}): OpeningSide {
   return {
     side: 'customer',
     state: 'none',
     id: null,
+    version: null,
+    currency_code: null,
     total_amount: null,
+    note: null,
     posted_total: '0.00',
     posted_rows: 0,
     approved_by: null,
@@ -26,6 +42,8 @@ function side(over: Partial<OpeningSide> = {}): OpeningSide {
     switch_date: null,
     reversal_reason: null,
     reversed_at: null,
+    operational_total: null,
+    difference: null,
     ...over,
   };
 }
@@ -67,6 +85,68 @@ describe('a draft is never shown as an amount', () => {
     expect(draft.tone).not.toBe(none.tone);
     expect(none.showsClaim).toBe(false);
     expect(none.approverKey).toBeNull();
+  });
+});
+
+describe('five sides, two families (plan 5.14)', () => {
+  it('puts the two that name a party in one family and the three that do not in the other', () => {
+    expect(OPENING_PARTY_SIDES).toEqual(['customer', 'supplier']);
+    expect(OPENING_OPERATIONAL_SIDES).toEqual(['cash', 'stock', 'capital']);
+    expect(openingSideFamily('customer')).toBe('party');
+    expect(openingSideFamily('supplier')).toBe('party');
+    expect(openingSideFamily('cash')).toBe('operational');
+    expect(openingSideFamily('stock')).toBe('operational');
+    expect(openingSideFamily('capital')).toBe('operational');
+  });
+
+  it('gives each of the five sides its own sentence about what it is', () => {
+    const keys = (['customer', 'supplier', 'cash', 'stock', 'capital'] as const).map(
+      (name) => describeOpeningSide(side({ side: name }), { canApprove: false }).sideDetailKey,
+    );
+    expect(new Set(keys).size).toBe(5);
+  });
+
+  it('an approved operational figure is recorded and signed, never "counted in the ledger"', () => {
+    const cash = describeOpeningSide(
+      side({ side: 'cash', state: 'approved', id: 'ob-cash', total_amount: '5000.00' }),
+      { canApprove: true },
+    );
+    expect(cash.headlineKey).toBe('opening.state_approved_headline_operational');
+    expect(cash.detailKey).toBe('opening.state_approved_detail_operational');
+    expect(cash.postedLabelKey).toBe('opening.recorded_total');
+    // There are no entries on an operational side, so the card never prints a row count.
+    expect(cash.showsPostedRows).toBe(false);
+    expect(cash.canReverse).toBe(true);
+  });
+
+  it('an approved party balance keeps the ledger words', () => {
+    const customer = describeOpeningSide(
+      side({ side: 'customer', state: 'approved', id: 'ob-c', total_amount: '1200.00' }),
+      { canApprove: true },
+    );
+    expect(customer.headlineKey).toBe('opening.state_approved_headline');
+    expect(customer.detailKey).toBe('opening.state_approved_detail');
+    expect(customer.postedLabelKey).toBe('opening.posted_total');
+    expect(customer.showsPostedRows).toBe(true);
+  });
+
+  it('an operational draft prints no recorded figure, because nothing is recorded', () => {
+    const draft = describeOpeningSide(
+      side({ side: 'stock', state: 'draft', id: 'ob-s', total_amount: '45000.00' }),
+      { canApprove: false },
+    );
+    expect(draft.showsClaim).toBe(true);
+    expect(draft.showsPosted).toBe(false);
+    expect(draft.detailKey).toBe('opening.state_draft_detail_operational');
+  });
+
+  it('a locked operational figure explains what locked it: cash or stock moved', () => {
+    const locked = describeOpeningSide(
+      side({ side: 'cash', state: 'locked', id: 'ob-cash', total_amount: '5000.00', locked: true }),
+      { canApprove: true },
+    );
+    expect(locked.detailKey).toBe('opening.state_locked_detail_operational');
+    expect(locked.canReverse).toBe(false);
   });
 });
 
@@ -123,5 +203,20 @@ describe('hasUnapprovedDraft', () => {
   it('flags a branch with a draft on either side', () => {
     expect(hasUnapprovedDraft([side(), side({ side: 'supplier', state: 'draft' })])).toBe(true);
     expect(hasUnapprovedDraft([side(), side({ side: 'supplier', state: 'approved' })])).toBe(false);
+  });
+
+  it('flags a draft on an operational side too: a cash claim nobody signed is still a claim', () => {
+    expect(hasUnapprovedDraft([side(), side({ side: 'capital', state: 'draft' })])).toBe(true);
+  });
+});
+
+describe('isZeroAmount', () => {
+  it('reads a decimal string without parsing it into money of its own', () => {
+    expect(isZeroAmount('0.00')).toBe(true);
+    expect(isZeroAmount('0')).toBe(true);
+    expect(isZeroAmount('-0.00')).toBe(true);
+    expect(isZeroAmount(null)).toBe(true);
+    expect(isZeroAmount('350.00')).toBe(false);
+    expect(isZeroAmount('-350.00')).toBe(false);
   });
 });

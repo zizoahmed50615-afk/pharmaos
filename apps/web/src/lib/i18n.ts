@@ -3196,11 +3196,30 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.condition_unrecorded': 'غير مسجّلة',
     'opening.title': 'الأرصدة الافتتاحية',
     'opening.intro':
-      'الرصيد الافتتاحي هو اللي كان على العملاء أو علينا للموردين يوم ما الفرع بدأ. بيفضل مسوّدة لحد ما حد يعتمده، وبيتقفل أول ما الفرع يتعامل على الحساب.',
+      'الأرصدة الافتتاحية هي اللي كان على العملاء، واللي علينا للموردين، والنقد اللي في الخزنة، وقيمة الرفوف، ورأس المال، يوم ما الفرع بدأ. كل واحد فيهم بيفضل مسوّدة لحد ما حد يعتمده، وبيتقفل أول ما الفرع يتعامل عليه.',
     'opening.empty': 'لا يوجد رصيد افتتاحي مسجّل لهذا الفرع',
     'opening.empty_desc': 'يظهر الرصيد الافتتاحي هنا بعد أول جرد افتتاحي أو ترحيل من فرع آخر.',
     'opening.side_customer': 'حساب العملاء',
     'opening.side_supplier': 'حساب الموردين',
+    'opening.side_cash': 'النقد في الخزنة',
+    'opening.side_stock': 'المخزون على الرفوف',
+    'opening.side_capital': 'رأس المال',
+    'opening.side_customer_detail':
+      'اللي العملاء مديونين بيه للفرع يوم التشغيل. اعتماده بيدخل قيود افتتاح في حساب العميل.',
+    'opening.side_supplier_detail':
+      'اللي الفرع مديون بيه للموردين يوم التشغيل. اعتماده بيدخل قيود افتتاح في حساب المورد.',
+    'opening.side_cash_detail':
+      'النقد اللي في الخزنة يوم التشغيل، مسجَّل كبيانات تشغيلية مش كقيد. قيوده في ١١.٩.',
+    'opening.side_stock_detail':
+      'قيمة اللي على الرفوف يوم التشغيل بالتكلفة، مسجَّلة كبيانات تشغيلية مش كقيد. قيودها في ١١.٩.',
+    'opening.side_capital_detail':
+      'رأس مال الفرع يوم التشغيل. لازم يساوي النقد + المخزون + حساب العملاء − حساب الموردين قبل ما يتعتمد.',
+    'opening.section_parties': 'حساب العملاء والموردين',
+    'opening.section_parties_desc':
+      'طرفان عليهما دين: اعتماد أي واحد فيهم بيدخل قيود افتتاح في دفته.',
+    'opening.section_operational': 'أرقام الفرع: النقد والمخزون ورأس المال',
+    'opening.section_operational_desc':
+      'أرقام الفرع عن نفسه: بتتسجّل كبيانات تشغيلية وتتعتمد هنا، ومش بتدخل قيود في الحسابات (قيودها ١١.٩).',
     'opening.state_none_headline': 'مفيش رصيد افتتاحي مسجّل',
     'opening.state_none_detail':
       'الفرع ده مش مسجّل عليه رصيد افتتاحي. ده مش صفر: معناه إن محدش سجّل رصيد.',
@@ -3221,6 +3240,24 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.state_reversed_headline': 'اتعكس بقيد عكسي',
     'opening.state_reversed_detail':
       'القيد الأصلي والقيد العكسي الاتنين لسه في الحساب وصافي بعض صفر. ينفع تعمل مسوّدة جديدة بالرقم الصح.',
+    'opening.state_draft_detail_operational':
+      'الرقم ده مسوّدة: مش مسجَّل على الفرع، ومش داخل في أي تقرير، ومش داخل في رقم رأس المال.',
+    'opening.state_approved_headline_operational': 'مسجَّل ومعتمد',
+    'opening.state_approved_detail_operational':
+      'الرقم ده مسجَّل باسم اللي اعتمده. مش داخل قيود في الحسابات (قيودها ١١.٩)، وينفع يتعكس بسبب مكتوب طول ما الفرع ما اتحركش.',
+    'opening.state_locked_detail_operational':
+      'الفرع اتحرّك في النقد أو المخزون بعد الاعتماد، فالرقم ده بقى أول رقم تاريخي. التصحيح بقيد بتاريخ النهارده، مش بإعادة كتابة يوم التشغيل.',
+    'opening.recorded_total': 'الرقم المسجَّل',
+    'opening.stock_at_cost': 'الرفوف بالتكلفة دلوقتي',
+    'opening.stock_difference': 'الفرق بين المسجَّل والتكلفة',
+    'opening.stock_matches': 'الرقم المسجَّل يطابق تكلفة الرفوف.',
+    'opening.stock_mismatch':
+      'الرقم المسجَّل مش مطابق لتكلفة الرفوف. الفرق مكتوب فوق، والتصحيح بعكس الرصيد وتسجيل رقم جديد.',
+    'opening.comparison_cash':
+      'مفيش رقم تشغيلي في النظام يتقارن بيه النقد؛ المقارنة متاحة للمخزون وحده.',
+    'opening.comparison_capital':
+      'مفيش رقم تشغيلي يتقارن بيه رأس المال. تحقّقه عند الاعتماد: النقد + المخزون + حساب العملاء − حساب الموردين.',
+    'opening.note': 'ملاحظة',
     'opening.posted_total': 'المحسوب في الحساب',
     'opening.posted_rows': 'عدد القيود',
     'opening.approved_by': 'اعتمده',
@@ -8289,12 +8326,31 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'returns.condition_unrecorded': 'Not recorded',
     'opening.title': 'Opening balances',
     'opening.intro':
-      'An opening balance is what customers owed, or what the pharmacy owed suppliers, on the day the branch started. It stays a draft until somebody approves it, and locks as soon as the branch trades against that account.',
+      'Opening balances are what customers owed, what the pharmacy owed suppliers, the cash in the safe, what the shelves were worth and the capital, on the day the branch started. Each side stays a draft until somebody approves it, and locks as soon as the branch trades on it.',
     'opening.empty': 'No opening balance recorded for this branch',
     'opening.empty_desc':
       'An opening balance appears here after the first opening count or a transfer from another branch.',
     'opening.side_customer': 'Customer account',
     'opening.side_supplier': 'Supplier account',
+    'opening.side_cash': 'Cash in the safe',
+    'opening.side_stock': 'Stock on the shelves',
+    'opening.side_capital': 'Capital',
+    'opening.side_customer_detail':
+      'What customers owed the branch on switch day. Approving it posts opening entries to the customer ledger.',
+    'opening.side_supplier_detail':
+      'What the branch owed suppliers on switch day. Approving it posts opening entries to the supplier ledger.',
+    'opening.side_cash_detail':
+      'The cash in the safe on switch day, recorded as operational data and not as an entry. Its entries are 11.9.',
+    'opening.side_stock_detail':
+      'What the stock on the shelves was worth at cost on switch day, recorded as operational data and not as an entry. Its entries are 11.9.',
+    'opening.side_capital_detail':
+      'The branch capital on switch day. It has to equal cash + stock + customer account - supplier account before it can be approved.',
+    'opening.section_parties': 'Customer and supplier accounts',
+    'opening.section_parties_desc':
+      'Two parties with a balance: approving either posts opening entries to its ledger.',
+    'opening.section_operational': 'The branch own figures: cash, stock and capital',
+    'opening.section_operational_desc':
+      'The branch figures about itself: recorded as operational data and approved here, with no ledger entries (those are 11.9).',
     'opening.state_none_headline': 'No opening balance recorded',
     'opening.state_none_detail':
       'This branch has no opening balance on file. That is not zero: it means nobody recorded one.',
@@ -8315,6 +8371,24 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.state_reversed_headline': 'Reversed',
     'opening.state_reversed_detail':
       'The posting and its reversal are both still in the ledger and net to zero. A corrected draft can be raised.',
+    'opening.state_draft_detail_operational':
+      'This figure is a draft: it is not recorded on the branch, it appears in no report, and it does not enter the capital figure.',
+    'opening.state_approved_headline_operational': 'Recorded and approved',
+    'opening.state_approved_detail_operational':
+      'This figure is recorded under the name of the person who approved it. It posts no ledger entries (those are 11.9), and it can be reversed with a written reason while the branch has not moved.',
+    'opening.state_locked_detail_operational':
+      'The branch has moved cash or stock since approval, so this figure is the first, historical term. Corrections are dated today, not written back into switch day.',
+    'opening.recorded_total': 'Recorded figure',
+    'opening.stock_at_cost': 'Shelves at cost today',
+    'opening.stock_difference': 'Recorded figure against cost',
+    'opening.stock_matches': 'The recorded figure matches the shelves at cost.',
+    'opening.stock_mismatch':
+      'The recorded figure does not match the shelves at cost. The difference is above; the correction is a reversal and a new figure.',
+    'opening.comparison_cash':
+      'This build has no operational cash figure to compare against; the comparison exists for stock only.',
+    'opening.comparison_capital':
+      'This build has no operational figure to compare capital against. It is checked at approval: cash + stock + customer account - supplier account.',
+    'opening.note': 'Note',
     'opening.posted_total': 'Counted in the ledger',
     'opening.posted_rows': 'Entries',
     'opening.approved_by': 'Approved by',
@@ -10162,7 +10236,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'privacy.export_json': 'Download JSON',
     'privacy.export_recorded':
       'Every export lands on the audit trail; the document itself is never stored here.',
-    'privacy.export_remains': 'The export returns what remains after the erasure, not what was cleared.',
+    'privacy.export_remains':
+      'The export returns what remains after the erasure, not what was cleared.',
     'privacy.consents_title': 'Consents',
     'privacy.notice_current': 'Notice shown: version {version}, effective {date}.',
     'privacy.notice_version': 'version {version}',
@@ -10196,7 +10271,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'privacy.preview_title_after': 'What happened at the erasure',
     'privacy.will_scrub': 'Will be cleared',
     'privacy.will_keep': 'Will be kept, and on what basis',
-    'privacy.nothing_kept': 'Nothing is on file for this person, so nothing remains after the erasure.',
+    'privacy.nothing_kept':
+      'Nothing is on file for this person, so nothing remains after the erasure.',
     'privacy.nothing_to_clear': 'No identity data is on file for this person.',
     'privacy.nothing_held': 'Nothing is on file for this person right now.',
     'privacy.field.present': 'recorded',

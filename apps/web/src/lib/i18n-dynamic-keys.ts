@@ -184,6 +184,28 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
     expr: 'copy.approverKey',
     namespace: 'opening',
   },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.sideDetailKey',
+    namespace: 'opening',
+  },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'copy.postedLabelKey',
+    namespace: 'opening',
+  },
+  // The two section headings: one component draws both families, so its title and its description
+  // arrive as the key the caller chose. Both are opening.* keys and the namespace is checked.
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'titleKey',
+    namespace: 'opening',
+  },
+  {
+    file: 'app/(app)/inventory/opening/page.tsx',
+    expr: 'descriptionKey',
+    namespace: 'opening',
+  },
   // identityBasisClaim returns one of pos.ddi_identity_reviewed / _machine /
   // _missing. The namespace is verified in both dictionaries by the gate, so a
   // claim can never point at a key that was renamed or never translated.

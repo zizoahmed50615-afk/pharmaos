@@ -9,6 +9,23 @@
  * approve it, and the reversal of an approved balance is one button and a reason
  * here - not an API call nobody makes.
  *
+ * FIVE SIDES (plan 5.14, migration 20261230000900). The API has returned five sides
+ * since the constraint was widened; this screen labelled every one that was not a
+ * customer "supplier account", so the cash in the safe, the stock on the shelves and
+ * the capital printed under the suppliers' heading with the suppliers' words. They
+ * are two different kinds of fact and they are drawn as two sections:
+ *
+ *   حساب العملاء والموردين  a party with a balance: approving it posts opening entries
+ *                            to that party's ledger.
+ *   أرقام الفرع              cash, stock and capital: the branch's own figures, recorded
+ *                            as operational data and NOT posted (their entries are 11.9).
+ *
+ * The stock card also carries the comparison the API computes - the shelves at batch
+ * cost beside the recorded figure, and the difference - because the plan's done-when
+ * is that the recorded figures MATCH the operational balances, and a figure compared
+ * with itself proves nothing. Cash and capital say there is no such comparison rather
+ * than showing a zero that would read as agreement.
+ *
  * The copy for each state comes from lib/opening-balance.ts, which is where the
  * "a draft never renders as an amount" rule is tested.
  */
@@ -21,12 +38,21 @@ import {
   getOpeningState,
   listInventoryBranches,
   reverseOpening,
+  type OpeningSideName,
   type OpeningSideState,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
 import { formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
-import { describeOpeningSide, hasUnapprovedDraft, type OpeningCopy } from '@/lib/opening-balance';
+import {
+  OPENING_OPERATIONAL_SIDES,
+  OPENING_PARTY_SIDES,
+  describeOpeningSide,
+  hasUnapprovedDraft,
+  isZeroAmount,
+  openingSideFamily,
+  type OpeningCopy,
+} from '@/lib/opening-balance';
 import { toast } from '@/lib/toast-store';
 import { useSelectedBranch } from '@/lib/use-selected-branch';
 import { BranchReadFailed } from '@/components/branch-read-failed';
@@ -46,6 +72,12 @@ import {
 
 const onErr = (e: unknown) => toast.error(formatApiErrorMessage(e));
 
+/** The order the plan names the five sides in, so a side the API adds later still lands last. */
+const SIDE_ORDER: readonly OpeningSideName[] = [
+  ...OPENING_PARTY_SIDES,
+  ...OPENING_OPERATIONAL_SIDES,
+];
+
 export default function OpeningBalancesPage() {
   const canApprove = useAuth((s) => s.hasPermission('inventory.opening_approve'));
   const qc = useQueryClient();
@@ -64,6 +96,11 @@ export default function OpeningBalancesPage() {
     enabled: Boolean(branchId),
   });
   const sides = stateQuery.data?.sides ?? [];
+  const ordered = [...sides].sort(
+    (a, b) => SIDE_ORDER.indexOf(a.side) - SIDE_ORDER.indexOf(b.side),
+  );
+  const partySides = ordered.filter((side) => openingSideFamily(side.side) === 'party');
+  const operationalSides = ordered.filter((side) => openingSideFamily(side.side) === 'operational');
 
   const [approveFor, setApproveFor] = useState<OpeningSideState | null>(null);
   const [reverseFor, setReverseFor] = useState<OpeningSideState | null>(null);
@@ -138,24 +175,36 @@ export default function OpeningBalancesPage() {
         // has nothing to show. It names the branch and what would put something here.
         <EmptyState title={t('opening.empty')} description={t('opening.empty_desc')} />
       ) : (
-        <div className="space-y-3">
-          {sides.map((side) => (
-            <OpeningSideCard
-              key={side.side}
-              side={side}
-              copy={describeOpeningSide(side, { canApprove })}
-              currencyCode={currencyCode}
-              onApprove={() => setApproveFor(side)}
-              onReverse={() => {
-                setReason('');
-                setReverseFor(side);
-              }}
-            />
-          ))}
+        <div className="space-y-8">
+          <OpeningSection
+            titleKey="opening.section_parties"
+            descriptionKey="opening.section_parties_desc"
+            sides={partySides}
+            canApprove={canApprove}
+            currencyCode={currencyCode}
+            onApprove={setApproveFor}
+            onReverse={(side) => {
+              setReason('');
+              setReverseFor(side);
+            }}
+          />
+          <OpeningSection
+            titleKey="opening.section_operational"
+            descriptionKey="opening.section_operational_desc"
+            sides={operationalSides}
+            canApprove={canApprove}
+            currencyCode={currencyCode}
+            onApprove={setApproveFor}
+            onReverse={(side) => {
+              setReason('');
+              setReverseFor(side);
+            }}
+          />
         </div>
       )}
 
-      <ConfirmDialog data-dialog-opening-approve
+      <ConfirmDialog
+        data-dialog-opening-approve
         open={approveFor !== null}
         onClose={() => setApproveFor(null)}
         onConfirm={() => approveFor && approveMutation.mutate(approveFor.id ?? '')}
@@ -167,7 +216,8 @@ export default function OpeningBalancesPage() {
         danger={false}
       />
 
-      <Modal data-dialog-opening-reverse
+      <Modal
+        data-dialog-opening-reverse
         open={reverseFor !== null}
         onClose={() => setReverseFor(null)}
         title={t('opening.reverse')}
@@ -210,6 +260,63 @@ export default function OpeningBalancesPage() {
   );
 }
 
+/** One of the two families, with the sentence that says what makes its figures the same kind of fact. */
+function OpeningSection({
+  titleKey,
+  descriptionKey,
+  sides,
+  canApprove,
+  currencyCode,
+  onApprove,
+  onReverse,
+}: {
+  titleKey: string;
+  descriptionKey: string;
+  sides: OpeningSideState[];
+  canApprove: boolean;
+  currencyCode: string;
+  onApprove: (side: OpeningSideState) => void;
+  onReverse: (side: OpeningSideState) => void;
+}) {
+  if (sides.length === 0) return null;
+  return (
+    <section className="space-y-3">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold text-ink">{t(titleKey)}</h2>
+        <p className="text-sm text-ink-muted">{t(descriptionKey)}</p>
+      </div>
+      <div className="space-y-3">
+        {sides.map((side) => (
+          <OpeningSideCard
+            key={side.side}
+            side={side}
+            copy={describeOpeningSide(side, { canApprove })}
+            currencyCode={currencyCode}
+            onApprove={() => onApprove(side)}
+            onReverse={() => onReverse(side)}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The side's own name. A switch, not a template: every label is a literal the i18n gate can see. */
+function OpeningSideHeading({ side }: { side: OpeningSideName }) {
+  switch (side) {
+    case 'customer':
+      return <>{t('opening.side_customer')}</>;
+    case 'supplier':
+      return <>{t('opening.side_supplier')}</>;
+    case 'cash':
+      return <>{t('opening.side_cash')}</>;
+    case 'stock':
+      return <>{t('opening.side_stock')}</>;
+    case 'capital':
+      return <>{t('opening.side_capital')}</>;
+  }
+}
+
 function OpeningSideCard({
   side,
   copy,
@@ -223,16 +330,25 @@ function OpeningSideCard({
   onApprove: () => void;
   onReverse: () => void;
 }) {
+  // THE RECORDED FIGURE BESIDE THE COMPUTED ONE, and only where the API has one to compare with.
+  // A zero here would read as agreement, which is the failure the service refuses to make.
+  const showsComparison = side.side === 'stock' && side.operational_total !== null;
+  const showsNoComparison =
+    !showsComparison &&
+    (side.side === 'cash' || side.side === 'capital') &&
+    side.total_amount !== null;
+  const differenceIsZero = side.difference === null || isZeroAmount(side.difference);
   return (
     <Card>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-medium text-ink">
-            {side.side === 'customer' ? t('opening.side_customer') : t('opening.side_supplier')}
-          </h2>
+          <h3 className="font-medium text-ink">
+            <OpeningSideHeading side={side.side} />
+          </h3>
           <Badge tone={copy.tone === 'claim' ? 'warning' : 'neutral'}>{t(copy.headlineKey)}</Badge>
         </div>
 
+        <p className="text-sm text-ink-muted">{t(copy.sideDetailKey)}</p>
         <p className="text-sm text-ink-muted">{t(copy.detailKey)}</p>
 
         {copy.showsClaim && (
@@ -244,11 +360,55 @@ function OpeningSideCard({
 
         {copy.showsPosted && (
           <div className="text-sm text-ink">
-            {t('opening.posted_total')}:{' '}
+            {t(copy.postedLabelKey)}:{' '}
             <span className="font-medium">{formatMoney(side.posted_total, currencyCode)}</span>
-            {' · '}
-            {t('opening.posted_rows')}: {side.posted_rows}
+            {copy.showsPostedRows && (
+              <>
+                {' · '}
+                {t('opening.posted_rows')}: {side.posted_rows}
+              </>
+            )}
           </div>
+        )}
+
+        {showsComparison && (
+          <div className="space-y-1 rounded-md border border-border p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-ink-muted">{t('opening.stock_at_cost')}</span>
+              <span className="font-medium text-ink">
+                {formatMoney(side.operational_total, currencyCode)}
+              </span>
+            </div>
+            {side.difference !== null && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-ink-muted">{t('opening.stock_difference')}</span>
+                <span className="font-medium text-ink">
+                  {formatMoney(side.difference, currencyCode)}
+                </span>
+              </div>
+            )}
+            <p className={differenceIsZero ? 'text-xs text-ink-muted' : 'text-xs text-warning-ink'}>
+              {differenceIsZero ? t('opening.stock_matches') : t('opening.stock_mismatch')}
+            </p>
+          </div>
+        )}
+
+        {showsNoComparison && (
+          <p className="text-xs text-ink-muted">
+            {side.side === 'cash' ? t('opening.comparison_cash') : t('opening.comparison_capital')}
+          </p>
+        )}
+
+        {side.switch_date !== null && (
+          <p className="text-sm text-ink-muted">
+            {t('opening.switch_date')}: {side.switch_date}
+          </p>
+        )}
+
+        {side.note !== null && side.note !== '' && (
+          <p className="text-sm text-ink-muted">
+            {t('opening.note')}: {side.note}
+          </p>
         )}
 
         {copy.approverKey !== null && <p className="text-sm text-ink">{t(copy.approverKey)}</p>}

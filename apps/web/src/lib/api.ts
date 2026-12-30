@@ -6238,11 +6238,21 @@ export type OpeningStateName =
   | 'predates_approval'
   | 'reversed';
 
+/**
+ * The five sides plan 5.14 names (migration 20261230000900 widened the constraint):
+ * the two that name a party and post to its ledger, and the three the branch states
+ * about itself - cash, stock and capital - which post nothing.
+ */
+export type OpeningSideName = 'customer' | 'supplier' | 'cash' | 'stock' | 'capital';
+
 export interface OpeningSideState {
-  side: 'customer' | 'supplier';
+  side: OpeningSideName;
   state: OpeningStateName;
   id: string | null;
+  version: number | null;
+  currency_code: string | null;
   total_amount: string | null;
+  note: string | null;
   posted_total: string;
   posted_rows: number;
   approved_by: string | null;
@@ -6252,6 +6262,10 @@ export interface OpeningSideState {
   switch_date: string | null;
   reversal_reason: string | null;
   reversed_at: string | null;
+  /** What the tree computes for this side (stock at batch cost). Null where it has no figure. */
+  operational_total: string | null;
+  /** The recorded figure minus the computed one. Null when there is nothing to compare against. */
+  difference: string | null;
 }
 
 export interface OpeningStateResponse {
@@ -6267,11 +6281,12 @@ export function getOpeningState(branchId: string) {
 
 export function saveOpeningDraft(input: {
   branch_id: string;
-  side: 'customer' | 'supplier';
+  side: OpeningSideName;
   switch_date: string;
   currency_code: string;
   note?: string | null;
-  lines: { party_id: string; amount: string }[];
+  /** Null on the operational sides: cash, stock and capital name no party (5.14). */
+  lines: { party_id: string | null; amount: string }[];
 }) {
   return apiFetch<OpeningSideState>('/api/v1/inventory/opening/draft', {
     method: 'POST',

@@ -69,7 +69,12 @@ def _git_sha() -> str:
 def _read_junit(path: Path) -> tuple[list[str], list[str], str]:
     """(passed, failed, measured_at) out of pytest's own file - never out of this script."""
     tree = ET.parse(path)
-    suite = tree.getroot()
+    # THE TIMESTAMP IS ON THE INNER <testsuite>. The root is <testsuites>, which carries none, so
+    # reading it from the root wrote an empty string into every evidence file in the tree and
+    # nothing noticed because nothing read the field.
+    root = tree.getroot()
+    inner = None if root.tag == "testsuite" else root.find("testsuite")
+    suite = root if inner is None else inner
     passed: list[str] = []
     failed: list[str] = []
     for case in tree.iter("testcase"):
@@ -78,7 +83,7 @@ def _read_junit(path: Path) -> tuple[list[str], list[str], str]:
             failed.append(name)
         elif case.find("skipped") is None:
             passed.append(name)
-    return sorted(passed), sorted(failed), suite.get("timestamp") or ""
+    return sorted(passed), sorted(failed), (suite.get("timestamp") or "")
 
 
 def record(part: str, *, evidence_dir: Path, extra_pytest_args: list[str] | None = None) -> int:

@@ -245,3 +245,58 @@ def test_the_producer_refuses_a_part_with_no_proofs(tmp_path: Path) -> None:
         producer.record("99", evidence_dir=tmp_path)
     assert "no proofs" in str(refused.value)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_name_typed_into_the_evidence_cannot_make_a_part_green(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """THE DEFECT THE REVIEWER PROVED: the gate read the passed list out of the JSON.
+
+    A required proof could be satisfied by editing the evidence file and typing its name, while
+    the junit beside it - the actual run - carried no such test. The passed list is now re-derived
+    from the junit and the claim must agree with it, so the doctored file is RED even though its
+    sha256 matches the junit it names.
+    """
+    import hashlib
+
+    _gate(monkeypatch, ["test_a", "test_typed_by_hand"])
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(parents=True, exist_ok=True)
+
+    junit = evidence / "part-3.junit.xml"
+    junit.write_text(
+        '<?xml version="1.0"?><testsuites><testsuite name="pytest" timestamp="2026-12-30T01:00:00">'
+        '<testcase classname="t" name="test_a" /></testsuite></testsuites>',
+        encoding="utf-8",
+    )
+    _measurement(
+        evidence,
+        "part-3.json",
+        {
+            "passed": ["test_a", "test_typed_by_hand"],
+            "source": "pytest — doctored",
+            "junit": "part-3.junit.xml",
+            "junit_sha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
+        },
+    )
+
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED, row
+    assert "test_typed_by_hand" in row["detail"]
+
+
+def test_evidence_from_another_tree_is_not_measured_here(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A green row carried across a commit is a record of a different tree."""
+    _gate(monkeypatch, ["test_a"])
+    monkeypatch.setattr(gate, "_tree_sha", lambda: "a" * 40)
+    evidence = tmp_path / "evidence"
+    _measurement(
+        evidence,
+        "part-3.json",
+        {"passed": ["test_a"], "source": "pytest — run 1", "git_sha": "b" * 40},
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.NOT_MEASURED, row
+    assert "NOT MEASURED FOR THIS TREE" in row["detail"]

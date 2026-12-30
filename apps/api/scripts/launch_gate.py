@@ -292,14 +292,38 @@ def evaluate_part(
             detail="a missing measurement is not a pass",
         )
 
-    passed = measurement.get("passed")
-    if not isinstance(passed, list):
+    claimed = measurement.get("passed")
+    if not isinstance(claimed, list):
         return Row(
             part=part,
             condition=condition.text,
             verdict=NOT_MEASURED,
             evidence=str(measurement.get("source", "unstated")),
             detail="the measurement names no tests that passed",
+        )
+
+    # THE EVIDENCE FILE IS A CLAIM, NOT A SOURCE. The passed list is re-derived from pytest's own
+    # junit below and the claim must agree with it in both directions: a name typed into the
+    # evidence JSON that no testcase carries, and a passing testcase the evidence leaves out, are
+    # both a file that is not describing the run it points at. Before this, the gate read the list
+    # out of the JSON and a required proof could be satisfied by typing its name.
+    passed = claimed
+
+    # WHICH TREE WAS THIS MEASURED ON? Evidence gathered from one tree cannot certify another: the
+    # proof list, the migrations and the tests all move between commits, and a green row carried
+    # across a commit is the shape of a record that measured something else.
+    measured_sha = str(measurement.get("git_sha") or "")
+    here_sha = _tree_sha()
+    if measured_sha and here_sha and measured_sha != here_sha:
+        return Row(
+            part=part,
+            condition=condition.text,
+            verdict=NOT_MEASURED,
+            evidence=f"evidence/launch/{binding['file']} (measured at {measured_sha[:12]})",
+            detail=(
+                "NOT MEASURED FOR THIS TREE: the evidence was recorded at "
+                f"{measured_sha[:12]} and this tree is {here_sha[:12]}. Re-record it here."
+            ),
         )
 
     source = str(measurement.get("source", "unstated"))
@@ -330,6 +354,43 @@ def evaluate_part(
                 verdict=RED,
                 evidence=f"evidence/launch/{junit.name}",
                 detail="the evidence file does not match the run it names (sha256 differs)",
+                measured=True,
+            )
+
+    # THE PASSED LIST COMES FROM THE JUNIT, NOT FROM THE JSON.
+    derived_passed, derived_failed = _junit_outcomes(junit) if junit.is_file() else ([], [])
+    if junit.is_file():
+        extra = sorted(set(str(n) for n in claimed) - set(derived_passed))
+        if extra:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=f"evidence/launch/{junit.name}",
+                detail=(
+                    "the evidence names tests the run does not carry as passing: "
+                    + ", ".join(extra)
+                ),
+                measured=True,
+            )
+        missing = sorted(set(derived_passed) - set(str(n) for n in claimed))
+        if missing:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=f"evidence/launch/{junit.name}",
+                detail="the evidence leaves out tests the run passed: " + ", ".join(missing),
+                measured=True,
+            )
+        passed = derived_passed
+        if derived_failed:
+            return Row(
+                part=part,
+                condition=condition.text,
+                verdict=RED,
+                evidence=source,
+                detail="failed in the run: " + ", ".join(derived_failed),
                 measured=True,
             )
 
@@ -460,6 +521,35 @@ def main(argv: list[str] | None = None) -> int:
     else:
         sys.stdout.write(body + "\n")
     return 0 if result["decision"] == "أطلق" else 1
+
+
+def _tree_sha() -> str:
+    """The commit this gate is certifying - read from the tree, never from the evidence."""
+    import subprocess
+
+    out = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=False
+    )
+    return out.stdout.strip()
+
+
+def _junit_outcomes(path: Path) -> tuple[list[str], list[str]]:
+    """(passed, failed) re-derived from pytest's own file. The only list the gate trusts."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        tree = ET.parse(path)
+    except (OSError, ET.ParseError):
+        return [], []
+    passed: list[str] = []
+    failed: list[str] = []
+    for case in tree.iter("testcase"):
+        name = case.get("name") or ""
+        if case.find("failure") is not None or case.find("error") is not None:
+            failed.append(name)
+        elif case.find("skipped") is None:
+            passed.append(name)
+    return sorted(passed), sorted(failed)
 
 
 if __name__ == "__main__":  # pragma: no cover - the CLI itself

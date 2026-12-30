@@ -1136,5 +1136,13 @@
   "check:ratchet-hygiene": {
     "script": "node tools/design-rules/check-ratchet-hygiene.mjs",
     "plant": "PROVEN 2026-12-30 on 121be66e. Clean run: `node tools/design-rules/check-ratchet-hygiene.mjs` printed \"ratchet-hygiene: OK - 20 ratchet file(s), 114 entries, 37 of them naming a path\" and exited 0. Plant run: `node tools/design-rules/check-ratchet-hygiene.mjs --plant` printed \"FAIL: 1 ratchet hygiene problem(s)\" naming apps/web/src/does-not-exist.tsx and exited 1."
+  },
+  "check:arabic-register": {
+    "script": "node tools/design-rules/check-register.mjs --ratchet tools/design-rules/register.ratchet.json",
+    "plant": "PROVEN 2026-12-30 on 5a09481, planted inside the gate's own subject and reverted. The command is `node tools/design-rules/check-register.mjs --ratchet tools/design-rules/register.ratchet.json`. about.license_na in apps/web/src/lib/i18n.ts was set to 'مش متاح' instead of 'غير متاح' and the gate printed 'register: NEW sentences in a non-MSA register (1) / apps/web/src/lib/i18n.ts:1981  about.license_na / markers: مش' and exited with exit code 1. Restored, the same command printed 'register: 30 sentence(s), all recorded (30 in tools/design-rules/register.ratchet.json)' and exited with exit code 0. Its --self-test carries the widening's proof: audit.subtitle's original sentence must fire on مين and its MSA rewrite must not fire - `node tools/design-rules/check-register.mjs --self-test` printed 'self-test: 21/21 pass', exit code 0.",
+    "exit_codes": {
+      "planted": 1,
+      "clean": 0
+    }
   }
 }

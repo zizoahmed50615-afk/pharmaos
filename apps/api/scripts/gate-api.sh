@@ -1229,7 +1229,12 @@ PYEOF
   exit 0
 fi
 
-SUMMARY=$(SLOW_CHUNK_CAP="$SLOW_CHUNK_CAP" "$PY" - "$RESUME_FILE" <<'PYEOF'
+# THE SUMMARY IS A FUNCTION BECAUSE IT IS PRINTED TWICE. Once for the run's own verdict, and once
+# again after the last-green arm re-runs its chunk against the record this run just wrote - a chunk
+# whose verdict changes from red to green there, which makes the first summary stale. One composer,
+# so the two can never disagree; the recorder reads the LAST summary line in the log.
+summarise() {
+  SLOW_CHUNK_CAP="$SLOW_CHUNK_CAP" "$PY" - "$RESUME_FILE" <<'PYEOF'
 import json, os, sys
 state = json.load(open(sys.argv[1]))
 chunks = state["chunks"]
@@ -1266,7 +1271,8 @@ print(line)
 # about itself, so it cannot describe an earlier attempt.
 red_chunks = sorted(int(i) for i, c in chunks.items() if c.get("status") in ("red", "killed"))
 if red_chunks:
-    print(f"api gate: {len(red_chunks)} chunks are red: {', '.join(str(i) for i in red_chunks)}")
+    noun = "chunk is" if len(red_chunks) == 1 else "chunks are"
+    print(f"api gate: {len(red_chunks)} {noun} red: {', '.join(str(i) for i in red_chunks)}")
 # EXCLUDED IS TERMINAL AND IT IS NAMED. A run is complete when every chunk is green or excluded,
 # and a complete run that excluded anything says so on its own line, because a number whose
 # exclusion is only in the state file is a number that reads as full coverage.
@@ -1333,7 +1339,8 @@ print(
     else "INCOMPLETE"
 )
 PYEOF
-)
+}
+SUMMARY=$(summarise)
 # A FAILED PRE-CHECK ENDS THE RUN BEFORE ANY CHUNK SENTENCE IS PRINTED, AND THAT IS THE FIX FOR A RECORD
 # THAT CONTRADICTED ITSELF. On 5e2ef4d9 (run 52641915592, 30 Dec 2026) the closing block printed
 # "208 green, 16 red, ..., 225 of 225 chunks with a result" AND "the run is INCOMPLETE - a pre-check failed
@@ -1372,7 +1379,29 @@ echo "api gate: $(echo "$SUMMARY" | head -1)"
 # was given, so a run of 3 selected chunks prints COMPLETE beside a line saying it is partial - and a
 # reader who sees both believes the wrong one. The verdict is printed below, with the full/partial
 # context beside it.
-echo "$SUMMARY" | sed '$d' | tail -n +2 | sed 's/^/  /'
+# THE RED NAMES REACH THE RECORDER UNINDENTED, WHATEVER THE SWEEP'S LENGTH, AND FROM THE FINAL
+# STATE. record_gate_verdict.py anchors at line start and the summary body is printed indented, so a
+# completed sweep with ONE red chunk printed "  api gate: 1 chunks are red: 52" and the recorder
+# matched nothing: step 9 failed with "the log named none" on run 52676959541 (f6651e3, 30 Dec
+# 2026). The nine-red sweep before it could be recorded only because a second, unindented list was
+# printed when len(reds) > 1. So the list is printed here, from the state as it stands when the run
+# is about to say its verdict - which is also what makes the last-green re-run coherent: that arm
+# turns its chunk green after the summary was computed, and a list derived from the final state
+# cannot contradict the verdict printed beside it.
+print_red_names() {
+  "$PY" - "$RESUME_FILE" <<'PYEOF'
+import json, sys
+state = json.load(open(sys.argv[1]))
+reds = sorted(
+    int(i) for i, c in state["chunks"].items() if c.get("status") in ("red", "killed")
+)
+if reds:
+    noun = "chunk is" if len(reds) == 1 else "chunks are"
+    print(f"api gate: {len(reds)} {noun} red: {', '.join(str(i) for i in reds)}")
+PYEOF
+}
+{ echo "$SUMMARY" | sed '$d' | tail -n +2 \
+  | grep -vE '^api gate: [0-9]+ chunks? (is|are) red:' | sed 's/^/  /'; } || true
 if ! echo "$SUMMARY" | grep -qx 'COMPLETE'; then
   echo "api gate: the run is INCOMPLETE (see the lines above for which chunks are missing or red)"
 fi
@@ -1424,9 +1453,8 @@ reds = sorted(
 if reds:
     index, chunk = reds[0]
     print(f"api gate: first remaining red: chunk {index}: {chunk.get('first_failure') or 'no assertion captured'}")
-    if len(reds) > 1:
-        print(f"api gate: {len(reds)} chunks are red: {', '.join(str(i) for i, _ in reds)}")
 PYEOF
+  print_red_names
   exit 1
 fi
 # A full green run is the new baseline for the fast subset, so the next fast run measures the
@@ -1517,6 +1545,10 @@ if ! "$PY" -m pytest "$LASTGREEN_FILE" -q --tb=line -rf > "$WORK/last-green-rech
   fi
   echo "api gate: INCOMPLETE - the record was written for this commit and the record test rejected it; the previous record was restored"
   tail -20 "$WORK/last-green-recheck.log"
+  # AND THE RED CHUNK IS STILL NAMED. This exit skips the INCOMPLETE branch above, so without this
+  # line the log would carry "1 red" and no list of which chunk - the shape that made a completed
+  # sweep unrecordable on run 52676959541. A run that ends red names its reds however it ends.
+  print_red_names
   exit 1
 fi
 rm -f "$RECORD_BEFORE"
@@ -1549,5 +1581,11 @@ with open(tmp, "w") as fh:
 os.replace(tmp, path)
 PYEOF
   echo "api gate: chunk $LASTGREEN_CHUNK re-run against the record this run wrote: green"
+  # THE SUMMARY WAS COMPUTED BEFORE THAT RE-RUN TURNED THE CHUNK GREEN, so it still says "1 red" and
+  # the recorder would read a red verdict beside a COMPLETE line. Recomposed from the state as it
+  # stands now, and printed here: the last summary line in the log is the run's verdict.
+  SUMMARY=$(summarise)
+  echo "api gate: $(echo "$SUMMARY" | head -1)"
 fi
+print_red_names
 echo "api gate: COMPLETE - $index of $index chunks pass"

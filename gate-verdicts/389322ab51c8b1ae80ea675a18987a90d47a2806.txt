@@ -1,0 +1,11 @@
+389322ab51c8b1ae80ea675a18987a90d47a2806
+verdict: red
+red: 22, 56, 57, 80, 82, 96, 99, 100, 124, 126, 134, 141, 143, 157, 172, 182
+
+# Written 2026-12-30T00:59:22.334070+00:00 by the run that completed the sweep on this commit: 208 green, 16 red, 225 of 225 chunks with a result.
+# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
+# something - and it is what the suite's freshness test reads, because that test asks
+# whether the gate ran recently, not whether it passed. The register's stricter question
+# (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
+# sweep can write.
+# The chunks that were red in that run: 22, 56, 57, 80, 82, 96, 99, 100, 124, 126, 134, 141, 143, 157, 172, 182.

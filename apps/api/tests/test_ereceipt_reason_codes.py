@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import string
 
 import pytest
 
@@ -67,6 +68,16 @@ def test_a_misspelt_code_raises_instead_of_storing_nothing():
 
 
 def test_every_sentence_renders_with_its_own_parameters():
+    """Every sentence renders when it is given ITS OWN parameters.
+
+    THE FIXTURE IS PART OF THE CLAIM (30 Dec 2026). `sale_tax_system_unknown` is filed with
+    `system=` at its only call site and had no entry here, so the renderer's deliberately
+    tolerant fallback handed this test a raw template and the assertion below read a brace that
+    no screen ever sees. Adding the entry alone would leave the same hole open for the next
+    sentence, so the placeholder check below walks the templates first: a sentence that names a
+    parameter the fixture does not supply fails HERE, by name, instead of printing a brace on a
+    pharmacist's compliance screen.
+    """
     params = {
         "branch_cannot_issue": {"detail": "EtaConfigError: no key"},
         "payload_build_failed": {"detail": "KeyError: 'seller'"},
@@ -79,7 +90,25 @@ def test_every_sentence_renders_with_its_own_parameters():
         "authority_refused": {"authority_message": "issuer RIN does not match"},
         "verdict_unavailable": {"detail": "404"},
         "authority_marked_invalid": {"status": "Invalid", "reasons": ["item code"]},
+        # Filed with the branch's own e-invoice system at the only call site that writes it
+        # (`_file_credit_note` in ereceipt_service), which is the fact the sentence is about.
+        "sale_tax_system_unknown": {"system": "eta_ereceipt"},
     }
+    unsupplied = {
+        code: sorted(
+            {
+                field
+                for _literal, field, _spec, _conversion in string.Formatter().parse(template)
+                if field and field not in params.get(code, {})
+            }
+        )
+        for code, template in reasons.SENTENCES.items()
+    }
+    unsupplied = {code: fields for code, fields in unsupplied.items() if fields}
+    assert not unsupplied, (
+        "these sentences name parameters this fixture does not supply, so the test would read a "
+        f"template instead of a sentence: {unsupplied}"
+    )
     for code in reasons.SENTENCES:
         text = reasons.english(reasons.say(code, **params.get(code, {})))
         assert "{" not in text, (code, text)

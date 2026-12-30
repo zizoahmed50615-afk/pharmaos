@@ -42,6 +42,21 @@ function Invoke-Native {
     [pscustomobject]@{ Output = @($out); ExitCode = $code }
 }
 
+# AND A COMMAND THAT DETACHES A POSTMASTER MUST NOT BE GIVEN A PIPE AT ALL. install-steps.ps1:96-99
+# already carries this lesson - "No pipe: pg_ctl is the binary that detaches a postmaster, and a pipe on
+# its output is a handle a child can hold open" - and this drill hung for fifteen minutes on run
+# 52706507726 because Invoke-Native gave `pg_ctl start` exactly that pipe: the postmaster inherited the
+# write end, the pipeline never saw end-of-stream, and PowerShell waited on a process that had already
+# done its job. So anything that leaves a server running behind it (pg_ctl start/stop, and
+# `backup restore`, which promotes a cluster and starts it) goes through here: no redirection, no
+# assignment, output straight to the job log, and the exit code read from $LASTEXITCODE.
+function Invoke-NativeDetaching {
+    param([string]$Exe, [string[]]$Arguments = @())
+    $ErrorActionPreference = 'Continue'
+    & $Exe @Arguments
+    [pscustomobject]@{ Output = @(); ExitCode = $LASTEXITCODE }
+}
+
 $Root = if ($InstallRoot) { $InstallRoot } else { Join-Path $env:ProgramFiles 'PharmaOS' }
 $ApiExe = Join-Path $Root 'resources\api\pharmaos-api.exe'
 $PgBin = Join-Path $Root 'resources\pg\bin'
@@ -71,8 +86,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $PgData 'PG_VERSION'))) { Fail "no c
 $pgCtl = Join-Path $PgBin 'pg_ctl.exe'
 $status = Invoke-Native $pgCtl @('-D', $PgData, 'status')
 if ($status.ExitCode -ne 0) {
-    $started = Invoke-Native $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)
-    $started.Output | ForEach-Object { Write-Host "  $_" }
+    $started = Invoke-NativeDetaching $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)
     if ($started.ExitCode -ne 0) { Fail "pg_ctl start exited $($started.ExitCode) (log: $PgLog)" }
 }
 $ready = Invoke-Native (Join-Path $PgBin 'pg_isready.exe') @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10')
@@ -128,11 +142,10 @@ Ok "an encrypted backup exists ($backupFile, $backupSize bytes)"
 Say "=== 4. backup restore (staging -> verify -> promote) ==="
 # The restore replaces the live cluster, so the server this script started is stopped first; the
 # command brings the promoted cluster up itself.
-$stopped = Invoke-Native $pgCtl @('-D', $PgData, '-m', 'fast', '-w', 'stop')
-$stopped.Output | ForEach-Object { Write-Host "  $_" }
-$restore = Invoke-Native $ApiExe @('backup', 'restore', '--file', $backupFile, '--pgdata', $PgData,
+$stopped = Invoke-NativeDetaching $pgCtl @('-D', $PgData, '-m', 'fast', '-w', 'stop')
+if ($stopped.ExitCode -ne 0) { Say "  (pg_ctl stop exited $($stopped.ExitCode) - continuing; the restore stops it itself)" }
+$restore = Invoke-NativeDetaching $ApiExe @('backup', 'restore', '--file', $backupFile, '--pgdata', $PgData,
     '--live-port', "$PgPort", '--staging-port', "$StagingPort")
-$restore.Output | ForEach-Object { Write-Host "  $_" }
 if ($restore.ExitCode -ne 0) { Fail "backup restore exited $($restore.ExitCode)" }
 Ok "the restore promoted and verified"
 
@@ -140,8 +153,7 @@ Ok "the restore promoted and verified"
 Say "=== 5. the restored data is the data that was written ==="
 $status2 = Invoke-Native $pgCtl @('-D', $PgData, 'status')
 if ($status2.ExitCode -ne 0) {
-    $restarted = Invoke-Native $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)
-    $restarted.Output | ForEach-Object { Write-Host "  $_" }
+    $restarted = Invoke-NativeDetaching $pgCtl @('-D', $PgData, '-w', '-t', '60', 'start', '-l', $PgLog)
     if ($restarted.ExitCode -ne 0) { Fail "the promoted cluster did not start (log: $PgLog)" }
 }
 $ready2 = Invoke-Native (Join-Path $PgBin 'pg_isready.exe') @('-h', '127.0.0.1', '-p', "$PgPort", '-t', '10')

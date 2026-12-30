@@ -1,12 +1,12 @@
 {
   "part": "5",
-  "measured_at": "2026-12-30T03:21:51.302611+02:00",
+  "measured_at": "2026-12-30T03:23:12.623008+02:00",
   "kind": "test-run",
   "command": "python -m pytest tests/test_numbering_idempotency.py tests/test_statements_match_the_ledger.py tests/test_debt_ageing.py tests/test_opening_balances.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q",
-  "git_sha": "813315153fc0b032767261a934f116d185f7eabf",
+  "git_sha": "8ba5fff8ecff11d26519660b7635da8b6fb81f6d",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-5.junit.xml",
-  "junit_sha256": "09915af7e4aa28d28bc7712ca38bb307e49dbebb3b120c917a31d6bd97897e4d",
+  "junit_sha256": "c43668fdebf542ab1bea7f9db5abbc6d4b40533e7f9c6f22c536e469c77fa0d8",
   "passed": [
     "test_a_balance_posted_before_the_states_existed_reads_as_predates_approval",
     "test_a_converted_opening_balance_is_its_own_document_with_no_seller",
@@ -53,5 +53,5 @@
     "test_valuation_moves_by_exactly_the_implied_amount"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_numbering_idempotency.py tests/test_statements_match_the_ledger.py tests/test_debt_ageing.py tests/test_opening_balances.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q — 43 passed, 0 failed, 2026-12-30T03:21:51.302611+02:00 (git 813315153fc0)"
+  "source": "python -m pytest tests/test_numbering_idempotency.py tests/test_statements_match_the_ledger.py tests/test_debt_ageing.py tests/test_opening_balances.py tests/test_supplier_documents_m12.py tests/test_receivables_documents_m12.py tests/test_profit_documents_m12.py tests/test_valuation_documents_m12.py tests/test_expenses_ledger.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-5.junit.xml -q — 43 passed, 0 failed, 2026-12-30T03:23:12.623008+02:00 (git 8ba5fff8ecff)"
 }

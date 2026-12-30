@@ -10,7 +10,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import Boolean, Date, ForeignKey, Numeric, String, text
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKey, Numeric, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -62,3 +62,52 @@ class Expense(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
         UUID(as_uuid=True), ForeignKey("expenses.id"), nullable=True
     )
     reversal_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class AccountingPeriod(Base):
+    """One branch's calendar month, and whether somebody signed it (20261230000300).
+
+    Part 5, row 5.3. A drawer closes every night; a month closes when a figure is read and
+    reported. This table is the second kind, and it is a record rather than a setting: the span
+    never moves, the row is never deleted, and a closed month is reopened only with a reason and
+    a name - the database's own trigger refuses the other three.
+
+    No `is_deleted`, on purpose, and no `status` value beyond open and closed: a period with three
+    states would need a third sentence in every report that asks "was this month signed?".
+    """
+
+    __tablename__ = "accounting_periods"
+
+    branch_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("branches.id"), nullable=False
+    )
+    period_start: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'open'")
+    )
+    closed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    reopened_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reopened_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    reopen_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    sync_version: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default=text("0"))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("NOW()")
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id"), nullable=True
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )

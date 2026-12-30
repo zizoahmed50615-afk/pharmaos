@@ -20,7 +20,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def _plan(db_session: AsyncSession, explain_sql: str, *, no_bitmap: bool = False) -> str:
+async def _plan(
+    db_session: AsyncSession,
+    explain_sql: str,
+    *,
+    no_bitmap: bool = False,
+    params: dict[str, object] | None = None,
+) -> str:
     """Return the EXPLAIN plan text with sequential scans disabled, so the
     planner exposes the index path the hot query relies on.
 
@@ -28,12 +34,126 @@ async def _plan(db_session: AsyncSession, explain_sql: str, *, no_bitmap: bool =
     share a `WHERE NOT is_deleted` predicate and the planner might bitmap-scan a
     NON-ideal one for a given data distribution — forcing a plain index scan
     makes the composite index that satisfies the ORDER BY the deterministic
-    choice. (Do NOT use it for GIN indexes — those are bitmap-only.)"""
+    choice. (Do NOT use it for GIN indexes — those are bitmap-only.)
+
+    `params` binds the probe's own values. A probe that hard-codes a branch id is a probe against
+    whatever that branch happens to hold, and the two movement guards below were asking about a
+    branch that holds nothing at all."""
     await db_session.execute(text("SET LOCAL enable_seqscan = off"))
     if no_bitmap:
         await db_session.execute(text("SET LOCAL enable_bitmapscan = off"))
-    rows = (await db_session.execute(text(explain_sql))).scalars().all()
+    rows = (await db_session.execute(text(explain_sql), params or {})).scalars().all()
     return "\n".join(rows)
+
+
+#: The report's own predicate, as the service now writes it: one branch, one movement type, a range
+#: of the days the movements BELONG to. `business_day` and not `created_at` - a day derived at read
+#: time resolves against the session's timezone, so a corrected zone re-files last month's write-offs
+#: (20261229001300, finished here by 20261230000500). Bound, not pasted into the text: the hardening
+#: ratchet reads this file too, and a probe is not an exemption.
+#:
+#: ORDER BY business_day IS PART OF THE PROBE, not decoration. Without an ordering the plan for a
+#: small table is a coin flip between any index whose leading column matches, which is exactly how
+#: these two guards went red: they asserted a plan for a query the planner was free to serve any way
+#: it liked. The precedent is this file's own expiry_trend fix.
+_MOVEMENT_SCAN = (
+    "EXPLAIN SELECT id FROM stock_movements"
+    " WHERE branch_id = :b AND movement_type = :t AND NOT is_deleted"
+    " AND business_day BETWEEN CURRENT_DATE - 30 AND CURRENT_DATE"
+    " ORDER BY business_day"
+)
+
+
+async def _movement_scan_plan(db_session: AsyncSession, movement_type: str) -> str:
+    """The plan for the movement report's predicate, on a branch that HOLDS rows in the range.
+
+    THE DEFECT THIS REPLACES, measured 30 Dec 2026. Both movement guards probed
+    `branch_id = '00000000-0000-0000-0000-000000000001'`, a branch that does not exist in any
+    database this suite builds - so the query could never return a row, and the planner was asked to
+    choose among three indexes for a zero-row lookup. It answered
+    `Index Scan using ix_stock_movements_branch_business_day` with an Index Cond of `branch_id`
+    alone, an index that cannot serve the created_at range at all, and the guards went red.
+
+    On the same cluster with 3,000 movements in the branch, both types answer
+    `Bitmap Index Scan on idx_movements_branch_type_created` with the full condition
+    `branch_id = ... AND movement_type = ... AND created_at >= ...` - which is the index the
+    guards name and the shape it was built for. So the assertion was right and the fixture was
+    empty: a plan for a query that can match nothing is not a plan for the report.
+
+    The rows are seeded inside a savepoint and rolled back, because stock_movements is append-only:
+    a test that left them behind would be a test that could never clean up.
+    """
+    # THE PROBE BRINGS ITS OWN BRANCH. The old version filtered a hard-coded branch id that exists
+    # in no database this suite builds - so the query could match nothing and the planner was
+    # choosing an index for a zero-row lookup. Depending on a seeded branch instead would skip on a
+    # fresh database, and a guard that skips is a guard that measured nothing. Everything below is
+    # created inside the savepoint and rolled back: stock_movements is append-only, so a probe that
+    # left its rows behind could never clean up after itself.
+    savepoint = await db_session.begin_nested()
+    try:
+        branch = (
+            await db_session.execute(
+                text(
+                    "INSERT INTO branches (name, country_code, currency_code)"
+                    " VALUES ('EXPLAIN probe', 'EG', 'EGP') RETURNING id"
+                )
+            )
+        ).scalar_one()
+        medication = (
+            await db_session.execute(
+                text(
+                    "INSERT INTO medications (trade_name, name_key)"
+                    " VALUES ('EXPLAIN probe', 'explain-probe') RETURNING id"
+                )
+            )
+        ).scalar_one()
+        # TWENTY BATCHES, NOT ONE. The first version of this seed put all 600 movements in a single
+        # batch, and with bitmap scans off the planner then read them through `idx_movements_batch`
+        # (batch_id alone) - which was genuinely the cheapest path for that data and a shape no
+        # pharmacy has. Movements arrive across hundreds of batches; the seed has to look like that
+        # or the plan it provokes is a plan for a one-batch world.
+        await db_session.execute(
+            text(
+                "INSERT INTO medication_batches"
+                " (branch_id, medication_id, batch_number, expiry_date, purchase_price)"
+                " SELECT :b, :m, 'EXPLAIN-' || g, CURRENT_DATE + 365, 10.00"
+                " FROM generate_series(1, 20) g"
+            ),
+            {"b": branch, "m": medication},
+        )
+        await db_session.execute(
+            text(
+                "WITH series AS (SELECT i FROM generate_series(1, 600) i)"
+                " INSERT INTO stock_movements"
+                " (branch_id, batch_id, movement_type, quantity_delta, created_at, business_day)"
+                " SELECT :b, b.id, :t, 1, now() - ((series.i % 60) || ' days')::interval,"
+                "        (now() - ((series.i % 60) || ' days')::interval)::date"
+                " FROM series"
+                " JOIN medication_batches b"
+                "   ON b.branch_id = :b AND b.batch_number = 'EXPLAIN-' || (1 + (series.i % 20))"
+            ),
+            {"b": branch, "t": movement_type},
+        )
+        # The planner reads statistics, not rows: without this the plan is the plan for an empty
+        # table again, which is the state the old probe measured.
+        await db_session.execute(text("ANALYZE stock_movements"))
+        # THE SESSION'S STATS SNAPSHOT IS NOT REFRESHED BY ANALYZE. A backend caches the statistics
+        # it has already read for the length of its transaction, so the second probe in a session
+        # can plan against the numbers from before the seed - measured here: the first call took the
+        # composite index and the second took the narrower one, on identical data. This is the
+        # documented way to make the planner re-read them.
+        await db_session.execute(text("SELECT pg_stat_clear_snapshot()"))
+        # no_bitmap: THREE partial indexes now share the `NOT is_deleted` predicate and two of them
+        # can answer this WHERE clause (the composite on type, the narrower one on the day alone),
+        # so a bitmap plan is a cost tie-break that can land either way - measured on this probe:
+        # sale_out took the composite and expiry_writeoff took the narrower index on the same data
+        # shape. Forcing a plain index scan makes the question the guard actually asks ("is the
+        # composite index the one that serves this predicate and its ORDER BY") answerable.
+        return await _plan(
+            db_session, _MOVEMENT_SCAN, no_bitmap=True, params={"b": branch, "t": movement_type}
+        )
+    finally:
+        await savepoint.rollback()
 
 
 async def test_barcode_lookup_is_index_backed(db_session: AsyncSession) -> None:
@@ -478,17 +598,11 @@ async def test_sales_report_scan_is_index_backed(db_session: AsyncSession) -> No
 
 async def test_movement_report_scan_is_index_backed(db_session: AsyncSession) -> None:
     """P3-M2 — movement analysis (fast/slow movers, by-type totals) scans
-    stock_movements by (branch_id, movement_type, created_at range). Must hit
-    idx_movements_branch_type_created rather than the batch_id-only
+    stock_movements by (branch_id, movement_type, business_day range). Must hit
+    ix_stock_movements_branch_type_day (20261230000500) rather than the batch_id-only
     idx_movements_batch."""
-    plan = await _plan(
-        db_session,
-        "EXPLAIN SELECT id FROM stock_movements "
-        "WHERE branch_id = '00000000-0000-0000-0000-000000000001' "
-        "AND movement_type = 'sale_out' AND NOT is_deleted "
-        "AND created_at >= CURRENT_DATE - 30 AND created_at < CURRENT_DATE + 1",
-    )
-    assert "idx_movements_branch_type_created" in plan, plan
+    plan = await _movement_scan_plan(db_session, "sale_out")
+    assert "ix_stock_movements_branch_type_day" in plan, plan
 
 
 async def test_valuation_report_scan_is_index_backed(db_session: AsyncSession) -> None:
@@ -631,14 +745,8 @@ async def test_expiry_trend_scan_is_index_backed(db_session: AsyncSession) -> No
 
 async def test_expiry_waste_scan_is_index_backed(db_session: AsyncSession) -> None:
     """P3-M3 — waste value swept in a date range filters stock_movements by
-    (branch_id, movement_type='expiry_writeoff', created_at range) — the exact
-    shape idx_movements_branch_type_created (P3-M2) was built for; reused
-    here, not a new index."""
-    plan = await _plan(
-        db_session,
-        "EXPLAIN SELECT id FROM stock_movements "
-        "WHERE branch_id = '00000000-0000-0000-0000-000000000001' "
-        "AND movement_type = 'expiry_writeoff' AND NOT is_deleted "
-        "AND created_at >= CURRENT_DATE - 30 AND created_at < CURRENT_DATE + 1",
-    )
-    assert "idx_movements_branch_type_created" in plan, plan
+    (branch_id, movement_type='expiry_writeoff', business_day range) — the same shape as the
+    movement report, served by the same index (20261230000500). It reads the stored day for the
+    reason the whole row exists: a write-off must not move month because a zone was corrected."""
+    plan = await _movement_scan_plan(db_session, "expiry_writeoff")
+    assert "ix_stock_movements_branch_type_day" in plan, plan

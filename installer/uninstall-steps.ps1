@@ -60,14 +60,14 @@ try {
     if (-not $productRoot) { $productRoot = $env:PROGRAMFILES }
     $pgCtl = Join-Path $productRoot 'PharmaOS\resources\pg\bin\pg_ctl.exe'
     if ((Test-Path $pgCtl) -and (Test-Path (Join-Path $pgData 'postmaster.pid'))) {
-        & $pgCtl -D $pgData stop -m fast | Out-Null
+        & $pgCtl -D $pgData stop -m fast
         Write-Status "pg_ctl stop exited $LASTEXITCODE"
     }
 
     $step = 'delete-scheduled-tasks'
     Write-Status "step=$step"
     foreach ($task in @('PharmaOS-Backup', 'PharmaOS-Compliance-Drain', 'PharmaOS-Expiry-Sweep', 'PharmaOS-Alerts-Evaluate')) {
-        schtasks /Delete /F /TN $task | Out-Null
+        schtasks /Delete /F /TN $task
         Write-Status "schtasks /Delete $task exited $LASTEXITCODE"
     }
 

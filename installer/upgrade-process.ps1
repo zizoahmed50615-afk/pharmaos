@@ -197,7 +197,7 @@ function Restore-Stopped($Stopped) {
         }
     }
     if ($Stopped.cluster -and (Test-Path -LiteralPath $pgCtl) -and -not (Test-ClusterRunning)) {
-        & $pgCtl -D $pgData -w -t 90 start -l $pgLog | Out-Null
+        & $pgCtl -D $pgData -w -t 90 start -l $pgLog
     }
     # The record is cleared once the restore has been attempted, so the watchdog
     # does not start a second API on top of the one just brought back. If nothing
@@ -330,7 +330,7 @@ if ($Phase -eq 'stop') {
             Restore-Stopped $stopped
             exit 4
         }
-        & $pgCtl -D $pgData -w -t 60 stop -m fast | Out-Null
+        & $pgCtl -D $pgData -w -t 60 stop -m fast
         $pgCode = $LASTEXITCODE
         $deadline = (Get-Date).AddSeconds(60)
         while ((Get-Date) -lt $deadline -and (Test-ClusterRunning)) { Start-Sleep -Milliseconds 250 }

@@ -108,6 +108,22 @@ jobs:
         with:
           python-version: '3.12'
 
+      # THE CLASS THAT COST THREE RUNS, HELD SHUT BEFORE ANYTHING EXPENSIVE RUNS. A PowerShell line
+      # that captures a native command's output (`$out = & $exe 2>&1`, `& $exe | Out-Null`) keeps a
+      # read handle open in the parent; a child that outlives the command inherits the write end, the
+      # pipeline never closes, and the step sits in silence until its timeout. 52701657885 lost the
+      # reason the backup failed to this, 52706507726 hung on `pg_ctl start`, 52713423190 on
+      # `device-init`. The drill no longer does it, and this step is what keeps the next person from
+      # reintroducing it: the self-test proves the gate can go red, then the gate reads every .ps1
+      # under installer\ and fails on the capture.
+      - name: Prove the no-capture rule can go red, then hold it over every installer script
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File installer\verify\Assert-NoNativeCapture.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { throw "the no-capture gate failed its own self-test" }
+          powershell -ExecutionPolicy Bypass -File installer\verify\Assert-NoNativeCapture.ps1
+          if ($LASTEXITCODE -ne 0) { throw "an installer script captures a native command; see installer/README.md" }
+
       - name: Install the API and the licence CLI
         shell: pwsh
         run: |

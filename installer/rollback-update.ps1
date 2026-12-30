@@ -97,7 +97,7 @@ Stop-Process -Name PharmaOS -Force -ErrorAction SilentlyContinue
 Stop-Process -Name pharmaos-api -Force -ErrorAction SilentlyContinue
 Stop-Process -Name node -Force -ErrorAction SilentlyContinue
 if ((Test-Path -LiteralPath $pgCtl) -and (Test-Path (Join-Path $pgData 'postmaster.pid'))) {
-    & $pgCtl -D $pgData stop -m fast | Out-Null
+    & $pgCtl -D $pgData stop -m fast
 }
 
 if (-not (Test-Path -LiteralPath $apiExe)) {

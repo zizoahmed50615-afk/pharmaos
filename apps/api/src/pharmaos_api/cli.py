@@ -225,8 +225,18 @@ def _backup_export_recovery_kit() -> int:
     output rather than documentation.
     """
     from pharmaos_api.security import keystore
+    from pharmaos_api.security.keystore import KeystoreUnavailableError
 
-    key = keystore.ensure_recovery_key().hex()
+    # This command is the remedy the backup reminder names, so when it cannot run it has to SAY why
+    # in one line rather than print a traceback. The refusal that can still happen here is a device
+    # with a cluster and no recovery key (provisioned before the key was created at device-init, or a
+    # wiped keystore): the message then names the true remedies - the device keys or an encrypted
+    # backup - and deliberately does not send the operator back to this command.
+    try:
+        key = keystore.ensure_recovery_key().hex()
+    except KeystoreUnavailableError as exc:
+        print(f"cannot print a recovery kit: {exc}", file=sys.stderr)
+        return 1
     print(key)
     print(RECOVERY_KIT_WARNING, file=sys.stderr)
     print(
@@ -1624,6 +1634,23 @@ def _device_init(pgdata: str | None) -> int:
     keystore.ensure_jwt_keypair()
     keystore.ensure_encryption_key()
     keystore.ensure_backup_key()
+    # THE RECOVERY KEY BELONGS IN THIS LIST, AND ITS ABSENCE COST THE FIRST BACKUP ON A REAL DEVICE.
+    # ensure_recovery_key() is called by create_backup to wrap the archive's key bundle, and
+    # _refuse_secret_regeneration() refuses to generate a secret once pgdata\PG_VERSION exists - by
+    # which time this function has already created the cluster. So on a freshly installed device the
+    # first backup failed with "device keystore entry BACKUP_RECOVERY_KEY is missing ... while a
+    # database cluster is present", and the remedy that message names - print the kit with
+    # `backup export-recovery-kit` - calls the same function and refuses with the same words. Found by
+    # installer drill run 52741213761, which reached `backup create` for the first time and got that
+    # traceback (keystore.py:303, :396, backup_service.py:384).
+    #
+    # Creating it here, before initdb, is what the comment above asks for: every non-rotating secret
+    # exists before the marker that makes the device look provisioned. The guard is untouched, so the
+    # real recovery case - a device that already holds archives and has lost its key - still refuses
+    # rather than silently generating a key that can never open them. The print-and-confirm flow does
+    # not change: the kit is still printed by `backup export-recovery-kit`, and the first backup still
+    # says the key is unconfirmed until the owner confirms it.
+    keystore.ensure_recovery_key()
     keystore.set_db_password(password)
     # The runtime connects as the application role (F-02), which owns nothing and
     # cannot disable a trigger. Its password is device state: generated here with

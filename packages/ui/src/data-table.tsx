@@ -87,6 +87,15 @@ export interface DataTableProps<T> {
   rowKey: (row: T, index: number) => React.Key;
   /** A caption a screen reader announces before the table's own content. */
   caption?: string;
+  /**
+   * THE NAME OF THE TABLE, BY REFERENCE. A card heading above a table names it for a reader who can
+   * see the page and for nobody else: measured on the privacy screen's retention table, the
+   * accessibility tree exposed it as a table with no name at all, so a screen reader announced
+   * "table, 5 rows, 3 columns" and stopped. A caption that repeats the heading word for word is the
+   * other way to fix it and the wrong one - the same sentence is then in the document twice and a
+   * reader hears it twice. `aria-labelledby` points at the heading that is already there.
+   */
+  labelledBy?: string;
   /** Applied to each row, for the screen's own affordances (a click, a highlight). */
   rowClassName?: string | ((row: T) => string);
   /**
@@ -164,6 +173,7 @@ export function DataTable<T>({
   rows,
   rowKey,
   caption,
+  labelledBy,
   rowClassName,
   rowAttributes,
   className,
@@ -285,6 +295,7 @@ export function DataTable<T>({
     // mean anything.
     <table
       ref={tableRef}
+      aria-labelledby={labelledBy}
       data-scrolled={scrolled ? 'true' : 'false'}
       className={cn(
         'w-full table-auto border-separate border-spacing-0 text-sm sm:table-fixed',

@@ -569,7 +569,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>{t('privacy.retention_title')}</CardTitle>
+          <CardTitle id="privacy-retention-heading">{t('privacy.retention_title')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           {retention.isError ? <QueryError error={retention.error} onRetry={() => void retention.refetch()} /> : null}
@@ -587,6 +587,7 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
             <div data-privacy-retention="">
             <DataTable
               stickyHeader={false}
+              labelledBy="privacy-retention-heading"
               rows={retention.data.rules}
               rowKey={(rule) => rule.code}
               columns={[
@@ -602,6 +603,10 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
                     <span className="text-ink">
                       {periodPhrase(rule)}
                       {rule.retention_days !== null ? (
+                        /* A MARGIN IS NOT A SEPARATOR. `ms-2` puts a gap on the screen and nothing in
+                           the accessible name, so a screen reader read «خمس سنوات1826 يومًا» - one
+                           word made of a duration and a count. The comma below is in the sentence
+                           itself, where it is heard as a pause in both languages. */
                         <span className="ms-2 text-xs text-ink-faint">
                           {t('privacy.period.days', { days: String(rule.retention_days) })}
                         </span>

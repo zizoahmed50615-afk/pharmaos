@@ -345,3 +345,64 @@ def test_the_record_names_the_tests_that_did_not_run(tmp_path: Path) -> None:
     assert "# The tests that did not run, named by the gate itself:" in text
     assert "#   tests/catalog/test_integration_pipeline.py:1: needs PHARMAOS_TEST_DSN" in text
     assert "#   tests/test_ddi_service.py:223: the DDI dataset is not in this tree" in text
+
+
+# THE LOG AS IT ARRIVES, WHICH IS NOT AS IT WAS WRITTEN. A pytest FAILED line reaches the job log
+# indented under its chunk ("    17:FAILED tests/..."), and the gate's own per-chunk line carries a
+# prefix ("FAIL  api gate: chunk 24 -> FAILED tests/..."). The only unindented, unprefixed copy of
+# the name is on the red line the gate prints from its final state.
+RED_LOG_WITH_INDENTED_FAILURES = (
+    RED_SUMMARY
+    + "    17:FAILED tests/test_money.py::test_the_ledger_agrees\n"
+    + "FAIL  api gate: chunk 41 -> FAILED tests/test_money.py::test_the_ledger_agrees (attempt 1)\n"
+    + "api gate: 1 chunk is red: 41 (FAILED tests/test_money.py::test_the_ledger_agrees)\n"
+)
+RED_LOG_WITH_AN_UNNAMED_CHUNK = RED_SUMMARY + "api gate: 1 chunk is red: 52 (no FAILED line)\n"
+
+
+def test_the_red_tests_come_from_the_red_line_not_from_a_second_reading_of_the_log() -> None:
+    """THE DEFECT, 30 DEC 2026: two lines of one record disagreed.
+
+    d28e7dab's verdict read "red: 24 (FAILED tests/...::test_a_cashier_cannot_sign...)" on line 3
+    and "red tests: none named in the log" on line 4. The cause was a second parser over the same
+    log, anchored at line start, which the indented and prefixed copies never match - so the line
+    that was supposed to name the tests reported an absence its own neighbour contradicted. There is
+    one source now: the red line the recorder already parsed. This asserts the name survives a log
+    whose FAILED lines are indented and prefixed, and that the id does not keep the closing paren
+    the gate wraps it in.
+    """
+    verdict = rgv.verdict_line(RED_LOG_WITH_INDENTED_FAILURES)
+    assert verdict is not None
+    failed = verdict[6]
+    assert failed == ["tests/test_money.py::test_the_ledger_agrees"], failed
+    assert verdict[7] == [], "a chunk that named its test is not an unnamed chunk"
+
+
+def test_a_chunk_that_named_no_test_is_named_as_the_chunk_without_one() -> None:
+    """A killed chunk is red with no test id, and that is a fact about the chunk, not the sweep."""
+    verdict = rgv.verdict_line(RED_LOG_WITH_AN_UNNAMED_CHUNK)
+    assert verdict is not None
+    assert verdict[6] == []
+    assert verdict[7] == ["52"], verdict[7]
+
+
+def test_the_record_cannot_say_none_while_its_red_line_names_a_test(tmp_path: Path) -> None:
+    """The two lines are compared here, because comparing them is what the defect needed."""
+    repo, sha = _repo(tmp_path)
+    record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
+    assert _run_verdict(repo, sha, _log(tmp_path, RED_LOG_WITH_INDENTED_FAILURES), record) == 0
+    lines = record.read_text().splitlines()
+    assert "FAILED tests/test_money.py::test_the_ledger_agrees" in lines[2]
+    assert lines[3] == "red tests: tests/test_money.py::test_the_ledger_agrees", lines[3]
+
+
+def test_a_red_chunk_with_no_test_id_says_so_about_that_chunk(tmp_path: Path) -> None:
+    repo, sha = _repo(tmp_path)
+    record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
+    assert _run_verdict(repo, sha, _log(tmp_path, RED_LOG_WITH_AN_UNNAMED_CHUNK), record) == 0
+    lines = record.read_text().splitlines()
+    assert lines[2] == "red: 52 (no FAILED line)"
+    assert lines[3] == (
+        "red tests: none named; chunk(s) 52 reported no FAILED line, so the chunk is red "
+        "without a test id"
+    ), lines[3]

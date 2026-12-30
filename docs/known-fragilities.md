@@ -770,6 +770,62 @@ that has been red forever teaches its reader to stop reading the message. A mess
 something impossible teaches the reader to stop believing the instrument. Both end with a gate that is
 still running and nobody listening to it.
 
+## A run that is working and a run that is dead look identical from the outside
+
+Measured 30 December 2026: two container gates, 52781270945 on d28e7da and 52786920505 on 87def4a,
+each showed "in_progress" with a run timestamp that had not moved for 42 and 16 minutes, and the
+instruction that followed was to cancel one of them as hung. Neither was hung. GitHub does not update a
+run's timestamp while a step is running, the log API answers BlobNotFound for a job that has not
+finished, and the step both runs were inside - "Run the gate inside the image" - is the one step that
+takes 33 to 51 minutes.
+
+What tells a working run from a dead one is the STEP's own `started_at`, read against that step's known
+duration: step 7 started at 15:37:48Z, so at 16:19Z it was 41 minutes into a step whose measured range
+is 33 to 51 minutes. What does not tell them apart, and reads identically for both: the run's status,
+the run's `updated_at`, the absence of a log, the absence of a verdict, and the queue's silence.
+
+Two rules come out of it. Before cancelling anything for silence, read the step's `started_at` and
+compare it to the duration that step has taken before, because a cancel pressed on silence kills a
+measurement. And say what a cancel did: "cancelled, it measured nothing" is false for a sweep cancelled
+mid-run, because it measured chunks and threw them away, and "cancelled, it produced no verdict" is the
+true sentence, since the census counts runs by what they produced.
+
+The run in question finished 44 minutes after it started, three minutes after it would have been
+cancelled. So the rule has to be "compare against the known duration", not "wait N minutes": N was
+chosen from the same silence that fooled the reader.
+
+## A field added to answer a question, answering a different question, two lines above the answer
+
+30 December 2026, d28e7dab's verdict file, first four lines, verbatim:
+
+```
+verdict: red
+red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail)
+red tests: none named in the log
+skipped: 15
+```
+
+Line 4 is false and line 3 proves it, in the same file, two lines apart. The `red tests:` field exists
+because "chunk 24" meant three different assertions in one day, and it reported an absence that its own
+neighbour contradicted on the first run it ever had.
+
+The cause was two parsers over one log. The chunk line came from the gate's final-state line, parsed by
+a regex that finds a red chunk anywhere on it. The test names came from a second regex over the same log
+anchored at line start, `^FAILED\s+(\S+?::\S+)` with MULTILINE - and a pytest `FAILED` line reaches
+the job log indented under its chunk (`    17:FAILED tests/...`) or behind the gate's own prefix
+(`FAIL  api gate: chunk 24 -> FAILED tests/...`). It matched nothing, and the writer reported that
+nothing as a fact about the sweep.
+
+The fix is not a wider regex. The ids are now read out of the red line the recorder had already parsed,
+so one line cannot disagree with another: the source that named the chunk names the test. A red chunk
+the gate could not name at all is reported as that chunk's own absence ("chunk(s) 52 reported no FAILED
+line"), not as "none named in the log", because those are two different facts and the second one was
+never true.
+
+The test that catches it compares the two answers instead of testing each alone: the record's `red:` line
+and its `red tests:` line must name the same test, on a log whose FAILED lines are indented and
+prefixed. Testing the parser and testing the writer separately would have passed all day.
+
 ## Three container sweeps can run at once, one per tip, and each is legitimate
 
 Measured 30 December 2026: 52776620910 on 9b3b3dc, 52776983932 on 01a9ec24 and 52777133140 on 59830d71

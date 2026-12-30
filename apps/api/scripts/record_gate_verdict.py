@@ -260,10 +260,24 @@ def record_text(
     return "\n".join(notes) + "\n"
 
 
-FAILED_NODE = re.compile(r"^FAILED\s+(\S+?::\S+)", re.MULTILINE)
+# THE ID COMES OUT OF THE RED LINE THE RECORDER ALREADY PARSED, NOT OUT OF A SECOND READ OF THE LOG.
+# Measured 30 Dec 2026 on d28e7dab: the record said "red: 24 (FAILED
+# tests/test_a_reversal_is_dated...)" on line 3 and "red tests: none named in the log" on line 4, in
+# one file, two lines apart. The cause was this regex, anchored at line start with MULTILINE: a
+# pytest FAILED line reaches the job log
+# indented under its chunk ("    17:FAILED tests/...") or behind the gate's own prefix ("FAIL  api
+# gate: chunk 24 -> FAILED tests/..."). So the second parser matched nothing while the first had the
+# name in its hand. Two parsers over one log disagree; one source cannot. The ids are read out of
+# the reds string, which is the gate's own final-state line.
+# The closing paren of "24 (FAILED tests/x.py::y)" is not part of the id, so the id stops at any
+# bracket or whitespace: the gate wraps the name in parentheses and a greedy \S+ kept the paren.
+FAILED_NODE = re.compile(r"FAILED\s+([^\s()]+::[^\s()]+)")
+# A red chunk the gate could not name: it reports "no FAILED line" for a chunk that was killed or
+# that died before pytest printed one, and that absence is a fact about the chunk, not the sweep.
+UNNAMED_CHUNK = re.compile(r"(\d+) \(no FAILED line\)")
 
 
-def verdict_line(log: str) -> tuple[str, int, int, int, int, str, list[str]] | None:
+def verdict_line(log: str) -> tuple[str, int, int, int, int, str, list[str], list[str]] | None:
     """The sweep's summary and its red list, or None when the run never completed a sweep."""
     green = red = with_result = plan = 0
     reds = ""
@@ -288,11 +302,12 @@ def verdict_line(log: str) -> tuple[str, int, int, int, int, str, list[str]] | N
     # test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail on 17c35d98)
     # one defect persisted when three different ones came and went. So the verdict names the tests.
     failed = []
-    for match in FAILED_NODE.finditer(log):
+    for match in FAILED_NODE.finditer(reds):
         node = match.group(1)
         if node not in failed:
             failed.append(node)
-    return colour, green, red, with_result, plan, reds, failed
+    unnamed = UNNAMED_CHUNK.findall(reds)
+    return colour, green, red, with_result, plan, reds, failed, unnamed
 
 
 def verdict_text(
@@ -307,6 +322,7 @@ def verdict_text(
     skipped_named: str | None = None,
     skipped_tests: str | None = None,
     failed_tests: list[str] | None = None,
+    unnamed_chunks: list[str] | None = None,
 ) -> str:
     """The verdict record: what the gate SAID about a commit, which is not the same as passing it.
 
@@ -342,8 +358,23 @@ def verdict_text(
                 if len(failed_tests) > 12
                 else ""
             )
+            # A CHUNK CAN BE RED WITH NO TEST NAME, AND THAT IS A DIFFERENT FACT FROM "NOBODY NAMED
+            # ONE". The gate prints "no FAILED line" for a chunk it killed or one that died before
+            # pytest printed a failure; the chunks are named here so the absence is scoped to them
+            # instead of being reported as a property of the whole sweep.
+            + (
+                f"; chunk(s) {', '.join(unnamed_chunks)} named no test (no FAILED line)"
+                if unnamed_chunks
+                else ""
+            )
             if failed_tests
-            else "red tests: none named in the log"
+            else (
+                "red tests: none named; chunk(s) "
+                f"{', '.join(unnamed_chunks)} reported no FAILED line, so the chunk is red "
+                "without a test id"
+                if unnamed_chunks
+                else "red tests: none named in the log"
+            )
         ),
         # A SKIP IS A MEASUREMENT THAT DID NOT HAPPEN, and it is on its own line beside the verdict
         # so
@@ -410,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        colour, green, red, with_result, plan, reds, failed_tests = verdict
+        colour, green, red, with_result, plan, reds, failed_tests, unnamed_chunks = verdict
         if red > 0 and not reds:
             # A RED VERDICT THAT CANNOT NAME ITS REDS IS A DOCUMENT THAT WILL BE MISQUOTED, AND TWO
             # OF THEM
@@ -470,6 +501,7 @@ def main(argv: list[str] | None = None) -> int:
             named,
             skipped_names_line(log),
             failed_tests,
+            unnamed_chunks,
         )
         if args.check:
             print(f"would write {args.record}:")

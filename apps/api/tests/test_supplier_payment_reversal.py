@@ -498,8 +498,12 @@ async def test_the_backfill_fills_the_pointer_once_and_is_idempotent(
     # triggers back on - because the ledger refuses every UPDATE by design. The test uses the same
     # window, which is also what makes this test about the backfill rather than about the trigger.
     await db_session.execute(text("ALTER TABLE supplier_ledger_entries DISABLE TRIGGER USER"))
-    for statement in statements:
-        await db_session.execute(text(statement))
+    first_run = [await db_session.execute(text(statement)) for statement in statements]
+    # The first run has work to do, and each statement has to say so. Without this the second-run
+    # assertion below could pass over a backfill that never matched anything at all.
+    assert [r.rowcount for r in first_run] == [1, 1], (
+        f"the first run matched {[r.rowcount for r in first_run]} row(s), not one per statement"
+    )
 
     row = (
         await db_session.execute(
@@ -513,8 +517,17 @@ async def test_the_backfill_fills_the_pointer_once_and_is_idempotent(
     assert row[1] == "الرصيد لا يكفي", "the backfill did not carry the cheque's reason across"
 
     # THE SECOND RUN CHANGES NOTHING: both statements are guarded by IS NULL.
-    for statement in statements:
-        await db_session.execute(text(statement))
+    #
+    # ROWCOUNT, NOT ONLY THE VALUES. Comparing the two columns before and after proves the data is
+    # unchanged, which an unguarded UPDATE writing the same source values would also satisfy - it
+    # would rewrite the row with what is already there. What makes a backfill idempotent is that the
+    # second run matches nothing, so that is what is asserted: zero rows touched, statement by
+    # statement. A guard removed from the migration makes this line read [1, 1] and fails.
+    second_run = [await db_session.execute(text(statement)) for statement in statements]
+    assert [r.rowcount for r in second_run] == [0, 0], (
+        f"the second run matched {[r.rowcount for r in second_run]} row(s): the backfill is not "
+        "idempotent, it only writes the same values twice"
+    )
     again = (
         await db_session.execute(
             text(

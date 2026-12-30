@@ -1,4 +1,4 @@
-# installer/verify/Verify-ScheduledTasks.ps1 - task ٦.١٠: the backup is produced in a window the
+﻿# installer/verify/Verify-ScheduledTasks.ps1 - task ٦.١٠: the backup is produced in a window the
 # machine is actually running in.
 #
 # WHY THIS EXISTS. The daily backup is registered at 02:00 with schtasks. A pharmacy machine is off

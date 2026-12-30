@@ -712,7 +712,22 @@ PLAN="$WORK/plan.txt"
 # produces a number at all. Excluding it by name is honest only if the number is stated with the
 # exclusion in the same sentence, so the exclusion is printed where the plan is built and it names
 # the files it dropped. It is not a silent skip: an excluded file is a chunk nobody measured.
-"$PY" - "$PLAN" "$COLLECT_OUT" "${API_GATE_EXCLUDE:-}" "$SLOW_CHUNK_FILES" <<'PYEOF'
+# THE SLOW FILE'S OWN TEST IDS, COLLECTED SO IT CAN BE SPLIT RATHER THAN MEASURED OUTSIDE THE SWEEP.
+# Chunk 1 is tests/test_catalog_io.py: 45 tests, 106s on a fresh database, against a 119-second ceiling on
+# the call that runs a batch - so it has been measured outside the sweep since the sweep existed, and a
+# number measured outside the sweep is a number the sweep cannot certify. The file is not unmeasurable; it
+# is too big for one call. Collecting its ids costs a few seconds (collection imports the app, it does not
+# touch the database) and lets the plan carry three node-id chunks instead of one file chunk.
+SPLIT_IDS="$WORK/slow-ids.txt"
+: > "$SPLIT_IDS"
+if [ -n "${SLOW_CHUNK_FILES:-}" ] && [ "${API_GATE_SPLIT_SLOW:-1}" = 1 ]; then
+  # shellcheck disable=SC2086 # the list is a space-separated set of files, by design
+  "$PY" -m pytest $SLOW_CHUNK_FILES --collect-only -q -p no:cacheprovider 2>/dev/null \
+    | grep -E '^tests/.*::' > "$SPLIT_IDS" || true
+  echo "api gate: collected $(wc -l < "$SPLIT_IDS" | tr -d ' ') test id(s) from ${SLOW_CHUNK_FILES} for the split"
+fi
+
+"$PY" - "$PLAN" "$COLLECT_OUT" "${API_GATE_EXCLUDE:-}" "$SLOW_CHUNK_FILES" "$SPLIT_IDS" <<'PYEOF'
 import sys, pathlib
 plan_path, collect_out = sys.argv[1], sys.argv[2]
 # The excluded files STAY in the plan: the plan's bytes are the resume key (sha256 of this file),
@@ -729,6 +744,22 @@ for line in rows.splitlines():
 if excluded:
     print("EXCLUDED BY NAME, NOT MEASURED: " + ", ".join(sorted(excluded)))
 slow = {e.strip() for e in (sys.argv[4] if len(sys.argv) > 4 else "").split(",") if e.strip()}
+# THE SPLIT, WHEN THE IDS WERE COLLECTED. A slow file becomes ceil(ids/SPLIT_AT) chunks of node ids, so no
+# single call carries the whole file's cost. SPLIT_AT is 15 against a 45-test file whose 106s is mostly
+# test time: 15 tests is about a third of the cost, comfortably inside the ceiling that one file is not.
+# If the ids could not be collected the file stays one chunk, exactly as before - a failed collection must
+# not silently shrink what the sweep measures.
+SPLIT_AT = 15
+split_ids = {}
+ids_path = sys.argv[5] if len(sys.argv) > 5 else ""
+if ids_path and pathlib.Path(ids_path).exists():
+    for line in pathlib.Path(ids_path).read_text().splitlines():
+        line = line.strip()
+        if "::" not in line:
+            continue
+        owner = line.split("::", 1)[0]
+        if owner in slow:
+            split_ids.setdefault(owner, []).append(line)
 chunks, slow_chunks, cur, n = [], [], [], 0
 for f, c in files:
     if f in slow:
@@ -736,7 +767,12 @@ for f, c in files:
         # file's cost if nothing else shares the chunk.
         if cur:
             chunks.append(cur); cur, n = [], 0
-        slow_chunks.append([f])
+        ids = split_ids.get(f) or []
+        if len(ids) > SPLIT_AT:
+            for i in range(0, len(ids), SPLIT_AT):
+                slow_chunks.append(ids[i : i + SPLIT_AT])
+        else:
+            slow_chunks.append([f])
         continue
     if n + c > 20 and cur:
         chunks.append(cur); cur, n = [], 0
@@ -748,7 +784,11 @@ if slow_chunks:
     # a defect in the file's isolation and is on the list after the reds - it must not decide
     # whether the sweep can measure it at all.
     chunks = slow_chunks + chunks
-    print("SLOW, ITS OWN CHUNK AND FIRST IN THE PLAN: " + ", ".join(c[0] for c in slow_chunks))
+    print(
+        "SLOW, FIRST IN THE PLAN: "
+        + ", ".join(c[0].split("::", 1)[0] for c in slow_chunks)
+        + f" in {len(slow_chunks)} chunk(s)"
+    )
 pathlib.Path(sys.argv[1]).write_text("\n".join(" ".join(c) for c in chunks) + "\n")
 print(f"{len(chunks)} chunks over {sum(c for _, c in files)} tests in {len(files)} files")
 PYEOF

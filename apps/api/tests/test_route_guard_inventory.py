@@ -64,13 +64,24 @@ def _routes():  # type: ignore[no-untyped-def]
     return out
 
 
+#: GUARDS THAT LIVE IN A DEPENDENCY FUNCTION RATHER THAN A PERMISSION OBJECT, BY EXACT NAME.
+#:
+#: `_require_session_reader` (routers/cashier.py) is the drawer's own cashier OR `view_cash`,
+#: which cannot be expressed as a permission dependency: `cashier.view_cash` alone locks the cashier
+#: out of their own count. It runs as a route dependency so this inventory can see it. The name is
+#: matched EXACTLY, not by a substring, because the point of this file is that a guard is a fact
+#: the route rather than a word in a function's name - and a loose pattern would let any function
+#: called `require_something_else` pass as a guard.
+RECOGNISED_DEPENDENCY_GUARDS = frozenset({"_require_session_reader"})
+
+
 def _has_guard(route) -> bool:  # type: ignore[no-untyped-def]
     found = False
 
     def walk(dep):  # type: ignore[no-untyped-def]
         nonlocal found
         qn = getattr(getattr(dep, "call", None), "__qualname__", "") or ""
-        if any(
+        if qn in RECOGNISED_DEPENDENCY_GUARDS or any(
             key in qn
             for key in ("require_permission", "require_any_permission", "require_mobile_access")
         ):
@@ -112,3 +123,19 @@ def test_the_declared_list_has_no_stale_entries() -> None:
             live.add((method, route.path))
     stale = sorted(set(UNGATED_BY_DESIGN) - live)
     assert not stale, f"declared unguarded but not actually unguarded any more: {stale}"
+
+
+def test_the_recogniser_does_not_call_an_unguarded_route_guarded() -> None:
+    """THE CONTROL FOR THE INSTRUMENT ITSELF.
+
+    Extending `_has_guard` to recognise a dependency by name makes the inventory able to see one
+    guard - and a recogniser that says yes too easily turns this file into a test that passes every
+    more route. So the recogniser is asked about a route known to carry no permission dependency
+    all (`GET /api/v1/health`, a liveness probe) and must answer no.
+    """
+    health = [route for route in _routes() if getattr(route, "path", None) == "/api/v1/health"]
+    assert health, "the health route is gone; pick another route known to carry no guard"
+    for route in health:
+        assert not _has_guard(
+            route
+        ), f"{route.path} reads as guarded, so this inventory would pass a route nobody guarded"

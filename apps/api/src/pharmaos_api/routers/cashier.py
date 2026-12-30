@@ -538,6 +538,29 @@ async def _own_or_viewer(session: AsyncSession, actor: User, row: CashSession) -
     raise ApiError(ErrorCode.PERMISSION_DENIED, 403)
 
 
+async def _require_session_reader(
+    session_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+) -> None:
+    """`_own_or_viewer` AS A ROUTE DEPENDENCY, SO THE GUARD IS VISIBLE TO THE INVENTORY.
+
+    The rule it enforces is unchanged and stays in `_own_or_viewer`: the drawer's own cashier, or
+    someone holding `cashier.view_cash`. What changes is WHERE it runs. Called from inside the
+    handler, it is invisible to tests/test_route_guard_inventory.py, whose whole job is to fail
+    route that nobody guarded - so the report route read as ungated and the inventory went red on a
+    route that was guarded all along. The alternatives were both worse: `cashier.view_cash` as the
+    route dependency locks the drawer's own cashier out of their own count (the role does not
+    hold it, rbac_seed.sql:162-174), and an UNGATED_BY_DESIGN entry would hide the guard from the
+    next reader as well.
+
+    The inventory recognises this function BY EXACT NAME (RECOGNISED_DEPENDENCY_GUARDS), not by
+    a substring, so a function that merely sounds like a guard does not count as one.
+    """
+    row = await svc.get_session(session, session_id)
+    await _own_or_viewer(session, actor, row)
+
+
 @router.post("/sessions/{session_id}/movements", response_model=MovementRecordedOut)
 async def record_movement(
     session_id: uuid.UUID,
@@ -645,15 +668,17 @@ def _frozen_summary(row, summary: dict[str, object]) -> dict[str, object]:
 async def session_report(
     session_id: uuid.UUID,
     session: AsyncSession = Depends(get_session, scope="function"),
-    actor: User = Depends(get_current_user),
+    _: None = Depends(_require_session_reader),
 ) -> dict[str, object]:
     """Z snapshot for one session: frozen numbers once closed, live while open.
 
     Readable by the drawer's own cashier (their count) and by anyone holding `cashier.view_cash`
     (the branch's cash). Not by a colleague: see `_own_or_viewer`.
     """
+    # THE GUARD ALREADY RAN, as a dependency: see `_require_session_reader`. The row is read again
+    # because the dependency's copy is not passed to a handler - one primary-key lookup, and the
+    # alternative is a handler that takes a row it must not be able to see without the check.
     row = await svc.get_session(session, session_id)
-    await _own_or_viewer(session, actor, row)
     closer = (await svc.closed_by_display(session, {row.closed_by})).get(row.closed_by)
     return success_envelope(
         {

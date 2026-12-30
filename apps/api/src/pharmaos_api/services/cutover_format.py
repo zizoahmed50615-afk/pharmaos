@@ -413,6 +413,26 @@ def _date_cell_checked(
     return parsed, ""
 
 
+def _date_detail(value: object, problem: str) -> str:
+    """What a rejection says about a date cell, in the reader's own voice.
+
+    One function for the shelf and for the supplier invoices, so the two messages
+    cannot drift into saying different things about the same defect.
+    """
+    text = _cell(value)
+    if problem == "hijri":
+        return (
+            f"{text} (a Hijri date: its year is not a Gregorian year, and reading it"
+            " as one would place the date centuries away)"
+        )
+    if problem == "implausible":
+        return (
+            f"{text} (the year is outside {_EXPIRY_FLOOR.year}-{_EXPIRY_CEILING.year},"
+            " so this is not a date we interpret)"
+        )
+    return text
+
+
 def _column_map(header: Sequence[object], aliases: Mapping[str, tuple[str, ...]]) -> dict[str, int]:
     """Canonical column -> 0-based position, matched through the alias table.
 
@@ -611,32 +631,13 @@ def _read_items(
                 out.rejected.append(RejectedRow(SHEET_ITEMS, row, "batch_missing", name=name))
                 continue
             if expiry is None:
-                if expiry_problem == "hijri":
+                if expiry_problem in {"hijri", "implausible"}:
                     out.rejected.append(
                         RejectedRow(
                             SHEET_ITEMS,
                             row,
-                            "expiry_hijri",
-                            detail=(
-                                f"{_cell(expiry_raw)} (a Hijri date: its year is not a"
-                                " Gregorian year, and reading it as one would expire"
-                                " the lot centuries ago)"
-                            ),
-                            name=name,
-                        )
-                    )
-                    continue
-                if expiry_problem == "implausible":
-                    out.rejected.append(
-                        RejectedRow(
-                            SHEET_ITEMS,
-                            row,
-                            "expiry_implausible",
-                            detail=(
-                                f"{_cell(expiry_raw)} (the year is outside"
-                                f" {_EXPIRY_FLOOR.year}-{_EXPIRY_CEILING.year}, so this"
-                                " is not a date we interpret)"
-                            ),
+                            f"expiry_{expiry_problem}",
+                            detail=_date_detail(expiry_raw, expiry_problem),
                             name=name,
                         )
                     )
@@ -823,13 +824,46 @@ def _read_invoices(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookR
                 )
             )
             continue
+        # THE INVOICE DATES ARE NOT DECORATION (2026-12-30). They go into the
+        # opening-balance line's note ("carried over: dated ..., due ..."), and that
+        # note is where a person later reads a date as fact: there is no per-invoice
+        # due-date column, so ageing an old debt by due date means reading it. A
+        # Hijri date parsed as the Gregorian year 1447 therefore does not lose a
+        # detail, it plants a wrong fact in the only place the fact is kept. So a date
+        # cell that is present but not a date we can read refuses the row and the
+        # operator fixes their file. A BLANK cell is still fine: the column is
+        # optional, and "the file gave no date" is not a date we invented.
+        invoice_date, invoice_problem = _date_cell_checked(record.get("InvoiceDate"))
+        if invoice_problem:
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_INVOICES,
+                    row,
+                    f"invoice_date_{invoice_problem}",
+                    detail=_date_detail(record.get("InvoiceDate"), invoice_problem),
+                    name=supplier,
+                )
+            )
+            continue
+        due_date, due_problem = _date_cell_checked(record.get("DueDate"))
+        if due_problem:
+            out.rejected.append(
+                RejectedRow(
+                    SHEET_INVOICES,
+                    row,
+                    f"due_date_{due_problem}",
+                    detail=_date_detail(record.get("DueDate"), due_problem),
+                    name=supplier,
+                )
+            )
+            continue
         out.invoices.append(
             InvoiceRow(
                 row=row,
                 supplier=supplier,
                 invoice_no=invoice_no,
-                invoice_date=_date_cell(record.get("InvoiceDate")),
-                due_date=_date_cell(record.get("DueDate")),
+                invoice_date=invoice_date,
+                due_date=due_date,
                 amount=amount,
             )
         )

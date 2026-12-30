@@ -187,8 +187,8 @@ export const inventoryFixtures: Record<string, unknown> = {
   '/api/v1/inventory/batches': {
     success: true,
     data: [
-      { id: 'b-1', branch_id: 'b1', medication_id: 'm1', trade_name_ar: 'باراسيتامول 500 مجم', held_quantity: '0', batch_number: 'LOT-2291', expiry_date: '2026-11-30', quantity: '6', purchase_price: '8.00', supplier_id: null, status: 'active', received_at: '2026-12-01T09:00:00+02:00' },
-      { id: 'b-2', branch_id: 'b1', medication_id: 'm1', trade_name_ar: 'باراسيتامول 500 مجم', held_quantity: '0', batch_number: 'LOT-2291', expiry_date: '2027-04-30', quantity: '10', purchase_price: '8.00', supplier_id: null, status: 'active', received_at: '2026-12-10T09:00:00+02:00' },
+      { id: 'b-1', branch_id: 'b1', medication_id: 'm1', trade_name: 'باراسيتامول 500 مجم', trade_name_ar: 'باراسيتامول 500 مجم', price_check: null, held_quantity: '0', batch_number: 'LOT-2291', expiry_date: '2026-11-30', quantity: '6', purchase_price: '8.00', supplier_id: null, status: 'active', received_at: '2026-12-01T09:00:00+02:00' },
+      { id: 'b-2', branch_id: 'b1', medication_id: 'm1', trade_name: 'باراسيتامول 500 مجم', trade_name_ar: 'باراسيتامول 500 مجم', price_check: null, held_quantity: '0', batch_number: 'LOT-2291', expiry_date: '2027-04-30', quantity: '10', purchase_price: '8.00', supplier_id: null, status: 'active', received_at: '2026-12-10T09:00:00+02:00' },
     ],
     meta: { total: 2 },
   },

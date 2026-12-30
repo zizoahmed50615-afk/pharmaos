@@ -89,7 +89,19 @@ def _called_function(node: ast.AST, module: types.ModuleType) -> typing.Any:
 
 
 def _envelope_argument(node: ast.AST) -> ast.AST:
-    """`success_envelope(x)` answers with x; anything else is itself."""
+    """The ANSWER inside an envelope, whether the envelope is a call or a dict written by hand.
+
+    `success_envelope(x)` answers with x. A hand-written `{"success": True, "data": x}` is the same
+    envelope in a different spelling, and this function used to know only the call - so for those
+    routes the comparison ran against the ENVELOPE's keys while `_declared_fields` had already
+    descended to the inner model, and every one of them reported "answers with ['data', 'success']
+    that its response model does not declare". Measured 30 Dec 2026 on inventory.trace_batch: the
+    route answers {"success": True, "data": result} and BatchTraceOut (routers/inventory.py:532)
+    declares both keys, so nothing was dropped - the report was the check's. Its own docstring names
+    this exact failure ("that is how the first version reported a route as an offender simply
+    because its `data` was nullable"); the fix there was the descent, and the same rule is owed
+    here.
+    """
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
@@ -100,6 +112,13 @@ def _envelope_argument(node: ast.AST) -> ast.AST:
         for kw in node.keywords:
             if kw.arg == "data":
                 return kw.value
+        return node
+    if isinstance(node, ast.Dict):
+        keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+        if set(keys) == {"success", "data"}:
+            for key, value in zip(node.keys, node.values, strict=False):
+                if isinstance(key, ast.Constant) and key.value == "data":
+                    return value
     return node
 
 

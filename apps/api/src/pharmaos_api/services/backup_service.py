@@ -989,6 +989,32 @@ _STAGING_PREFIX = ".restore-staging-"
 _STAGING_PORT_ATTEMPTS = 8
 
 
+API_HEALTH_PATH = "/api/v1/health"
+
+
+def _api_is_serving(port: int) -> bool:
+    """Is the PharmaOS API answering on this device's API port right now?
+
+    The restore replaces the database under whatever is connected to it. Disposing a pool is not a
+    lock: a running API can open a new connection the moment the swap starts and write into a
+    database that is being moved out from under it, which leaves a state nobody can reason about
+    afterwards. So the question is asked before anything is decrypted, staged or stopped.
+
+    A health probe rather than a process table: it is the same fact the operator sees, it needs no
+    process introspection (Windows and POSIX list processes differently and neither is free), and a
+    stale process that is not serving cannot be disturbed by a restore it is not using.
+    """
+    try:
+        response = httpx.get(
+            f"http://127.0.0.1:{port}{API_HEALTH_PATH}",
+            timeout=httpx.Timeout(1.0),
+            follow_redirects=False,
+        )
+    except Exception:  # noqa: BLE001 - nothing listening, or not our API: either way, not serving
+        return False
+    return response.status_code == 200
+
+
 def _free_staging_port() -> int:
     """A port nothing is listening on right now, for this restore's staging cluster."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -1927,6 +1953,7 @@ def restore_to_cluster(
     staging_port: int | None = None,
     stop_api: Callable[[], None] | None = None,
     start_api: Callable[[], None] | None = None,
+    api_is_caller: bool = False,
 ) -> dict[str, object]:
     """Restore a backup over this device, holding the device maintenance lock.
 
@@ -1945,6 +1972,7 @@ def restore_to_cluster(
             staging_port=staging_port,
             stop_api=stop_api,
             start_api=start_api,
+            api_is_caller=api_is_caller,
         )
 
 
@@ -1956,6 +1984,7 @@ def _restore_to_cluster_locked(
     staging_port: int | None = None,
     stop_api: Callable[[], None] | None = None,
     start_api: Callable[[], None] | None = None,
+    api_is_caller: bool = False,
 ) -> dict[str, object]:
     """Safe cluster-level restore (decision 11).
 
@@ -1972,6 +2001,18 @@ def _restore_to_cluster_locked(
     settings = get_settings()
     db_user, db_name = settings.db_user, settings.db_name
     pgdata_dir = pgdata_dir.resolve()
+    # BEFORE ANYTHING ELSE: is the API serving? A restore replaces the database under it, and a
+    # server that can open a connection mid-swap writes into a cluster that is being moved away.
+    # Refusing costs one command; not refusing costs a mixed state nobody can explain afterwards.
+    # The route passes api_is_caller=True because it IS the API: it disposes its pool and rebuilds it
+    # after the swap, and it cannot refuse a request it is serving.
+    if not api_is_caller and _api_is_serving(settings.api_port):
+        raise BackupError(
+            "the PharmaOS API is running and answering on 127.0.0.1:"
+            f"{settings.api_port}{API_HEALTH_PATH} (pharmaos-api.exe). A restore replaces the "
+            "database under a running server, so it is refused: close PharmaOS, then run the "
+            "restore again. Nothing has been changed."
+        )
     # Before anything is decrypted, staged or moved: is this a cluster at all?
     _refuse_foreign_pgdata_target(pgdata_dir)
     recover_interrupted_swap(pgdata_dir)

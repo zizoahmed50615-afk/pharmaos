@@ -368,6 +368,7 @@
     "test_rate_limit.py",
     "test_rbac.py",
     "test_rbac_seed_parser.py",
+    "test_readiness_identity_ignores_a_deleted_branch.py",
     "test_readiness_pharmacy_identity.py",
     "test_readiness_priced_catalog.py",
     "test_readiness_sees_stock.py",
@@ -1223,6 +1224,9 @@
     ],
     [
       "test_the_guard_reaches_the_databases_the_edit_missed.py"
+    ],
+    [
+      "test_readiness_identity_ignores_a_deleted_branch.py"
     ]
   ],
   "meta": {

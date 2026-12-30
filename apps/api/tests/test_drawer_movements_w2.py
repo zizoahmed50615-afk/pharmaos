@@ -525,9 +525,7 @@ async def test_a_closed_drawer_reports_the_sheet_it_printed(
     # recomputation, one field wide. Everything the manager signed is still frozen.
     assert first_summary["post_close_cash"] == "0.00", first_summary
     assert again_summary["post_close_cash"] == "25.00", again_summary
-    assert {
-        key: value for key, value in again_summary.items() if key != "post_close_cash"
-    } == {
+    assert {key: value for key, value in again_summary.items() if key != "post_close_cash"} == {
         key: value for key, value in first_summary.items() if key != "post_close_cash"
     }, "the reprint changed under the pharmacy"
 

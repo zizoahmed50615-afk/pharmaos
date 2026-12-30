@@ -1425,12 +1425,8 @@ async def day_report(
             }
             for bucket in vat.by_rate
         ],
-        "standard_vat_rate": (
-            float(vat.standard_rate) if vat.standard_rate is not None else None
-        ),
-        "medicine_vat_rate": (
-            float(vat.medicine_rate) if vat.medicine_rate is not None else None
-        ),
+        "standard_vat_rate": (float(vat.standard_rate) if vat.standard_rate is not None else None),
+        "medicine_vat_rate": (float(vat.medicine_rate) if vat.medicine_rate is not None else None),
         # What moved this day after it closed, and what it said when it closed.
         "settlements": {"count": settlement_count, "total": str(settlements_total)},
         "total_sales_as_announced": str(_q2(total_sales - settlements_total)),

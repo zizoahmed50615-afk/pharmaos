@@ -313,12 +313,14 @@ try {
         throw "the installer shipped no caddy.exe at $shippedCaddy; the till gateway cannot run without it"
     }
     Copy-Item -LiteralPath $shippedCaddy -Destination (Join-Path $caddyDir 'caddy.exe') -Force
-    # The app account replaces the generated config in caddy\, so that folder needs
-    # Modify - and Modify carries delete-child, which is exactly why the helper lives in
-    # its own folder (see installer/till-gateway/README.md). The binary gets an explicit
-    # read+execute grant as well; the gate's TG.8 prints this folder's ACL so a human can
-    # judge it rather than a green hiding it.
-    icacls $caddyDir /grant '*S-1-5-32-545:(OI)(CI)M' /T | Out-Null
+    # THE FOLDER HOLDS THE GATEWAY TOKEN, SO IT IS NOT A USERS FOLDER. Until 30 December 2026 this
+    # granted Users Modify with inheritance, so on a shared pharmacy PC any local Windows account
+    # could read Caddyfile.tills and the token in it - and TG.8 printed the ACL and asked a human,
+    # which is how a hole survives a gate for a year. The rule is now explicit: Modify for SYSTEM,
+    # Administrators and the account the install ran as (that account rewrites the config), with
+    # inheritance removed so nothing broad leaks in from the data root, and NO Read left behind for
+    # Users - Read is the leak. The gate's TG.8 now measures this instead of asking.
+    icacls $caddyDir /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$installerUserSid`:(OI)(CI)M" | Out-Null
     Assert-Exit 'icacls caddy'
     icacls (Join-Path $caddyDir 'caddy.exe') /grant '*S-1-5-32-545:RX' | Out-Null
     Assert-Exit 'icacls caddy.exe'

@@ -183,6 +183,29 @@ function Get-ConfigText {
     return (Get-Content -LiteralPath $configPath -Raw)
 }
 
+# The principals a shared pharmacy PC shares with everybody. An Allow ACE naming one of them on
+# the caddy folder or on Caddyfile.tills is the gateway token handed to every local account.
+$broadSids = @('S-1-5-32-545', 'S-1-5-11', 'S-1-1-0')
+
+function Get-BroadAce {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
+    $acl = Get-Acl -LiteralPath $Path
+    return @($acl.Access | Where-Object {
+            $_.AccessControlType -eq 'Allow' -and
+            ($broadSids -contains $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value)
+        } | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights })
+}
+
+function Get-AceList {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return 'missing' }
+    $acl = Get-Acl -LiteralPath $Path
+    return (@($acl.Access | ForEach-Object {
+                $_.AccessControlType.ToString().Substring(0, 4) + ' ' + $_.IdentityReference.Value + ':' + $_.FileSystemRights
+            }) -join ' | ')
+}
+
 function Get-WritableByUsers {
     param([string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { return @() }
@@ -327,10 +350,21 @@ if ($lanSwitch -ne 'enabled') {
     Write-Raw -Id 'TG.7' -Name 'gateway-listening' -Text ('neither state is provable here: switch=' + $lanSwitch + ', listening=' + $listening)
 }
 
-# The file carries the gateway secret, and the app account has to be able to replace
-# it, so its ACL is a judgement call rather than a pass/fail.
-$configAcl = if (Test-Path -LiteralPath $configPath) { (Get-Acl -LiteralPath $configPath).Access | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights } } else { @('missing') }
-Write-Raw -Id 'TG.8' -Name 'config-acl' -Text (($configAcl -join ' | ') + '  <- this file carries the gateway secret; decide who may read it')
+# THE GATEWAY TOKEN IS IN THIS FOLDER, SO THIS IS A CHECK, NOT A JUDGEMENT CALL. TG.8 used to print
+# the ACL and ask a human, and on a shared pharmacy PC "a human will decide" meant nobody did: the
+# installer granted Users Modify with inheritance, so any local account could read Caddyfile.tills
+# and the token in it. The verdict is now mechanical - no Allow ACE naming Users, Authenticated
+# Users or Everyone on the folder or on the config, whatever rights it carries.
+$broadAces = @(
+    @(Get-BroadAce -Path $p.CaddyDir | ForEach-Object { 'caddy\ ' + $_ })
+    @(Get-BroadAce -Path $configPath | ForEach-Object { 'Caddyfile.tills ' + $_ })
+)
+$tg8Pass = ($broadAces.Count -eq 0)
+Write-Check -Id 'TG.8' -Name 'gateway-secret-not-readable-by-users' `
+    -Expected 'no Users/Authenticated Users/Everyone ACE on caddy\ or Caddyfile.tills' `
+    -Actual $(if ($tg8Pass) { 'none; caddy\: ' + (Get-AceList -Path $p.CaddyDir) } else { $broadAces -join ' ; ' }) `
+    -Pass $tg8Pass `
+    -Detail 'the config carries the gateway token; SYSTEM, Administrators and the account the install ran as are the only principals'
 
 # ---------------------------------------------------------------------------
 # 3 - the API half (needs -AdminUser and -AllowServiceInterruption)

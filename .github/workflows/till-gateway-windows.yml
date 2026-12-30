@@ -113,6 +113,24 @@ jobs:
             throw "the installer reported success but laid down no API binary"
           }
 
+      # THE FOLDER HOLDS THE GATEWAY TOKEN, SO ITS ACL IS PRINTED WHERE A READER CAN SEE IT. TG.8
+      # asserts it, and an assertion whose input nobody can read is a verdict without evidence:
+      # this prints the principals the install actually granted, before the gate reads them.
+      - name: Show the caddy folder ACL the install produced
+        shell: pwsh
+        run: |
+          $caddy = Join-Path $env:ProgramData 'PharmaOS\caddy'
+          Write-Host '=== ACL: caddy folder ==='
+          icacls $caddy
+          $config = Join-Path $caddy 'Caddyfile.tills'
+          if (Test-Path -LiteralPath $config) {
+            Write-Host '=== ACL: Caddyfile.tills ==='
+            icacls $config
+          }
+          else {
+            Write-Host 'Caddyfile.tills: not generated on this device (LAN access is off by design)'
+          }
+
       # WHEN THE INSTALL FAILS, THE INSTALLER'S OWN ACCOUNT OF WHY IS ON DISK AND NOWHERE A
       # READER WITHOUT A TOKEN CAN SEE. install-steps.ps1 appends every step it enters to
       # install-status.txt before running it and keeps a transcript per run; both are on the

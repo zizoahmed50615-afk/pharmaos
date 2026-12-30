@@ -779,6 +779,28 @@ def write_config(path: Path, text: str) -> None:
         raise
 
 
+def write_config_or_explain(path: Path, text: str) -> None:
+    """Write the generated config, or say what to do about a folder it may not write.
+
+    Since 30 December 2026 the caddy folder grants Modify to SYSTEM, Administrators and the account
+    the install ran as - not to Users - because the file it holds carries the gateway token. A
+    device whose app runs under a different Windows account therefore fails HERE, and this is where
+    that failure has to become a sentence a pharmacist can act on: a bare 500 from a permission
+    error reads as "the product is broken" and leaves nobody with a next step, and a log line
+    nobody reads is the same as a silent failure.
+    """
+    try:
+        write_config(path, text)
+    except OSError as exc:
+        logger.error("could not write the till gateway config at %s: %s", path, exc)
+        raise TillGatewayError(
+            f"the till gateway config could not be written to {path} "
+            f"({exc.__class__.__name__}: {exc}). The Windows account running PharmaOS needs Modify "
+            "on that folder: reinstall PharmaOS under that account, or grant it, then try again.",
+            status=503,
+        ) from exc
+
+
 def _restore_file(path: Path, previous: str | None) -> bool:
     """Put a file back the way the running gateway still reads it. True on success."""
     try:
@@ -870,7 +892,7 @@ async def apply(
             )
 
     previous = target.read_text(encoding="utf-8") if target.is_file() else None
-    write_config(target, text)
+    write_config_or_explain(target, text)
     reloaded = False
     reason = ""
     if loader is None:

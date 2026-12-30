@@ -173,3 +173,37 @@ def test_the_gateway_asks_for_a_till_certificate_and_never_requires_one(tmp_path
     assert "@tills remote_ip 192.168.1.0/24" in conf
     assert "header_up X-PharmaOS-Gateway-Token {env.PHARMAOS_GATEWAY_TOKEN}" in conf
     assert "reverse_proxy 127.0.0.1:3000" in conf
+
+
+def test_an_unwritable_config_says_which_account_needs_access(tmp_path, monkeypatch) -> None:
+    """The folder is deliberately not a Users folder, so this failure has to be readable.
+
+    Since 30 December 2026 the caddy folder grants Modify to SYSTEM, Administrators and the
+    account the install ran as, because Caddyfile.tills carries the gateway token. A device whose
+    app runs under another Windows account fails to write it - and a bare 500, or a log line,
+    leaves the pharmacist with nothing to do. The message has to name the account and the right.
+    """
+    from pharmaos_api.services import till_gateway_service as service
+
+    def refuse(path, text):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(service, "write_config", refuse)
+    with pytest.raises(service.TillGatewayError) as caught:
+        service.write_config_or_explain(tmp_path / "Caddyfile.tills", "# generated\n")
+    message = str(caught.value)
+    assert "Modify" in message
+    assert "account running PharmaOS" in message
+    assert "Caddyfile.tills" in message
+    assert caught.value.status == 503
+
+
+def test_a_writable_config_is_written(tmp_path, monkeypatch) -> None:
+    """The guard must not change the success path: same bytes, same call."""
+    from pharmaos_api.services import till_gateway_service as service
+
+    calls = []
+    monkeypatch.setattr(service, "write_config", lambda path, text: calls.append((path, text)))
+    target = tmp_path / "Caddyfile.tills"
+    service.write_config_or_explain(target, "# generated\n")
+    assert calls == [(target, "# generated\n")]

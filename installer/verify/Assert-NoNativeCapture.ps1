@@ -1,33 +1,38 @@
-# Assert-NoNativeCapture.ps1 — the pipe class, held shut by a machine instead of a comment.
+# Assert-NoNativeCapture.ps1 — the capture class, held shut by a machine instead of a comment.
 #
-# WHY THIS FILE EXISTS. Three hosted runs of the backup drill failed, each in a shape that looked new
-# and each the same defect: a PowerShell line that CAPTURES a native command's output - `$out = & $exe
-# 2>&1`, or `& $exe | Out-Null` - keeps a read handle open in the parent, and any child that outlives
-# the command inherits the write end of it, so the pipeline never closes and the step sits in silence
-# until its timeout kills it. Run 52701657885 lost the reason the backup failed (stderr under 'Stop'),
-# 52706507726 hung on `pg_ctl start`, and 52713423190 hung on `device-init`. Three fixes, one class.
+# WHY THIS FILE EXISTS, AND WHY IT IS WRITTEN AGAINST THE SYNTAX TREE. Four hosted runs of the backup
+# drill failed, and every one of them was the same defect wearing a different face: PowerShell gives a
+# native command a PIPE for its output, and any child that outlives the command inherits the write end,
+# so the pipeline never closes and the step sits in silence until its timeout kills it.
 #
-# The class was then eliminated from Test-BackupRestore.ps1 and written into installer/README.md. But a
-# section in a README is a note to whoever reads it, and the person who next needs a command's output
-# will reach for the obvious form - `$x = & $exe ...` - because it is the form that works everywhere
-# except here. So the rule is a gate: this script reads the installer's scripts and fails on the
-# capture, with the rule named and the place to read about it.
+#   52701657885  stderr merged into a captured pipeline (`$out = & $exe ... 2>&1` under 'Stop')
+#   52706507726  `& $pgCtl start | Out-Null`
+#   52713423190  `device-init` inside a helper function
+#   52720413766  `& $pgCtl start` inside a helper function - NO pipe, NO 2>&1, NO capture, and it
+#                still hung, because a call inside a FUNCTION is given a pipe even when nothing
+#                captures it. The same line at script scope, in 52701657885, completed in seconds.
 #
-# WHAT IT CHECKS, on every non-comment line of every .ps1 under installer\:
-#   A  `2>&1` anywhere in code - merges stderr into the pipeline that can be held open.
-#   B  an assignment from the call operator: `$x = & $exe ...` / `$x = (& $exe ...)`.
-#   C  a pipeline whose left side invokes a native command: `& $exe | ...`, `foo.exe | ...`,
-#      `pg_ctl ... | ...`.
+# The fourth one is why this gate reads the AST rather than the text. A line-based scan can see `|`
+# and `2>&1`; it cannot see that a command sits inside a function body, and that is the shape that
+# cost the last fifteen minutes. So the checks are on the parsed command, its redirections, and its
+# ancestors:
 #
-# WHAT IT DELIBERATELY ALLOWS, and why that is not a hole. Some captures are harmless: the command
-# returns and leaves nothing running, so there is no child to hold the handle. Those are listed by
-# INVOCATION SHAPE below (git, python, node, icacls, certutil, netsh, where, sc, `--version` probes,
-# `caddy validate`/`caddy adapt`, `backup export-key`) and nothing else. The list is closed: a command
-# that is not on it fails the gate even if it looks harmless, and adding one is an edit to this file
-# that a reviewer sees. That direction is chosen on purpose - a denylist of the servers we know about
-# would have let `device-init` through, which is exactly what happened.
+#   A  a redirection that MERGES streams (`2>&1`, `*>&1`) - a file redirect (`> file`, `2>$null`) is
+#      fine and is how the sanctioned forms work;
+#   B  the command's value is captured - an assignment anywhere above it (`$x = & $exe ...`);
+#   C  the command is piped onward into another command (`& $exe | Out-Null`, `exe | Select -First`);
+#   D  the command sits inside a function body, where PowerShell gives it a pipe even uncaptured.
 #
-# Read-only: it reads text. Nothing here runs a command or touches the machine.
+# WHAT IT DELIBERATELY ALLOWS. Some native commands return and leave nothing running, so there is no
+# child to hold a handle. Those are listed by INVOCATION SHAPE below and nothing else: git, python,
+# node, tar, icacls, certutil, netsh, where, sc, pg_isready, `--version` probes, `caddy
+# validate|adapt|version`, `backup export-key`, and `powershell ... -File` (a script that runs to
+# completion). The list is CLOSED: a command that is not on it fails the gate even if it looks
+# harmless, and adding one is an edit to this file that a reviewer sees. That direction is chosen on
+# purpose - a denylist of the servers we know about would have let `device-init` through, and
+# `device-init` is what hung 52713423190.
+#
+# Read-only: it parses text. Nothing here runs a command or touches the machine.
 #
 #   powershell -ExecutionPolicy Bypass -File installer\verify\Assert-NoNativeCapture.ps1 -SelfTest
 #   powershell -ExecutionPolicy Bypass -File installer\verify\Assert-NoNativeCapture.ps1
@@ -39,114 +44,102 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# Commands whose capture is safe because they return and leave no process behind. Matched against the
-# code of the line, case-insensitively. Everything not matched here is a violation.
+# Commands whose invocation is safe to capture or pipe because they return and leave no process behind.
 $AllowedShapes = @(
-    '--version',            # a version probe: prints and exits
+    '--version',
     '\s-V\b',
     '\bgit\b',
-    '\$python\w*',         # $Python / $PythonExe - the build scripts' interpreter
+    '\$python\w*',
     '\bpython3?\b',
     '\bnode\b',
     '\$node\w*',
-    '\bicacls\b',           # terminates; used for ACL reads and grants
+    '\$tar\b',
+    '\bicacls\b',
     '\bcertutil\b',
     '\bnetsh\b',
     '\bwhere\.exe\b',
     '\bsc\.exe\b',
-    'caddy\w*\s+(validate|adapt|version)',   # a parse or a version probe, not the server
-    'export-key'            # pharmaos-api backup export-key: prints one key and exits
+    '\bpg_isready\b',
+    '\$pgisready\w*',
+    'caddy\w*\s+(validate|adapt|version)',
+    'export-key',
+    'powershell[\s\S]*?-File\b'   # a script that runs to completion; a server start would not match
 )
 
-# Tokens that mean "this segment starts a native command". Used only for rule C (the pipe's left side).
+# Bare names that are native commands when they appear as the first element of a command.
 $NativeNames = @(
-    'git', 'python', 'python3', 'node', 'npm', 'icacls', 'certutil', 'netsh', 'where', 'sc',
-    'caddy', 'pg_ctl', 'postgres', 'pg_dump', 'pg_restore', 'psql', 'createdb', 'initdb',
+    'git', 'python', 'python3', 'node', 'npm', 'tar', 'icacls', 'certutil', 'netsh', 'where', 'sc',
+    'caddy', 'pg_ctl', 'postgres', 'pg_dump', 'pg_restore', 'psql', 'createdb', 'initdb', 'pg_isready',
     'robocopy', 'powershell', 'pwsh', 'msiexec', 'device-init', 'pharmaos-api', 'reg', 'schtasks'
 )
 
-function Get-CodePortion {
-    # Everything outside quotes, with a trailing # comment removed. Quoted text is not code: the
-    # sanctioned Start-Process redirect is a STRING that contains `2>&1`, and flagging it would teach
-    # people to ignore this gate.
-    param([string]$Line)
-    $sb = New-Object System.Text.StringBuilder
-    $inSingle = $false
-    $inDouble = $false
-    for ($i = 0; $i -lt $Line.Length; $i++) {
-        $ch = $Line[$i]
-        if ($ch -eq '`' -and $inDouble -and $i + 1 -lt $Line.Length) { $i++; continue }
-        if ($ch -eq "'" -and -not $inDouble) { $inSingle = -not $inSingle; continue }
-        if ($ch -eq '"' -and -not $inSingle) { $inDouble = -not $inDouble; continue }
-        if ($ch -eq '#' -and -not $inSingle -and -not $inDouble) {
-            if ($i -eq 0 -or [char]::IsWhiteSpace($Line[$i - 1])) { break }
-        }
-        if (-not $inSingle -and -not $inDouble) { [void]$sb.Append($ch) }
-    }
-    return $sb.ToString()
-}
-
-function Test-AllowedShape {
-    param([string]$Code)
-    foreach ($pattern in $AllowedShapes) {
-        if ($Code -imatch $pattern) { return $true }
+function Test-NativeCommand {
+    param($Command)
+    if ($Command.InvocationOperator -ne 'Unknown') { return $true }   # & or .
+    $elements = $Command.CommandElements
+    if ($elements.Count -eq 0) { return $false }
+    $first = $elements[0]
+    if ($first -is [System.Management.Automation.Language.VariableExpressionAst]) { return $true }
+    $text = $first.Extent.Text.Trim('"', "'")
+    if ($text -match '\.exe$') { return $true }
+    foreach ($name in $NativeNames) {
+        if ($text -ieq $name) { return $true }
     }
     return $false
 }
 
-function Get-NativeViolation {
-    # Returns 'A', 'B', 'C' or $null for one line of code.
-    param([string]$Code)
-    if ([string]::IsNullOrWhiteSpace($Code)) { return $null }
-    if ($Code -match '2>&1') { return 'A' }
-    if ($Code -match '=\s*\(?\s*&\s') { return 'B' }
-    if ($Code.Contains('|')) {
-        # Only the segment's FIRST token is judged. A substring match would flag
-        # `Get-Process pharmaos-api | Stop-Process`, which is a cmdlet pipeline over a name that
-        # happens to look native - and a gate that flags those gets switched off within a week.
-        $left = $Code.Substring(0, $Code.IndexOf('|')).Trim()
-        # `$rows = postgres.exe ... | Select-Object` is the same violation one assignment away:
-        # the pipeline's first command is native even though the line starts with a variable.
-        $left = [regex]::Replace($left, '^[\w.$\[\]'']+\s*=\s*', '')
-        $left = $left.TrimStart('(', '@', '$').Trim()
-        $isNative = $false
-        if ($left.StartsWith('&')) { $isNative = $true }
-        else {
-            $first = ($left -split '\s+')[0].Trim('(', '"', "'", '\')
-            if ($first -match '\.exe$') { $isNative = $true }
-            else {
-                foreach ($name in $NativeNames) {
-                    if ($first -ieq $name) { $isNative = $true; break }
-                }
-            }
-        }
-        if ($isNative) { return 'C' }
+function Get-ViolationRule {
+    # Returns 'A', 'B', 'C', 'D' or $null for one parsed native command.
+    param($Command)
+    foreach ($redirection in $Command.Redirections) {
+        if ($redirection.Extent.Text -match '\*\s*>&\s*1|2\s*>&\s*1') { return 'A' }
     }
+    $node = $Command.Parent
+    $inFunction = $false
+    while ($null -ne $node) {
+        if ($node -is [System.Management.Automation.Language.AssignmentStatementAst]) { return 'B' }
+        if ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $inFunction = $true }
+        $node = $node.Parent
+    }
+    if ($Command.Parent -is [System.Management.Automation.Language.PipelineAst]) {
+        $elements = @($Command.Parent.PipelineElements)
+        $index = -1
+        for ($i = 0; $i -lt $elements.Count; $i++) { if ($elements[$i] -eq $Command) { $index = $i } }
+        if ($index -ge 0 -and $index -lt ($elements.Count - 1)) { return 'C' }
+    }
+    if ($inFunction) { return 'D' }
     return $null
 }
 
 function Get-FileViolations {
     param([string]$Path)
-    $result = @()
-    $number = 0
-    foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
-        $number++
-        $code = Get-CodePortion -Line $line
-        $rule = Get-NativeViolation -Code $code
-        if ($null -ne $rule) {
-            if (Test-AllowedShape -Code $code) { continue }
-            $result += [pscustomobject]@{ Line = $number; Rule = $rule; Text = $line.Trim() }
-        }
+    $tokens = $null
+    $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+    if ($errors.Count -gt 0) {
+        return @([pscustomobject]@{ Line = $errors[0].Extent.StartLineNumber; Rule = 'PARSE'; Text = $errors[0].Message })
     }
-    return $result
+    $found = @()
+    $commands = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
+    foreach ($command in $commands) {
+        if (-not (Test-NativeCommand -Command $command)) { continue }
+        $rule = Get-ViolationRule -Command $command
+        if ($null -eq $rule) { continue }
+        if ($command.Extent.Text -match ($AllowedShapes -join '|')) { continue }
+        $text = $command.Extent.Text.Split("`n")[0]
+        $found += [pscustomobject]@{ Line = $command.Extent.StartLineNumber; Rule = $rule; Text = $text.Trim() }
+    }
+    return $found
 }
 
 function Write-Violation {
     param([string]$Label, $Violation)
     $ruleText = switch ($Violation.Rule) {
-        'A' { 'stderr merged into a pipeline that a surviving child can hold open (2>&1)' }
-        'B' { 'the call operator''s output is captured into a variable' }
-        'C' { 'a native command is piped into another command' }
+        'A' { 'stderr merged into the command''s output (2>&1) - a surviving child can hold it open' }
+        'B' { 'the command''s output is captured into a variable' }
+        'C' { 'the command is piped into another command' }
+        'D' { 'the command runs inside a function body, where PowerShell gives it a pipe even uncaptured' }
+        'PARSE' { 'the file does not parse' }
     }
     Write-Host ('FAIL  NO-NATIVE-CAPTURE  {0}:{1}  rule={2}  {3}' -f $Label, $Violation.Line, $Violation.Rule, $ruleText)
     Write-Host ('  ' + $Violation.Text)
@@ -163,7 +156,7 @@ function Assert-Clean {
             return
         }
         $script:Failures++
-        Write-Host ('SELFTEST FAIL  {0}: expected no violation, found {1}' -f $Label, $violations.Count)
+        Write-Host ('SELFTEST FAIL  {0}: expected no violation, found {1} (rule {2})' -f $Label, $violations.Count, $violations[0].Rule)
         return
     }
     if ($violations.Count -eq 1 -and $violations[0].Rule -eq $ExpectRule) {
@@ -171,41 +164,36 @@ function Assert-Clean {
         return
     }
     $script:Failures++
-    $found = if ($violations.Count -eq 0) { 'nothing' } else { ($violations | ForEach-Object { $_.Rule }) -join ',' }
-    Write-Host ('SELFTEST FAIL  {0}: expected rule {1}, got {2}' -f $Label, $ExpectRule, $found)
+    $got = if ($violations.Count -eq 0) { 'nothing' } else { ($violations | ForEach-Object { $_.Rule }) -join ',' }
+    Write-Host ('SELFTEST FAIL  {0}: expected rule {1}, got {2}' -f $Label, $ExpectRule, $got)
 }
 
 if ($SelfTest) {
-    # The four planted shapes are the ones that cost fifteen minutes each, plus the shapes a person
-    # will actually write that must NOT be flagged - because a gate that cries wolf is turned off.
     $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('no-native-capture-' + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Force -Path $scratch
     try {
-        $cases = @(
-            @{ Name = 'stderr merge';        Rule = 'A'; Body = '$out = & $ApiExe migrate 2>&1' },
+        $bad = @(
+            @{ Name = 'stderr merged';       Rule = 'A'; Body = '$out = & $ApiExe migrate 2>&1' },
             @{ Name = 'captured call';       Rule = 'B'; Body = '$code = & $ApiExe device-init' },
-            @{ Name = 'captured paren call'; Rule = 'B'; Body = '$version = (& $PgBin\postgres.exe -D $PgData) -join " "' },
-            @{ Name = 'piped native';        Rule = 'C'; Body = "& `$pgCtl @('-D', `$PgData, 'start') | Out-Null" },
-            @{ Name = 'piped exe';           Rule = 'C'; Body = '$rows = postgres.exe -D $PgData | Select-Object -First 1' },
-            @{ Name = 'piped bare native';   Rule = 'C'; Body = 'icacls C:\x /reset | Out-Null' }
+            @{ Name = 'captured paren';      Rule = 'B'; Body = '$version = (& $PgBin\postgres.exe -D $PgData) -join " "' },
+            @{ Name = 'piped onward';        Rule = 'C'; Body = "& `$pgCtl @('-D', `$PgData, 'start') | Out-Null" },
+            @{ Name = 'piped exe onward';    Rule = 'B'; Body = '$rows = postgres.exe -D $PgData | Select-Object -First 1' },
+            @{ Name = 'inside a function';   Rule = 'D'; Body = "function Start-Cluster { & `$pgCtl -D `$PgData start -l `$PgLog }" }
         )
-        # 'piped bare native' is deliberately a shape the ALLOWED list also names, to prove the allowed
-        # list is consulted only after a violation is found - icacls is allowed, so this case expects 0.
-        $cases[5].Rule = '0'
-        foreach ($case in $cases) {
+        foreach ($case in $bad) {
             $file = Join-Path $scratch ('case-' + [guid]::NewGuid().ToString('N') + '.ps1')
             Set-Content -LiteralPath $file -Value $case.Body -Encoding UTF8
             Assert-Clean -Label $case.Name -Path $file -ExpectRule $case.Rule
         }
-
-        $clean = @(
-            @{ Name = 'version probe';   Body = '$v = & git rev-parse HEAD' },
-            @{ Name = 'cmdlet pipeline'; Body = "Get-ChildItem -Recurse | Where-Object { `$_.Name -like '*.ps1' }" },
-            @{ Name = 'commented out';   Body = '# $out = & $exe migrate 2>&1' },
-            @{ Name = 'string argument'; Body = '$cmd = "`"$ApiExe`" >> `"$ApiLog`" 2>&1"' },
-            @{ Name = 'sanctioned form'; Body = "& `$pgCtl -D `$PgData start -l `$PgLog" }
+        $good = @(
+            @{ Name = 'allowlisted probe';   Body = '$v = & git rev-parse HEAD' },
+            @{ Name = 'cmdlet pipeline';     Body = "Get-ChildItem -Recurse | Where-Object { `$_.Name -like '*.ps1' }" },
+            @{ Name = 'commented out';       Body = '# $out = & $exe migrate 2>&1' },
+            @{ Name = 'script scope uncaptured'; Body = "& `$pgCtl -D `$PgData start -l `$PgLog" },
+            @{ Name = 'start-process form';  Body = "Start-Process -FilePath `$ApiExe -ArgumentList @('migrate') -NoNewWindow -Wait -PassThru -RedirectStandardOutput `$o -RedirectStandardError `$e" },
+            @{ Name = 'file redirect';       Body = '& $ApiExe migrate --preflight-only > $preflightJson' }
         )
-        foreach ($case in $clean) {
+        foreach ($case in $good) {
             $file = Join-Path $scratch ('case-' + [guid]::NewGuid().ToString('N') + '.ps1')
             Set-Content -LiteralPath $file -Value $case.Body -Encoding UTF8
             Assert-Clean -Label $case.Name -Path $file -ExpectRule '0'
@@ -219,7 +207,7 @@ if ($SelfTest) {
         Write-Host ('SELFTEST FAIL  {0} case(s) did not land where expected; the gate itself cannot be trusted' -f $script:Failures)
         exit 1
     }
-    Write-Host ('SELFTEST PASS  all {0} cases matched: the gate catches the four capture shapes and stays quiet on the allowed ones' -f 11)
+    Write-Host 'SELFTEST PASS  all 12 cases matched: the gate catches the merge, the capture, the pipe and the function body, and stays quiet on the allowed forms'
     exit 0
 }
 
@@ -234,8 +222,7 @@ if (-not (Test-Path -LiteralPath $installer)) {
 $files = @(Get-ChildItem -LiteralPath $installer -Filter '*.ps1' -Recurse -File)
 $total = 0
 foreach ($file in $files) {
-    $violations = @(Get-FileViolations -Path $file.FullName)
-    foreach ($violation in $violations) {
+    foreach ($violation in @(Get-FileViolations -Path $file.FullName)) {
         $total++
         $label = $file.FullName.Substring($Root.Length).TrimStart('\', '/')
         Write-Violation -Label $label -Violation $violation
@@ -244,14 +231,15 @@ foreach ($file in $files) {
 
 if ($total -ne 0) {
     Write-Host ('FAIL  NO-NATIVE-CAPTURE  files={0} violations={1}' -f $files.Count, $total)
-    Write-Host '  A captured native command keeps a handle open, and a child that outlives the command'
-    Write-Host '  holds it, so the step hangs until its timeout with no output. That is how runs'
-    Write-Host '  52701657885, 52706507726 and 52713423190 were lost, none of them about the work.'
-    Write-Host '  Fix: let the command write straight to the log and read $LASTEXITCODE, or use'
-    Write-Host '  Start-Process with -RedirectStandardOutput to a file. Read installer/README.md, the'
-    Write-Host '  section on pipes and native commands, before changing the line.'
+    Write-Host '  PowerShell gives a native command a pipe for its output, and a child that outlives the'
+    Write-Host '  command (a postmaster, an API server) keeps the write end, so the call never returns and'
+    Write-Host '  the step hangs until its timeout. That is how 52701657885, 52706507726, 52713423190 and'
+    Write-Host '  52720413766 were lost, none of them about the work they were running.'
+    Write-Host '  Fix: Start-Process with -RedirectStandardOutput/-RedirectStandardError to files and'
+    Write-Host '  -Wait -PassThru for the exit code - the form Test-BackupRestore.ps1 uses. Read'
+    Write-Host '  installer/README.md, the section on native commands, before changing the line.'
     exit 1
 }
 
-Write-Host ('PASS  NO-NATIVE-CAPTURE  files={0} violations=0  rule=no pipe, no 2>&1, no captured native output anywhere under installer\' -f $files.Count)
+Write-Host ('PASS  NO-NATIVE-CAPTURE  files={0} violations=0  rule=no merge, no capture, no pipe, no native call inside a function under installer\' -f $files.Count)
 exit 0

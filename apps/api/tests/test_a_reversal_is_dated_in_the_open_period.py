@@ -214,7 +214,13 @@ async def test_the_database_refuses_a_reversal_dated_into_a_closed_month(
                     " created_by, updated_by)"
                     " VALUES (:b, :c, -75.00, 'EGP', :d, 'card', :orig, 'تصحيح', :u, :u)"
                 ),
-                {"b": branch.id, "c": category.id, "d": closed_day, "orig": original.id, "u": owner.id},
+                {
+                    "b": branch.id,
+                    "c": category.id,
+                    "d": closed_day,
+                    "orig": original.id,
+                    "u": owner.id,
+                },
             )
     assert "closed" in str(refused.value)
 
@@ -316,9 +322,13 @@ async def test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail
     assert signed.status_code == 200, signed.text
 
     actions = (
-        await db_session.execute(
-            text("SELECT action FROM audit_log WHERE entity_id = :p"),
-            {"p": signed.json()["data"]["period_id"]},
+        (
+            await db_session.execute(
+                text("SELECT action FROM audit_log WHERE entity_id = :p"),
+                {"p": signed.json()["data"]["period_id"]},
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     assert "period.closed" in actions

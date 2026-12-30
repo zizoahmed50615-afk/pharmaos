@@ -313,6 +313,27 @@ jobs:
       # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
       # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
       # refuses to leave that file in the checkout.
+      # TWO INSTRUMENTS, TWO LABELS, AND THE LABEL TRAVELS WITH THE FILE. These frames come from the
+      # harness: the real page components with the fetch shim answering fixtures. They prove layout and
+      # copy and nothing about data, and a reader who finds one months from now must not have to guess
+      # which kind of picture it is. real-route.mjs writes the opposite label into each of its sidecars.
+      - name: Label the frames with the instrument that made them
+        if: always() && steps.relevance.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          shots="${RUNNER_TEMP:-/tmp}/gate-shots"
+          mkdir -p "$shots"
+          cat > "$shots/frames-manifest.json" <<JSON
+          {
+            "instrument": "harness build, fixture data",
+            "proves": "the layout and the copy of the screen at the widths captured",
+            "doesNotProve": "any data: every payload behind these frames is a fixture, so a number in one of them is not a number from a database",
+            "commit": "${{ github.sha }}",
+            "writtenBy": "design-gates.yml, before the upload"
+          }
+          JSON
+          echo "labelled $shots"
+
       # THE FRAMES THE GATES ALREADY TAKE, KEPT WHERE A PERSON CAN LOOK AT THEM. A gate that measures a
       # rendered screen and throws the picture away can only ever answer yes or no; the owner asked for the
       # picture, and a picture on a runner's disk is a picture nobody has.

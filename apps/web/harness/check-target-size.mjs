@@ -264,7 +264,12 @@ const EXPLAIN = process.argv.includes('--explain');
 // A NUMBER ABOUT A BOX IS NOT A PICTURE OF THE BOX. --shot writes the frame the measurement was taken from, so
 // a fix that clears the floor can be looked at: three controls grew to 44px tonight and the arithmetic cannot
 // say whether the row around them still reads as one line.
-const SHOT = process.argv.includes('--shot');
+// NAMING A SHOT DIRECTORY IS ASKING FOR SHOTS. The frames were behind a --shot flag that no workflow
+// passed, so HARNESS_SHOT_DIR pointed at a directory that stayed empty and an upload step reported "No
+// files were found with the provided path" on the first run that tried it (52801224024, 30 Dec 2026). The
+// flag is still honoured; the environment variable now counts as the same request, because a step that
+// names where the pictures should go has already said it wants them.
+const SHOT = process.argv.includes('--shot') || Boolean(process.env.HARNESS_SHOT_DIR);
 const STATE_SUFFIX = value('--suffix', '');
 // THE STATE DIMENSION: A PAGE IS NOT A SCREEN. This gate measured the screen a page OPENS on, for every page,
 // at every width - so a control that only exists in the cart, in the fullscreen cart, in the search results or

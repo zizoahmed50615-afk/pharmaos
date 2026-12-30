@@ -671,6 +671,14 @@ async function frame({ w, h, name }, theme, scrollEnd) {
     // and it is here because a frame read months from now should not have to infer it from the
     // rig's name.
     servedRoute: true,
+    // WHICH INSTRUMENT MADE THIS FRAME, IN WORDS A READER CANNOT MISREAD. A PNG on disk does not say
+    // whether it is a photograph of the product against a database or a drawing of it against fixtures,
+    // and on 30 December 2026 that ambiguity flipped twice in one evening - once when a fixture frame was
+    // nearly sent as a real one, once when a real frame was assumed impossible. The label travels with
+    // the file from now on.
+    instrument: 'production build, real API and database',
+    proves: 'the rendered screen as a user sees it, with numbers that came out of the database',
+    doesNotProve: 'anything about a different dataset or a fresh install: this is one pharmacy on one database',
     // THE ONE THING THE RIG CANNOT DERIVE, DECLARED AND CARRIED WITH THE FRAME. The API reports the
     // licence's status and hwid but not the kid that signed it, so a process serving with the
     // development keyring merged in looks identical to a shipped one from the outside. The operator

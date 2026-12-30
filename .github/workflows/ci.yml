@@ -397,6 +397,16 @@ jobs:
           export HARNESS_BUILD_ONLY=1
           export HARNESS_ALLOW_BARE_FRAMES=1
           export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          # WHAT "build-only" MEANS, BECAUSE IT WAS READ WRONG ONCE AND THE WRONG READING TRAVELLED. The line
+          # this render prints - "build-only: page.html written, no captures", render.mjs:649 - is the build
+          # mode this step sets on purpose: a bundle and no captures, because the gates below attach to the
+          # page and measure it themselves. It is NOT a message from check:icons and NOT a report that icons
+          # went unchecked. On 30 Dec 2026 a run report and the night's summary both read it as "check:icons
+          # has no browser", and the inference from there - that this job is browserless by design - was
+          # wrong. The actual failure in run 52644445129 was check:labels dereferencing a DevTools target
+          # that had not appeared in 10s (40 x 250ms, on a cold runner, with chrome's stderr discarded). The
+          # attach rewrite (commit 43f1f9f) waits 30s per attempt over two attempts on fresh ports and keeps
+          # that stderr, so the timeout that caused the crash is gone; run_gate below covers the rest.
           node harness/render.mjs
           test -s /tmp/harness/dist/page.html
           echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
@@ -486,15 +496,11 @@ jobs:
           # hook the render already documents for naming a run directory on purpose.
           export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
           node harness/render.mjs
-          # The tile-label gate reads the same rendered bundle and REFUSES a verdict
-          # without one. Exit 2 from this step and from check:icons below means "no
-          # bundle yet", which is why the render runs first and why neither is a gate
-          # that never passes: they abstain rather than guess, which is the behaviour
-          # their headers ask for.
-          pnpm run check:labels
-          # check-icons.mjs falls back to /usr/bin/google-chrome-stable, which is on the
-          # image; CHROME is resolved explicitly so the failure mode is "no browser"
-          # rather than a silent skip, which is how globals.css went unscanned.
+          # WHICH BROWSER, RESOLVED ONCE AND BEFORE THE FIRST GATE RUNS. This job HAS a browser: the
+          # ubuntu-latest image ships /usr/bin/google-chrome-stable, check-icons.mjs falls back to it, and
+          # check:labels names the same path. It is resolved explicitly and ahead of both gates rather than
+          # between them, so the failure mode is "no browser" instead of a silent skip - which is how
+          # globals.css went unscanned - and so both gates read the same binary.
           if [ -z "${CHROME:-}" ]; then
             if [ -x /usr/bin/google-chrome-stable ]; then
               export CHROME=/usr/bin/google-chrome-stable
@@ -505,7 +511,35 @@ jobs:
               exit 1
             fi
           fi
-          node harness/check-icons.mjs home 1440 900
+          # WHAT THIS STEP DOES WITH A GATE'S ANSWER, AND WHY IT DOES NOT SWALLOW ANY OF THEM.
+          # 78 is NOT MEASURED: the gate could not attach to a browser (check:labels and check:icons say so
+          # themselves since 30 Dec 2026, commit 43f1f9f; before that check:labels died with a TypeError and
+          # check:icons printed a pass over nothing). 2 is REFUSED: no rendered bundle, or none of the
+          # families globals.css declares is installed - the font step above exists for exactly that.
+          # Neither is a finding about a page, and neither may be read as green: a job that skipped the icon
+          # check is how an icon sat on the wrong side of its label in Arabic through every other gate.
+          # But a single cold-start miss must not red the job either, so an attach miss gets one second
+          # attempt at a different moment; after that it fails, and it fails SAYING WHICH, because
+          # "Process completed with exit code 78" is a red nobody reads. The exit code is the gate's own.
+          run_gate() {
+            local rc=0
+            "$@" || rc=$?
+            if [ "$rc" = 78 ]; then
+              echo "::warning title=NOT MEASURED (78)::${*}: no browser attached on the first attempt; retrying once"
+              sleep 5
+              rc=0
+              "$@" || rc=$?
+            fi
+            case "$rc" in
+              0) return 0 ;;
+              78) echo "::error title=NOT MEASURED (78)::${*}: no browser attached on this runner after two attempts, so nothing was measured. That is an environment fault, not a finding about the page." ;;
+              2) echo "::error title=REFUSED (2)::${*}: the gate refused a verdict - read its own sentence above (no rendered bundle, or a declared font family is missing)." ;;
+              *) echo "::error title=FAILED ($rc)::${*}: the gate measured and did not pass, or died." ;;
+            esac
+            return "$rc"
+          }
+          run_gate pnpm run check:labels
+          run_gate node harness/check-icons.mjs home 1440 900
 
       # THE DOCUMENT THE CUSTOMER TAKES HOME, ON EVERY PUSH. check:receipt-print renders the sale
       # receipt, the Z report and the credit note under print-media emulation and asserts one unit
@@ -521,7 +555,28 @@ jobs:
         run: |
           set -euo pipefail
           HARNESS_BUILD_ONLY=1 HARNESS_ALLOW_BARE_FRAMES=1 node harness/render.mjs
-          pnpm run check:receipt-print
+          # THE SAME THREE ANSWERS AS THE STEP ABOVE, for the same reason: print-media emulation needs a
+          # browser, so 78 here is NOT MEASURED (no browser attached, twice) and 2 is REFUSED (no bundle),
+          # and both are named rather than left as a bare exit code. The helper is duplicated because each
+          # step runs in its own shell; keep the two copies identical if either changes.
+          run_gate() {
+            local rc=0
+            "$@" || rc=$?
+            if [ "$rc" = 78 ]; then
+              echo "::warning title=NOT MEASURED (78)::${*}: no browser attached on the first attempt; retrying once"
+              sleep 5
+              rc=0
+              "$@" || rc=$?
+            fi
+            case "$rc" in
+              0) return 0 ;;
+              78) echo "::error title=NOT MEASURED (78)::${*}: no browser attached on this runner after two attempts, so nothing was measured. That is an environment fault, not a finding about the printed sheet." ;;
+              2) echo "::error title=REFUSED (2)::${*}: the gate refused a verdict - read its own sentence above (no rendered bundle)." ;;
+              *) echo "::error title=FAILED ($rc)::${*}: the gate measured and did not pass, or died." ;;
+            esac
+            return "$rc"
+          }
+          run_gate pnpm run check:receipt-print
 
   lint:
     name: Python lint ratchet (ruff 0.15.21)

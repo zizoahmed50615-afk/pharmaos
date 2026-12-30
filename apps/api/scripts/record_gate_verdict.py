@@ -133,12 +133,14 @@ def verdict_text(
     lines = [
         sha,
         f"verdict: {colour}",
-        # "red: none" IS A CLAIM, AND IT WAS FALSE ON A RED VERDICT. A completed sweep used to print its
-        # counts and no list of which chunks were red, so this line said "none" on a record whose own
-        # verdict line says "red" - measured on d4f08aa4, 10 red chunks and "red: none". The gate now
-        # names them (gate-api.sh, after the summary); this fallback keeps an older log from producing a
-        # false "none", because a reader cannot tell "no reds" from "the run did not say" otherwise.
-        (f"red: {reds}" if reds else ("red: NOT NAMED BY THE RUN" if red else "red: none")),
+        # "red: none" IS A CLAIM, AND IT WAS FALSE ON EVERY RED VERDICT THIS REPOSITORY HAS PRODUCED.
+        # A completed sweep printed its counts and no list of which chunks were red, so this line said
+        # "none" on a record whose own second line says "red" - measured 30 Dec 2026 on d4f08aa4 and
+        # 9fba6da, ten red chunks each and "red: none" in both. There is one source for the names now: the
+        # sweep prints them from its final state (gate-api.sh, after the summary), and the writer below
+        # REFUSES to record a red verdict whose log names none - so this line cannot be reached with red > 0
+        # and an empty list, which is what keeps "none" honest.
+        f"red: {reds}" if reds else "red: none",
         "",
         f"# Written {written.isoformat()} by the run that completed the sweep on this commit: "
         f"{green} green, {red} red, {plan} of {plan} chunks with a result.",
@@ -188,6 +190,22 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
         colour, green, red, with_result, plan, reds = verdict
+        if red > 0 and not reds:
+            # A RED VERDICT THAT CANNOT NAME ITS REDS IS A DOCUMENT THAT WILL BE MISQUOTED, AND TWO OF THEM
+            # EXIST. d4f08aa4 and 9fba6da both read "verdict: red" on line 2 and "red: none" on line 3,
+            # because the recorder parsed a red list the gate never printed and then wrote "none" for the
+            # absence. The three states are green, red and not measured with a reason; "red: none" printed
+            # under "10 red" is a fourth, and it must not exist. So this refuses rather than writing it,
+            # and the sweep prints the names from its own final state - one source of truth, with this
+            # refusal as the check that the source is still there.
+            print(
+                f"refusing: the sweep completed with {red} red chunk(s) and the log names none of them, "
+                "so the verdict would say 'red: none' under 'verdict: red'. A red verdict either names "
+                "its reds or is not written; gate-api.sh prints that list from the final state, so a log "
+                "without it means the gate changed under this recorder.",
+                file=sys.stderr,
+            )
+            return 2
         head = head_of(args.repo)
         if head is None or head != args.sha:
             print(

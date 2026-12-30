@@ -390,14 +390,26 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p gate-verdicts
+          # A REFUSAL IS NOT THE SAME AS "NO VERDICT IN THIS LOG", AND THE STEP HAS TO TELL THEM APART.
+          # Exit 2 is the recorder refusing to write a red verdict whose log names no red chunks - the
+          # "red: none under 10 red" document. Swallowing that in the same branch as "the run never
+          # completed" would hide exactly the defect the refusal exists to surface, so it fails the step.
+          set +e
           python apps/api/scripts/record_gate_verdict.py --verdict \
             --log "$GITHUB_WORKSPACE/gate-log.txt" \
             --sha "$GITHUB_SHA" \
             --record apps/api/scripts/gate-api-last-verdict.txt \
-            --repo . || {
-              echo "no completed verdict in this run's log; nothing carried back"
-              exit 0
-            }
+            --repo .
+          verdict_status=$?
+          set -e
+          if [ "$verdict_status" = "2" ]; then
+            echo "::error title=no verdict was written::the sweep completed with red chunks and its log named none, so the recorder refused to write 'red: none' under 'verdict: red'. The gate's closing block must print the red chunk names; nothing was carried back for ${GITHUB_SHA}."
+            exit 1
+          fi
+          if [ "$verdict_status" != "0" ]; then
+            echo "no completed verdict in this run's log; nothing carried back"
+            exit 0
+          fi
           cp apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${GITHUB_SHA}.txt"
           # THE REF'S TIP IS THE PARENT, for the reason the green step above records at length: a commit on
           # top of this checkout, force-pushed to the ref, deletes every record that was already there. A

@@ -196,6 +196,11 @@ async function measure(page, W, H, state = { suffix: '', name: 'default' }) {
 const ratchet = existsSync(RATCHET_FILE) ? JSON.parse(readFileSync(RATCHET_FILE, 'utf8')) : {};
 const next = {};
 let failures = 0;
+// THE THIRD STATE, COUNTED SEPARATELY FROM THE OTHER TWO. A row whose browser never attached is NOT
+// MEASURED, not red: the register has three states and a gate that could not run must never print as
+// either of the others.
+let unattachedRows = 0;
+const unattachedRowNames = [];
 let totalPairs = 0;
 let totalUndeclared = 0;
 // Rows where the gate counted nothing, so a green result there is not evidence
@@ -278,7 +283,19 @@ for (const page of PAGES) {
       const data = await measure(page, W, 900, state);
       if (data.error) {
         console.log(`${page} at ${W}px: ${data.error}`);
-        failures += 1;
+        // A BROWSER THAT DID NOT ATTACH IS NOT A FAILING PAGE. This counted every error as a failure, so a
+        // cold runner whose chrome never opened its DevTools port produced a red about icon sides on a page
+        // nothing had looked at - the same shape check-capture-mode and check-contrast-rendered were fixed
+        // for on 29 Dec 2026 (commit 2cc4cc8), arriving here by the other branch. "no chrome target" is an
+        // environment fact; "no measurement" means the page rendered and the probe read nothing, which is a
+        // finding about the page. They are counted apart, and an unattached row makes this gate NOT MEASURED
+        // rather than red - unless something else is genuinely red, which outranks it.
+        if (data.error === 'no chrome target') {
+          unattachedRows += 1;
+          unattachedRowNames.push(`${page} at ${W}px`);
+        } else {
+          failures += 1;
+        }
         continue;
       }
       // The default state keeps its existing ratchet key so the recorded tolerances stay
@@ -379,4 +396,26 @@ if (emptyRows > 0 || chromeOnlyRows > 0) {
     "  declare each row in the gate's exclusion list with its reason, or make it measure something: an undeclared empty row is a screen nobody has looked at",
   );
 }
-process.exit(failures > 0 || emptyRows > 0 || chromeOnlyRows > 0 ? 1 : 0);
+// NOT MEASURED IS ITS OWN EXIT CODE, AND IT OUTRANKS NOTHING. A red row is a finding about the tree and
+// exits 1; rows that measured nothing are red unless declared; and a run in which the browser never attached
+// (or in which not one pair was measured at all) has not looked, so it exits 78 - the register's NOT
+// MEASURED - and names what it could not see. Before this line, a sweep whose every row failed to attach
+// printed "pairs checked 0" and exited 0, which is a gate reporting success over zero pixels.
+if (unattachedRows > 0) {
+  console.log(
+    `NOT RUN  ${unattachedRows} row(s) could not attach to a browser: ${unattachedRowNames.join(', ')} - ` +
+      'this gate measured no icon side there, and a missing browser is not a finding about the page (exit 78)',
+  );
+}
+if (failures > 0 || emptyRows > 0 || chromeOnlyRows > 0) {
+  process.exit(1);
+}
+if (unattachedRows > 0 || totalPairs === 0) {
+  if (totalPairs === 0) {
+    console.log(
+      'NOT RUN  not one icon-and-label pair was measured: this run has no subject, which is not a pass (exit 78)',
+    );
+  }
+  process.exit(78);
+}
+process.exit(0);

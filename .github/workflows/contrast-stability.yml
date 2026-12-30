@@ -88,10 +88,36 @@ jobs:
       # The branch that ships is main. The verdict still goes to contrast-record keyed by the sha it
       # measured (see the push below), so the run and the record agree without a commit landing on a
       # branch.
+      #
+      # AND IT MEASURES THE COMMIT THE RUN IS ABOUT, NOT MAIN. Until 30 Dec 2026 this checked out
+      # `ref: main` unconditionally, so a push to integration or plan-execution - which is what calls
+      # this workflow - rendered main's tree and filed the verdict under main's sha. Measured on run
+      # 52644445115, the push of b795ed4 to integration: the bundle said sourceCommit=2cc4cc87 (main's
+      # tip, and the tree really was 2cc4cc87's), and the record step wrote
+      # contrast-stability/2cc4cc87595786a585ddbf8f4be14fa45556ac5c.json while saying "nothing is
+      # written to integration". The record was honest about what it rendered and useless for what it was
+      # asked: the register row on that push wants b795ed4 or its parent, finds neither, and answers NOT
+      # RUN - and a green filed there would have been a verdict about a commit the run never mentioned,
+      # which is the class of defect that deleted its own certificate. A schedule fires on the default
+      # branch, so github.sha IS main's tip there and the nightly is unchanged.
       - uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+      # FAIL BEFORE THE FOURTEEN MINUTES, NOT AFTER THEM. If the checkout is ever not the commit this run
+      # is about, the sweep below would spend its whole budget producing a verdict for another tree. This
+      # is the assertion that makes the ref above a rule instead of a habit.
+      - name: The tree this run is about (a sweep of another commit is not a verdict)
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${{ github.event.pull_request.head.sha || github.sha }}"
+          actual="$(git rev-parse HEAD)"
+          echo "run is about ${expected}; checkout is ${actual}"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error title=wrong-tree::the checkout is ${actual} and this run is about ${expected}. A contrast verdict filed under a commit it did not render is worse than no verdict: the register would trust it."
+            exit 1
+          fi
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.3

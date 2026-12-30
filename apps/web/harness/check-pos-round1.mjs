@@ -183,10 +183,23 @@ async function waitForChrome() {
     }
     await wait(250);
   }
-  throw new Error('chrome did not open the debug port');
+  return null;
 }
 
-const ws = new WebSocket(await waitForChrome());
+// A BROWSER THAT NEVER OPENED ITS PORT IS NOT A FINDING ABOUT THE POS SCREEN. This threw
+// "chrome did not open the debug port", which reaches the register as a red about a page nobody looked at -
+// the same shape check-capture-mode and check-contrast-rendered were fixed for on 29 Dec 2026 (commit
+// 2cc4cc8). Exit 78 is the register's NOT MEASURED: three states, and a gate that could not run must never
+// print as either of the other two.
+const debuggerUrl = await waitForChrome();
+if (!debuggerUrl) {
+  console.error(
+    `NOT RUN  check:pos-round1 could not attach to a browser on port ${PORT} after 15s (exit 78: there is nothing to measure in this environment, and that is not a finding about the screen)`,
+  );
+  process.exit(78);
+}
+
+const ws = new WebSocket(debuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r, { once: true }));
 let id = 0;
 const pending = new Map();

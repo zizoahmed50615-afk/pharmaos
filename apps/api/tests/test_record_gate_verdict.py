@@ -267,3 +267,57 @@ def test_the_record_lands_on_the_gates_own_ref_when_the_branch_moved(tmp_path: P
     fresh, sentence = gate_last_green.freshness(reader)
     assert fresh is True, sentence
     assert measured[:12] in sentence, sentence
+
+
+# THE SWEEP'S CLOSING BLOCK, AS IT IS PRINTED. The retried list is not the red list: it names chunks
+# that needed more than one attempt, and a chunk that passed on the second attempt is not red.
+RED_SUMMARY = (
+    "api gate: 209 green, 10 red, 0 retryable, 0 excluded, 1 measured outside the sweep, "
+    "220 of 220 chunks with a result, 11 chunk(s) needed more than one attempt, "
+    "231 attempts total: "
+    "chunk(s) 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183 - a retry is a repair, not a proof\n"
+)
+RED_NAMES = "api gate: 10 chunks are red: 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183\n"
+
+
+def _run_verdict(repo: Path, sha: str, log: Path, record: Path) -> int:
+    return rgv.main(
+        [
+            "--verdict",
+            "--log",
+            str(log),
+            "--sha",
+            sha,
+            "--record",
+            str(record),
+            "--repo",
+            str(repo),
+        ]
+    )
+
+
+def test_a_red_verdict_that_cannot_name_its_reds_is_refused(tmp_path: Path) -> None:
+    """THE FOURTH STATE, WHICH MUST NOT EXIST.
+
+    Both verdict records this repository has produced say "verdict: red" on line 2 and "red: none"
+    on line 3 - d4f08aa4 and 9fba6da, ten red chunks each - because the recorder parsed a red list
+    the gate never printed and wrote "none" for the absence. Three states are green, red and not
+    measured with a reason; "red: none" printed under "10 red" is a fourth, and a document that will
+    be quoted is worse than no document. So a red verdict whose log names no red chunks is refused,
+    and nothing is written.
+    """
+    repo, sha = _repo(tmp_path)
+    record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
+    assert _run_verdict(repo, sha, _log(tmp_path, RED_SUMMARY), record) == 2
+    assert not record.exists(), "a refused verdict must leave no record behind"
+
+
+def test_a_red_verdict_names_its_reds_when_the_sweep_printed_them(tmp_path: Path) -> None:
+    """The other arm: the names the gate prints reach the record, in the order it printed them."""
+    repo, sha = _repo(tmp_path)
+    record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
+    assert _run_verdict(repo, sha, _log(tmp_path, RED_SUMMARY + RED_NAMES), record) == 0
+    lines = record.read_text().splitlines()
+    assert lines[0] == sha
+    assert lines[1] == "verdict: red"
+    assert lines[2] == "red: 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183"

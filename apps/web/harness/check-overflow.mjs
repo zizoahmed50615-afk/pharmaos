@@ -569,6 +569,16 @@ if (!exclusionBaseline) {
     }
   }
 }
+// ZERO ARMS IS NOT A PASS. Every arm above can be skipped - a page that does not render, a browser that never
+// attached - and the PASS line below is unconditional, so a run in which nothing was measured would print
+// "every fact stays inside its box" over no facts at all. That is the same defect as a red record reading
+// "red: none": a sentence asserting a state the run does not have. The register reads 78 as NOT MEASURED.
+if (measuredArms.length === 0) {
+  console.log(
+    'NOT RUN  not one arm was measured on this run, so there is no page to say anything about (exit 78)',
+  );
+  process.exit(78);
+}
 if (failed) {
   console.log(`FAIL ${failed} arm(s) lose a fact`);
   process.exit(1);

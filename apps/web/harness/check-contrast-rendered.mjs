@@ -253,22 +253,62 @@ const probe = (hookSelector) => `(() => {
   return JSON.stringify({ measured, unverified, findings, hook, clicked, textSignature: sig.toString(16) });
 })()`;
 
+const CHROME_BIN = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
+const ATTACH_ATTEMPTS = 2;
+const ATTACH_POLL_MS = 200;
+const ATTACH_POLLS = 150; // 150 x 200ms = 30s per attempt, the budget check:labels uses
+
+// A BROWSER THAT NEVER CAME UP IS NOT A FINDING ABOUT A PAGE, AND ONE MISS IS NOT A VERDICT. Measured 30
+// Dec 2026, run 52644445115 (design gates, push of b795ed4): over five runs of 36 rows each, one row -
+// home/default at 1440px - did not attach in any of the five, and the whole sweep answered NOT RUN. The
+// cause is a cold start, not the page: the fourteen rendered gates passed on the same image in the same
+// run. The old attach waited 15s once per row (60 polls of 250ms) with stdio 'ignore', so the log could
+// not say why it failed; this waits 30s per attempt, twice, on a different port each time, and keeps
+// chrome's stderr so the sentence can quote it. check:labels got the same treatment (commit 43f1f9f).
+async function attach(W, H, page, state) {
+  const said = [];
+  for (let attempt = 1; attempt <= ATTACH_ATTEMPTS; attempt += 1) {
+    const PORT = 9450 + Math.floor(Math.random() * 40) + attempt;
+    const chrome = spawn(
+      CHROME_BIN,
+      [
+        '--headless=new',
+        '--no-sandbox',
+        '--disable-gpu',
+        '--disable-dev-shm-usage',
+        `--remote-debugging-port=${PORT}`,
+        `--window-size=${W},${H}`,
+        `file:///tmp/harness/dist/page.html?theme=light&page=${page}${state.suffix}`,
+      ],
+      { stdio: ['ignore', 'ignore', 'pipe'] },
+    );
+    const stderr = [];
+    chrome.stderr.on('data', (chunk) => stderr.push(String(chunk)));
+    for (let i = 0; i < ATTACH_POLLS; i += 1) {
+      try {
+        const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+        const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+        if (target) return { chrome, ws: new WebSocket(target.webSocketDebuggerUrl), said: '' };
+      } catch {
+        // chrome is not listening yet
+      }
+      await sleep(ATTACH_POLL_MS);
+    }
+    chrome.kill();
+    said.push(
+      `attempt ${attempt} on port ${PORT}: ${
+        stderr.join('').trim() || `no DevTools target in ${(ATTACH_POLLS * ATTACH_POLL_MS) / 1000}s`
+      }`,
+    );
+  }
+  return { chrome: null, ws: null, said: said.join('; ') };
+}
+
 async function measure(page, W, H, state) {
-  const PORT = 9450 + Math.floor(Math.random() * 40);
-  const chrome = spawn(
-    process.env.CHROME ?? '/usr/bin/google-chrome-stable',
-    [
-      '--headless=new',
-      '--no-sandbox',
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      `--remote-debugging-port=${PORT}`,
-      `--window-size=${W},${H}`,
-      `file:///tmp/harness/dist/page.html?theme=light&page=${page}${state.suffix}`,
-    ],
-    { stdio: 'ignore' },
-  );
-  let ws;
+  const attached = await attach(W, H, page, state);
+  if (!attached.ws) return { error: 'no chrome target', why: attached.said };
+  const chrome = attached.chrome;
+  const ws = attached.ws;
   let id = 0;
   const pending = new Map();
   const send = (method, params = {}) =>
@@ -277,23 +317,6 @@ async function measure(page, W, H, state) {
       pending.set(mine, resolve);
       ws.send(JSON.stringify({ id: mine, method, params }));
     });
-  for (let i = 0; i < 60; i += 1) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
-      if (target) {
-        ws = new WebSocket(target.webSocketDebuggerUrl);
-        break;
-      }
-    } catch {
-      // chrome is not listening yet
-    }
-    await sleep(250);
-  }
-  if (!ws) {
-    chrome.kill();
-    return { error: 'no chrome target' };
-  }
   await new Promise((r) => ws.addEventListener('open', r));
   ws.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
@@ -414,7 +437,15 @@ async function sweepOnce() {
   // rendered gates on the same image fifteen minutes later.
   const unmeasuredRows = new Set();
   let totalMeasured = 0;
-  for (const page of PAGES) {
+  let attachedRows = 0;
+  let attachMisses = 0;
+  let aborted = null;
+  // A SWEEP WITH NO BROWSER ENDS IN TWO MINUTES, NOT IN FORTY-FIVE. Two attempts of 30s per row is right
+  // for one cold start and ruinous for a runner where chrome never comes up at all: 36 rows x 5 runs x 60s
+  // is three hours against a 45-minute ceiling, and the job would be killed with no verdict instead of
+  // saying the browser was missing. So if the first two rows of a run both fail to attach and nothing has
+  // attached yet, the run stops and says so - which is a fact about the runner, not about a screen.
+  sweep: for (const page of PAGES) {
     const seen = new Map();
     for (const state of statesFor(page)) {
       for (const W of WIDTHS) {
@@ -422,15 +453,23 @@ async function sweepOnce() {
         rows += 1;
         const where = `${page}/${state.name} at ${W}px`;
         if (data.error) {
-          console.log(`${where}: ${data.error}`);
+          console.log(`${where}: ${data.error}${data.why ? ` - ${data.why}` : ''}`);
           if (data.error === 'no chrome target') {
             unmeasuredRows.add(where);
+            attachMisses += 1;
+            if (attachedRows === 0 && attachMisses >= 2) {
+              aborted =
+                `no row in this run attached to a browser after ${attachMisses} tried` +
+                (data.why ? `; chrome said: ${data.why}` : '');
+              break sweep;
+            }
             continue;
           }
           failures += 1;
           failedRows.add(where);
           continue;
         }
+        attachedRows += 1;
         totalMeasured += data.measured;
         if (state.hook && data.hook === false) {
           failures += 1;
@@ -521,6 +560,7 @@ async function sweepOnce() {
     totalUnverified,
     failedRows: [...failedRows].sort(),
     unmeasuredRows: [...unmeasuredRows].sort(),
+    aborted,
   };
 }
 
@@ -551,6 +591,10 @@ for (let i = 0; i < REPEAT; i += 1) {
         (run.failedRows.length ? ` - ${run.failedRows.join(', ')}` : ''),
     );
   }
+  if (run.aborted) {
+    console.log(`\nNOT RUN  run ${i + 1} of ${REPEAT} stopped: ${run.aborted}`);
+    break;
+  }
 }
 
 const unmeasured = [...new Set(runs.flatMap((r) => r.unmeasuredRows ?? []))];
@@ -559,7 +603,7 @@ if (unmeasured.length) {
   // UNSTABLE either: both would be sentences about a page the instrument never saw. The record says
   // not_run, the register row prints the word back and answers NOT RUN, and the exit code is 78 (EX_CONFIG).
   console.log(
-    `\nNOT RUN  ${unmeasured.length} page-state-width row(s) never attached to a browser over ${REPEAT} run(s); ` +
+    `\nNOT RUN  ${unmeasured.length} page-state-width row(s) never attached to a browser over ${runs.length} run(s); ` +
       'this sweep measured the rest and cannot certify any of it as green:',
   );
   for (const row of unmeasured) console.log(`  ${row}`);
@@ -601,7 +645,9 @@ const distinct = [...new Set(signatures)];
 const verdict = classifyVerdict(signatures);
 
 if (verdict === 'green') {
-  console.log(`\nPASS  every page-state-width row measured clean over ${REPEAT} run(s) - ${faceLine}`);
+  console.log(
+    `\nPASS  every page-state-width row measured clean over ${REPEAT} run(s) - ${faceLine}`,
+  );
 } else if (verdict === 'red') {
   console.log(
     `\nFAIL  ${runs[0].failures} page-state-width row(s) refused, the same set in all ${REPEAT} run(s):`,

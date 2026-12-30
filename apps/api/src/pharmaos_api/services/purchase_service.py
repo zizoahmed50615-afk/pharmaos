@@ -489,6 +489,26 @@ async def attach_settlement(
         )
     ).all()
 
+    # THE RECORDED ALLOCATIONS COME FIRST (20261230005000). A payment now names the orders it
+    # settles, and that record is what a per-order figure reads. The pool below is what remains for
+    # payments recorded before the table existed: NO BACKFILL was the owner's decision, so those
+    # rows keep the old oldest-first answer and every new payment answers from its own allocation.
+    allocated: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
+    allocated_by_supplier: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
+    for po_id, entry_supplier, alloc_amount in (
+        await session.execute(
+            text(
+                "SELECT a.purchase_order_id, e.supplier_id, a.amount"
+                " FROM supplier_payment_allocations a"
+                " JOIN supplier_ledger_entries e ON e.id = a.payment_entry_id"
+                " WHERE NOT a.is_deleted AND e.supplier_id IN :suppliers"
+            ).bindparams(bindparam("suppliers", expanding=True)),
+            {"suppliers": supplier_ids},
+        )
+    ).all():
+        allocated[po_id] += Decimal(alloc_amount)
+        allocated_by_supplier[entry_supplier] += Decimal(alloc_amount)
+
     # One supplier's ledger at a time: a payment settles that supplier's own
     # items and never another's.
     paid_pool: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
@@ -512,19 +532,28 @@ async def attach_settlement(
             if amount > 0:
                 open_items[supplier_id].append(_OpenItem(entry_id, None, amount))
         elif entry_type == "purchase_invoice":
-            open_items[supplier_id].append(_OpenItem(entry_id, po_id, amount))
+            # An invoice with a recorded allocation is already answered; only the ones without one
+            # go into the pool, so a recorded fact is never re-derived and then overridden.
+            if po_id is None or po_id not in allocated:
+                open_items[supplier_id].append(_OpenItem(entry_id, po_id, amount))
             if po_id is not None:
                 billed[po_id] += amount
 
     for supplier_id, items in open_items.items():
-        remaining = paid_pool[supplier_id]
+        # What is left of the pool once the recorded allocations have taken their share. A payment
+        # that allocated everything leaves nothing here; a payment from before the table leaves all
+        # of itself.
+        remaining = paid_pool[supplier_id] - allocated_by_supplier[supplier_id]
         for item in items:
             if remaining <= 0:
                 break
             item.applied = min(remaining, item.amount)
             remaining -= item.applied
 
+    # Seeded with the recorded allocations and then added to by the pool pass below, so an order
+    # with both a recorded allocation and a legacy payment gets both.
     settled: dict[uuid.UUID, Decimal] = defaultdict(lambda: Decimal("0"))
+    settled.update(allocated)
     for items in open_items.values():
         for item in items:
             if item.purchase_order_id is not None:

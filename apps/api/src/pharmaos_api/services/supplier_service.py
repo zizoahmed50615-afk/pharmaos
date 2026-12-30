@@ -294,6 +294,21 @@ async def pay_supplier(
         idempotency_fingerprint=idem_fingerprint,
     )
 
+    # WHICH ORDER THIS MONEY SETTLES IS RECORDED HERE, NOT GUESSED LATER (20261230005000). The
+    # payable is chain-wide - one account with the distributor - but a per-order "settled" figure
+    # has to come from somewhere a person can point at, and the rule that produced it before was
+    # "oldest debt first, in any branch". That let a payment taken in branch A settle branch B's
+    # older invoice and leave A's own order reading unpaid. The pass below never leaves the branch
+    # that paid.
+    await allocate_payment_to_orders(
+        session,
+        actor=actor,
+        branch_id=branch_id,
+        supplier_id=supplier_id,
+        payment_entry_id=entry_id,
+        amount=value,
+    )
+
     movement_id: str | None = None
     if drawer is not None:
         movement = await cashier_service.record_movement(
@@ -323,6 +338,78 @@ async def pay_supplier(
         "cash_session_id": str(drawer.id) if drawer is not None else None,
         "movement_id": movement_id,
     }
+
+
+async def allocate_payment_to_orders(
+    session: AsyncSession,
+    *,
+    actor: User,
+    branch_id: uuid.UUID,
+    supplier_id: uuid.UUID,
+    payment_entry_id: uuid.UUID,
+    amount: Decimal,
+) -> list[dict[str, object]]:
+    """Record which of THIS BRANCH's orders a payment settles, oldest debt first.
+
+    THE BRANCH IS THE RULE AND THE ORDERING IS ONLY A TIE-BREAK. The supplier account stays
+    chain-wide - an Egyptian chain buys from one distributor and receives into branches - so the
+    balance is the ledger's sum across the chain and this table does not change it. What changes is
+    the per-order figure: before this, `attach_settlement` pooled every payment of the supplier and
+    applied it oldest-first with no branch predicate, so money taken in branch A could settle branch
+    B's older invoice while A's own order still read unpaid. Nobody chose that; an ordering rule
+    did.
+
+    WHAT IS NOT ALLOCATED: an opening balance carries no order, and a payment larger than everything
+    this branch owes stays unallocated as a credit on the account - which is what it is. Nothing
+    here crosses a branch; a cross-branch settlement would have to be named by the person taking the
+    money, and there is no such request in the product yet.
+    """
+    from sqlalchemy import text
+
+    items = (
+        await session.execute(
+            text(
+                "SELECT e.purchase_order_id, e.amount - COALESCE(a.allocated, 0) AS outstanding"
+                " FROM supplier_ledger_entries e"
+                " JOIN purchase_orders po ON po.id = e.purchase_order_id AND po.branch_id = :b"
+                " LEFT JOIN ("
+                "   SELECT purchase_order_id, SUM(amount) AS allocated"
+                "   FROM supplier_payment_allocations"
+                "   WHERE NOT is_deleted GROUP BY purchase_order_id"
+                " ) a ON a.purchase_order_id = e.purchase_order_id"
+                " WHERE e.supplier_id = :s AND e.entry_type = 'purchase_invoice'"
+                "   AND NOT e.is_deleted"
+                " ORDER BY po.order_date NULLS FIRST, e.created_at, e.id"
+            ).bindparams(b=branch_id, s=supplier_id)
+        )
+    ).all()
+
+    remaining = Decimal(str(amount))
+    written: list[dict[str, object]] = []
+    for po_id, outstanding in items:
+        if remaining <= 0:
+            break
+        owed = Decimal(str(outstanding))
+        if owed <= 0:
+            continue
+        take = min(remaining, owed)
+        await session.execute(
+            text(
+                "INSERT INTO supplier_payment_allocations"
+                " (branch_id, settling_branch_id, payment_entry_id, purchase_order_id, amount,"
+                "  created_by)"
+                " VALUES (:b, :b, :p, :o, :a, :u)"
+            ).bindparams(
+                b=branch_id,
+                p=payment_entry_id,
+                o=po_id,
+                a=take,
+                u=getattr(actor, "id", None),
+            )
+        )
+        written.append({"purchase_order_id": str(po_id), "amount": str(take)})
+        remaining -= take
+    return written
 
 
 async def cash_payments_without_a_drawer(

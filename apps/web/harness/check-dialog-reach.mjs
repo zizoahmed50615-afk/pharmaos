@@ -106,6 +106,20 @@ if (process.argv.includes('--self-test-ratchet')) {
       why: 'a name with no element is a dialog nobody measures',
     },
     {
+      name: 'A RENAMED SITE IS NOT THE OLD NAME: data-dialog-a9 does not satisfy a declaration for data-dialog-a',
+      sites: [site('a.tsx', 1, 'data-dialog-a9'), site('b.tsx', 1, 'data-dialog-b')],
+      decls: [decl('a', 'a.tsx', 'data-dialog-a'), decl('b', 'b.tsx', 'data-dialog-b')],
+      want: (r) => r.staleDeclarations.length === 1 && r.undeclared === 1,
+      why: 'a substring test passes this and loses the rename the check exists to catch',
+    },
+    {
+      name: 'AND NOR IS A PREFIX: data-dialog-a-extra does not satisfy a declaration for data-dialog-a',
+      sites: [site('a.tsx', 1, 'data-dialog-a-extra'), site('b.tsx', 1, 'data-dialog-b')],
+      decls: [decl('a', 'a.tsx', 'data-dialog-a'), decl('b', 'b.tsx', 'data-dialog-b')],
+      want: (r) => r.staleDeclarations.length === 1 && r.undeclared === 1,
+      why: 'the same hole from the other side: a longer name that starts with the declared one',
+    },
+    {
       name: 'a rising file with no declaration FAILS',
       sites: [...base, site('a.tsx', 9, '')],
       decls: baseDecls,
@@ -617,6 +631,17 @@ console.log(
 /* THE MATCHER, AS A PURE FUNCTION OF TWO LISTS. A call site is declared when a dialogs.json entry names its
    file and a selector that appears in that element's own opening tag; a declaration naming no call site is
    stale; two declarations naming one site is a duplicate. */
+/* THE ATTRIBUTE NAMES ON ONE OPENING TAG, AS A SET. `includes` was the first version and it is a substring
+   test: a declaration for [data-dialog-a] was satisfied by a site carrying data-dialog-a9 or
+   data-dialog-a-extra, so renaming a site's attribute from data-dialog-receive to data-dialog-receive-v2 and
+   forgetting dialogs.json left the declaration matching the renamed site - the stale case this check exists to
+   catch, defeated by appending to a name. A name is a token or it is not a name. */
+function attributeNames(tagText) {
+  return new Set(
+    [...tagText.matchAll(/(?:^|\s)([A-Za-z_][\w:.-]*)(?==|\s|\/?>|$)/g)].map((m) => m[1]),
+  );
+}
+
 function matchDeclarations(sites, declarations) {
   const declaredSites = [];
   const used = new Set();
@@ -624,7 +649,7 @@ function matchDeclarations(sites, declarations) {
   const duplicateDeclarations = [];
   for (const d of declarations) {
     const attr = (d.selector || '').replace(/^\[|\]$/g, '');
-    const site = sites.find((x) => x.file === d.file && attr && x.tagText.includes(attr));
+    const site = sites.find((x) => x.file === d.file && attr && attributeNames(x.tagText).has(attr));
     if (!site) {
       staleDeclarations.push(d);
       continue;

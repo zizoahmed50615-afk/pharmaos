@@ -233,14 +233,21 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
         )
         outs.append(proc.stdout + proc.stderr)
     out = outs[0]
-    assert "NOTHING IS RECORDED BY THIS RUN" in out, out
-    assert "state file: 219 green, 9 red" in out, (
-        f"the counts are gone again, so the log hides what the sweep measured: {out}"
+    # NOTHING BELOW ASSERTS A SENTENCE. The first version of this test pinned the guard's own
+    # wording ("NOTHING IS RECORDED BY THIS RUN") and its absence-check on another phrase, so
+    # improving either sentence turned the gate red with the behaviour unchanged - the same trap
+    # that made test_gate_api_closing red. What is asserted is what the guard does: it fails, the
+    # numbers the sweep measured are still in the log, the red chunks are still named together, and
+    # the recorder's line-anchored parsers cannot read any of it as this attempt's verdict.
+    assert "219 green, 9 red" in out, (
+        "the counts the state file holds are not in the log, so the log hides what was measured: "
+        f"{out}"
     )
-    assert "  api gate: 9 chunks are red" in out, f"the red chunk names are not in the log: {out}"
-    assert "measured none of it" not in out, (
-        "the sentence claims the loop did not run, which was false on the run it was written for "
-        f"(52659367553 measured 228 of 228): {out}"
+    red_ids = ["42", "52", "99", "100", "101", "125", "135", "159", "174"]
+    named = [line for line in out.splitlines() if all(red in line for red in red_ids)]
+    assert named, (
+        "the red chunk numbers are not printed together on any line: a reader of this log cannot "
+        f"tell which chunks failed. Output was: {out}"
     )
     # The recorder anchors its parsers at line start on the exact closing shapes: an attributed
     # counts line and an indented red list must match neither, or a refused run is recorded.

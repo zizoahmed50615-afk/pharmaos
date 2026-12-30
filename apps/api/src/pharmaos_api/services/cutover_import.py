@@ -138,6 +138,9 @@ class CutoverReport:
     customers: dict[str, object] = field(default_factory=dict)
     suppliers: dict[str, object] = field(default_factory=dict)
     invoices: dict[str, object] = field(default_factory=dict)
+    #: The branch's own three figures (plan ٥.١٤): which sides the file carried and which the branch
+    #: already had stated, so a handover that skipped one says so instead of looking complete.
+    opening_balances: dict[str, object] = field(default_factory=dict)
     rejected: list[dict[str, object]] = field(default_factory=list)
     pack_mismatches: list[dict[str, object]] = field(default_factory=list)
     lot_already_on_shelf: list[dict[str, object]] = field(default_factory=list)
@@ -156,6 +159,7 @@ class CutoverReport:
             "customers": self.customers,
             "suppliers": self.suppliers,
             "invoices": self.invoices,
+            "opening_balances": self.opening_balances,
             "rejected_rows": self.rejected,
             "pack_mismatches": self.pack_mismatches,
             "lots_already_on_shelf": self.lot_already_on_shelf,
@@ -792,12 +796,84 @@ async def apply_cutover(
                 " dispute; the difference is listed under declared_vs_invoiced."
             )
 
+    # THE BRANCH'S OWN THREE FIGURES (plan ٥.١٤). Cash, stock and capital name no party and post no
+    # ledger entry, so they are recorded as DRAFTS and not approved here: a figure nobody signed is
+    # not a fact, and the opening-balances screen is where the owner signs it - the same screen that
+    # refuses a capital figure which disagrees with cash + stock + customers - suppliers. Recording
+    # them at all is the point; a handover that dropped them left the branch believing it had stated
+    # its position when it had stated only what its customers and distributors owed.
+    operational = [row for row in workbook.balances if row.side in ("cash", "stock", "capital")]
+    if operational:
+        recorded = await _record_operational_openings(
+            session,
+            actor=actor,
+            branch_id=branch_id,
+            rows=operational,
+            switch_date=switch,
+            currency_code=report_currency(workbook),
+        )
+        report.opening_balances.update(recorded)
+        if recorded.get("skipped_existing"):
+            report.notes.append(
+                f"{recorded['skipped_existing']} operational opening balance(s) were NOT"
+                " recorded: this branch already carries a figure on that side, and a second"
+                " claim beside a signed one is the defect the opening-balances screen exists"
+                " to prevent."
+            )
+
     report.notes.append(
         "Not validated against a real pharmacy export: this run is proof that the path"
         " works on the format as written, not that a real export will fit it. Known"
         " limit, with the reason recorded in DECISIONS.md."
     )
     return report
+
+
+def report_currency(workbook: WorkbookRows) -> str:
+    """The currency the file states, defaulting to the pilot's own."""
+    return (workbook.info.get("Currency") or "EGP").strip() or "EGP"
+
+
+async def _record_operational_openings(
+    session: Any,
+    *,
+    actor: Any,
+    branch_id: Any,
+    rows: list[Any],
+    switch_date: Any,
+    currency_code: str,
+) -> dict[str, object]:
+    """Record cash, stock and capital as DRAFTS on the branch, one per side.
+
+    Through `opening_balance_service.save_draft`, which owns the rules: one figure per operational
+    side, no party on it, and a capital figure that has to equal the operational balances before it
+    can be approved. A side the branch has already stated is skipped rather than replaced - the file
+    is a handover, not an edit of a signed position.
+    """
+    from pharmaos_api.services import opening_balance_service
+    from pharmaos_api.services.opening_balance_service import OpeningLine
+
+    recorded: list[str] = []
+    skipped: list[str] = []
+    for row in rows:
+        state = await opening_balance_service.get_state(session, branch_id=branch_id)
+        current = next((s for s in state["sides"] if s["side"] == row.side), None)
+        if current is not None and current.get("state") in {"draft", "approved", "locked"}:
+            skipped.append(row.side)
+            continue
+        amount = row.amount if row.amount is not None else Decimal("0.00")
+        await opening_balance_service.save_draft(
+            session,
+            actor=actor,
+            branch_id=branch_id,
+            side=row.side,
+            lines=[OpeningLine(party_id=None, amount=amount)],
+            switch_date=switch_date,
+            currency_code=currency_code,
+            note=row.note or "carried in from the cutover workbook",
+        )
+        recorded.append(row.side)
+    return {"recorded": recorded, "skipped_existing": len(skipped), "skipped": skipped}
 
 
 def _customer_shape(workbook: WorkbookRows) -> dict[str, object]:

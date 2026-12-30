@@ -39,9 +39,21 @@ SHEET_CUSTOMERS = "Customers"
 SHEET_SUPPLIERS = "Suppliers"
 SHEET_INVOICES = "SupplierInvoices"
 SHEET_INFO = "ExportInfo"
+#: THE BRANCH'S OWN FIGURES (plan ٥.١٤). Cash in the safe, stock on the shelves and the capital
+#: behind them are operational balances, not party balances: they name nobody, they carry one figure
+#: each, and approving them posts no ledger entry (their entries are row ١١.٩). They had no place in
+#: this format, so a branch could be exported and re-imported with its customers and suppliers intact
+#: and its cash, stock and capital silently gone.
+SHEET_BALANCES = "OpeningBalances"
 
 REQUIRED_SHEETS = (SHEET_ITEMS,)
-OPTIONAL_SHEETS = (SHEET_CUSTOMERS, SHEET_SUPPLIERS, SHEET_INVOICES, SHEET_INFO)
+OPTIONAL_SHEETS = (
+    SHEET_CUSTOMERS,
+    SHEET_SUPPLIERS,
+    SHEET_INVOICES,
+    SHEET_BALANCES,
+    SHEET_INFO,
+)
 
 #: Column name aliases, per sheet. The FIRST name in each tuple is the canonical
 #: one the spec documents; the rest are what real exporters print. Matching is
@@ -68,6 +80,19 @@ CUSTOMER_COLUMNS: Mapping[str, tuple[str, ...]] = {
     "Phone": ("Phone", "Mobile", "Telephone", "PhoneNumber"),
     "Balance": ("Balance", "Debt", "Owed", "Outstanding", "AmountDue"),
     "Notes": ("Notes", "Note", "Comment"),
+}
+
+#: One row per side of the books. `Side` is the word the product uses (`customer`, `supplier`,
+#: `cash`, `stock`, `capital`) because this sheet is PharmaOS's own export and re-import, not a
+#: translation of somebody else's spreadsheet - a pharmacy reading it sees the same five words the
+#: screen shows. `Status` is `approved` or `draft`; only approved rows are facts, and a draft is
+#: carried so a half-entered opening is not lost in the handover.
+BALANCE_COLUMNS: Mapping[str, tuple[str, ...]] = {
+    "Side": ("Side", "Kind", "Type"),
+    "Amount": ("Amount", "Total", "Balance", "Value"),
+    "Status": ("Status", "State"),
+    "ApprovedAt": ("ApprovedAt", "Approved At", "SignedAt"),
+    "Note": ("Note", "Notes", "Comment"),
 }
 
 SUPPLIER_COLUMNS: Mapping[str, tuple[str, ...]] = {
@@ -101,6 +126,7 @@ ITEM_REQUIRED_COLUMNS = ("TradeName", "Qty")
 CUSTOMER_REQUIRED_COLUMNS = ("Name",)
 SUPPLIER_REQUIRED_COLUMNS = ("Name",)
 INVOICE_REQUIRED_COLUMNS = ("Supplier", "InvoiceNo", "Amount")
+BALANCE_REQUIRED_COLUMNS = ("Side", "Amount")
 
 #: Markers a spreadsheet uses to say "this cell is empty". Excel writes nothing
 #: for a blank cell; a CSV round trip writes these.
@@ -191,6 +217,22 @@ class CustomerRow:
 
 
 @dataclass(frozen=True)
+class BalanceRow:
+    """One side of the books: the branch's own figure, or a party's total.
+
+    The party sides carry a total here rather than a list of lines: this sheet is the branch's
+    handover document, and the lines behind a customer total are already the Customers sheet.
+    """
+
+    row: int
+    side: str
+    amount: Decimal | None
+    status: str
+    approved_at: str
+    note: str
+
+
+@dataclass(frozen=True)
 class SupplierRow:
     row: int
     name: str
@@ -222,6 +264,7 @@ class WorkbookRows:
     customers: list[CustomerRow] = field(default_factory=list)
     suppliers: list[SupplierRow] = field(default_factory=list)
     invoices: list[InvoiceRow] = field(default_factory=list)
+    balances: list[BalanceRow] = field(default_factory=list)
     rejected: list[RejectedRow] = field(default_factory=list)
     info: dict[str, str] = field(default_factory=dict)
     sheet_rows: dict[str, int] = field(default_factory=dict)
@@ -403,6 +446,7 @@ def read_workbook(path: str | Path) -> WorkbookRows:
             (SHEET_CUSTOMERS, CUSTOMER_REQUIRED_COLUMNS),
             (SHEET_SUPPLIERS, SUPPLIER_REQUIRED_COLUMNS),
             (SHEET_INVOICES, INVOICE_REQUIRED_COLUMNS),
+            (SHEET_BALANCES, BALANCE_REQUIRED_COLUMNS),
         ):
             actual = present[canonical]
             if actual is None:
@@ -412,6 +456,7 @@ def read_workbook(path: str | Path) -> WorkbookRows:
                 SHEET_CUSTOMERS: CUSTOMER_COLUMNS,
                 SHEET_SUPPLIERS: SUPPLIER_COLUMNS,
                 SHEET_INVOICES: INVOICE_COLUMNS,
+                SHEET_BALANCES: BALANCE_COLUMNS,
             }[canonical]
             columns, rows = _records(workbook[actual], aliases, sheet_name=canonical)
             _require_columns(canonical, columns, required)
@@ -422,6 +467,8 @@ def read_workbook(path: str | Path) -> WorkbookRows:
                 _read_customers(rows, result)
             elif canonical == SHEET_SUPPLIERS:
                 _read_suppliers(rows, result)
+            elif canonical == SHEET_BALANCES:
+                _read_balances(rows, result)
             else:
                 _read_invoices(rows, result)
 
@@ -590,6 +637,48 @@ def _read_suppliers(rows: Iterable[tuple[int, dict[str, object]]], out: Workbook
                 phone=_cell(record.get("Phone")),
                 balance=balance,
                 notes=_cell(record.get("Notes")),
+            )
+        )
+
+
+#: The five sides the product knows. A sheet row naming anything else is rejected by name rather
+#: than silently dropped: an opening balance that vanished in a handover is the kind of gap nobody
+#: finds until a reconciliation, months later.
+BALANCE_SIDES = ("customer", "supplier", "cash", "stock", "capital")
+
+
+def _read_balances(rows: Iterable[tuple[int, dict[str, object]]], out: WorkbookRows) -> None:
+    for row, record in rows:
+        side = _cell(record.get("Side")).strip().casefold()
+        if side not in BALANCE_SIDES:
+            out.rejected.append(
+                RejectedRow(
+                    sheet=SHEET_BALANCES,
+                    row=row,
+                    reason=f"unknown opening side {side or '(blank)'}",
+                    raw={"Side": _cell(record.get("Side"))},
+                )
+            )
+            continue
+        amount, amount_text = _decimal_cell(record.get("Amount"))
+        if amount is None and amount_text:
+            out.rejected.append(
+                RejectedRow(
+                    sheet=SHEET_BALANCES,
+                    row=row,
+                    reason=f"amount {amount_text!r} is not a number",
+                    raw={"Amount": amount_text},
+                )
+            )
+            continue
+        out.balances.append(
+            BalanceRow(
+                row=row,
+                side=side,
+                amount=amount,
+                status=_cell(record.get("Status")).strip().casefold() or "approved",
+                approved_at=_cell(record.get("ApprovedAt")),
+                note=_cell(record.get("Note")),
             )
         )
 

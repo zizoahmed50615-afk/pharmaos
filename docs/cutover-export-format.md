@@ -34,7 +34,23 @@ Five sheets. `Items` is required; the rest are optional. A workbook without
 | `Customers`        | no       | who owes the pharmacy money                                      |
 | `Suppliers`        | no       | who the pharmacy owes money, when the file has no invoice detail |
 | `SupplierInvoices` | no       | the outstanding invoices, one row each                           |
+| `OpeningBalances`  | no       | the branch's own five opening figures, one row per side          |
 | `ExportInfo`       | no       | who produced the file, when, and for which branch                |
+
+### `OpeningBalances` (plan ٥.١٤)
+
+The branch's opening position, one row per side: `customer`, `supplier`, `cash`, `stock`, `capital`.
+Columns `Side`, `Amount`, `Status`, `ApprovedAt`, `Note`. The three operational sides name no party
+and post no ledger entry - they are figures the branch states about itself, and their entries are row
+١١.٩ - so importing them records DRAFTS that the owner signs on the opening-balances screen, which is
+also the screen that refuses a capital figure disagreeing with cash + stock + customers - suppliers.
+A side the branch has already stated is skipped rather than overwritten: a handover is not an edit of
+a signed position.
+
+This is the sheet PharmaOS itself writes (`services/cutover_export.py`), so a branch can be exported
+and read back. That export carries an `Items` sheet with headers and no rows: the format refuses a
+workbook without one, and "this file carries no stock lines" is a fact worth stating rather than a
+file worth refusing.
 
 Row numbers in every message are the numbers Excel prints in the gutter: the
 header is row 1, so the first data row is row 2. The same number is stored on the

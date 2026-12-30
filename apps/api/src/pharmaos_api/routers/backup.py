@@ -87,6 +87,10 @@ def _run_restore(backup_file: Path) -> dict[str, object]:
                 backup_file,
                 pgdata_dir=default_data_dir() / "pgdata",
                 live_port=get_settings().db_port,
+                # This IS the API: the guard against restoring under a running server is for the
+                # operator's CLI, and this route disposes its pool before the swap and rebuilds it
+                # after. Saying so here is what keeps the two paths honest about who they are.
+                api_is_caller=True,
             )
     except MaintenanceBusyError as exc:
         raise ApiError(ErrorCode.BACKUP_BUSY, 409) from exc

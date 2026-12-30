@@ -17,7 +17,8 @@
 # product's own commands, not through psql, so the check needs no database password of its own.
 param(
     [string]$InstallRoot = "",
-    [int]$PgPort = 5433
+    [int]$PgPort = 5433,
+    [int]$ApiPort = 8000
 )
 
 $ErrorActionPreference = 'Stop'
@@ -223,6 +224,28 @@ $backupSize = (Get-Item -LiteralPath $backupFile).Length
 Ok "an encrypted backup exists ($backupFile, $backupSize bytes)"
 
 # ---------------------------------------------------------------- 4. restore over the same device
+# THE RESTORE REFUSES TO RUN UNDER A RUNNING API, and it asks the device's own health endpoint to
+# find out. The drill kills any API process at the start, but the installer can register a service
+# that comes back, so the drill proves the API is NOT serving before it asks for a restore - and says
+# what it found either way. Without this, a service that restarted would turn the drill into a test
+# of the refusal instead of a test of the restore.
+function Test-ApiServing {
+    try {
+        $probe = Invoke-WebRequest -Uri ("http://127.0.0.1:" + $ApiPort + "/api/v1/health") -TimeoutSec 2 -UseBasicParsing -ErrorAction Stop
+        return ($probe.StatusCode -eq 200)
+    }
+    catch { return $false }
+}
+if (Test-ApiServing) {
+    Say "  the API is answering on 127.0.0.1:$ApiPort - stopping it, because a restore must not run under a live server"
+    Get-Process pharmaos-api -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 3
+    if (Test-ApiServing) { Fail "the API is still answering on 127.0.0.1:$ApiPort after stopping it - the restore would be refused, correctly" }
+    Say "  the API is down; the restore can proceed"
+}
+else {
+    Say "  no API is answering on 127.0.0.1:$ApiPort, so nothing is serving from this cluster"
+}
 Say "=== 4. backup restore (staging -> verify -> promote) ==="
 # The restore replaces the live cluster, so the server this script started is stopped first; the
 # command brings the promoted cluster up itself.

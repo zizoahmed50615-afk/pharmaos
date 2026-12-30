@@ -756,6 +756,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
               onChange={(e) => setNote(e.target.value)}
             />
             <Checkbox
+              id="privacy-confirm-box"
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
               label={t('privacy.confirm_read')}

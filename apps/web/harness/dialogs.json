@@ -110,6 +110,14 @@
    "why": "the buying-plan line's reject dialog: a written reason and a confirm. Same class and same gap - a decision about a supplier's line, opened from a button in the plan table. THE ROW ADDRESSES THE TAB IT DECLARES: the plan lives on ?tab=plan, the page opens on orders, and a row that looked for the line buttons on the orders tab reported \"no trigger\" about a screen it was never on (2026-12-28).",
    "panel": "ارفض السطر",
    "state": "tab=plan"
+  },
+  {
+   "name": "privacy/erase",
+   "page": "privacy",
+   "open": "[data-privacy-erase-button]",
+   "state": "router=1&id=cus-harness-0007&tab=erasure&click=%23privacy-confirm-box",
+   "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens - and its trigger is disabled until the pharmacist ticks that they read what survives, so the state ticks the box first and then presses the button.",
+   "panel": "هل تمسح هوية"
   }
  ]
 }

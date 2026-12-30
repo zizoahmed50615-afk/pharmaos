@@ -359,7 +359,9 @@ def test_the_record_alone_does_not_count_as_a_code_change(tmp_path: Path) -> Non
 
     repo = tmp_path / "repo"
     repo.mkdir()
-    run = lambda *a: subprocess.run(a, cwd=repo, check=True, capture_output=True)  # noqa: E731
+    run = lambda *a: subprocess.run(  # noqa: E731
+        a, cwd=repo, check=True, capture_output=True, timeout=60
+    )
     run("git", "init", "-q")
     run("git", "config", "user.email", "t@example.test")
     run("git", "config", "user.name", "t")
@@ -367,7 +369,12 @@ def test_the_record_alone_does_not_count_as_a_code_change(tmp_path: Path) -> Non
     run("git", "add", "-A")
     run("git", "commit", "-qm", "code")
     base = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
     ).stdout.strip()
 
     (repo / "evidence" / "launch").mkdir(parents=True)
@@ -375,14 +382,24 @@ def test_the_record_alone_does_not_count_as_a_code_change(tmp_path: Path) -> Non
     run("git", "add", "-A")
     run("git", "commit", "-qm", "record")
     record_only = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
     ).stdout.strip()
 
     (repo / "code.py").write_text("x = 2\n", encoding="utf-8")
     run("git", "add", "-A")
     run("git", "commit", "-qm", "code again")
     code_moved = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
     ).stdout.strip()
 
     original = gate.REPO

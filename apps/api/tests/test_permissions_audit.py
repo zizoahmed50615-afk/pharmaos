@@ -117,6 +117,37 @@ def _dep_qualnames(route: APIRoute) -> set[str]:
     return names
 
 
+# A GUARD THAT IS NOT CALLED require_* IS STILL A GUARD, AND THIS AUDIT HAS TO SEE IT. The cashier
+# report route enforces its rule as a route dependency (`_require_session_reader`, cashier.py):
+# the drawer's own cashier, or a viewer of that branch. It ran before the handler, and this audit's
+# name prefix could not see it, so GET /api/v1/cashier/sessions/{session_id}/report was reported
+# unguarded on 30 Dec 2026 on a tree where the guard was already in place. Named by EXACT qualname
+# rather than by a substring: a dependency whose name merely mentions a guard is not a check.
+NAMED_GUARD_DEPENDENCIES = frozenset({"_require_session_reader"})
+
+
+def _is_permission_guard(qualname: str) -> bool:
+    """Whether one dependency name is a permission check this audit can count."""
+    if qualname.startswith(
+        ("require_permission", "require_any_permission", "require_mobile_access")
+    ):
+        return True
+    return qualname.split(".")[-1] in NAMED_GUARD_DEPENDENCIES
+
+
+def test_the_audit_counts_a_named_guard_and_nothing_looser() -> None:
+    """The recogniser, on the four names that decide the question.
+
+    `_own_or_viewer` is the rule itself and it is called from inside the handler, not applied as a
+    dependency: counting it would let every route whose guard is buried in the handler body pass an
+    audit that exists to catch exactly that.
+    """
+    assert _is_permission_guard("require_permission")
+    assert _is_permission_guard("_require_session_reader")
+    assert not _is_permission_guard("_own_or_viewer")
+    assert not _is_permission_guard("get_current_user")
+
+
 def _classified() -> list[tuple[str, str, bool, bool]]:
     app = create_app(license_scheduler=False)
     rows: list[tuple[str, str, bool, bool]] = []
@@ -124,10 +155,7 @@ def _classified() -> list[tuple[str, str, bool, bool]]:
         if not r.path.startswith("/api/v1"):
             continue
         q = _dep_qualnames(r)
-        has_perm = any(
-            n.startswith(("require_permission", "require_any_permission", "require_mobile_access"))
-            for n in q
-        )
+        has_perm = any(_is_permission_guard(n) for n in q)
         has_auth = any(n.endswith("get_current_user") for n in q)
         for method in sorted(m for m in r.methods if m != "HEAD"):
             rows.append((method, r.path, has_perm, has_auth))

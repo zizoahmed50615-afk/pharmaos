@@ -77,6 +77,12 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     # It was never registered, so the guard never looked at it: a manager scoped to one branch
     # could read the position of another branch's entry. audit_logs.branch_id is nullable, and
     # a NULL (device-level) entry stays reachable here exactly as a global alert does.
+    # A CLOSED ACCOUNTING PERIOD IS A BRANCH'S BOOK, AND ITS ID WAS NEVER LOOKED AT (30 Dec 2026).
+    # POST /finance/periods/{period_id}/reopen read the id straight from the path and reopened
+    # whatever period it named: accounting_periods.branch_id exists, so a manager scoped to branch A
+    # could reopen branch B's month and every posting rule downstream follows that period. The route
+    # was invisible to tests/test_branch_isolation.py because `period_id` was in neither table.
+    "period_id": "accounting_periods",
     "entry_id": "audit_logs",
     # A collection reversal (20261222000500) addresses a customer_ledger_entries row.
     # `collection_id`, not `entry_id`: the name `entry_id` already belongs to the audit
@@ -241,8 +247,9 @@ def no_branch_error(user: User, branch_id: uuid.UUID | None = None) -> ApiError:
 
     A user created five minutes ago has no membership yet, and every branch-scoped endpoint answered
     E-AUTH-002 - "you are not allowed" - when the truth was "nobody has assigned you a branch". That
-    is the first morning of every pharmacy that adopts this product, and it should be a sentence with
-    a remedy in it, not a support call. The details carry what is missing so the screen can name it.
+    is the first morning of every pharmacy that adopts this product, and it should be a sentence
+    with a remedy in it, not a support call. The details carry what is missing so the screen can
+    name it.
     """
     return ApiError(
         ErrorCode.NO_BRANCH_ASSIGNED,

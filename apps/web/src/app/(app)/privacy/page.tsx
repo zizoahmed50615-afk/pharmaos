@@ -130,8 +130,22 @@ function basisKey(code: string): string {
  */
 function periodPhrase(rule: { retention_days: number | null }): string {
   if (rule.retention_days === null) return t('privacy.period.open');
-  const years = Math.round((rule.retention_days / 365.25) * 10) / 10;
-  return t('privacy.period.years', { years: String(years) });
+  return yearsPhrase(Math.round((rule.retention_days / 365.25) * 10) / 10);
+}
+
+/**
+ * «5 سنة» IS NOT ARABIC, AND THE ROW SAID IT. A count of years takes its own form: one year, two
+ * years (a dual, with no numeral), three to ten with the plural, and eleven and up back to the
+ * singular. The retention table led with «5 سنة», which reads as a mistake to anyone reading the
+ * row rather than the number.
+ */
+function yearsPhrase(years: number): string {
+  if (years === 1) return t('privacy.period.year_one');
+  if (years === 2) return t('privacy.period.year_two');
+  if (Number.isInteger(years) && years >= 3 && years <= 10) {
+    return t('privacy.period.years_few', { years: String(years) });
+  }
+  return t('privacy.period.years_many', { years: String(years) });
 }
 
 function channelKey(channel: string): string {

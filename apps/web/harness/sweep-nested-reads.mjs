@@ -94,17 +94,34 @@ if (SWEPT.length === 0) {
   );
   process.exit(1);
 }
+// A COMMENT AND A STRING LITERAL ARE NOT READS. Measured 30 Dec 2026, on a tree whose only two
+// remaining findings were both prose: `t('setup.printer.why.owner_said_no')` is an i18n key whose
+// NAME has the shape of a three-part read, and the tills list's guard is explained in a JSX comment
+// that quotes the very expression the guard removed (`status.tills.map`). The instrument sent a
+// reader to edit a translation key and a comment - and the comment had been written, in good faith,
+// in the commit that fixed the read it describes, which then made the count it lowered off by one.
+// Blanking comments and single/double-quoted literals before the match is not a relaxation: a read
+// inside a quoted string is not code, and a template literal keeps its `${...}` visible, so a read
+// written inside an interpolation is still counted. Line numbers are preserved (a block comment is
+// blanked in place, newlines kept), so the file:line it prints still points at the read.
+const stripNonCode = (source) =>
+  source
+    .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ' '))
+    .split('\n')
+    .map((line) => line.replace(/'(?:[^'\\]|\\.)*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""'));
+
 for (const path of SWEPT) {
   const text = readFileSync(path, 'utf8');
   if (!text.includes('Query.data')) continue;
   const lines = text.split('\n');
+  const code = stripNonCode(text);
   for (let i = 0; i < lines.length; i += 1) {
     const bind = BIND.exec(lines[i]);
     if (!bind) continue;
     const name = bind[1];
     for (let j = i + 1; j < lines.length; j += 1) {
       if (lines[j].trimStart().startsWith('//')) continue;
-      const read = new RegExp(`\\b${name}(\\??)\\.(\\w+)\\.(\\w+)`).exec(lines[j]);
+      const read = new RegExp(`\\b${name}(\\??)\\.(\\w+)\\.(\\w+)`).exec(code[j]);
       if (!read) continue;
       // A GUARD ON THE SAME LINE IS A GUARD. The window was lines j-60..j-1, so a read written
       // `{report?.till ? `${report.till.label}` : ''}` was reported as unguarded: the `?.` that
@@ -113,7 +130,7 @@ for (const path of SWEPT) {
       // exact shape, in the Z report's print header. An instrument that accuses a guarded read of
       // being unguarded sends someone to edit code that is already right, so the window includes the
       // read's own line up to the read itself.
-      const above = `${lines.slice(Math.max(0, j - 60), j).join('\n')}\n${lines[j].slice(0, lines[j].indexOf(read[0]))}`;
+      const above = `${code.slice(Math.max(0, j - 60), j).join('\n')}\n${code[j].slice(0, read.index)}`;
       if (GUARD(name).some((g) => new RegExp(g).test(above))) continue;
       const kind = read[1] === '?' ? 'HALF' : 'HARD';
       total += 1;

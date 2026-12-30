@@ -455,10 +455,31 @@ async def test_a_refund_after_the_drawer_closed_is_attributed_to_that_drawer(
     # signed off: 100 float + 30 taken, with the later refund nowhere in it.
     # The expected stays the figure the manager signed off, and the refund is not folded into it.
     assert frozen.json()["data"]["session"]["expected_cash"] == "130.00"
-    # The summary is live by design (`_frozen_summary` says so): once the refund is attributed to
-    # this drawer, its refund line counts it, which is why the frozen expected and the post-close
-    # movement are printed beside it instead of the summary being trusted alone.
-    assert frozen.json()["data"]["summary"]["cash_refunded"] == "30.00"
+    # THE SHEET IS THE SHEET (20261229001400), AND THIS LINE USED TO ASK IT TO BE LIVE. A closed
+    # drawer reports the document it printed, so `cash_refunded` is the 0.00 the manager signed: a
+    # refund taken out of the till afterwards does not rewrite the paper that was counted and
+    # signed. Asking for 30.00 here was written before the stored Z existed and would have made the
+    # reprint disagree with the sheet on the wall.
+    #
+    # WHAT THE REPORT MUST NOT DO IS PRETEND NOTHING MOVED. That is `post_close_cash`, and asserting
+    # it found a real defect rather than a stale expectation: the stored document carries no such
+    # field, so the response model filled it with its "0.00" default and the screen's "the drawer
+    # should hold X, less what moved after the count" line printed the signed figure as though the
+    # refund had never left the drawer. The route now computes that one figure live and leaves the
+    # rest of the sheet exactly as it was stored.
+    summary = frozen.json()["data"]["summary"]
+    assert summary["cash_refunded"] == "0.00", summary
+    assert summary["cash_refund_count"] == 0, summary
+    assert summary["post_close_cash"] == "-30.00", summary
+    stored = (
+        await db_session.execute(
+            text("SELECT z_document FROM cash_sessions WHERE id = CAST(:s AS uuid)").bindparams(
+                s=session_id
+            )
+        )
+    ).scalar_one()
+    assert stored, "the close stored no Z document, so this test is not measuring the sheet"
+    assert {k: v for k, v in summary.items() if k != "post_close_cash"} == dict(stored)
     # A close is a record, so the frozen figures never learn about the refund. What the Z can do
     # honestly is say what left the drawer afterwards and when it was asked: the post-close
     # section counts the refund and carries its own as_of, and the frozen summary reports the

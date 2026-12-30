@@ -500,8 +500,8 @@ async def test_a_closed_drawer_reports_the_sheet_it_printed(
 
     first = await client.get(f"/api/v1/cashier/sessions/{env.drawer.id}/report")
     assert first.status_code == 200, first.text
-    printed = first.json()["data"]["summary"]
-    assert printed["cash_in_total"] == "50.00"
+    first_summary = first.json()["data"]["summary"]
+    assert first_summary["cash_in_total"] == "50.00"
 
     # Something lands on the closed session afterwards. The row is INSERTED, not updated: the
     # ledger is append-only, which is why this is a movement and not an edit of one.
@@ -516,7 +516,20 @@ async def test_a_closed_drawer_reports_the_sheet_it_printed(
 
     again = await client.get(f"/api/v1/cashier/sessions/{env.drawer.id}/report")
     assert again.status_code == 200, again.text
-    assert again.json()["data"]["summary"] == printed, "the reprint changed under the pharmacy"
+    again_summary = again.json()["data"]["summary"]
+    # THE SHEET IS UNCHANGED, FIELD FOR FIELD, EXCEPT THE ONE THAT IS ABOUT THE TIME AFTER IT
+    # (30 Dec 2026). `post_close_cash` is computed live on purpose: it is what left or joined the
+    # drawer since the count, and the screen subtracts it from the expected to show the reader what
+    # the drawer should hold now. Serving the stored document without it left that field at its
+    # "0.00" default, so the reprint claimed nothing had moved - the same class of lie as a live
+    # recomputation, one field wide. Everything the manager signed is still frozen.
+    assert first_summary["post_close_cash"] == "0.00", first_summary
+    assert again_summary["post_close_cash"] == "25.00", again_summary
+    assert {
+        key: value for key, value in again_summary.items() if key != "post_close_cash"
+    } == {
+        key: value for key, value in first_summary.items() if key != "post_close_cash"
+    }, "the reprint changed under the pharmacy"
 
     # The control: the LIVE summary does move, so the assertion above is about the stored sheet and
     # not about a movement that never landed.

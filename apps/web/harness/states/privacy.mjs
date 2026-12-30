@@ -190,6 +190,8 @@ export const privacyStates = {
     role: 'cashier',
     id: PERSON,
     tab: 'access',
+    nameless:
+      'the screen refuses before it reads a person, so there is no record name for a tab to carry - a name here would mean the refusal did not happen',
     assert: `(() => {
       const text = document.body.innerText;
       // The refusal is the shared one: a lock and the E-AUTH-002 sentence. It does NOT name the

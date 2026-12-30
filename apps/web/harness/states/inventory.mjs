@@ -143,10 +143,10 @@ export const inventoryStates = {
     assertionText:
       'All four sides are approved, the summary writes the capital identity with its signs, and the capital total row prints the figure the identity line ends on.',
     assert: `(() => {
-      const shape = /\d[\d.,\u066B\u066C]*\.\d{2}/g;
+      const shape = /\\d[\\d.,\\u066B\\u066C]*\\.\\d{2}/g;
       const dl = document.querySelector('dl');
       const identity = dl ? dl.nextElementSibling : null;
-      const text = identity ? (identity.textContent || '').replace(/\s+/g, ' ') : '';
+      const text = identity ? (identity.textContent || '').replace(/\\s+/g, ' ') : '';
       const terms = text.match(shape) || [];
       const rows = dl ? Array.from(dl.children) : [];
       const last = rows.length ? rows[rows.length - 1] : null;

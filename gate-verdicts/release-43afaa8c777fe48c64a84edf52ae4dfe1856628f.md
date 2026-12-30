@@ -1,6 +1,6 @@
 # The release record for `43afaa8c777fe48c64a84edf52ae4dfe1856628f`
 
-Written by the [release-record run 52693657035](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657035) at 2026-12-30T06:20:34Z, on `main`.
+Written by the [release-record run 52693657098](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657098) at 2026-12-30T06:20:42Z, on `integration`.
 No line here was typed by a person: every verdict is the exit code of that row's own command in this run,
 and every quoted line is the tail of that command's own log.
 
@@ -75,15 +75,15 @@ check:licence-activation: 2 activation test(s) passed against a database on port
 | CI | [52693657134](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657134) | completed | cancelled |
 | Design and quality gates | [52693657183](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657183) | completed | cancelled |
 | Release record (the five register rows, recorded by the run) | [52693657098](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657098) | in_progress | no conclusion yet |
-| Release record (the five register rows, recorded by the run) | [52693657195](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657195) | in_progress | no conclusion yet |
 | Till gateway — the acceptance gate on a hosted Windows runner | [52693656982](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693656982) | in_progress | no conclusion yet |
-| Release record (the five register rows, recorded by the run) | [52693657035](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657035) | in_progress | no conclusion yet |
+| Release record (the five register rows, recorded by the run) | [52693657035](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657035) | completed | success |
 | Target-size baseline (the gate measures it, CI only carries the file) | [52693656709](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693656709) | in_progress | no conclusion yet |
 | Till gateway — the acceptance gate on a hosted Windows runner | [52693657138](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657138) | in_progress | no conclusion yet |
 | CI | [52693656961](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693656961) | in_progress | no conclusion yet |
 | Queue check | [52693657311](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657311) | completed | failure |
 | Design and quality gates | [52693656934](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693656934) | in_progress | no conclusion yet |
 | Queue check | [52693656945](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693656945) | completed | failure |
+| Release record (the five register rows, recorded by the run) | [52693657195](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52693657195) | completed | success |
 
 ## How to read this file
 

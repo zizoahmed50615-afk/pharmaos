@@ -118,7 +118,7 @@ BINDINGS: dict[str, dict[str, object]] = {
     "5": {
         "file": "part-5.json",
         "requires": [
-            "test_every_document_number_is_allocated_by_the_one_numbering_function",
+            "test_every_document_kind_can_be_allocated_by_the_one_numbering_function",
             "test_the_supplier_statement_matches_the_ledger_to_the_piastre",
             "test_the_customer_statement_matches_the_ledger_to_the_piastre",
         ],    },
@@ -307,6 +307,18 @@ def evaluate_part(
             detail="a missing measurement is not a pass",
         )
 
+    # AN UNDATED RECORD IS NOT A MEASUREMENT. Four design gates in this tree already refuse one
+    # ("REFUSING a verdict: the record carries no measured_at"); the launch gate appended the date
+    # only when it was there, so a green row could be printed with no date on it at all.
+    if not str(measurement.get("measured_at") or "").strip():
+        return Row(
+            part=part,
+            condition=condition.text,
+            verdict=NOT_MEASURED,
+            evidence=str(measurement.get("source", "unstated")),
+            detail="REFUSING: the record carries no measured_at, so a green row could not be dated",
+        )
+
     claimed = measurement.get("passed")
     if not isinstance(claimed, list):
         return Row(
@@ -407,6 +419,31 @@ def evaluate_part(
                 detail="the evidence leaves out tests the run passed: " + ", ".join(missing),
                 measured=True,
             )
+        # EVERY FILE THE PROOF LIST NAMES MUST HAVE CONTRIBUTED. The junit carries a classname per
+        # testcase, so the files that ran are readable from the run itself; a proof list naming a
+        # file that produced nothing is a list measured off something else. This is the same
+        # defect as the doctored evidence file, one layer down: before it, the only thing holding
+        # the proof list to the run was the producer's diligence.
+        required_files = PROOFS.get(part) or []
+        if required_files:
+            # pytest writes `classname="tests.test_one_tax_number"`, so the file a testcase came
+            # from is that dotted path; compare it to the proof list's path form.
+            contributed = {str(c.get("classname", "")) for c in _junit_cases(junit)}
+            silent = [
+                f
+                for f in required_files
+                if f.removesuffix(".py").replace("/", ".") not in contributed
+            ]
+            if silent:
+                return Row(
+                    part=part,
+                    condition=condition.text,
+                    verdict=RED,
+                    evidence=f"evidence/launch/{junit.name}",
+                    detail="named proof(s) contributed no testcase to the run: " + ", ".join(silent),
+                    measured=True,
+                )
+
         passed = derived_passed
         if derived_failed:
             return Row(
@@ -604,6 +641,17 @@ def _code_changed_between(base: str, head: str) -> bool:
         # A sha this repository cannot resolve cannot be shown to describe it.
         return True
     return bool(out.stdout.strip())
+
+
+def _junit_cases(path: Path) -> list[dict[str, str]]:
+    """Every testcase element's attributes, so the run's own files can be read from it."""
+    import xml.etree.ElementTree as ET
+
+    try:
+        tree = ET.parse(path)
+    except (OSError, ET.ParseError):
+        return []
+    return [dict(case.attrib) for case in tree.iter("testcase")]
 
 
 if __name__ == "__main__":  # pragma: no cover - the CLI itself

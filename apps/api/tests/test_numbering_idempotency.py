@@ -145,10 +145,15 @@ async def test_same_key_is_scoped_to_cashier(
     assert first.json()["data"]["invoice_id"] != second.json()["data"]["invoice_id"]
 
 
-async def test_every_document_number_is_allocated_by_the_one_numbering_function(
+async def test_every_document_kind_can_be_allocated_by_the_one_numbering_function(
     db_session: AsyncSession, branch, monkeypatch: pytest.MonkeyPatch  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
-    """One allocator; the three per-document helpers are names for it.
+    """Every KIND can be allocated by the one function - and nothing mints a number by hand.
+
+    THE NAME THIS TEST USED TO CARRY CLAIMED MORE THAN IT PROVED: "every document number IS
+    allocated" is an invariant, while the body showed that every kind CAN be, and that three
+    helpers delegate. A service minting its own EXPENSE or SUPPLIER_PAYMENT number would have
+    passed it. The invariant is now its own test, immediately below, as a static scan.
 
     This replaces a test that asserted each helper's SOURCE contained
     `pg_advisory_xact_lock`. That was a claim about one implementation's
@@ -354,3 +359,26 @@ async def test_a_stale_counter_recovers_instead_of_a_409_loop(
         )
     ).scalar_one()
     assert sold == 3
+
+
+async def test_no_service_builds_a_document_number_by_hand() -> None:
+    """The invariant the previous test's old name claimed: one allocator, and only one.
+
+    A document number is `PREFIX-YYYYMMDD-NNNN` and it comes from `numbering.next_number`, which
+    is what makes it unique per branch-day under concurrency. A service that formatted its own
+    would look right in every single-threaded test and collide in a pharmacy with two tills.
+    """
+    import re
+    from pathlib import Path
+
+    services = Path(__file__).resolve().parents[1] / "src" / "pharmaos_api" / "services"
+    prefixes = ("INV", "RET", "PO", "RX", "TRF", "RCP", "EXP", "CM", "SP", "CXL")
+    pattern = re.compile(r'f"\s*(?:' + "|".join(prefixes) + r')-\{')
+    offenders = [
+        f"{path.name}:{i}"
+        for path in sorted(services.glob("*.py"))
+        if path.name != "numbering.py"
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if pattern.search(line)
+    ]
+    assert offenders == [], f"a document number is built by hand in {offenders}"

@@ -41,14 +41,20 @@ def _plan(tmp_path: Path) -> Path:
 
 
 def _measurement(directory: Path, name: str, payload: dict[str, object]) -> None:
+    """Write an evidence file. A date is filled in unless the test is about the date being absent:
+    the gate refuses an undated record, so every other arm has to carry one."""
+    body = {"measured_at": "2026-12-30T01:00:00+02:00", **payload}
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / name).write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    (directory / name).write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
 
 
 def _gate(monkeypatch: pytest.MonkeyPatch, requires: list[str]) -> None:
     monkeypatch.setattr(
         gate, "BINDINGS", {"3": {"file": "part-3.json", "requires": requires}}, raising=True
     )
+    # The proof list is cleared too: these tests exercise the binding and the evidence, and a real
+    # PROOFS entry would make the file-contribution check fire on a one-case fixture junit.
+    monkeypatch.setattr(gate, "PROOFS", {}, raising=True)
     monkeypatch.setattr(gate, "NOT_GATES", {}, raising=True)
     monkeypatch.setattr(gate, "BLOCKED_BY_RUNNER", {}, raising=True)
 
@@ -206,6 +212,7 @@ def test_a_hand_edited_evidence_file_stops_matching_its_run(
             {
                 "passed": ["test_a"],
                 "source": "run",
+                "measured_at": "2026-12-30T01:00:00+02:00",
                 "junit": junit.name,
                 "junit_sha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
             }
@@ -381,3 +388,54 @@ def test_the_record_alone_does_not_count_as_a_code_change(tmp_path: Path) -> Non
         assert gate._code_changed_between(base, code_moved) is True
     finally:
         gate.REPO = original
+
+
+def test_a_proof_file_that_contributed_nothing_is_red(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The proof list must match the run file by file, not only name by name.
+
+    Before this, a producer that ran one file and wrote its results satisfied every name in
+    `requires`; the only thing holding the list to the run was the producer's diligence.
+    """
+    import hashlib
+
+    _gate(monkeypatch, ["test_a"])
+    monkeypatch.setitem(gate.PROOFS, "3", ["tests/test_ran.py", "tests/test_silent.py"])
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(parents=True, exist_ok=True)
+    junit = evidence / "part-3.junit.xml"
+    junit.write_text(
+        '<?xml version="1.0"?><testsuites><testsuite name="pytest">'
+        '<testcase classname="tests.test_ran" name="test_a" /></testsuite></testsuites>',
+        encoding="utf-8",
+    )
+    _measurement(
+        evidence,
+        "part-3.json",
+        {
+            "passed": ["test_a"],
+            "source": "pytest",
+            "junit": "part-3.junit.xml",
+            "junit_sha256": hashlib.sha256(junit.read_bytes()).hexdigest(),
+        },
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.RED, row
+    assert "tests/test_silent.py" in row["detail"]
+
+
+def test_an_undated_record_is_not_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A green row that cannot be dated is the same defect as a red count under "red: none"."""
+    _gate(monkeypatch, ["test_a"])
+    evidence = tmp_path / "evidence"
+    evidence.mkdir(parents=True, exist_ok=True)
+    (evidence / "part-3.json").write_text(
+        json.dumps({"passed": ["test_a"], "source": "pytest", "measured_at": ""}),
+        encoding="utf-8",
+    )
+    row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
+    assert row["verdict"] == gate.NOT_MEASURED, row
+    assert "measured_at" in row["detail"]

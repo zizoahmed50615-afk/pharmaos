@@ -78,7 +78,13 @@ async def test_the_supplier_statement_matches_the_ledger_to_the_piastre(
     statement = await supplier_service.statement(db_session, supplier_id=supplier.id)
     rows = statement["lines"]
     assert len(rows) == 3, statement
-    # The running balance, read down the page, ends on the ledger's own number - to the piastre.
+    # EVERY row's running balance, not only the last: a statement is read down the page, and the
+    # row a pharmacist is looking at is usually not the final one.
+    running = Decimal("0")
+    for row in rows:
+        running += Decimal(str(row["amount"]))
+        assert Decimal(str(row["balance"])) == running, row
+    assert running == ledger_sum
     assert Decimal(str(rows[-1]["balance"])) == ledger_sum
     assert Decimal(str(statement["balance"])) == ledger_sum
     assert statement["entry_count"] == 3

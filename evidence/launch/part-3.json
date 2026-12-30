@@ -1,12 +1,12 @@
 {
   "part": "3",
-  "measured_at": "2026-12-30T02:54:31.920139+02:00",
+  "measured_at": "2026-12-30T03:06:57.079322+02:00",
   "kind": "test-run",
   "command": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_six_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q",
-  "git_sha": "fb6537e70699be77647d378f9a2017bc88b4510f",
+  "git_sha": "1f3dab9a9e660a34b1a9ab7be2627d7295925275",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-3.junit.xml",
-  "junit_sha256": "48980ad33518766ab25cacec5028477e551e0de93468cde1f1118e925217fc6c",
+  "junit_sha256": "156b4700a2d603e49f63bd7ab2b88cc605588b967ee73bef3fae942983ef86b3",
   "passed": [
     "test_a_cancellation_after_the_close_names_what_it_moved",
     "test_a_cancellation_while_the_day_is_open_settles_nothing",
@@ -23,5 +23,5 @@
     "test_the_z_the_bundle_and_the_receipt_print_the_same_tax"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_six_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q — 13 passed, 0 failed, 2026-12-30T02:54:31.920139+02:00 (git fb6537e70699)"
+  "source": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_six_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q — 13 passed, 0 failed, 2026-12-30T03:06:57.079322+02:00 (git 1f3dab9a9e66)"
 }

@@ -201,12 +201,15 @@ jobs:
         run: |
           set -euo pipefail
           for ref in api-gate-record contrast-record; do
-            if git fetch --no-tags origin "+refs/heads/${ref}:refs/heads/${ref}" 2>/dev/null; then
+            # THE REASON A FETCH FAILED IS PART OF THE LOG. `2>/dev/null` threw it away, so when the ref was
+            # missing on 30 Dec 2026 the log said "ABSENT (not on the remote yet)" - a guess - and the write
+            # steps then fell back to HEAD and replaced the archive with a code tree. It says why now.
+            if err=$(git fetch --no-tags origin "+refs/heads/${ref}:refs/heads/${ref}" 2>&1); then
               echo "record ref: ${ref}=$(git rev-parse --short=12 "refs/heads/${ref}")"
             else
               # AN ABSENT LINE IS THE SIGNAL. A run whose log has no "record ref:" line for a name was built
               # without it, and that is visible here rather than three minutes into the sweep.
-              echo "record ref: ${ref}=ABSENT (not on the remote yet)"
+              echo "record ref: ${ref}=ABSENT (not on the remote yet): $(printf '%s' "$err" | tail -1)"
             fi
           done
 
@@ -242,7 +245,19 @@ jobs:
           # replace the ref's tree and delete every certificate on it - a claim that turns a green row
           # red, which is the one direction this must never go. Plumbing rather than a checkout, so the
           # worktree the image is built from is left exactly as it was.
-          parent=$(git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD)
+          # THE FALLBACK TO HEAD WAS THE BUG, NOT THE SAFETY NET. Every one of these steps used to read
+          # `git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD`, and when the ref
+          # could not be resolved the `||` branch built the record commit on THE CHECKOUT - a whole code
+          # tree - and force-pushed it over the archive. That is exactly what happened on 30 Dec 2026:
+          # b28a973's parent is 5e2ef4d9, a code commit, and 2cc4cc87's green certificate was gone from the
+          # ref for the second time in one night. Note that the read-tree/commit-tree fix was already in
+          # that tree (5e2ef4d9:gate-image.yml:245-251), so the record was rebuilt on a code tree with the
+          # fix in place: the silent fallback defeated it. A step that cannot name the ref has nothing to
+          # build on, and failing is cheaper than rewriting a record.
+          if ! parent=$(git rev-parse --verify -q refs/heads/api-gate-record); then
+            echo "::error title=no-record-ref::refs/heads/api-gate-record could not be resolved, so this step has no parent to build on. A record commit built on this checkout replaces the archive with a code tree; that is how 2cc4cc87's certificate was deleted twice. The fetch step above must put the ref here by name - failing is cheaper than rewriting the record."
+            exit 1
+          fi
           blob=$(git hash-object -w "$claim")
           git read-tree "$parent"
           git update-index --add --cacheinfo "100644,${blob},gate-claims/${GITHUB_SHA}.claim.txt"
@@ -350,7 +365,19 @@ jobs:
           # So the tree is built on the ref's tip and only these two paths are added or replaced.
           git config user.name 'api-gate[bot]'
           git config user.email 'api-gate@users.noreply.github.com'
-          parent="$(git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD)"
+          # THE FALLBACK TO HEAD WAS THE BUG, NOT THE SAFETY NET. Every one of these steps used to read
+          # `git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD`, and when the ref
+          # could not be resolved the `||` branch built the record commit on THE CHECKOUT - a whole code
+          # tree - and force-pushed it over the archive. That is exactly what happened on 30 Dec 2026:
+          # b28a973's parent is 5e2ef4d9, a code commit, and 2cc4cc87's green certificate was gone from the
+          # ref for the second time in one night. Note that the read-tree/commit-tree fix was already in
+          # that tree (5e2ef4d9:gate-image.yml:245-251), so the record was rebuilt on a code tree with the
+          # fix in place: the silent fallback defeated it. A step that cannot name the ref has nothing to
+          # build on, and failing is cheaper than rewriting a record.
+          if ! parent=$(git rev-parse --verify -q refs/heads/api-gate-record); then
+            echo "::error title=no-record-ref::refs/heads/api-gate-record could not be resolved, so this step has no parent to build on. A record commit built on this checkout replaces the archive with a code tree; that is how 2cc4cc87's certificate was deleted twice. The fetch step above must put the ref here by name - failing is cheaper than rewriting the record."
+            exit 1
+          fi
           green_blob="$(git hash-object -w apps/api/scripts/gate-api-last-green.txt)"
           record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.green.txt")"
           git read-tree "$parent"
@@ -417,7 +444,19 @@ jobs:
           # place it can live - and it has to be added to, not replaced.
           git config user.name 'api-gate[bot]'
           git config user.email 'api-gate@users.noreply.github.com'
-          parent="$(git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD)"
+          # THE FALLBACK TO HEAD WAS THE BUG, NOT THE SAFETY NET. Every one of these steps used to read
+          # `git rev-parse --verify -q refs/heads/api-gate-record || git rev-parse HEAD`, and when the ref
+          # could not be resolved the `||` branch built the record commit on THE CHECKOUT - a whole code
+          # tree - and force-pushed it over the archive. That is exactly what happened on 30 Dec 2026:
+          # b28a973's parent is 5e2ef4d9, a code commit, and 2cc4cc87's green certificate was gone from the
+          # ref for the second time in one night. Note that the read-tree/commit-tree fix was already in
+          # that tree (5e2ef4d9:gate-image.yml:245-251), so the record was rebuilt on a code tree with the
+          # fix in place: the silent fallback defeated it. A step that cannot name the ref has nothing to
+          # build on, and failing is cheaper than rewriting a record.
+          if ! parent=$(git rev-parse --verify -q refs/heads/api-gate-record); then
+            echo "::error title=no-record-ref::refs/heads/api-gate-record could not be resolved, so this step has no parent to build on. A record commit built on this checkout replaces the archive with a code tree; that is how 2cc4cc87's certificate was deleted twice. The fetch step above must put the ref here by name - failing is cheaper than rewriting the record."
+            exit 1
+          fi
           verdict_blob="$(git hash-object -w apps/api/scripts/gate-api-last-verdict.txt)"
           record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.txt")"
           git read-tree "$parent"

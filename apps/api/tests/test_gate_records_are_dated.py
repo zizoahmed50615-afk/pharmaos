@@ -57,31 +57,31 @@ def test_no_gate_invents_a_date() -> None:
         "attributed. (The literal still appears in the read-side refusal, which must recognise the "
         "old records.)"
     )
-    assert "GATE_SHA ?? gitSha()" in code, (
-        "the write side must fall back to the commit git can name, not to a placeholder"
-    )
+    assert (
+        "GATE_SHA ?? gitSha()" in code
+    ), "the write side must fall back to the commit git can name, not to a placeholder"
 
 
 def test_dynamic_keys_refuses_an_undated_record() -> None:
     text = DYNAMIC_KEYS.read_text(encoding="utf-8")
-    assert "the record carries no measured_at" in text, (
-        "check-dynamic-keys.mjs does not refuse an undated record on the read side"
-    )
+    assert (
+        "the record carries no measured_at" in text
+    ), "check-dynamic-keys.mjs does not refuse an undated record on the read side"
     at = text.index("the record carries no measured_at")
-    assert "process.exit(2)" in text[at : at + 900], (
-        "the refusal must stop the run, not annotate it"
-    )
+    assert (
+        "process.exit(2)" in text[at : at + 900]
+    ), "the refusal must stop the run, not annotate it"
 
 
 def test_state_pages_refuses_an_undated_ratchet() -> None:
     text = STATE_PAGES.read_text(encoding="utf-8")
-    assert "carries no measured_at" in text, (
-        "check-state-pages.mjs accepts a ratchet with no measured_at and compares against it"
-    )
+    assert (
+        "carries no measured_at" in text
+    ), "check-state-pages.mjs accepts a ratchet with no measured_at and compares against it"
     at = text.index("carries no measured_at")
-    assert "process.exit(2)" in text[at : at + 900], (
-        "the refusal must stop the run, not annotate it"
-    )
+    assert (
+        "process.exit(2)" in text[at : at + 900]
+    ), "the refusal must stop the run, not annotate it"
 
 
 def test_the_gates_that_already_refused_still_do() -> None:

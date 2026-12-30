@@ -1,17 +1,17 @@
-87def4a680004273ecaac5b76e848b438d3daa02
-verdict: green
-red: none
-red tests: none named in the log
+4a5a51641efd3a26496c789cf60424e234246dda
+verdict: red
+red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail)
 skipped: 15
 
-# Written 2026-12-30T16:38:19.435598+00:00 by the run that completed the sweep on this commit: 232 green, 0 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T16:50:50.286328+00:00 by the run that completed the sweep on this commit: 232 green, 1 red, 233 of 233 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
+# The chunks that were red in that run: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail).
 # 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
-# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says
+# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 205, 214 - a chunk that skipped is a chunk that measured less than its count says
 # The tests that did not run, named by the gate itself:
 #   tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
 #   tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY

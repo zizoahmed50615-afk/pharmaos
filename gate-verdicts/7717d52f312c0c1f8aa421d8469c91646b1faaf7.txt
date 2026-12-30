@@ -1,0 +1,14 @@
+7717d52f312c0c1f8aa421d8469c91646b1faaf7
+verdict: red
+red: 62 (FAILED tests/test_customers_m5.py::test_pii_encrypted_at_rest_and_roundtrip)
+skipped: 15
+
+# Written 2026-12-30T09:49:28.465395+00:00 by the run that completed the sweep on this commit: 230 green, 1 red, 231 of 231 chunks with a result.
+# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
+# something - and it is what the suite's freshness test reads, because that test asks
+# whether the gate ran recently, not whether it passed. The register's stricter question
+# (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
+# sweep can write.
+# The chunks that were red in that run: 62 (FAILED tests/test_customers_m5.py::test_pii_encrypted_at_rest_and_roundtrip).
+# 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
+# The gate named them: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 203, 212 - a chunk that skipped is a chunk that measured less than its count says

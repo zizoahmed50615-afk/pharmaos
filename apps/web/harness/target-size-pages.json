@@ -1,6 +1,9 @@
 {
   "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean. /login was listed as unreachable and measured by nothing after the harness learned to render it without the shell, so the verdict printed a NOT COVERED line for a screen it was sweeping; it is mapped now. It is still rendered shell-free, because it has no shell: no rail, no tabs, one form.",
   "mapping": {
+    "/privacy": {
+      "unreachable": "the harness page is the next piece of work for this screen: it needs fixtures for listCustomers, listSubjectConsents, getErasurePreview, getErasureHistory, getRetentionStatus and listPrivacyNotices, and a person who carries a recorded allergy - without one the erasure preview renders a screen that proves nothing about the marker that survives (plan 4.2). Named here rather than left out of the population: a route in neither column is a screen nothing has ever looked at."
+    },
     "/": "home",
     "/about": "about",
     "/alerts": "alerts",

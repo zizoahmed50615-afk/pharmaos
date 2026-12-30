@@ -1095,9 +1095,6 @@ input[type='date']::-webkit-calendar-picker-indicator {
   color: var(--text-muted);
   margin-inline-start: 8px;
 }
-.privacy-print-phone {
-  margin-inline-start: 8px;
-}
 .privacy-print table {
   width: 100%;
   border-collapse: collapse;

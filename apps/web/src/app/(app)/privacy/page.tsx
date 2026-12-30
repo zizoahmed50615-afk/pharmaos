@@ -641,9 +641,12 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
             {t('privacy.print_person')}{' '}
             <strong>{subject.name || t('privacy.chosen_unnamed')}</strong>
             {subject.phone ? (
-              <span dir="ltr" className="privacy-print-phone">
-                {subject.phone}
-              </span>
+              <>
+                {/* A SEPARATOR, NOT A MARGIN. Inline margins on an LTR island inside an RTL line
+                    left the digits touching the last letter of the name: «…السيد01001234567». */}
+                {' · '}
+                <span dir="ltr">{subject.phone}</span>
+              </>
             ) : null}
           </p>
           {held.data?.already_erased ? (

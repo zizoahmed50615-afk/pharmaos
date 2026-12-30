@@ -24,6 +24,7 @@ by `reverses_expense_id`.
 import calendar
 import datetime as dt
 import uuid
+from typing import TypedDict
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -149,9 +150,21 @@ async def reopen_period(
     return period
 
 
+class UnclosedPeriod(TypedDict):
+    """One ended month that holds expenses and was never signed.
+
+    Typed rather than `dict[str, object]` because the caller does arithmetic on `expenses`, and an
+    `object` there is a type checker's way of saying the reader cannot know what it holds.
+    """
+
+    period_start: dt.date
+    period_end: dt.date
+    expenses: int
+
+
 async def unclosed_past_periods(
     session: AsyncSession, *, branch_id: uuid.UUID, today: dt.date
-) -> list[dict[str, object]]:
+) -> list[UnclosedPeriod]:
     """Every ended month that holds expenses and was never signed.
 
     The answer to "is this lock decoration?". Open-by-default is the right default - an automatic
@@ -189,7 +202,7 @@ async def unclosed_past_periods(
         .scalars()
         .all()
     )
-    unclosed: list[dict[str, object]] = []
+    unclosed: list[UnclosedPeriod] = []
     for month_start, rows_held in rows:
         if month_start in signed:
             continue

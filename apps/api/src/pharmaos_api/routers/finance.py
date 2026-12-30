@@ -8,7 +8,7 @@ for prescriptions.*, so there is only one dependency to apply.
 import datetime as dt
 import uuid
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, TypedDict
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
@@ -363,9 +363,25 @@ async def delete_expense(
 # this file.
 
 
+class MonthReading(TypedDict):
+    """What one branch-month totals before anybody signs it.
+
+    The keys were `dict[str, object]`, so every reader of `open_drawers`, `expenses_total` and
+    `expenses_count` received an `object` and the type checker could not see the arithmetic or the
+    length that was obviously safe. The shape is stated here instead.
+    """
+
+    period_start: dt.date
+    period_end: dt.date
+    status: str
+    expenses_total: str
+    expenses_count: int
+    open_drawers: list[dict[str, str]]
+
+
 async def _month_reading(
     session: AsyncSession, *, branch_id: uuid.UUID, year: int, month: int
-) -> dict[str, object]:
+) -> MonthReading:
     start = dt.date(year, month, 1)
     _, end = period_service.month_span(start)
     row = (

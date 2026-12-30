@@ -79,7 +79,7 @@ def test_the_guard_covers_both_pre_checks() -> None:
 
 
 def test_no_line_claims_the_chunks_never_ran() -> None:
-    """"before any chunk ran" was false on the run that produced it: the chunks had run, in an earlier attempt."""
+    """ "before any chunk ran" was false on the run that produced it: the chunks had run, in an earlier attempt."""
     for i, line in enumerate(_lines()):
         stripped = line.strip()
         if stripped.startswith("#"):

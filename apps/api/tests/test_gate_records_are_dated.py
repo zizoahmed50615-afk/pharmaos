@@ -45,23 +45,25 @@ ALREADY_DATED = [
 def test_no_gate_invents_a_date() -> None:
     """'unrecorded' was written by the only gate that could not name a commit, and nothing ever set it."""
     code = "\n".join(
-        line for line in DYNAMIC_KEYS.read_text(encoding="utf-8").splitlines() if not line.strip().startswith("//")
+        line
+        for line in DYNAMIC_KEYS.read_text(encoding="utf-8").splitlines()
+        if not line.strip().startswith("//")
     )
     assert "?? 'unrecorded'" not in code, (
         "check-dynamic-keys.mjs can still WRITE the word 'unrecorded' as if it were a date. A record "
         "without a commit is a number without provenance, and a green row off it cannot be attributed. "
         "(The literal still appears in the read-side refusal, which must recognise the old records.)"
     )
-    assert "GATE_SHA ?? gitSha()" in code, (
-        "the write side must fall back to the commit git can name, not to a placeholder"
-    )
+    assert (
+        "GATE_SHA ?? gitSha()" in code
+    ), "the write side must fall back to the commit git can name, not to a placeholder"
 
 
 def test_dynamic_keys_refuses_an_undated_record() -> None:
     text = DYNAMIC_KEYS.read_text(encoding="utf-8")
-    assert "the record carries no measured_at" in text, (
-        "check-dynamic-keys.mjs does not refuse an undated record on the read side"
-    )
+    assert (
+        "the record carries no measured_at" in text
+    ), "check-dynamic-keys.mjs does not refuse an undated record on the read side"
     at = text.index("the record carries no measured_at")
     window = text[at : at + 900]
     assert "process.exit(2)" in window, "the refusal must stop the run, not annotate it"
@@ -69,9 +71,9 @@ def test_dynamic_keys_refuses_an_undated_record() -> None:
 
 def test_state_pages_refuses_an_undated_ratchet() -> None:
     text = STATE_PAGES.read_text(encoding="utf-8")
-    assert "carries no measured_at" in text, (
-        "check-state-pages.mjs accepts a ratchet with no measured_at and compares against it"
-    )
+    assert (
+        "carries no measured_at" in text
+    ), "check-state-pages.mjs accepts a ratchet with no measured_at and compares against it"
     at = text.index("carries no measured_at")
     window = text[at : at + 900]
     assert "process.exit(2)" in window, "the refusal must stop the run, not annotate it"
@@ -85,4 +87,6 @@ def test_the_gates_that_already_refused_still_do() -> None:
         for path, field in ALREADY_DATED
         if not pattern.search(path.read_text(encoding="utf-8"))
     ]
-    assert not missing, f"these gates no longer refuse a baseline with no {ALREADY_DATED[0][1]}: {missing}"
+    assert (
+        not missing
+    ), f"these gates no longer refuse a baseline with no {ALREADY_DATED[0][1]}: {missing}"

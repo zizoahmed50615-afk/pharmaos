@@ -598,6 +598,43 @@ async def approve(
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="The draft carries no lines.")
 
     if side == "capital":
+        # FOUR TERMS OR NO CAPITAL. The identity below sums APPROVED rows only, so a side with no
+        # approved row contributes zero and the arithmetic agrees with a balance sheet missing a
+        # term: measured 30 Dec 2026, capital was approved at 161,150.00 with customers and
+        # suppliers absent, and the same 161,150.00 is wrong the moment those sides hold a balance
+        # nobody has signed. The screen refuses to offer the figure until all four are signed, but a
+        # rule enforced only in a form is a habit, not a rule about money - the cutover import and
+        # any future screen calls this same service. So the refusal lives here, and it names the
+        # sides that are not signed rather than a difference, because there is none to name yet.
+        signed = set(
+            (
+                await session.execute(
+                    text(
+                        "SELECT DISTINCT side FROM opening_balances"
+                        " WHERE branch_id = :b AND status = 'approved' AND NOT is_deleted"
+                        "   AND side IN ('cash', 'stock', 'customer', 'supplier')"
+                    ).bindparams(b=row["branch_id"])
+                )
+            )
+            .scalars()
+            .all()
+        )
+        unsigned = [
+            term for term in ("cash", "stock", "customer", "supplier") if term not in signed
+        ]
+        if unsigned:
+            raise ApiError(
+                ErrorCode.VALIDATION_FAILED,
+                409,
+                message=(
+                    "This capital figure cannot be approved yet: capital is the sum of four signed "
+                    "figures, and these are not approved: "
+                    + ", ".join(unsigned)
+                    + ". Approve them, "
+                    "then approve capital."
+                ),
+            )
+
         # THE IDENTITY THAT MAKES THE THREE FIGURES ONE BALANCE SHEET (5.14). Capital is what the
         # owner has in the business: the cash in the safe plus the stock on the shelves plus what
         # customers owe, less what distributors are owed. Approving a capital figure that does not

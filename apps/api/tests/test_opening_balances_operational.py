@@ -36,7 +36,7 @@ from pharmaos_api.models import Branch, Medication, MedicationBatch, StockMoveme
 from pharmaos_api.services import opening_balance_service
 from pharmaos_api.services.opening_balance_service import OpeningLine
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_opening_balances import actor, branch
+from tests.test_opening_balances import _customer, _supplier, actor, branch
 
 # pytest resolves fixtures by name, so the tests below take `actor` and `branch` as parameters;
 # naming them here keeps the import from reading as an unused redefinition.
@@ -183,20 +183,58 @@ async def test_capital_must_equal_the_operational_balances(
     await _shelf_worth(db_session, branch, "4000.00")
     await _draft(db_session, branch, actor, "stock", "4000.00")
     await _approve(db_session, branch, actor, "stock")
+    # ALL FOUR TERMS, because capital is refused until every one of them is signed: cash 1500 +
+    # stock 4000 + customers 500 - suppliers 200 = 5800.
+    customer_id = await _customer(db_session)
+    supplier_id = await _supplier(db_session)
+    await _draft(db_session, branch, actor, "customer", "500.00", party_id=customer_id)
+    await _approve(db_session, branch, actor, "customer")
+    await _draft(db_session, branch, actor, "supplier", "200.00", party_id=supplier_id)
+    await _approve(db_session, branch, actor, "supplier")
 
-    # cash 1500 + stock 4000 = 5500, so 6000 is wrong by 500 and must be refused.
-    await _draft(db_session, branch, actor, "capital", "6000.00")
+    # 5800 is the identity, so 6300 is wrong by 500 and must be refused.
+    await _draft(db_session, branch, actor, "capital", "6300.00")
     with pytest.raises(ApiError) as refused:
         await _approve(db_session, branch, actor, "capital")
     message = str(refused.value)
-    assert "5500.00" in message and "6000.00" in message, message
+    assert "5800.00" in message and "6300.00" in message, message
     assert "500.00" in message, f"the refusal does not name the difference: {message}"
 
     # The corrected figure is accepted.
-    await _draft(db_session, branch, actor, "capital", "5500.00")
+    await _draft(db_session, branch, actor, "capital", "5800.00")
     approved = await _approve(db_session, branch, actor, "capital")
     assert approved["state"] == "approved", approved
-    assert approved["total_amount"] == "5500.00", approved
+    assert approved["total_amount"] == "5800.00", approved
+
+
+async def test_capital_is_refused_while_a_term_is_unsigned(
+    db_session: AsyncSession, branch: Branch, actor
+) -> None:
+    """AN ABSENT SIDE IS NOT A ZERO. The identity sums approved rows, so a side with no row
+    contributes nothing and the sum agrees with a balance sheet that is missing a term. Measured on
+    the real cluster on 30 Dec 2026: with cash and stock signed and the party sides absent, capital
+    was approved at 161,150.00 - the same figure that is wrong the moment a customer owes anything.
+    The refusal names the sides that are not signed, and it comes from the service because the
+    cutover import and every screen call the same door.
+    """
+    await _shelf_worth(db_session, branch, "4000.00")
+    await _draft(db_session, branch, actor, "cash", "1500.00")
+    await _approve(db_session, branch, actor, "cash")
+    await _draft(db_session, branch, actor, "stock", "4000.00")
+    await _approve(db_session, branch, actor, "stock")
+
+    await _draft(db_session, branch, actor, "capital", "5500.00")
+    with pytest.raises(ApiError) as refused:
+        await _approve(db_session, branch, actor, "capital")
+    message = str(refused.value)
+    assert "customer" in message and "supplier" in message, message
+    assert "cash" not in message.split("not approved:")[1], (
+        "the refusal names a side that IS approved: " f"{message}"
+    )
+    # The draft is still there to be corrected rather than silently dropped.
+    state = await opening_balance_service.get_state(db_session, branch_id=branch.id)
+    capital = next(s for s in state["sides"] if s["side"] == "capital")
+    assert capital["state"] == "draft", capital
 
 
 async def test_the_stock_side_reports_what_the_shelves_are_worth(

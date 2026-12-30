@@ -3286,6 +3286,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.capital_matches': 'المسجَّل يطابق مجموع الأربعة.',
     'opening.capital_breakdown_pending':
       'لا يُحسب رأس المال إلا من الأرقام المعتمدة؛ اعتمد الأطراف الأربعة أولًا.',
+    'opening.capital_waiting_on': 'في انتظار: {sides}',
+    'opening.capital_record_derived': 'تسجيل الرقم المحسوب واعتماده',
+    'opening.capital_recorded': 'سُجِّل الرقم المحسوب واعتُمد.',
+    'opening.capital_no_derived': 'لا يمكن تسجيل رأس المال قبل اعتماد الأربعة.',
+    'opening.capital_mismatch':
+      'الرقم المسجَّل لا يطابق مجموع الأربعة. الفرق مكتوب أعلاه، والتصحيح بعكس الرصيد وتسجيل رقم جديد.',
     'opening.summary_identity':
       'رأس المال هو مجموع النقد والمخزون وحساب العملاء، ناقصًا حساب الموردين.',
     'opening.short_none': 'غير مسجَّل',
@@ -3301,8 +3307,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'أرصدة العملاء والموردين تأتي من ملف الترحيل، سطرًا لكل طرف. تصحيحها بعكس الرصيد ثم استيراد ملف جديد.',
     'opening.entry_title': 'تسجيل رقم',
     'opening.entry_hint': 'يُسجَّل الرقم مسوّدة حتى تعتمده.',
-    'opening.entry_capital_hint':
-      'هذا هو الرقم المحسوب من الأربعة. عدّله فقط إذا كان أحد الأرقام لم يُعتمد بعد.',
+    'opening.entry_amount_unit': 'المبلغ ({code})',
+    'opening.entry_note_placeholder': 'اختياري',
     'opening.entry_amount': 'المبلغ',
     'opening.entry_submit': 'حفظ المسوّدة',
     'opening.entry_saved': 'حُفظت المسوّدة',
@@ -8450,6 +8456,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.capital_matches': 'The recorded figure matches the sum of the four.',
     'opening.capital_breakdown_pending':
       'Capital is counted only from approved figures; approve the four sides first.',
+    'opening.capital_waiting_on': 'Waiting on: {sides}',
+    'opening.capital_record_derived': 'Record the derived figure and approve it',
+    'opening.capital_recorded': 'The derived figure is recorded and approved.',
+    'opening.capital_no_derived': 'Capital cannot be recorded before the four sides are approved.',
+    'opening.capital_mismatch':
+      'The recorded figure does not match the sum of the four. The difference is above; the correction is a reversal and a new figure.',
     'opening.summary_identity':
       'Capital is the cash and the stock and what customers owe, less what suppliers are owed.',
     'opening.short_none': 'Not recorded',
@@ -8465,8 +8477,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'Customer and supplier balances come from the cutover file, one line per party. To correct one, reverse the balance and import a new file.',
     'opening.entry_title': 'Record a figure',
     'opening.entry_hint': 'The figure is saved as a draft until it is approved.',
-    'opening.entry_capital_hint':
-      'This is the figure the four sides add up to. Change it only if one of those figures is not approved yet.',
+    'opening.entry_amount_unit': 'Amount ({code})',
+    'opening.entry_note_placeholder': 'Optional',
     'opening.entry_amount': 'Amount',
     'opening.entry_submit': 'Save draft',
     'opening.entry_saved': 'Draft saved',

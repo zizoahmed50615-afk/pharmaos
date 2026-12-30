@@ -203,3 +203,52 @@ the value is `sale_out`.
 - frames at 1440 and 390 for the new state, and the judges' scores, are the release lane's to take:
   `check:target-size`, `check:overflow`, `check:below-fold` and `check:contrast-rendered` all need a
   rendered build, and this environment has none.
+
+## Round 4 - the two judges' union (30 Dec, judges 1-3: 7, 7.5, 7)
+
+Round 3 did not pass. Judge 3 found a money defect rather than a polish one and judge 2 found the
+same defect from the other direction, which is what settled it.
+
+**The defect: the page stated two rules for its central figure.** The summary footnote said capital
+is computed from approved figures only; the capital card computed 124,600.00, which includes the two
+drafts (customers 24,850.00 and suppliers 61,400.00). Approved-only would have been 161,150.00. The
+number being offered for approval followed one rule while the rule printed above it said another.
+
+The decision, taken by the owner and applied here: the printed rule wins. The card presents no
+approvable figure until all four sides are signed; until then it names the sides it is waiting for
+and says the figure appears when they are approved. The prefilled override field is gone - a derived
+total is not hand-edited - and so is the subtitle that told a person to edit the computed number
+"only while something is unapproved", which was the second half of the same contradiction. Showing
+161,150.00 instead was considered and rejected: it drops a 61,400.00 supplier liability out of
+capital, and an overstated capital figure is the kind that gets signed.
+
+When the four are signed the card shows the sum and offers one action, `record the derived figure
+and approve it`: two calls, no typing, and the service still refuses a capital draft that disagrees
+with the identity. A failed approval leaves the draft visible rather than hiding it.
+
+| #   | finding (judge)                                                                                                          | what the tree does now                                                                                                                                                               |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | capital copy tells two stories, and the card offers a figure built on drafts (2, 3)                                      | the rule above: no figure, no difference, no form, no approve until the four are signed; the drafts are named on the card                                                            |
+| 2   | the amount input reads `124600.00` while the band above reads `124,600.00` (3)                                           | the capital field is gone with the form; a draft's amount in the cash and stock fields now arrives formatted the way the page prints it, and separators are stripped again on submit |
+| 3   | the form title carries a colon, so it reads as a label and a value (3)                                                   | the heading is the side's name and `record a figure` is a muted line under it, not a `title: value` pair                                                                             |
+| 4   | the «الرقم» header sits 106px off the values it labels (3)                                                               | the header and the rows share one grid template; a grid cannot disagree with itself the way three flex children can                                                                  |
+| 5   | the save button is indented 13px from every other primary (3)                                                            | the form's bordered box is gone (it was the 12px padding plus 1px border); the form is separated by a rule and its button sits on the card's own inline edge                         |
+| 6   | at 390 the item name gets the narrowest column and breaks over three lines while the amount column holds 60px unused (3) | on a phone the row is two columns - name and amount at their natural widths - and the state chip moves under the name; the fixed 6rem/8rem columns return at `sm`                    |
+| 7   | the amount field has no currency at it; the unit is 2,300px above (3)                                                    | the field's label carries it: `المبلغ (ج.م)`                                                                                                                                         |
+| 8   | the self-approval warning is styled as a footnote (3)                                                                    | a marked block: warning surface, a 4px warning rule down its inline start, body size, medium weight                                                                                  |
+| 9   | `save draft` and `approve` are both filled primary with opposite meanings (3)                                            | the draft save is an outline button; approval keeps the primary weight                                                                                                               |
+| 10  | the same figure is presented three ways across sibling cards; the number should be the largest thing on its card (3)     | one `Amount` at hero size per card, fed by the same `openingSummaryFigure` the summary uses, whatever the state - a claim is the hero figure in warning ink with its label above it  |
+| 11  | at 390 the action comes before the text that explains it, at 1440 after (2)                                              | one action bar at the end of the card at every width: figure, explanation, record lines, then the actions                                                                            |
+| 12  | the capital card nests a second bordered card inside itself (2)                                                          | the comparison block is a rule and a grid, not a box                                                                                                                                 |
+| 13  | in the field row the amount is right-aligned and the date left-aligned (2)                                               | both align to the right: the amount at its field's inline start, the date with `text-end` inside its LTR island                                                                      |
+| 14  | the empty note field has no placeholder while its neighbours are filled (2)                                              | `اختياري`                                                                                                                                                                            |
+| 15  | two line-height rhythms on one page (2)                                                                                  | one body rhythm: `text-sm leading-6` on the intro and every card paragraph                                                                                                           |
+| 16  | the capital card is better composed at 390 than at 1440, so the desktop rail is a flex artifact (3)                      | the figure/action row that stretched a short number across 1,100px is gone; the figure has its own row and the actions their own bar                                                 |
+
+**Not done, and why:**
+
+- judge 2 could not verify focus, hover, error, confirmation or dark-theme states, and asked for
+  them to be shot. I cannot render, so nothing here is a frame; the release lane shoots. The
+  confirmation on «عكس الرصيد» is reachable in the harness by clicking the reverse control, and the
+  error and dark states are the sweep's own arms - they need a shooting pass, not a code change.
+- the warning chip's 4.48:1 text contrast is still a shared-token change (round 2, item 13).

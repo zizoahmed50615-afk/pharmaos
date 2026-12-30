@@ -81,8 +81,7 @@ export const privacyStates = {
       const notice = ${FACT('الإصدار 1')};
       const period = ${FACT('1826')};
       return { ok: isDocument && consent && live && notice && period,
-               href, isDocument, consent, live, notice, period,
-               DIAG: { search: location.search, body: (document.body.innerText || '').slice(0, 400) } };
+               href, isDocument, consent, live, notice, period };
     })()`,
   },
 };

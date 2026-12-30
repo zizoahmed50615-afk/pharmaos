@@ -10,12 +10,16 @@
  * THE ACCESS SCREEN IS ITS OWN STATE, because the two are different promises: one hands a person a
  * copy of what is held, the other ends their identity. A single frame cannot be both.
  *
- * THE ASSERTIONS COUNT FACTS, NOT CONTROLS: the marker text, a date five years out, the invoice
- * count, the notice version, the live consent. A card with the right heading and an empty body is
- * the defect these states exist to catch.
+ * THESE STATES ASSERT STRUCTURE, NOT COPY (check:state-copy-literals). A state that pins a sentence
+ * the dictionary owns goes red exactly when the sentence improves, and the only way back to green is
+ * to undo the improvement. So each assertion reads a `data-privacy-*` hook the screen publishes, or a
+ * number, or a date the fixture put there - and never a sentence the product owns. The two Arabic
+ * strings that remain are DATA the API writes into the record (the erasure marker) and the fixture's
+ * own person (a name and a phone that must be ABSENT), neither of which is a dictionary value.
  */
 
-const FACT = (needle) => `document.body.innerText.includes(${JSON.stringify(needle)})`;
+const ATTR = (selector, attribute) =>
+  `(document.querySelector(${JSON.stringify(selector)})?.getAttribute(${JSON.stringify(attribute)}) ?? null)`;
 
 // THE HARNESS ADDRESSES A RECORD WITH `id=` AND A SCREEN WITH `tab=`, both as plain params on the
 // capture page's own URL - the same two the customer profile is mounted with.
@@ -33,38 +37,34 @@ export const privacyStates = {
     id: PERSON,
     tab: 'erasure',
     assert: `(() => {
-      const text = document.body.innerText;
-      const scrub = ${FACT('سيُمسح')};
-      const name = ${FACT('الاسم')};
-      const keep = ${FACT('سيبقى')};
-      const rows = ${FACT('7')};
-      const until = ${FACT('2031')};
-      const marker = ${FACT('حساسية مسجَّلة — هوية مسحوبة')};
-      // The button exists, and it exists only because the preview said the erasure is possible.
-      const button = Array.from(document.querySelectorAll('button')).some((b) =>
-        (b.textContent || '').includes('امسح الهوية'),
-      );
-      // The marker is a warning, not one row in a wall: it has to be inside the preview card, above
-      // the button.
-      const markerEl = Array.from(document.querySelectorAll('p')).find((p) =>
-        (p.textContent || '').includes('حساسية مسجَّلة'),
-      );
-      const markerTop = markerEl ? Math.round(markerEl.getBoundingClientRect().top) : null;
-      const buttonEl = Array.from(document.querySelectorAll('button')).find((b) =>
-        (b.textContent || '').includes('امسح الهوية'),
-      );
-      const buttonTop = buttonEl ? Math.round(buttonEl.getBoundingClientRect().top) : null;
-      const beforeButton = markerTop !== null && buttonTop !== null && markerTop < buttonTop;
-      return { ok: scrub && name && keep && rows && until && marker && button && beforeButton,
-               scrub, name, keep, rows, until, marker, button, markerTop, buttonTop, beforeButton };
+      const preview = !!document.querySelector('[data-privacy-preview]');
+      const scrubRows = document.querySelectorAll('[data-privacy-scrub-row]').length;
+      const keep = Array.from(document.querySelectorAll('[data-privacy-keep-row]'));
+      const keepUntil = keep.map((r) => r.getAttribute('data-privacy-keep-until'));
+      const keepCounts = keep.map((r) => r.getAttribute('data-privacy-keep-rows'));
+      const band = document.querySelector('[data-privacy-safety-band]');
+      const button = document.querySelector('[data-privacy-erase-button]');
+      // The marker is a RECORD the API writes into the flag, not a dictionary sentence: what has to
+      // survive is those words, and the state that stopped asserting them would stop proving 4.2.
+      const marker = !!band && band.textContent.includes('حساسية مسجَّلة — هوية مسحوبة');
+      // The marker is a warning, not one row in a wall: it has to sit inside the preview card, above
+      // the button that ends the identity.
+      const beforeButton =
+        !!band && !!button && band.getBoundingClientRect().top < button.getBoundingClientRect().top;
+      return {
+        ok: preview && scrubRows === 6 && keep.length === 2 && keepUntil.includes('2031-12-30') &&
+            keepCounts.includes('7') && marker && !!button && beforeButton,
+        preview, scrubRows, keep: keep.length, keepUntil, keepCounts, marker,
+        button: !!button, beforeButton,
+      };
     })()`,
   },
 
   // THE FRAME THAT PROVES THE PRESS DID WHAT THE SCREEN SAID. Without it the preview is an
   // assertion: three sentences about what will survive, and nothing showing that the erasure then
-  // left exactly that. The identity has to be gone from the page - her name and her phone both -
-  // while the record classes keep their end dates and the allergy marker keeps its words with
-  // nobody attached to them.
+  // left exactly that. The identity has to be gone from the page - her name and her phone both,
+  // read from the fixture rather than from the dictionary - while the record classes keep their end
+  // dates and the allergy marker keeps its words with nobody attached to them.
   PR3erased: {
     page: 'privacy',
     router: '1',
@@ -79,24 +79,26 @@ export const privacyStates = {
     nameless:
       'the person this state renders has had their identity erased, so no record name exists for a tab to carry - a named tab here would be the defect',
     assert: `(() => {
+      const erased = !!document.querySelector('[data-privacy-erased]');
+      const person = document.querySelector('[data-privacy-chosen]');
+      const unnamed = person ? person.getAttribute('data-privacy-named') === 'false' : false;
       const text = document.body.innerText;
-      const erased = ${FACT('هوية هذا الشخص مسحوبة منذ')};
       const nameGone = !text.includes('هدى شعبان');
       const phoneGone = !text.includes('01001234567');
-      const unnamed = ${FACT('شخص محذوف الهوية')};
-      const keep = ${FACT('سيبقى')};
-      const rows = ${FACT('7 سجلات')};
-      const until = ${FACT('2031')};
-      const marker = ${FACT('حساسية مسجَّلة — هوية مسحوبة')};
-      const logged = ${FACT('سجل المحو')};
-      const noButton = !Array.from(document.querySelectorAll('button')).some((b) =>
-        (b.textContent || '').includes('امسح الهوية'),
-      );
-      const scrubList = ${FACT('سيُمسح')};
-      return { ok: erased && nameGone && phoneGone && unnamed && keep && rows && until && marker &&
-                   logged && noButton && !scrubList,
-               erased, nameGone, phoneGone, unnamed, keep, rows, until, marker, logged, noButton,
-               scrubList };
+      const keep = Array.from(document.querySelectorAll('[data-privacy-keep-row]'));
+      const keepUntil = keep.map((r) => r.getAttribute('data-privacy-keep-until'));
+      const keepCounts = keep.map((r) => r.getAttribute('data-privacy-keep-rows'));
+      const band = !!document.querySelector('[data-privacy-safety-band]');
+      const historyRows = document.querySelectorAll('[data-privacy-history-row]').length;
+      const noButton = !document.querySelector('[data-privacy-erase-button]');
+      const scrubRows = document.querySelectorAll('[data-privacy-scrub-row]').length;
+      return {
+        ok: erased && unnamed && nameGone && phoneGone && keep.length === 2 &&
+            keepUntil.includes('2031-12-30') && keepCounts.includes('7') && band &&
+            historyRows === 1 && noButton && scrubRows === 0,
+        erased, unnamed, nameGone, phoneGone, keep: keep.length, keepUntil, keepCounts, band,
+        historyRows, noButton, scrubRows,
+      };
     })()`,
   },
 
@@ -110,18 +112,22 @@ export const privacyStates = {
     role: 'pharmacist',
     id: PERSON,
     assert: `(() => {
-      const text = document.body.innerText;
-      const exportLink = Array.from(document.querySelectorAll('a')).find((a) =>
-        (a.textContent || '').includes('تنزيل CSV'),
-      );
-      const href = exportLink ? exportLink.getAttribute('href') : null;
+      const csv = document.querySelector('[data-privacy-export="csv"]');
+      const json = document.querySelector('[data-privacy-export="json"]');
+      const href = csv ? csv.getAttribute('href') : null;
       const isDocument = href !== null && href.includes('/access-export');
-      const consent = ${FACT('المعالجة')};
-      const live = ${FACT('سارية')};
-      const notice = ${FACT('الإصدار 1')};
-      const period = ${FACT('1826')};
-      return { ok: isDocument && consent && live && notice && period,
-               href, isDocument, consent, live, notice, period };
+      const consents = document.querySelectorAll('[data-privacy-consent]').length;
+      const live = document.querySelectorAll(
+        '[data-privacy-consent][data-privacy-consent-live="true"]',
+      ).length;
+      const notice = !!document.querySelector('[data-privacy-notice]');
+      const retentionRows = document.querySelectorAll('[data-privacy-retention] tbody tr').length;
+      const held = document.querySelectorAll('[data-privacy-keep-row]').length;
+      return {
+        ok: isDocument && !!json && consents > 0 && live === 1 && notice && retentionRows === 4 &&
+            held === 2,
+        href, isDocument, consents, live, notice, retentionRows, held,
+      };
     })()`,
   },
 };

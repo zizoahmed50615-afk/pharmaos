@@ -552,7 +552,9 @@ def read_workbook(path: str | Path, mapping: CutoverMap | None = None) -> Workbo
             if balance_sheet is not None:
                 break
         if balance_sheet is not None:
-            columns, rows = _records(workbook[balance_sheet], BALANCE_COLUMNS, sheet_name=SHEET_BALANCES)
+            columns, rows = _records(
+                workbook[balance_sheet], BALANCE_COLUMNS, sheet_name=SHEET_BALANCES
+            )
             _require_columns(SHEET_BALANCES, columns, BALANCE_REQUIRED_COLUMNS)
             result.sheet_rows[SHEET_BALANCES] = len(rows)
             _read_balances(rows, result)

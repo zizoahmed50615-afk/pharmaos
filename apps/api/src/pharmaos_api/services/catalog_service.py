@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.medication_names import medication_name_key
+from pharmaos_api.services.pilot_import import is_placeholder_barcode
 from pharmaos_api.models import (
     Medication,
     MedicationBarcode,
@@ -838,6 +839,24 @@ async def add_barcode(
     packaging_id: uuid.UUID | None,
     is_primary: bool,
 ) -> MedicationBarcode:
+    """Attach a barcode to a product - unless it identifies nothing.
+
+    THIS IS THE WRITE PATH, so the placeholder rule belongs here and not only in the importer.
+    `pilot_import.usable_barcode` turned 12345678 into absence on the import path while this
+    function stored whatever it was handed, so the same placeholder a pharmacist typed, or a
+    workbook carried through another path, became a real barcode a scan would match. One
+    definition (`is_placeholder_barcode`), asked here, means every path applies it.
+    """
+    if is_placeholder_barcode(barcode):
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "That barcode identifies nothing (12345678 and repeated digits are placeholders), "
+                "so it is not stored: a scan would match the wrong medicine."
+            ),
+            details={"barcode": barcode},
+        )
     taken = (
         await session.execute(
             select(MedicationBarcode.id).where(MedicationBarcode.barcode == barcode)

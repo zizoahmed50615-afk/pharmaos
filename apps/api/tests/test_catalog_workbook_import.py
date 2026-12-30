@@ -17,6 +17,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
+import pytest
 from openpyxl import Workbook
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,7 +28,9 @@ from pharmaos_api.catalog_workbook_import import (
     quarantine_reason,
     read_workbook,
 )
-from pharmaos_api.models import User
+from pharmaos_api.errors import ApiError
+from pharmaos_api.models import Medication, User
+from pharmaos_api.services import catalog_service
 
 SAMPLE_BANNER = "SAMPLE DATA - import fixture, not a real product"
 PLACEHOLDER_GTIN = "12345678"
@@ -244,15 +247,25 @@ async def test_the_import_quarantines_nulls_barcodes_and_keeps_demo_stock_apart(
     ).scalar_one()
     assert present == 0
 
-    # No barcode row carries the placeholder.
+    # No barcode row THIS IMPORT created carries the placeholder.
+    # SCOPED, and the scope is the point. The claim is "this import stored a placeholder as a
+    # barcode"; a count over the whole table cannot say that, because the gate runs many chunks
+    # against one database and 12345678 is a literal three fixtures use (workbook_fixtures.py:99,
+    # test_catalog_identity_pipeline.py:52, this file). At 8e0ea0e that unscoped count was 1 and
+    # the artifact could only report "assert 1 == 0" - a red that could not name its own subject,
+    # which is how it survived to chunk 52. The rows here are this import's own products: the
+    # nonce in `internal_code` is what makes them findable.
+    nonce = str(rows[0]["internal_code"]).split("-")[1]
     fake = (
         await db_session.execute(
-            text("SELECT COUNT(*) FROM medication_barcodes WHERE barcode = :g").bindparams(
-                g=PLACEHOLDER_GTIN
-            )
+            text(
+                "SELECT COUNT(*) FROM medication_barcodes b"
+                " JOIN medications m ON m.id = b.medication_id"
+                " WHERE b.barcode = :g AND m.trade_name LIKE :like"
+            ).bindparams(g=PLACEHOLDER_GTIN, like=f"%{nonce}%")
         )
     ).scalar_one()
-    assert fake == 0
+    assert fake == 0, f"this import stored the placeholder as a barcode ({fake} row(s))"
 
     # Demo quantities are not stock: no batch row was created for them.
     demo_batches = (
@@ -334,3 +347,64 @@ async def test_purging_demo_stock_leaves_the_catalog_alone(
     ).scalar_one()
     assert medications_after == medications_before, "purging demo stock touches no catalog row"
     assert Decimal("1")  # money stays decimal on this path too
+
+
+async def test_the_write_path_refuses_a_placeholder_and_still_takes_a_shelf_code(
+    db_session: AsyncSession, seeded_user: dict[str, str], tmp_path
+) -> None:  # type: ignore[no-untyped-def]
+    """The rule lives where barcodes are written, not only in the importer.
+
+    `pilot_import.usable_barcode` turned 12345678 into absence on the import path while
+    `catalog_service.add_barcode` stored whatever it was handed, so the same placeholder became a
+    scannable barcode through any other door. This asks the write path directly, and it also pins
+    the other half: a shelf code is not a GTIN and must still land, so the rule rejects
+    placeholders rather than everything that fails a length check.
+    """
+    path = tmp_path / "sample.xlsx"
+    rows = _sample_workbook(path)
+    actor = await _actor(db_session, seeded_user)
+    await import_workbook(db_session, actor=actor, path=path)
+    medication_id = (
+        await db_session.execute(
+            text("SELECT id FROM medications WHERE trade_name = :n").bindparams(
+                n=rows[0]["trade_name_en"]
+            )
+        )
+    ).scalar_one()
+    med = await db_session.get(Medication, medication_id)
+    assert med is not None
+
+    with pytest.raises(ApiError) as refused:
+        await catalog_service.add_barcode(
+            db_session,
+            actor=actor,
+            med=med,
+            barcode=PLACEHOLDER_GTIN,
+            barcode_type="EAN13",
+            packaging_id=None,
+            is_primary=False,
+        )
+    assert refused.value.http_status == 422
+    assert PLACEHOLDER_GTIN in str(refused.value.message)
+    # No rollback here: the refusal happens before the first write, so the session is clean and a
+    # rollback would expire `med` and turn the next read into a lazy load.
+    stored = (
+        await db_session.execute(
+            text(
+                "SELECT COUNT(*) FROM medication_barcodes WHERE barcode = :g AND medication_id = :m"
+            ).bindparams(g=PLACEHOLDER_GTIN, m=medication_id)
+        )
+    ).scalar_one()
+    assert stored == 0, "a placeholder was stored as a barcode"
+
+    shelf = await catalog_service.add_barcode(
+        db_session,
+        actor=actor,
+        med=med,
+        barcode="SHELF-A1",
+        barcode_type="internal",
+        packaging_id=None,
+        is_primary=False,
+    )
+    assert shelf.barcode == "SHELF-A1"
+    await db_session.rollback()

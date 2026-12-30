@@ -43,6 +43,7 @@ from pharmaos_api.models import (
     MedicationUnitAllocation,
     User,
 )
+from pharmaos_api.services.pilot_import import is_placeholder_barcode
 from pharmaos_api.services import (
     audit_service,
     catalog_identity_service,
@@ -716,7 +717,12 @@ async def _apply_gtin(
     fact: CatalogBatchFact,
 ) -> None:
     """Store a valid GTIN on the pack; a placeholder never reaches the catalog."""
-    if fact.value_json is None:
+    # A PLACEHOLDER IS ABSENCE, NOT A BARCODE, and the check digit cannot tell the difference:
+    # 12345678 is a plausible number that identifies nothing. The rule lives in
+    # `pilot_import.is_placeholder_barcode`, `catalog_service.add_barcode` refuses such a value,
+    # and this path stores it as the absence it is - otherwise the release path was the one door
+    # left open, and a staged row with a placeholder gtin became a scannable barcode.
+    if fact.value_json is None or is_placeholder_barcode(str(fact.value_json)):
         # Absence is recorded as absence: a provenance row with the placeholder
         # state, and no barcode, no GTIN.
         if pack_identity is not None:

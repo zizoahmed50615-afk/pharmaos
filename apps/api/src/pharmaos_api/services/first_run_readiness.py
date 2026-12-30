@@ -264,8 +264,19 @@ async def _identity_check(session: AsyncSession) -> dict[str, Any]:
     from pharmaos_api.models import Settings
     from pharmaos_api.validation_text import normalize_tax_registration_no
 
+    # ONLY THE BRANCHES THAT STILL EXIST. A branch that was created and then deleted keeps its
+    # settings row, and this check used to count that row while counting the branches it compares
+    # against by `Branch.is_deleted = false` - so a pharmacy that opened a second counter, never
+    # named it, and deleted it could never finish setup: the check demanded an identity for a branch
+    # the screen it offers does not list, and nothing could clear it.
     rows = (
-        (await session.execute(select(Settings).where(Settings.is_deleted.is_(False))))
+        (
+            await session.execute(
+                select(Settings)
+                .join(Branch, Branch.id == Settings.branch_id)
+                .where(Settings.is_deleted.is_(False), Branch.is_deleted.is_(False))
+            )
+        )
         .scalars()
         .all()
     )

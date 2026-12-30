@@ -214,12 +214,13 @@ def _prepare_console() -> bool:
     Windows gives a process the console's legacy code page, and Python encodes stdout/stderr with
     it; when a character does not fit, stderr substitutes backslash escapes. The result is that the
     one sentence telling a pharmacist to print their recovery key arrives as a run of backslash-u
-    escapes rather than as Arabic - a remedy that cannot be read. That is every Arabic string the CLI
-    emits, not one message, so the fix belongs here rather than in the message.
+    escapes rather than as Arabic - a remedy that cannot be read. That is every Arabic string the
+    CLI emits, not one message, so the fix belongs here rather than in the message.
 
-    Best effort by design: an old console may refuse the code page, a redirected stream may refuse
-    reconfiguration, and a device with neither must still run every command. The return value tells
-    the caller whether Arabic will survive, and only the recovery-kit copy falls back to English.
+    Best effort by design: an old console may refuse the code page, a redirected stream may
+    refuse reconfiguration, and a device with neither must still run every command. The return
+    value tells the caller whether Arabic will survive, and only the recovery-kit copy falls back
+    to English.
     """
     global _CONSOLE_UTF8
     ok = True

@@ -227,6 +227,46 @@ def _routes() -> typing.Iterator[tuple[str, typing.Any, ast.AsyncFunctionDef, as
                 yield path.stem, module, node, model_node
 
 
+def test_a_hand_written_envelope_is_read_as_an_envelope() -> None:
+    """The shape that reported inventory.trace_batch for keys its model declares.
+
+    `_declared_fields` descends through the envelope to the inner model, and `_envelope_argument`
+    knew only the `success_envelope(x)` CALL form - so a route that writes {"success": True,
+    "data": result} by hand was compared envelope-against-inner and both keys read as missing.
+    That is a false report on a route with nothing wrong with it, and the fix must not cost the
+    check the defect it exists for: a plain literal dict still yields its keys, so a service that
+    answers with a key its model does not declare is still caught.
+    """
+    module = types.ModuleType("stub")
+
+    def keys(body: str) -> set[str] | None:
+        source = ast.parse(textwrap.dedent(body))
+        handler = next(n for n in ast.walk(source) if isinstance(n, ast.AsyncFunctionDef))
+        ret = next(n for n in ast.walk(handler) if isinstance(n, ast.Return) and n.value)
+        return _keys_for_return(ret.value, module)
+
+    # the envelope over a model, hand-written: the answer is the variable, which cannot be followed
+    assert keys("""
+        async def h():
+            return {"success": True, "data": result}
+    """) is None
+    # the same envelope over a literal: the answer is the literal's keys
+    assert keys("""
+        async def h():
+            return {"success": True, "data": {"a": 1}}
+    """) == {"a"}
+    # the call form is unchanged
+    assert keys("""
+        async def h():
+            return success_envelope({"a": 1})
+    """) == {"a"}
+    # AND THE DEFECT IS STILL SEEN: no envelope, so the dict IS the answer
+    assert keys("""
+        async def h():
+            return {"a": 1, "b": 2}
+    """) == {"a", "b"}
+
+
 def test_every_response_model_declares_the_keys_its_service_returns() -> None:
     checked: list[str] = []
     unchecked: list[str] = []

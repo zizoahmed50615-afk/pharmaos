@@ -291,8 +291,21 @@ def test_the_record_is_a_commit_this_repository_knows() -> None:
     )
     if listed.returncode != 0:
         pytest.skip("the record ref is not fetched here; the row above names the fetch it needs")
-    names = [line.strip() for line in listed.stdout.splitlines() if line.strip()]
-    assert names, "the record ref holds no records at all: a gate that never recorded anything"
+    # VERDICT FILES ONLY. The directory also holds a README that explains it, which names no
+    # commit and is not a certificate; reading every name as a sha made that file a failure ("the
+    # record ref names README"). A verdict file is <sha>.txt, so the shape is the filter - and when
+    # nothing in the directory has it, the assertion lists what was there instead, so a mis-named
+    # record is visible rather than silently skipped.
+    names = [
+        line.strip()
+        for line in listed.stdout.splitlines()
+        if re.fullmatch(r"[0-9a-f]{40}\.txt", line.strip())
+    ]
+    assert names, (
+        "the record ref holds no verdict files at all: a gate that never recorded anything. "
+        "It holds: "
+        f"{sorted(line.strip() for line in listed.stdout.splitlines() if line.strip())}"
+    )
     for name in names:
         sha = name.split(".")[0]
         assert _git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"), (
@@ -370,9 +383,9 @@ def test_the_workflow_does_not_rerun_the_gate_on_a_record_only_commit() -> None:
     push_block = workflow.split("  push:", 1)[1].split("  pull_request:", 1)[0]
     assert "'apps/api/**'" in push_block, "the push trigger must still fire on API code"
     assert "'!apps/api/scripts/gate-api-last-green.txt'" in push_block
-    assert (
-        "'!apps/api/scripts/gate-api-last-verdict.txt'" in push_block
-    ), "a verdict-only commit would trigger a run that writes another verdict commit - the loop"
+    assert "'!apps/api/scripts/gate-api-last-verdict.txt'" in push_block, (
+        "a verdict-only commit would trigger a run that writes another verdict commit - the loop"
+    )
     code = "\n".join(line for line in push_block.splitlines() if not line.strip().startswith("#"))
     assert "paths-ignore" not in code, (
         "GitHub forbids paths and paths-ignore on one event, and paths-ignore would skip whole "

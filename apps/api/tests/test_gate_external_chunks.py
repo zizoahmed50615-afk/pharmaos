@@ -93,14 +93,25 @@ def test_a_record_for_a_chunk_the_plan_does_not_have_is_refused(tmp_path: Path) 
 
 
 def test_the_committed_evidence_file_is_complete() -> None:
-    """The file that ships with the gate has to pass the gate's own rule."""
+    """The file that ships with the gate has to pass the gate's own rule.
+
+    AN EMPTY FILE IS A RECORD WHEN IT SAYS WHY IT IS EMPTY. Its only entry was chunk 1, which could
+    not fit inside one call; the plan split that chunk into three node-id chunks and they run inside
+    the sweep now, so nothing is measured outside it and the honest file has no chunks in it. What
+    an empty file may not be is silent: the note has to say what was there and where it went.
+    """
     raw = json.loads(EVIDENCE.read_text(encoding="utf-8"))
-    assert raw["chunks"], "the committed evidence file names no chunk"
+    if not raw["chunks"]:
+        assert len(raw.get("note", "")) > 200, (
+            "the committed evidence file names no chunk and does not say why: an empty file "
+            "without a reason is indistinguishable from evidence somebody deleted"
+        )
+        return
     for record in raw["chunks"]:
         for field in ("tests", "passed", "seconds", "command", "database", "why"):
-            assert record.get(
-                field
-            ), f"the committed record for {record.get('files')} has no {field}"
+            assert record.get(field), (
+                f"the committed record for {record.get('files')} has no {field}"
+            )
         assert record["passed"] == record["tests"]
         # A command nobody can reproduce is the thing this whole day has been about not producing.
         assert "TEST_DATABASE_URL=" in record["command"]

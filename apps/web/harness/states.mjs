@@ -8,6 +8,7 @@ import { customerStates } from './states/customers.mjs';
 import { financeStates } from './states/finance.mjs';
 import { homeStates } from './states/home.mjs';
 import { inventoryStates } from './states/inventory.mjs';
+import { privacyStates } from './states/privacy.mjs';
 import { purchasesStates } from './states/purchases.mjs';
 import { miscStates } from './states/misc.mjs';
 import { notificationsStates } from './states/notifications.mjs';
@@ -36,6 +37,7 @@ export const STATES = {
   ...financeStates,
   ...homeStates,
   ...inventoryStates,
+  ...privacyStates,
   ...purchasesStates,
   ...miscStates,
   ...notificationsStates,

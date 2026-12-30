@@ -36,7 +36,7 @@ import {
   Spinner,
 } from '@pharmaos/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { QueryError } from '@/components/query-error';
 import { RequirePermission } from '@/components/require-permission';
@@ -122,6 +122,29 @@ function PrivacyScreens() {
   const [term, setTerm] = useState('');
   const [subject, setSubject] = useState<CustomerSummary | null>(null);
   const [tab, setTab] = useState<Tab>('access');
+
+  // A PERSON CAN BE LINKED INTO THIS SCREEN. `?person=<customer id>&person_name=<name>` preselects
+  // them, which is how the customer profile hands the pharmacist here and how the harness renders a
+  // state that is already about somebody. Read from the address rather than `useSearchParams`: this
+  // page is a client component with no Suspense boundary, and a search-param hook would have made
+  // the route's static render depend on one. A missing or blank id simply leaves the picker empty.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('person');
+    if (!id) return;
+    // `?tab=erasure` opens the second screen directly: a link from a request form or the harness
+    // state should land on the screen the person came for, not on the other one.
+    if (params.get('tab') === 'erasure') setTab('erasure');
+    setSubject({
+      id,
+      name: params.get('person_name') ?? '',
+      phone: null,
+      loyalty_points: 0,
+      is_active: true,
+      has_national_id: false,
+      has_insurance_number: false,
+    });
+  }, []);
 
   const search = useQuery({
     queryKey: ['privacy-customers', term],

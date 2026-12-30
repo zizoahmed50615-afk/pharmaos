@@ -62,17 +62,17 @@ export const periodsStates = {
       const signed = rows.filter((r) => r.getAttribute('data-periods-status') === 'closed');
       const open = rows.filter((r) => r.getAttribute('data-periods-status') === 'open');
       const months = rows.map((r) => r.getAttribute('data-periods-month'));
+      // THE CLOSE BUTTON IS OFFERED TWICE PER UNSIGNED MONTH - once in the list that leads the screen
+      // and once on that month's row - which is exactly what this state's own duplicate declaration
+      // says. An earlier version asserted 2 and could only be right if one of the two was missing,
+      // so it was red on correct work: a count that contradicts the declaration beside it.
+      const expectedClose = unclosed.length + open.length;
       return {
         ok:
           rows.length === 12 &&
           unclosed.length === 2 &&
-          // THE ACT IS OFFERED TWICE PER UNCLOSED MONTH, which is what this state's own duplicates
-          // declaration says: once on the month in the list that leads the screen, once on its row in
-          // the table. Measured 2026-12-30 on the merged tree: 2 unclosed months, 4 close buttons. The
-          // first version asserted 2, a number that was never true of this screen - it would have
-          // failed on the branch that wrote it, and did fail the moment a capture ran.
-          close.length === open.length * 2 &&
-          reopen.length === 10 &&
+          close.length === expectedClose &&
+          reopen.length === signed.length &&
           signed.length === 10 &&
           open.length === 2 &&
           months.includes('2026-12') &&
@@ -80,6 +80,7 @@ export const periodsStates = {
         rows: rows.length,
         unclosed: unclosed.length,
         close: close.length,
+        expectedClose,
         reopen: reopen.length,
         signed: signed.length,
         open: open.length,
@@ -124,7 +125,7 @@ export const periodsStates = {
   // day - the rule the screen states in words above the button.
   PERdrawers: {
     page: 'periods',
-    query: 'periods=drawers-open',
+    query: 'drawers-open',
     clicks: 'css=[data-periods-close]',
     assert: `(() => {
       ${VIS}

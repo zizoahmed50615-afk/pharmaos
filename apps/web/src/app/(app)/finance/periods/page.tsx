@@ -215,6 +215,11 @@ export default function PeriodsPage() {
               rows={periods}
               rowKey={(p) => p.period_start}
               caption={t('periods.months_title')}
+              rowAttributes={(p) => ({
+                'data-periods-row': '',
+                'data-periods-status': p.status,
+                'data-periods-month': monthLabel(p.period_start),
+              })}
               columns={[
                 {
                   key: 'month',
@@ -235,8 +240,6 @@ export default function PeriodsPage() {
                   key: 'expenses_total',
                   header: t('periods.expenses_total'),
                   cellClassName: 'tabular-nums',
-                  // The figure the close dialog has to repeat, marked where it is printed: a state
-                  // compares the dialog against THIS number, never against a number it typed itself.
                   cell: (p) => (
                     <span data-periods-total>{formatMoney(p.expenses_total, 'EGP')}</span>
                   ),

@@ -180,6 +180,14 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1 -SelfTestTg5
 
+      # THE FLOOR'S OWN SELF-TEST, BEFORE THE FLOOR IS TRUSTED. Assert-TgDecidedFloor is what stops
+      # "exit 2" from passing a job that decided nothing; a floor nobody has seen fail is a floor
+      # that might be reading a constant. Six planted counts, including zero decided and a missing
+      # summary line, must land where they are expected.
+      - name: Prove the decided-count floor can go red
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File installer\verify\Assert-TgDecidedFloor.ps1 -SelfTest
+
       - name: Run the till-gateway acceptance gate
         shell: pwsh
         timeout-minutes: 20
@@ -252,9 +260,20 @@ jobs:
           # check passed and nothing was left undecided", 1 is "a check failed", 2 is "nothing
           # failed, and these facts need a human or a real device" (Verify-Common's Write-Summary).
           # Treating 2 as a failure made this job permanently red for reasons that are not defects:
-          # TG.8 is a judgement call by design and prints RAW on every device, and on a fresh
-          # install TG.5b is undecided because the switch has never been opened. Measured on run
-          # 52651392250: every check that ran passed, TG.5a included, and the job failed anyway.
+          # on a fresh install TG.5b is undecided because the switch has never been opened, TG.6 has
+          # no Caddyfile to validate for the same reason, TG.9 and TG.11 need a person at the
+          # keyboard, and TG.10 needs a second machine on the LAN. Measured on run 52651392250:
+          # every check that ran passed, TG.5a included, and the job failed anyway.
+          #
+          # TG.8 IS NOT PART OF THAT LIST AND USED TO BE. This paragraph named it as "a judgement
+          # call by design that prints RAW on every device" - which was true of the old script and
+          # is the sentence a reader would use to decide whether to trust the green. Since 30 Dec it
+          # is a mechanical verdict (Verify-TillGateway.ps1, Get-Acl for Allow ACEs whose SID
+          # translates to Users, Authenticated Users or Everyone) and it passes on a tightened
+          # install: run 52661168124 printed "PASS  TG.8  gateway-secret-not-readable-by-users
+          # expected=no Users/Authenticated Users/Everyone ACE on caddy\ or Caddyfile.tills
+          # actual=none". Nothing below rests on TG.8 being undecided.
+          #
           # So 1 still fails the job, and 2 passes it with the undecided facts printed as warnings -
           # the boundary below is the whole point of this workflow, and it is now stated, not hidden.
           if ($code -eq 1) {
@@ -282,6 +301,18 @@ jobs:
             # $LASTEXITCODE into the step's exit code even when nothing threw. The verdict here is
             # "nothing failed", so the step says so in its exit code instead of leaving it to a
             # variable set two commands ago.
+            #
+            # BUT "NOTHING FAILED" IS NOT "SOMETHING WAS DECIDED", so the exit code is not the whole
+            # verdict: the decided count is read back and held to a floor before this step is
+            # allowed to end at 0. Without that, a run where every check came back RAW exits 2, and
+            # this step would have turned it into a green job - a job that asserts facts it never
+            # checked. The floor is 7, measured on run 52661168124 (7 of 12 decided, the other five
+            # named in Assert-TgDecidedFloor.ps1 as the ones a hosted runner cannot reach).
+            & installer\verify\Assert-TgDecidedFloor.ps1 -DecidedLine $decidedLine
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host ("::error title=TillGateway::decided-count floor {0} not met - see TG-DECIDED-FLOOR above" -f 7)
+              throw 'the gate decided fewer checks than this workflow can decide; exit 2 is not a pass for it'
+            }
             exit 0
           }
           elseif ($code -ne 0) {

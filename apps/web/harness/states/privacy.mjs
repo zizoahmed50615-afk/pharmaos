@@ -18,9 +18,6 @@
  * own person (a name and a phone that must be ABSENT), neither of which is a dictionary value.
  */
 
-const ATTR = (selector, attribute) =>
-  `(document.querySelector(${JSON.stringify(selector)})?.getAttribute(${JSON.stringify(attribute)}) ?? null)`;
-
 // THE HARNESS ADDRESSES A RECORD WITH `id=` AND A SCREEN WITH `tab=`, both as plain params on the
 // capture page's own URL - the same two the customer profile is mounted with.
 const PERSON = 'cus-harness-0007';

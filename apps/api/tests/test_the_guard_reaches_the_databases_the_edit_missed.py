@@ -82,11 +82,23 @@ def test_the_new_migration_guards_the_databases_the_edit_missed() -> None:
         assert f"trg_{table}_no_delete" in _guard_state(table)
 
 
-def test_the_guard_refuses_an_update_on_a_database_the_edit_missed() -> None:
-    """The guard is not only present, it fires - which is the fact the presence check alone misses."""
-    _run("DROP TRIGGER IF EXISTS trg_cash_movements_no_update ON cash_movements")
+def test_the_triggers_are_present_and_enabled_not_merely_created() -> None:
+    """A trigger can exist and be disabled; `tgenabled` is what says it will fire.
+
+    The FIRING itself is asserted by `test_the_six_money_tables_are_append_only.py`, which builds a
+    real movement and watches the UPDATE raise - on a database that now includes this migration.
+    Asserting it twice would be two tests of one fact; asserting presence without `tgenabled` would
+    be a test that a disabled trigger passes.
+    """
+    _run("DROP TRIGGER IF EXISTS trg_cash_movements_no_delete ON cash_movements")
     _run(MIGRATION.read_text(encoding="utf-8"))
 
-    with pytest.raises(psycopg2.errors.RaiseException) as refused:
-        _run("UPDATE cash_movements SET amount = amount + 1 WHERE id IS NOT NULL")
-    assert "append-only" in str(refused.value)
+    with psycopg2.connect(_dsn()) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT tgname, tgenabled FROM pg_trigger"
+            " WHERE tgrelid = (%s)::regclass AND NOT tgisinternal",
+            ("cash_movements",),
+        )
+        state = dict(cur.fetchall())
+    assert state.get("trg_cash_movements_no_delete") == "O", state
+    assert state.get("trg_cash_movements_no_update") == "O", state

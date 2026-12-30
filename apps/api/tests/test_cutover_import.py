@@ -18,13 +18,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from sqlalchemy import text
 
 from pharmaos_api.medication_names import medication_name_key
 from pharmaos_api.models import User
 from pharmaos_api.services import catalog_import_jobs, cutover_import, sales_service
-from pharmaos_api.services.cutover_format import CutoverFormatError, read_workbook
+from pharmaos_api.services.cutover_format import (
+    SHEET_BALANCES,
+    CutoverFormatError,
+    read_workbook,
+)
 
 SAMPLE_TOOL = Path(__file__).resolve().parents[1] / "tools" / "make_cutover_sample.py"
 SWITCH = dt.date(2026, 12, 16)
@@ -248,6 +252,46 @@ def test_column_names_are_matched_through_their_spacing(tmp_path: Path) -> None:
     workbook = read_workbook(path)
     assert workbook.items[0].trade_name == "Aspirin 20 tab"
     assert workbook.items[0].qty_packs == Decimal("2")
+
+
+# ---------------------------------------------------------------------------
+# The rejection path, which the happy path cannot stand in for.
+# ---------------------------------------------------------------------------
+
+
+def test_a_rejected_balance_carries_the_value_the_person_typed(tmp_path: Path) -> None:
+    """THE FILE A PHARMACIST MEETS FIRST, when their handover workbook has a typo in it.
+
+    Every other test of this format feeds valid balances, so the happy path was covered three
+    ways and the REJECT path by nothing. It crashed: `RejectedRow` is a frozen dataclass with no
+    `raw` field, and `_read_balances` passed one, so a workbook with a single unreadable side
+    raised TypeError out of `read_workbook` - a stack trace where the person needed the sheet, the
+    line and the value they typed. Measured 30 Dec 2026 on 8bd0f30c; mypy was the only instrument
+    that saw the two lines.
+
+    What is asserted is what the person needs: the refusal names the sheet and the row Excel
+    shows, it says which side was not understood, and it carries the cell's own text so the file
+    can be fixed without opening the workbook again.
+    """
+    # The sample is the real generator's file, so the Items sheet and every required column are
+    # whatever the tool produces; the balances sheet is added to it with one side nobody can read.
+    path = _sample_module().build(tmp_path / "pharmacy-export.xlsx", run="balances-typo")
+    workbook_file = load_workbook(path)
+    sheet = workbook_file.create_sheet(SHEET_BALANCES)
+    sheet.append(["Side", "Amount"])
+    sheet.append(["cashh", "1000.00"])
+    workbook_file.save(path)
+
+    workbook = read_workbook(path)
+
+    balances = [row for row in workbook.rejected if row.sheet == SHEET_BALANCES]
+    assert len(balances) == 1, [row.as_dict() for row in workbook.rejected]
+    row = balances[0]
+    assert row.sheet == SHEET_BALANCES
+    assert row.row == 2, "row 1 is the header, so the first data row is spreadsheet row 2"
+    assert "cashh" in row.reason, row.reason
+    assert row.raw == {"Side": "cashh"}, "the report shows what the cell actually held"
+    assert row.as_dict()["raw"] == {"Side": "cashh"}, "and the report a screen reads carries it too"
 
 
 # ---------------------------------------------------------------------------

@@ -3340,9 +3340,12 @@ function BatchTracePanel({
       onClose={onClose}
       title={
         <>
-          {t('inventory.trace_title')} —{' '}
+          {t('inventory.trace_title')}{' '}
+          {/* THE SEPARATOR TRAVELS WITH THE VALUE, the way a unit travels with its money. With only the
+              number wrapped, the dash stayed behind at the end of the previous line at 390 and read as a
+              broken dash; the pair now moves as one. */}
           <span className="whitespace-nowrap">
-            <Ltr>{lotNumber}</Ltr>
+            — <Ltr>{lotNumber}</Ltr>
           </span>
         </>
       }

@@ -513,16 +513,19 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
           {retention.isError ? <QueryError error={retention.error} onRetry={() => void retention.refetch()} /> : null}
           {retention.data ? (
             /* THE HEADINGS BELONG TO THE DataTable, which owns their weight, the sticky band and the
-               border. Three hand-written <th> were three places a token change could not reach. */
+               border. Three hand-written <th> were three places a token change could not reach. It
+               sits above the element rather than inside the opening tag: check-table-shape reads
+               the columns prop within 400 characters of the tag, and a comment between the two is
+               longer than that window. Nothing else about this element changed.
+               NO CAPTION, BECAUSE THE CARD ALREADY SAYS IT: the sr-only caption repeated the card
+               heading word for word, so a screen reader heard «مدد الاحتفاظ» twice - and the
+               harness duplicate guard refused the state, which means it could not be packed. The
+               heading is a real heading in the document and is announced once; a table that also
+               wants its own name should get it by reference, not by a second copy of the words. */
             <DataTable
               stickyHeader={false}
               rows={retention.data.rules}
               rowKey={(rule) => rule.code}
-              /* NO CAPTION, BECAUSE THE CARD ALREADY SAYS IT. The sr-only caption repeated the card
-                 heading word for word, so a screen reader heard «مدد الاحتفاظ» twice - and the
-                 harness duplicate guard refused the state, which means it could not be packed. The
-                 heading is a real heading in the document and is announced once; a table that also
-                 wants its own name should get it by reference, not by a second copy of the words. */
               columns={[
                 {
                   key: 'class',

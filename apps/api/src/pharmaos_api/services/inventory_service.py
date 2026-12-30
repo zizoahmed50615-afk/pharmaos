@@ -4082,3 +4082,119 @@ async def trace_batch_forward(
             "walk_in": len(invoices) - with_customer,
         },
     }
+
+
+# A RECALL NAMES A LOT, NOT AN ID. Two deliveries of the same lot can be two batches - same number on the
+# box, possibly different expiry - so the person holding the notice cannot be asked for a batch id. This
+# resolves every batch in the branch carrying that number and returns the union of their invoices.
+#
+# THE SAME INVOICE CAN CARRY TWO BATCHES WITH THE SAME NUMBER (a split line), so it appears ONCE with its
+# quantities summed. A recall answer that says "17 receipts" when it means 17 lines is the kind of number
+# that gets repeated on a phone call, so the totals count invoices.
+async def trace_lot_forward(
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID,
+    batch_number: str,
+    limit: int = 500,
+) -> dict[str, object] | None:
+    """Every invoice that carried any batch in this branch with this lot number."""
+    number = (batch_number or "").strip()
+    if not number:
+        return None
+    batches = (
+        await session.execute(
+            select(
+                MedicationBatch.id,
+                MedicationBatch.batch_number,
+                MedicationBatch.expiry_date,
+                MedicationBatch.status,
+                MedicationBatch.quantity,
+                Medication.trade_name_ar,
+                Medication.trade_name,
+            )
+            .join(Medication, Medication.id == MedicationBatch.medication_id)
+            .where(
+                MedicationBatch.branch_id == branch_id,
+                MedicationBatch.batch_number == number,
+                MedicationBatch.is_deleted.is_(False),
+            )
+            .order_by(MedicationBatch.expiry_date.asc().nulls_last(), MedicationBatch.id)
+        )
+    ).all()
+    if not batches:
+        # NONE RATHER THAN AN EMPTY ANSWER. "No batches with this number" and "the batches sold nothing"
+        # are different sentences, and the first one means the person mistyped the notice.
+        return None
+
+    batch_ids = [b.id for b in batches]
+    rows = (
+        await session.execute(
+            select(
+                Invoice.id,
+                Invoice.invoice_number,
+                Invoice.business_day,
+                Invoice.created_at,
+                Invoice.status,
+                Invoice.customer_id,
+                DataSubject.full_name,
+                func.sum(InvoiceItem.quantity).label("quantity"),
+                func.sum(InvoiceItem.qty_smallest).label("qty_smallest"),
+            )
+            .join(InvoiceItem, InvoiceItem.invoice_id == Invoice.id)
+            .outerjoin(Customer, Customer.id == Invoice.customer_id)
+            .outerjoin(DataSubject, DataSubject.id == Customer.subject_id)
+            .where(
+                InvoiceItem.batch_id.in_(batch_ids),
+                Invoice.branch_id == branch_id,
+                Invoice.is_deleted.is_(False),
+            )
+            .group_by(
+                Invoice.id,
+                Invoice.invoice_number,
+                Invoice.business_day,
+                Invoice.created_at,
+                Invoice.status,
+                Invoice.customer_id,
+                DataSubject.full_name,
+            )
+            .order_by(Invoice.created_at.desc(), Invoice.id.desc())
+            .limit(min(max(limit, 1), 2000))
+        )
+    ).all()
+
+    invoices = [
+        {
+            "invoice_number": r.invoice_number,
+            "business_day": r.business_day,
+            "sold_at": r.created_at,
+            "status": r.status,
+            "quantity": r.quantity,
+            "qty_smallest": r.qty_smallest,
+            "customer_name": r.full_name,
+        }
+        for r in rows
+    ]
+    with_customer = sum(1 for i in invoices if i["customer_name"])
+    return {
+        "lot": number,
+        "batches": [
+            {
+                "id": str(b.id),
+                "batch_number": b.batch_number,
+                "expiry_date": b.expiry_date,
+                "status": b.status,
+                "on_hand": b.quantity,
+                "medication_name": b.trade_name_ar or b.trade_name,
+            }
+            for b in batches
+        ],
+        "invoices": invoices,
+        "totals": {
+            "batches": len(batches),
+            # INVOICES, NOT LINES. One receipt that carried two batches of this lot is one receipt.
+            "invoices": len(invoices),
+            "with_customer": with_customer,
+            "walk_in": len(invoices) - with_customer,
+        },
+    }

@@ -1252,6 +1252,40 @@ async def expiry_alerts(
     return success_envelope(hide_cost_fields(data, can_fin=await can_see_financial(session, actor)))
 
 
+class LotTraceOut(BaseModel):
+    """A recall names a lot, so this shape lists the batches that carried the number as well as the
+    invoices - a reader has to be able to see that one lot arrived in more than one delivery."""
+
+    success: Literal[True]
+    data: dict[str, object]
+
+
+@router.get("/inventory/lots/trace", response_model=LotTraceOut)
+async def trace_lot(
+    batch_number: str = Query(min_length=1, max_length=64),
+    branch_id: uuid.UUID = Query(),
+    limit: int = Query(default=500, ge=1, le=2000),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = _view,
+) -> dict[str, object]:
+    """Where the sold units of a LOT went, across every batch in the branch carrying that number.
+
+    The second shape, and the one a recall notice can actually be typed into: the notice names a lot, and
+    a lot can arrive in two deliveries with two expiries. The union is counted in invoices, not lines.
+    """
+    del actor
+    result = await svc.trace_lot_forward(
+        session, branch_id=branch_id, batch_number=batch_number, limit=limit
+    )
+    if result is None:
+        raise ApiError(
+            ErrorCode.NOT_FOUND,
+            "no batch in this branch carries that lot number",
+        )
+    return {"success": True, "data": result}
+
+
 @router.get("/inventory/batches/{batch_id}/trace", response_model=BatchTraceOut)
 async def trace_batch(
     batch_id: uuid.UUID,

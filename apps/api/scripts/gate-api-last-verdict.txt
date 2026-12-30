@@ -1,15 +1,15 @@
-17c35d986348c5177018de158b99110c1906a781
+9b3b3dc1635486c879cc0163f4489a10805da2b6
 verdict: red
-red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail), 102 (FAILED tests/test_gate_last_green.py::test_the_record_is_a_commit_this_repository_knows)
+red: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail)
 skipped: 15
 
-# Written 2026-12-30T14:58:42.107241+00:00 by the run that completed the sweep on this commit: 230 green, 2 red, 232 of 232 chunks with a result.
+# Written 2026-12-30T15:51:14.279045+00:00 by the run that completed the sweep on this commit: 231 green, 1 red, 232 of 232 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
-# The chunks that were red in that run: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail), 102 (FAILED tests/test_gate_last_green.py::test_the_record_is_a_commit_this_repository_knows).
+# The chunks that were red in that run: 24 (FAILED tests/test_a_reversal_is_dated_in_the_open_period.py::test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail).
 # 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
 # The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 71, 75, 204, 213 - a chunk that skipped is a chunk that measured less than its count says
 # The tests that did not run, named by the gate itself:

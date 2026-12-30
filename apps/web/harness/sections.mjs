@@ -24,7 +24,7 @@ export const PAGE_SECTIONS = {
   shell: ['login', 'home', 'about', 'alerts', 'notifications', 'settings', 'setup', 'design', 'designStage', 'designGrid'],
   sell: ['pos', 'cashier', 'tills', 'exchange', 'returns', 'card'],
   stock: ['catalog', 'inventory', 'shortages', 'prescriptions', 'stocktake'],
-  money: ['reports', 'finance', 'purchases', 'receivables', 'customers', 'customers-detail', 'staff-detail'],
+  money: ['reports', 'finance', 'periods', 'purchases', 'receivables', 'customers', 'customers-detail', 'staff-detail'],
   admin: ['users', 'roles', 'audit', 'compliance', 'health', 'license'],
 };
 

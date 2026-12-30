@@ -191,7 +191,11 @@ export default function PeriodsPage() {
                         {t('periods.expenses_held')}: {p.expenses_count}
                       </div>
                     </div>
-                    <Button variant="outline" onClick={() => setClosing(p)}>
+                    <Button
+                      variant="outline"
+                      data-periods-close
+                      onClick={() => setClosing(p)}
+                    >
                       {t('periods.close_month')}
                     </Button>
                   </li>
@@ -238,6 +242,7 @@ export default function PeriodsPage() {
                     p.status === 'closed' ? (
                       <Button
                         variant="ghost"
+                        data-periods-reopen
                         onClick={() => {
                           setReopening(p);
                           setReason('');
@@ -246,7 +251,11 @@ export default function PeriodsPage() {
                         {t('periods.reopen')}
                       </Button>
                     ) : (
-                      <Button variant="ghost" onClick={() => setClosing(p)}>
+                      <Button
+                        variant="ghost"
+                        data-periods-close
+                        onClick={() => setClosing(p)}
+                      >
                         {t('periods.close_month')}
                       </Button>
                     ),
@@ -308,11 +317,15 @@ export default function PeriodsPage() {
                 </ul>
               </div>
             ) : null}
-            <div className="flex justify-end gap-2">
+            {/* THE ACTION BAR IS DECLARED, NOT GUESSED (harness/check-dialog-reach.mjs): the
+                footer carries data-dialog-actions so the reach check measures these two buttons and
+                not a field-level control that a person scrolls to as part of the form. */}
+            <div className="flex justify-end gap-2" data-dialog-actions>
               <Button variant="ghost" onClick={() => setClosing(null)}>
                 {t('common.cancel')}
               </Button>
               <Button
+                data-periods-sign
                 onClick={() => closeMutation.mutate()}
                 disabled={drawersOpen || closeMutation.isPending}
               >
@@ -341,11 +354,12 @@ export default function PeriodsPage() {
             />
             <p className="mt-1 text-xs text-ink-muted">{t('periods.reason_hint')}</p>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2" data-dialog-actions>
             <Button variant="ghost" onClick={() => setReopening(null)}>
               {t('common.cancel')}
             </Button>
             <Button
+              data-periods-reopen-confirm
               onClick={() => reopenMutation.mutate()}
               disabled={reason.trim().length < 5 || reopenMutation.isPending}
             >

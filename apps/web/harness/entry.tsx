@@ -66,6 +66,7 @@ import Prescriptions from '@/app/(app)/prescriptions/page';
 import { PrescriptionPrintSheet } from '@/components/prescription-print-sheet';
 import Compliance from '@/app/(app)/compliance/page';
 import FinancePage from '@/app/(app)/finance/page';
+import PeriodsPage from '@/app/(app)/finance/periods/page';
 import TillsPage from '@/app/(app)/tills/page';
 import ReceivablesPage from '@/app/(app)/receivables/page';
 import SetupPage from '@/app/(app)/setup/page';
@@ -2686,6 +2687,40 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // twenty lines and the sheet was clicked on m4, which had no answer, so the panel sat pending and
   // rendered 560px of white that a seat read as "names four alternatives, lists none". A fallback
   // built from the clicked id answers every line in the cart, which is what a real catalogue does.
+  // THE CLOSE DIALOG'S OWN READ (plan ٥.٣). `/finance/periods/<year>/<month>/reading` carries the
+  // month in the PATH, so it cannot be a fixture key - and a page whose one read answers the default
+  // `{data:null}` renders a dialog that says nothing about the month it is about to sign. It answers
+  // from the same list the screen prints, which is the property the dialog rests on: the figure the
+  // person signs is the figure the row showed.
+  //   ?periods=drawers-open  is the REFUSAL state: the sign button is disabled while a drawer in
+  // that month is still open, and a frame of that refusal is the only way to see the rule.
+  const readingMatch = /^\/api\/v1\/finance\/periods\/(\d{4})\/(\d{1,2})\/reading$/.exec(path);
+  if (readingMatch) {
+    const list = (
+      fixtures['/api/v1/finance/periods'] as {
+        data: { periods: Record<string, unknown>[] };
+      }
+    ).data;
+    const wanted = `${readingMatch[1]}-${String(Number(readingMatch[2])).padStart(2, '0')}-01`;
+    const row = list.periods.find((m) => m.period_start === wanted) ?? list.periods[0];
+    const data = {
+      period_start: row?.period_start ?? wanted,
+      period_end: row?.period_end ?? wanted,
+      status: row?.status ?? 'open',
+      expenses_total: row?.expenses_total ?? '0.00',
+      expenses_count: row?.expenses_count ?? 0,
+      open_drawers:
+        params.get('periods') === 'drawers-open'
+          ? [{ session_id: 's1', business_day: '2026-12-29' }]
+          : [],
+    };
+    (window as unknown as { __requests: unknown[] }).__requests ??= [];
+    (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 200 });
+    return new Response(JSON.stringify({ success: true, data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const altMatch = /^\/api\/v1\/catalog\/medications\/([^/]+)\/alternatives$/.exec(path);
   if (altMatch && !fixtures[path]) {
     const id = altMatch[1];
@@ -3530,6 +3565,12 @@ const PAGES: Record<string, () => React.ReactElement> = {
   exchange: () => <ExchangePanel branchId="b1" currency="EGP" />,
   // Wave 1 coverage: money routes that had no frame. Finance first.
   finance: () => <FinancePage />,
+  // THE PERIOD SCREEN (plan ٥.٣), which was declared unreachable and therefore had never been
+  // looked at. A month close is a signature on a figure, and the two dialogs that take it - the
+  // close, which re-reads the month before signing it, and the reopen, which demands a reason and
+  // records a name - are decisions about money. A screen whose dialogs nothing can open is a screen
+  // whose decisions have never been measured.
+  periods: () => <PeriodsPage />,
   tills: () => <TillsPage />,
   receivables: () => <ReceivablesPage />,
   // THREE SCREENS THAT HAD NO PAGE, so no render gate could see them: the pages holding most of the raw

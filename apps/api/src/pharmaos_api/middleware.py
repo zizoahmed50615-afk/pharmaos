@@ -40,6 +40,14 @@ _SECURITY_HEADERS = {
 
 _MAX_LICENSE_BYTES = 64 * 1024  # 64 KiB (P4 §6)
 
+# The only paths the maintenance gate lets through. These are not a convenience list: they are the
+# exact endpoint the restore's own refusal probes when a second process asks "is the API serving?"
+# (backup_service.API_HEALTH_PATH, read by _api_is_serving). The two arms of the fix therefore ask
+# the same question in the same words - the CLI asks this endpoint whether a server is up, and the
+# server keeps this endpoint answering while it holds the device. A test asserts the path here and
+# the path there are the same string, so the property cannot drift into coincidence.
+_MAINTENANCE_EXEMPT_PATHS = frozenset({"/api/v1/health", "/api/v1/health/ready"})
+
 
 class MaintenanceGateMiddleware(BaseHTTPMiddleware):
     """Fail closed while an in-process backup/restore owns the device."""
@@ -47,10 +55,7 @@ class MaintenanceGateMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if is_active() and request.url.path.rstrip("/") not in (
-            "/api/v1/health",
-            "/api/v1/health/ready",
-        ):
+        if is_active() and request.url.path.rstrip("/") not in _MAINTENANCE_EXEMPT_PATHS:
             return JSONResponse(
                 status_code=503,
                 content=error_envelope(

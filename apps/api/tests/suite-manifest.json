@@ -54,6 +54,7 @@
     "test_a_closed_day_takes_no_expense.py",
     "test_a_closed_period_takes_no_expense.py",
     "test_a_purchase_return_cannot_be_posted_across_branches.py",
+    "test_a_reversal_is_dated_in_the_open_period.py",
     "test_activation_backoff.py",
     "test_admin_totp.py",
     "test_adversary_clock.py",
@@ -1222,7 +1223,8 @@
       "test_gate_records_are_dated.py"
     ],
     [
-      "test_a_closed_period_takes_no_expense.py"
+      "test_a_closed_period_takes_no_expense.py",
+      "test_a_reversal_is_dated_in_the_open_period.py"
     ],
     [
       "test_period_screen.py"

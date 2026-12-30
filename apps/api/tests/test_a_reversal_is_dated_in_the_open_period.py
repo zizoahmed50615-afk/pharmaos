@@ -245,8 +245,11 @@ async def test_a_cash_reversal_of_a_closed_month_needs_a_drawer_that_is_open_now
         amount=Decimal("40.00"),
         expense_date=closed_day,
         payment_method="cash",
-        cash_session_id=old_drawer.id,
     )
+    # THE DRAWER LINK IS NOT A PARAMETER. create_expense derives it: a cash expense links the
+    # ACTOR's open session (expense_service.py, the C5 block), so passing cash_session_id was a
+    # TypeError, not a behaviour - the original still lands in old_drawer because that is the drawer
+    # open to this actor at this moment.
     await db_session.commit()
 
     await cashier_service.close_session(
@@ -292,9 +295,16 @@ async def test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail
     await _card_expense(db_session, owner=owner, branch=branch, category=category, day=today)
     await db_session.commit()
 
+    # THE FIGURE IS READ BY SOMEBODY WHO MAY READ IT. The reading route asks for finance.expenses,
+    # and a cashier does not hold it - that is the same permission this test proves cannot SIGN the
+    # month. Asking the cashier for the total made the setup fail with 403 before the close was ever
+    # reached, which reported as a product failure at the wrong line.
+    manager = await _seed_user(db_session, "branch_manager", branch.id)
+    manager_csrf = await _login(client, manager)
+    reading = await _screen_total(client, manager_csrf, branch, today)
+
     cashier = await _seed_user(db_session, "cashier", branch.id)
     cashier_csrf = await _login(client, cashier)
-    reading = await _screen_total(client, cashier_csrf, branch, today)
     refused = await client.post(
         "/api/v1/finance/periods/close",
         headers={"X-CSRF-Token": cashier_csrf},
@@ -307,8 +317,6 @@ async def test_a_cashier_cannot_sign_a_month_and_the_close_is_in_the_audit_trail
     )
     assert refused.status_code == 403, refused.text
 
-    manager = await _seed_user(db_session, "branch_manager", branch.id)
-    manager_csrf = await _login(client, manager)
     signed = await client.post(
         "/api/v1/finance/periods/close",
         headers={"X-CSRF-Token": manager_csrf},

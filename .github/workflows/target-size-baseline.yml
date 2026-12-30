@@ -94,6 +94,10 @@ jobs:
           widths="${{ inputs.widths || '390,768,1024,1440' }}"
           pointers="${{ inputs.pointers || 'default,coarse' }}"
           echo "sweeping widths=${widths} pointers=${pointers}"
+          # THE FRAMES THIS SWEEP TAKES ARE THE EVIDENCE THE BASELINE IS A MEASUREMENT. They were written
+          # to the default /downloads/runs/gate-shots and lost with the runner; the baseline came back as a
+          # number with no pictures behind it, which is the same defect as a certificate with no sweep.
+          export HARNESS_SHOT_DIR="${RUNNER_TEMP:-/tmp}/gate-shots"
           node harness/check-target-size.mjs \
             --widths "$widths" \
             --pointers "$pointers" \
@@ -125,6 +129,12 @@ jobs:
           cp apps/web/harness/target-size.baseline.json "target-size.baseline-${sha}.json"
           echo "the baseline names $(python3 -c "import json;print(json.load(open('target-size.baseline.json'))['measured_at_commit'])")" \
             | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-size-frames-${{ github.sha }}
+          path: ${{ runner.temp }}/gate-shots
+          if-no-files-found: warn
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
           name: target-size-baseline

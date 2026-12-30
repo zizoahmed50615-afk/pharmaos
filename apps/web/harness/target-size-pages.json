@@ -1,5 +1,5 @@
 {
-  "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean. /login was listed as unreachable and measured by nothing after the harness learned to render it without the shell, so the verdict printed a NOT COVERED line for a screen it was sweeping; it is mapped now. It is still rendered shell-free, because it has no shell: no rail, no tabs, one form.",
+  "note": "EVERY ROUTE IN src/app, AND WHAT THE HARNESS CAN RENDER FOR IT. check:target-size refuses to run when a route is missing from this file, because a page the gate cannot see must say so rather than pass. A route mapped to a harness page is measured; a route mapped to {unreachable} is printed as NOT COVERED with its reason and is never counted as clean. /login was listed as unreachable and measured by nothing after the harness learned to render it without the shell, so the verdict printed a NOT COVERED line for a screen it was sweeping; it is mapped now. It is still rendered shell-free, because it has no shell: no rail, no tabs, one form. TWO ENTRIES WERE FALSE AND WERE MEASURING NOTHING: /inventory/opening and /devices both said \"no harness page.\" while entry.tsx had carried an opening page and a devices page for hours, so two shipped screens were printed as NOT COVERED by every rendered gate that reads this file. check:page-coverage now fails on that contradiction, because a register nobody checks against the harness is a claim rather than a measurement.",
   "mapping": {
     "/privacy": "privacy",
     "/": "home",
@@ -19,14 +19,10 @@
     "/customers/[id]": "customers-detail",
     "/design": "design",
     "/design/[theme]": "designStage",
-    "/devices": {
-      "unreachable": "no harness page."
-    },
+    "/devices": "devices",
     "/finance": "finance",
     "/inventory": "inventory",
-    "/inventory/opening": {
-      "unreachable": "no harness page."
-    },
+    "/inventory/opening": "opening",
     "/login": "login",
     "/login/code": {
       "unreachable": "outside the shell, like /login: the code-entry step is reached from the sign-in form, and no harness page renders either. Landed with the first-run path, which is why this gate refused to run at cbabf2cd."

@@ -299,6 +299,13 @@ jobs:
           export HARNESS_BUILD_ONLY=1
           export HARNESS_ALLOW_BARE_FRAMES=1
           export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          # THE PICTURES HAVE TO LEAVE THE RUNNER. check:target-size writes its frames to
+          # $HARNESS_SHOT_DIR and defaults to /downloads/runs/gate-shots, which is the development box's
+          # convention and a directory a runner does not have; the frames then die in the runner's temp
+          # directory when the job ends. Measured 30 Dec 2026: every design-gates run since the capture
+          # landed has an empty artifact list, so "send me a real image of the screen" could not be
+          # answered from CI at all. The directory is named here and uploaded below.
+          export HARNESS_SHOT_DIR="${RUNNER_TEMP:-/tmp}/gate-shots"
           node harness/render.mjs
           test -s /tmp/harness/dist/page.html
           echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"
@@ -306,6 +313,18 @@ jobs:
       # check:register runs check:all's steps in order, so it needs the build and the test toolchain the
       # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
       # refuses to leave that file in the checkout.
+      # THE FRAMES THE GATES ALREADY TAKE, KEPT WHERE A PERSON CAN LOOK AT THEM. A gate that measures a
+      # rendered screen and throws the picture away can only ever answer yes or no; the owner asked for the
+      # picture, and a picture on a runner's disk is a picture nobody has.
+      - name: Keep the captured frames
+        if: always() && steps.relevance.outputs.current == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-frames-${{ github.sha }}
+          path: ${{ runner.temp }}/gate-shots
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: check:register — quarter ${{ matrix.quarter }}, with its progress file
         if: steps.relevance.outputs.current == 'true'
         working-directory: apps/web

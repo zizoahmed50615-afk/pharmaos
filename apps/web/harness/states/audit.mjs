@@ -178,11 +178,11 @@ export const auditStates = {
       // sentence admitting nothing proves the last entries were not removed.
       const chainClaim = text.includes('كل تعديل في قيد، وأي حذف في وسط السلسلة، بيان');
       const overclaim = text.includes('فأي حذف أو تعديل في النص يبان');
-      const tailUnprotected = text.includes('آخر السجل مش محمي');
-      const noLastSealClaim = !text.includes('بعد آخر ختم') || text.includes('مفيش ختم واحد في السجل');
+      const tailUnprotected = text.includes(window.say('audit.chain_gap_no_seal'));
+      const noLastSealClaim = !text.includes('بعد آخر ختم') || text.includes(window.say('audit.chain_gap_no_seal'));
       return {
         ok: kind === 'seals-missing'
-          && text.includes('ملف الأختام مش موجود')
+          && text.includes(window.say('audit.chain_seals_missing'))
           && !text.includes(window.say('audit.chain_broken'))
           && chainClaim && !overclaim && tailUnprotected && noLastSealClaim
           && !document.body.hasAttribute('data-open-missing'),
@@ -497,14 +497,14 @@ export const auditStates = {
     clicks: 'css=[data-audit-export]',
     assert: `(() => {
       const text = document.body.innerText || '';
-      const said = text.includes('التصدير مش مسجّل');
+      const said = text.includes(window.say('audit.export_failed'));
       const panel = document.querySelector('[data-audit-export-error]');
       const rows = document.querySelectorAll('[data-audit-row]').length;
       const button = document.querySelector('[data-audit-export]');
       const offered = !!button && !button.disabled;
       // NOTHING CLAIMS THE EXPORT HAPPENED. The other two sentences in this family say the export
       // was recorded; on this arm neither may appear.
-      const claimsRecorded = text.includes('التصدير مسجّل') || text.includes('التصدير نفسه مش مسجّل');
+      const claimsRecorded = text.includes('التصدير مسجّل') || text.includes(window.say('audit.export_not_recorded'));
       return {
         ok: said && !!panel && rows > 0 && offered && !claimsRecorded
           && !document.body.hasAttribute('data-open-missing'),
@@ -521,7 +521,7 @@ export const auditStates = {
       const text = document.body.innerText || '';
       const said = text.includes(window.say('audit.error'));
       const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').includes(window.say('audit.retry')));
-      const emptyLie = text.includes(window.say('audit.empty_title')) || text.includes('مفيش قيد مطابق');
+      const emptyLie = text.includes(window.say('audit.empty_title')) || text.includes(window.say('audit.empty_filtered'));
       const rows = document.querySelectorAll('[data-audit-row]').length;
       // THE SENTENCE IS THE LIVE REGION, not the panel: role=alert on the wrapper would announce the
       // retry control's label too, which is a different fact.

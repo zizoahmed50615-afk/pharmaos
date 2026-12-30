@@ -109,7 +109,7 @@ export const aboutStates = {
     assert: `(() => {
       const alert = document.querySelector('[role="alert"]');
       const text = alert ? alert.textContent || '' : '';
-      const namesIt = text.includes('جهاز تاني');
+      const namesIt = text.includes(window.say('about.license_mismatch'));
       const namesDay = text.includes('05/01/2027');
       const device = document.body.innerText.includes('HW-4F19-A2C7');
       // THE DATE THE DEVICE WILL NEVER REACH IS NOT PRINTED. The card said «صالح حتى 31/03/2027» and
@@ -128,7 +128,7 @@ export const aboutStates = {
     error: '/api/v1/license/status',
     assert: `(() => {
       const text = document.body.innerText;
-      const named = ${FACT('حالة الترخيص مش ظاهرة دلوقتي')};
+      const named = document.body.innerText.includes(window.say('about.license_read_failed'));
       const retry = Array.from(document.querySelectorAll('button')).some((b) => (b.textContent || '').trim() === window.say('variances.retry'));
       const noFakeState = !text.includes(window.say('settings.software_license.st_unlicensed'));
       const version = text.includes('1.1.0');

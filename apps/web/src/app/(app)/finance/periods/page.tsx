@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   CardContent,
+  DataTable,
   Input,
   Label,
   Modal,
@@ -121,7 +122,7 @@ export default function PeriodsPage() {
   const unclosed = periodsQuery.data?.unclosed ?? [];
   const periods = useMemo(() => periodsQuery.data?.periods ?? [], [periodsQuery.data]);
   const reading = readingQuery.data;
-  const drawersOpen = (reading?.open_drawers.length ?? 0) > 0;
+  const drawersOpen = (reading?.open_drawers ?? []).length > 0;
 
   return (
     <div className="space-y-6">
@@ -203,48 +204,55 @@ export default function PeriodsPage() {
         <Card>
           <CardContent className="pt-6">
             <h2 className="text-sm font-semibold text-ink">{t('periods.months_title')}</h2>
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-start text-xs text-ink-muted">
-                    <th className="py-2 text-start">{t('periods.month')}</th>
-                    <th className="py-2 text-start">{t('periods.status')}</th>
-                    <th className="py-2 text-start">{t('periods.expenses_total')}</th>
-                    <th className="py-2 text-start">{t('periods.action')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {periods.map((p) => (
-                    <tr key={p.period_start}>
-                      <td className="py-2 tabular-nums">{monthLabel(p.period_start)}</td>
-                      <td className="py-2">
-                        <Badge tone={p.status === 'closed' ? 'success' : 'warning'}>
-                          {p.status === 'closed' ? t('periods.signed') : t('periods.open')}
-                        </Badge>
-                      </td>
-                      <td className="py-2 tabular-nums">{formatMoney(p.expenses_total, 'EGP')}</td>
-                      <td className="py-2">
-                        {p.status === 'closed' ? (
-                          <Button
-                            variant="ghost"
-                            onClick={() => {
-                              setReopening(p);
-                              setReason('');
-                            }}
-                          >
-                            {t('periods.reopen')}
-                          </Button>
-                        ) : (
-                          <Button variant="ghost" onClick={() => setClosing(p)}>
-                            {t('periods.close_month')}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              stickyHeader={false}
+              rows={periods}
+              rowKey={(p) => p.period_start}
+              caption={t('periods.months_title')}
+              columns={[
+                {
+                  key: 'month',
+                  header: t('periods.month'),
+                  cellClassName: 'tabular-nums',
+                  cell: (p) => monthLabel(p.period_start),
+                },
+                {
+                  key: 'status',
+                  header: t('periods.status'),
+                  cell: (p) => (
+                    <Badge tone={p.status === 'closed' ? 'success' : 'warning'}>
+                      {p.status === 'closed' ? t('periods.signed') : t('periods.open')}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: 'expenses_total',
+                  header: t('periods.expenses_total'),
+                  cellClassName: 'tabular-nums',
+                  cell: (p) => formatMoney(p.expenses_total, 'EGP'),
+                },
+                {
+                  key: 'action',
+                  header: t('periods.action'),
+                  cell: (p) =>
+                    p.status === 'closed' ? (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setReopening(p);
+                          setReason('');
+                        }}
+                      >
+                        {t('periods.reopen')}
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" onClick={() => setClosing(p)}>
+                        {t('periods.close_month')}
+                      </Button>
+                    ),
+                },
+              ]}
+            />
           </CardContent>
         </Card>
       </QueryState>
@@ -292,7 +300,7 @@ export default function PeriodsPage() {
               <div className="rounded-md border border-warning bg-warning-soft p-3 text-sm">
                 <p className="font-medium">{t('periods.drawers_open')}</p>
                 <ul className="mt-1 list-inside list-disc text-xs">
-                  {reading.open_drawers.map((d) => (
+                  {(reading.open_drawers ?? []).map((d) => (
                     <li key={d.session_id} className="tabular-nums">
                       {d.business_day}
                     </li>

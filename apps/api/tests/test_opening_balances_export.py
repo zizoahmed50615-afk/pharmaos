@@ -19,8 +19,8 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from decimal import Decimal
+from pathlib import Path
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,7 +32,6 @@ from pharmaos_api.services.cutover_format import (
     SHEET_ITEMS,
     read_workbook,
 )
-from pharmaos_api.services.opening_balance_service import OpeningLine
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_opening_balances import actor, branch
 from tests.test_opening_balances_operational import _approve, _draft
@@ -84,16 +83,15 @@ async def _record_five_sides(db_session: AsyncSession, branch: Branch, actor) ->
 
 
 async def test_the_export_carries_all_five_sides_and_reads_back(
-    db_session: AsyncSession, branch: Branch, actor
+    db_session: AsyncSession, branch: Branch, actor, tmp_path: Path
 ) -> None:
     await _record_five_sides(db_session, branch, actor)
 
     payload = await cutover_export.build_opening_balances_workbook(
         db_session, branch_id=branch.id, exported_at=dt.datetime(2026, 12, 30, 9, 0, tzinfo=dt.UTC)
     )
-    path = "/tmp/opening-balances-roundtrip.xlsx"
-    with open(path, "wb") as handle:
-        handle.write(payload)
+    path = tmp_path / "opening-balances-roundtrip.xlsx"
+    path.write_bytes(payload)
 
     # (2) THE FILE IS THE READER'S FORMAT, AND THAT IS MEASURED RATHER THAN ASSUMED. The workbook goes
     # back through `cutover_format.read_workbook`, the same reader an imported cutover file goes
@@ -133,7 +131,7 @@ async def test_the_export_carries_all_five_sides_and_reads_back(
 
 
 async def test_the_exported_figures_are_the_recorded_ones(
-    db_session: AsyncSession, branch: Branch, actor
+    db_session: AsyncSession, branch: Branch, actor, tmp_path: Path
 ) -> None:
     """The export is a reading of the record, not a second opinion about it."""
     await _record_five_sides(db_session, branch, actor)
@@ -146,9 +144,8 @@ async def test_the_exported_figures_are_the_recorded_ones(
     payload = await cutover_export.build_opening_balances_workbook(
         db_session, branch_id=branch.id
     )
-    path = "/tmp/opening-balances-figures.xlsx"
-    with open(path, "wb") as handle:
-        handle.write(payload)
+    path = tmp_path / "opening-balances-figures.xlsx"
+    path.write_bytes(payload)
     exported = {r["Side"]: Decimal(r["Amount"]) for r in read_balances_sheet(path)}
     assert exported == recorded, {"exported": exported, "recorded": recorded}
 
@@ -181,7 +178,7 @@ def read_info_sheet(path: str) -> dict[str, str]:
 
 
 async def test_the_export_imports_into_a_second_branch(
-    db_session: AsyncSession, branch: Branch, actor
+    db_session: AsyncSession, branch: Branch, actor, tmp_path: Path
 ) -> None:
     """THE ROUND TRIP THE ROW ASKS FOR: out of one branch, back into another.
 
@@ -197,9 +194,8 @@ async def test_the_export_imports_into_a_second_branch(
     payload = await cutover_export.build_opening_balances_workbook(
         db_session, branch_id=branch.id
     )
-    path = "/tmp/opening-balances-into-second-branch.xlsx"
-    with open(path, "wb") as handle:
-        handle.write(payload)
+    path = tmp_path / "opening-balances-into-second-branch.xlsx"
+    path.write_bytes(payload)
 
     second = Branch(name=f"فرع التحويل {uuid.uuid4().hex[:6]}", country_code="EG", currency_code="EGP")
     db_session.add(second)

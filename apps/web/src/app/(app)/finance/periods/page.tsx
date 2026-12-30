@@ -1,0 +1,325 @@
+'use client';
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+  Modal,
+  QueryState,
+  Spinner,
+} from '@pharmaos/ui';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+
+import {
+  ApiRequestError,
+  closePeriod,
+  listInventoryBranches,
+  listPeriods,
+  readPeriod,
+  reopenPeriod,
+  type PeriodMonth,
+} from '@/lib/api';
+import { formatApiErrorMessage, t } from '@/lib/i18n';
+import { formatMoney } from '@/lib/format';
+import { toast } from '@/lib/toast-store';
+
+const errCode = (e: unknown) => (e instanceof ApiRequestError ? e.code : 'E-SYS-001');
+
+const monthLabel = (start: string) => start.slice(0, 7);
+
+/**
+ * THE PERIOD SCREEN (plan ٥.٣). A drawer closes every night; a month closes when somebody reads
+ * a figure and signs it. Three things this screen refuses to do:
+ *
+ *   - hide a month that was never signed. The unclosed list leads, above the calendar, because a
+ *     pharmacy that has never closed anything must not be able to miss that fact;
+ *   - sign a figure nobody saw. The close dialog reads the month first and shows its total, and
+ *     the request sends that total back - a month that moved in between is refused and re-read;
+ *   - let a month be reopened without a reason and a name, because the constraint is only a
+ *     control if the person typing it feels it.
+ */
+export default function PeriodsPage() {
+  const queryClient = useQueryClient();
+  const [branchId, setBranchId] = useState('');
+  const [closing, setClosing] = useState<PeriodMonth | null>(null);
+  const [reopening, setReopening] = useState<PeriodMonth | null>(null);
+  const [reason, setReason] = useState('');
+
+  const branchesQuery = useQuery({ queryKey: ['inv-branches'], queryFn: listInventoryBranches });
+  const branches = branchesQuery.data ?? [];
+
+  useEffect(() => {
+    const first = branches[0];
+    if (!branchId && first) setBranchId(first.id);
+  }, [branches, branchId]);
+
+  const periodsQuery = useQuery({
+    queryKey: ['periods', branchId],
+    queryFn: () => listPeriods(branchId),
+    enabled: !!branchId,
+  });
+
+  const readingQuery = useQuery({
+    queryKey: ['period-reading', branchId, closing?.period_start],
+    queryFn: () => {
+      const parts = (closing?.period_start ?? '').split('-');
+      const year = Number(parts[0] ?? 0);
+      const month = Number(parts[1] ?? 0);
+      return readPeriod(branchId, year, month);
+    },
+    enabled: !!branchId && !!closing,
+  });
+
+  const closeMutation = useMutation({
+    mutationFn: async () => {
+      const reading = readingQuery.data;
+      if (!closing || !reading) throw new Error('no reading');
+      const parts = closing.period_start.split('-');
+      const year = Number(parts[0] ?? 0);
+      const month = Number(parts[1] ?? 0);
+      return closePeriod({
+        branch_id: branchId,
+        year,
+        month,
+        expected_total: reading.expenses_total,
+      });
+    },
+    onSuccess: async () => {
+      toast.success(t('periods.closed_toast'));
+      setClosing(null);
+      await queryClient.invalidateQueries({ queryKey: ['periods', branchId] });
+      await queryClient.invalidateQueries({ queryKey: ['period-reading'] });
+    },
+    onError: (e: unknown) => {
+      toast.error(formatApiErrorMessage(errCode(e), t('periods.close_failed')));
+      // A month that moved is refused on purpose: read it again rather than sign the old figure.
+      void readingQuery.refetch();
+    },
+  });
+
+  const reopenMutation = useMutation({
+    mutationFn: async () => {
+      if (!reopening) throw new Error('no period');
+      return reopenPeriod(reopening.period_id as string, reason.trim());
+    },
+    onSuccess: async () => {
+      toast.success(t('periods.reopened_toast'));
+      setReopening(null);
+      setReason('');
+      await queryClient.invalidateQueries({ queryKey: ['periods', branchId] });
+    },
+    onError: (e: unknown) => {
+      toast.error(formatApiErrorMessage(errCode(e), t('periods.reopen_failed')));
+    },
+  });
+
+  const unclosed = periodsQuery.data?.unclosed ?? [];
+  const periods = useMemo(() => periodsQuery.data?.periods ?? [], [periodsQuery.data]);
+  const reading = readingQuery.data;
+  const drawersOpen = (reading?.open_drawers.length ?? 0) > 0;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-semibold text-ink">{t('periods.title')}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{t('periods.subtitle')}</p>
+      </div>
+
+      {branches.length > 1 ? (
+        <div className="max-w-xs">
+          <Label htmlFor="period-branch">{t('periods.branch')}</Label>
+          <select
+            id="period-branch"
+            className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm"
+            value={branchId}
+            onChange={(e) => setBranchId(e.target.value)}
+          >
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+
+      <QueryState
+        isLoading={periodsQuery.isLoading || branchesQuery.isLoading}
+        isError={periodsQuery.isError}
+        onRetry={() => void periodsQuery.refetch()}
+        isEmpty={periods.length === 0 && unclosed.length === 0}
+        emptyText={t('periods.empty')}
+        errorText={formatApiErrorMessage(errCode(periodsQuery.error), t('periods.close_failed'))}
+        retryLabel={t('common.retry')}
+      >
+        <Card>
+          <CardContent className="pt-6">
+            <h2 className="text-sm font-semibold text-ink">{t('periods.unclosed_title')}</h2>
+            <p className="mt-1 text-xs text-ink-muted">{t('periods.unclosed_hint')}</p>
+            {unclosed.length === 0 ? (
+              <p className="mt-4 text-sm text-ink-muted">{t('periods.unclosed_none')}</p>
+            ) : (
+              <ul className="mt-4 divide-y divide-line">
+                {unclosed.map((p) => (
+                  <li
+                    key={p.period_start}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                  >
+                    <div>
+                      <div className="text-sm font-medium text-ink">{monthLabel(p.period_start)}</div>
+                      <div className="text-xs text-ink-muted">
+                        {t('periods.expenses_held')}: {p.expenses_count}
+                      </div>
+                    </div>
+                    <Button variant="outline" onClick={() => setClosing(p)}>
+                      {t('periods.close_month')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6">
+            <h2 className="text-sm font-semibold text-ink">{t('periods.months_title')}</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-start text-xs text-ink-muted">
+                    <th className="py-2 text-start">{t('periods.month')}</th>
+                    <th className="py-2 text-start">{t('periods.status')}</th>
+                    <th className="py-2 text-start">{t('periods.expenses_total')}</th>
+                    <th className="py-2 text-start">{t('periods.action')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {periods.map((p) => (
+                    <tr key={p.period_start}>
+                      <td className="py-2 tabular-nums">{monthLabel(p.period_start)}</td>
+                      <td className="py-2">
+                        <Badge tone={p.status === 'closed' ? 'success' : 'warning'}>
+                          {p.status === 'closed' ? t('periods.signed') : t('periods.open')}
+                        </Badge>
+                      </td>
+                      <td className="py-2 tabular-nums">{formatMoney(p.expenses_total, 'EGP')}</td>
+                      <td className="py-2">
+                        {p.status === 'closed' ? (
+                          <Button
+                            variant="ghost"
+                            onClick={() => {
+                              setReopening(p);
+                              setReason('');
+                            }}
+                          >
+                            {t('periods.reopen')}
+                          </Button>
+                        ) : (
+                          <Button variant="ghost" onClick={() => setClosing(p)}>
+                            {t('periods.close_month')}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      </QueryState>
+
+      <Modal
+        open={!!closing}
+        onClose={() => setClosing(null)}
+        title={t('periods.close_dialog_title')}
+        closeLabel={t('common.cancel')}
+      >
+        {readingQuery.isLoading || !reading ? (
+          <div className="flex justify-center py-6">
+            <Spinner />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted">{t('periods.close_dialog_hint')}</p>
+            <dl className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <dt>{t('periods.month')}</dt>
+                <dd className="tabular-nums">{monthLabel(reading.period_start)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>{t('periods.expenses_total')}</dt>
+                <dd className="tabular-nums">{formatMoney(reading.expenses_total, 'EGP')}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>{t('periods.expenses_count')}</dt>
+                <dd className="tabular-nums">{reading.expenses_count}</dd>
+              </div>
+            </dl>
+            {drawersOpen ? (
+              <div className="rounded-md border border-warning bg-warning-soft p-3 text-sm">
+                <p className="font-medium">{t('periods.drawers_open')}</p>
+                <ul className="mt-1 list-inside list-disc text-xs">
+                  {reading.open_drawers.map((d) => (
+                    <li key={d.session_id} className="tabular-nums">
+                      {d.business_day}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setClosing(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                onClick={() => closeMutation.mutate()}
+                disabled={drawersOpen || closeMutation.isPending}
+              >
+                {t('periods.sign_month')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={!!reopening}
+        onClose={() => setReopening(null)}
+        title={t('periods.reopen_dialog_title')}
+        closeLabel={t('common.cancel')}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ink-muted">{t('periods.reopen_dialog_hint')}</p>
+          <div>
+            <Label htmlFor="reopen-reason">{t('periods.reason')}</Label>
+            <Input
+              id="reopen-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={t('periods.reason_placeholder')}
+            />
+            <p className="mt-1 text-xs text-ink-muted">{t('periods.reason_hint')}</p>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setReopening(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => reopenMutation.mutate()}
+              disabled={reason.trim().length < 5 || reopenMutation.isPending}
+            >
+              {t('periods.reopen_confirm')}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

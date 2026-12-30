@@ -12,14 +12,17 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.db import get_session
 from pharmaos_api.deps import get_current_user, require_permission
-from pharmaos_api.errors import success_envelope
-from pharmaos_api.models import User
+from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
+from pharmaos_api.models import AccountingPeriod, User
 from pharmaos_api.security.csrf import enforce_csrf
+from pharmaos_api.timeutil import pharmacy_today
 from pharmaos_api.services import expense_service as svc
+from pharmaos_api.services import period_service
 from pharmaos_api.services import idempotency
 
 router = APIRouter(prefix="/api/v1", tags=["finance"])
@@ -145,6 +148,72 @@ class ExpenseOut(BaseModel):
 class ExpenseDeletedOut(BaseModel):
     success: Literal[True]
     data: ExpenseDeletedData
+
+
+class PeriodMonthData(BaseModel):
+    """One month of one branch, as the screen reads it: signed or not, and what it holds."""
+
+    period_id: uuid.UUID | None
+    period_start: dt.date
+    period_end: dt.date
+    status: str
+    closed_at: dt.datetime | None
+    closed_by: uuid.UUID | None
+    expenses_total: str
+    expenses_count: int
+    open_drawers: int
+
+
+class PeriodListData(BaseModel):
+    today: dt.date
+    #: The months that hold money and were never signed. This is the LIST THE SCREEN LEADS WITH,
+    #: not a footnote: a pharmacy that has never closed a month must not be able to miss it.
+    unclosed: list[PeriodMonthData]
+    periods: list[PeriodMonthData]
+
+
+class PeriodReadingData(BaseModel):
+    """What a month totals RIGHT NOW, so the close button can show it before it is pressed."""
+
+    period_start: dt.date
+    period_end: dt.date
+    status: str
+    expenses_total: str
+    expenses_count: int
+    #: Which drawers are still open, by business day. A month cannot be signed while a shift in
+    #: it is still counting, and the refusal names them rather than saying "somewhere".
+    open_drawers: list[dict[str, str]]
+
+
+class PeriodMonthOut(BaseModel):
+    success: Literal[True]
+    data: PeriodMonthData
+
+
+class PeriodListOut(BaseModel):
+    success: Literal[True]
+    data: PeriodListData
+
+
+class PeriodReadingOut(BaseModel):
+    success: Literal[True]
+    data: PeriodReadingData
+
+
+class PeriodCloseIn(BaseModel):
+    branch_id: uuid.UUID
+    year: int = Field(ge=2000, le=2100)
+    month: int = Field(ge=1, le=12)
+    #: THE SIGNATURE IS A READING. The person saw a total; if the month moved between reading and
+    #: pressing, the close is refused and they read it again. A close that signs a figure nobody
+    #: saw is the same lie as announcing a total no count produced.
+    expected_total: Decimal
+
+
+class PeriodReopenIn(BaseModel):
+    #: The reason and the name, in the UI as well as the database: the constraint is only a
+    #: control if the person typing it feels it.
+    reason: str = Field(min_length=5, max_length=500)
 
 
 @router.get("/finance/expense-categories", response_model=ExpenseCategoryListOut)
@@ -285,3 +354,188 @@ async def delete_expense(
     expense = await svc.get_expense(session, expense_id)
     reversal = await svc.delete_expense(session, actor=actor, expense=expense, reason=reason)
     return success_envelope({"reversed": True, "reversal_id": str(reversal.id)})
+
+
+# ---- The period screen (plan ٥.٣) ----
+#
+# The same permission as the rest of the finance domain (`finance.expenses`): CLAUDE.md does not
+# split this domain into tiers, and inventing a `finance.periods` here would put a second gate in
+# front of one screen. What a cashier may do with a month is decided by that permission, not by
+# this file.
+
+
+async def _month_reading(
+    session: AsyncSession, *, branch_id: uuid.UUID, year: int, month: int
+) -> dict[str, object]:
+    start = dt.date(year, month, 1)
+    _, end = period_service.month_span(start)
+    row = (
+        await session.execute(
+            text(
+                "SELECT COALESCE(SUM(amount), 0), count(*) FROM expenses"
+                " WHERE branch_id = :b AND expense_date BETWEEN :s AND :e"
+            ),
+            {"b": branch_id, "s": start, "e": end},
+        )
+    ).one()
+    drawers = (
+        await session.execute(
+            text(
+                "SELECT id::text, business_day::text FROM cash_sessions"
+                " WHERE branch_id = :b AND status = 'open' AND business_day BETWEEN :s AND :e"
+                " ORDER BY business_day"
+            ),
+            {"b": branch_id, "s": start, "e": end},
+        )
+    ).all()
+    period = await period_service.period_for(session, branch_id=branch_id, day=start)
+    return {
+        "period_start": start,
+        "period_end": end,
+        "status": period.status if period else "open",
+        "expenses_total": f"{row[0]:.2f}",
+        "expenses_count": int(row[1]),
+        "open_drawers": [{"session_id": d[0], "business_day": d[1]} for d in drawers],
+    }
+
+
+@router.get("/finance/periods", response_model=PeriodListOut)
+async def list_periods(
+    branch_id: uuid.UUID = Query(...),
+    months: int = Query(default=12, ge=1, le=36),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    user: User = Depends(get_current_user),
+    _: None = _finance,
+) -> dict[str, object]:
+    """The last `months` months for one branch, and the unclosed ones called out separately."""
+    today = pharmacy_today()
+    periods: list[dict[str, object]] = []
+    unclosed: list[dict[str, object]] = []
+    cursor = today.replace(day=1)
+    for _i in range(months):
+        reading = await _month_reading(
+            session, branch_id=branch_id, year=cursor.year, month=cursor.month
+        )
+        period = await period_service.period_for(session, branch_id=branch_id, day=cursor)
+        periods.append(
+            {
+                **reading,
+                "open_drawers": len(reading["open_drawers"]),
+                "period_id": period.id if period else None,
+                "closed_at": period.closed_at if period else None,
+                "closed_by": period.closed_by if period else None,
+            }
+        )
+        if reading["status"] != "closed" and reading["expenses_count"]:
+            unclosed.append(periods[-1])
+        cursor = (cursor - dt.timedelta(days=1)).replace(day=1)
+    for row in await period_service.unclosed_past_periods(
+        session, branch_id=branch_id, today=today
+    ):
+        start = row["period_start"]
+        if isinstance(start, dt.date) and not any(
+            p["period_start"] == start for p in unclosed
+        ):
+            unclosed.append(
+                {
+                    "period_id": None,
+                    "period_start": start,
+                    "period_end": row["period_end"],
+                    "status": "open",
+                    "closed_at": None,
+                    "closed_by": None,
+                    "expenses_total": "0.00",
+                    "expenses_count": int(row["expenses"]),
+                    "open_drawers": 0,
+                }
+            )
+    return success_envelope({"today": today, "unclosed": unclosed, "periods": periods})
+
+
+@router.get("/finance/periods/{year}/{month}/reading", response_model=PeriodReadingOut)
+async def read_period(
+    year: int,
+    month: int,
+    branch_id: uuid.UUID = Query(...),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    user: User = Depends(get_current_user),
+    _: None = _finance,
+) -> dict[str, object]:
+    """What the month totals before anybody signs it - the figure the close button shows."""
+    reading = await _month_reading(session, branch_id=branch_id, year=year, month=month)
+    return success_envelope(reading)
+
+
+@router.post("/finance/periods/close", response_model=PeriodMonthOut)
+async def close_period(
+    body: PeriodCloseIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    user: User = Depends(get_current_user),
+    _: None = _finance,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    day = dt.date(body.year, body.month, 1)
+    reading = await _month_reading(
+        session, branch_id=body.branch_id, year=body.year, month=body.month
+    )
+    if Decimal(reading["expenses_total"]) != body.expected_total:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            409,
+            message=(
+                f"{body.year}-{body.month:02d} changed since you read it: you read "
+                f"{body.expected_total:.2f} and it is {reading['expenses_total']} now. Read it "
+                "again before signing it - a signature on a figure nobody saw is not a signature."
+            ),
+        )
+    # The request owns the transaction and commits once when the route returns; flush only.
+    period = await period_service.close_period(
+        session, actor=user, branch_id=body.branch_id, day=day
+    )
+    await session.flush()
+    refreshed = await _month_reading(
+        session, branch_id=body.branch_id, year=body.year, month=body.month
+    )
+    return success_envelope(
+        {
+            **refreshed,
+            "open_drawers": len(refreshed["open_drawers"]),
+            "period_id": period.id,
+            "closed_at": period.closed_at,
+            "closed_by": period.closed_by,
+        }
+    )
+
+
+@router.post("/finance/periods/{period_id}/reopen", response_model=PeriodMonthOut)
+async def reopen_period(
+    period_id: uuid.UUID,
+    body: PeriodReopenIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    user: User = Depends(get_current_user),
+    _: None = _finance,
+) -> dict[str, object]:
+    enforce_csrf(request)
+    period = await session.get(AccountingPeriod, period_id)
+    if period is None:
+        raise ApiError(ErrorCode.NOT_FOUND, 404, message="Unknown period.")
+    period = await period_service.reopen_period(
+        session, actor=user, period=period, reason=body.reason
+    )
+    await session.flush()
+    reading = await _month_reading(
+        session, branch_id=period.branch_id, year=period.period_start.year,
+        month=period.period_start.month,
+    )
+    return success_envelope(
+        {
+            **reading,
+            "open_drawers": len(reading["open_drawers"]),
+            "period_id": period.id,
+            "closed_at": period.closed_at,
+            "closed_by": period.closed_by,
+        }
+    )
+

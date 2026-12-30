@@ -3912,6 +3912,70 @@ export function listExpenses(
   return apiFetch<ExpenseRow[]>(`/api/v1/finance/expenses?${params.toString()}`);
 }
 
+// ---- The period screen (plan ٥.٣) ----
+// A month is a document: it holds a total, and somebody signs it. The reading exists so the
+// close button shows a figure rather than asking for a click in the dark; `expected_total` is
+// that figure sent back, so a month that moved between reading and pressing is refused.
+
+export interface PeriodMonth {
+  period_id: string | null;
+  period_start: string;
+  period_end: string;
+  status: 'open' | 'closed';
+  closed_at: string | null;
+  closed_by: string | null;
+  expenses_total: string;
+  expenses_count: number;
+  open_drawers: number;
+}
+
+export interface PeriodList {
+  today: string;
+  /** Months that hold money and were never signed. The screen leads with these. */
+  unclosed: PeriodMonth[];
+  periods: PeriodMonth[];
+}
+
+export interface PeriodReading {
+  period_start: string;
+  period_end: string;
+  status: 'open' | 'closed';
+  expenses_total: string;
+  expenses_count: number;
+  open_drawers: { session_id: string; business_day: string }[];
+}
+
+export function listPeriods(branchId: string, months = 12) {
+  const params = new URLSearchParams({ branch_id: branchId, months: String(months) });
+  return apiFetch<PeriodList>(`/api/v1/finance/periods?${params.toString()}`);
+}
+
+export function readPeriod(branchId: string, year: number, month: number) {
+  const params = new URLSearchParams({ branch_id: branchId });
+  return apiFetch<PeriodReading>(
+    `/api/v1/finance/periods/${year}/${month}/reading?${params.toString()}`,
+  );
+}
+
+export function closePeriod(input: {
+  branch_id: string;
+  year: number;
+  month: number;
+  expected_total: string;
+}) {
+  return apiFetch<PeriodMonth>('/api/v1/finance/periods/close', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function reopenPeriod(periodId: string, reason: string) {
+  return apiFetch<PeriodMonth>(`/api/v1/finance/periods/${periodId}/reopen`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function getExpense(id: string) {
   return apiFetch<ExpenseRow>(`/api/v1/finance/expenses/${id}`);
 }

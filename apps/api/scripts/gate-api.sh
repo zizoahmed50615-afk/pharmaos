@@ -1338,12 +1338,16 @@ PYEOF
 # THAT CONTRADICTED ITSELF. On 5e2ef4d9 (run 52641915592, 30 Dec 2026) the closing block printed
 # "208 green, 16 red, ..., 225 of 225 chunks with a result" AND "the run is INCOMPLETE - a pre-check failed
 # before any chunk ran ... nothing is recorded". Both cannot be true of one run, and the first was the more
-# misleading of the two: those 225 chunks were the state file's, measured by an earlier attempt of the same
-# tree, and this attempt measured none of them. A reader had no way to tell which sentence described the run
-# in front of them - the same defect as "red: none" printed under "10 red", one column over.
+# misleading of the two: those 225 chunks were the state file's, and a reader had no way to tell which
+# sentence described the run in front of them - the same defect as "red: none" printed under "10 red",
+# one column over. The pre-check does not stop the loop, so the chunks in the state file here WERE
+# measured by this attempt; what the failure takes away is their standing as a verdict, not their
+# existence. Say that, and nothing more: a sentence that claims the loop did not run is false on the
+# run it was written for (52659367553 measured 228 of 228 and refused only to print a closing line).
 #
 # The pre-checks are not chunks, so the state file cannot speak for them, and the counts cannot be trusted
-# to mean "this run". So they are not printed at all when a pre-check failed: one state, one sentence.
+# to mean "this run" - so they are printed ATTRIBUTED, under a prefix the recorder cannot read as a
+# verdict, and the sentence above them says what the failure took away.
 if [ "${LINT_DEFS_OK:-1}" != 1 ] || [ "${HARNESS_CONTRACT_OK:-1}" != 1 ]; then
   # NOTHING IS RECORDED, AND WHAT THE STATE FILE HOLDS IS STILL SAID - WITH ITS PROVENANCE. The first
   # version of this guard printed the sentence and nothing else, which on run 52659367553 hid a sweep
@@ -1353,7 +1357,7 @@ if [ "${LINT_DEFS_OK:-1}" != 1 ] || [ "${HARNESS_CONTRACT_OK:-1}" != 1 ]; then
   # result" and "a pre-check failed before any chunk ran"; the fix is not to delete the numbers but to say
   # whose they are. The counts are prefixed so the recorder cannot read them as this run's verdict, and
   # the indented lines below them carry the red chunk names for whoever reads the log.
-  echo "api gate: NOTHING WAS MEASURED BY THIS RUN - a pre-check failed (see the FAIL above), so no chunk verdict from this attempt would be trustworthy and NOTHING IS RECORDED. What the state file holds for this tree, and this attempt measured none of it:"
+  echo "api gate: NOTHING IS RECORDED BY THIS RUN - a pre-check failed (see the FAIL above), so the chunks this attempt measured are not a verdict and nothing is written to the record. What this attempt measured, from the state file it wrote:"
   echo "api gate: state file: $(echo "$SUMMARY" | head -1)"
   echo "$SUMMARY" | sed '$d' | tail -n +2 | sed 's/^/  /'
   exit 1

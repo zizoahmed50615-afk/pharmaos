@@ -397,6 +397,16 @@ jobs:
           export HARNESS_BUILD_ONLY=1
           export HARNESS_ALLOW_BARE_FRAMES=1
           export HARNESS_RUN_DIR="${RUNNER_TEMP:-/tmp}/harness-run"
+          # WHAT "build-only" MEANS, BECAUSE IT WAS READ WRONG ONCE AND THE WRONG READING TRAVELLED. The line
+          # this render prints - "build-only: page.html written, no captures", render.mjs:649 - is the build
+          # mode this step sets on purpose: a bundle and no captures, because the gates below attach to the
+          # page and measure it themselves. It is NOT a message from check:icons and NOT a report that icons
+          # went unchecked. On 30 Dec 2026 a run report and the night's summary both read it as "check:icons
+          # has no browser", and the inference from there - that this job is browserless by design - was
+          # wrong. The actual failure in run 52644445129 was check:labels dereferencing a DevTools target
+          # that had not appeared in 10s (40 x 250ms, on a cold runner, with chrome's stderr discarded). The
+          # attach rewrite (commit 43f1f9f) waits 30s per attempt over two attempts on fresh ports and keeps
+          # that stderr, so the timeout that caused the crash is gone; run_gate below covers the rest.
           node harness/render.mjs
           test -s /tmp/harness/dist/page.html
           echo "bundle written before the gates that read it: $(wc -c < /tmp/harness/dist/page.html) bytes of page.html"

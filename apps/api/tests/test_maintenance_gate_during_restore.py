@@ -1,10 +1,11 @@
 """The API refuses every route but health while a restore holds the device.
 
-The restore route cannot refuse the request it is serving, so the guarantee it needs is different from
-the CLI's: while the swap runs, the API must refuse everything else rather than let a request open a
-connection and write into a database that is being replaced under it. That is MaintenanceGateMiddleware
-reading maintenance_state: the restore enters `maintenance_operation("backup.restore")` before it
-touches the cluster, and from that moment every path but health answers 503 with Retry-After.
+The restore route cannot refuse the request it is serving, so the guarantee it needs is different
+from the CLI's: while the swap runs, the API must refuse everything else rather than let a request
+open a connection and write into a database that is being replaced under it. That is
+MaintenanceGateMiddleware reading maintenance_state: the restore enters
+`maintenance_operation("backup.restore")` before it touches the cluster, and from that moment every
+path but health answers 503 with Retry-After.
 
 These tests hold the two halves that are ours to hold. The third - a request already past the gate
 when the flag flips - is not something this process can serialise: its connection dies when the
@@ -49,19 +50,21 @@ async def test_the_gate_lifts_when_the_operation_ends(client) -> None:
 
 async def test_two_maintenance_operations_cannot_run_at_once() -> None:
     """The exclusive half: a second operation is refused rather than queued."""
-    with maintenance_operation("backup.restore"):
-        with pytest.raises(RuntimeError, match="already running"):
-            with maintenance_operation("backup.create"):
-                pass
+    with (
+        maintenance_operation("backup.restore"),
+        pytest.raises(RuntimeError, match="already running"),
+        maintenance_operation("backup.create"),
+    ):
+        pass
 
 
 async def test_the_flag_is_set_before_the_cluster_is_touched(monkeypatch, tmp_path) -> None:
     """The ordering is the guarantee: nothing may reach the cluster before the gate is up.
 
-    A swap cannot be straddled by a request that was already inside, because every connection such a
-    request holds points at the cluster being moved aside, and the process rebuilds its pool against
-    the new one afterwards. What the code has to get right is the order, and this test reads it at the
-    moment the swap starts rather than trusting the reading order of a function.
+    A swap cannot be straddled by a request that was already inside, because every connection such
+    a request holds points at the cluster being moved aside, and the process rebuilds its pool
+    against the new one afterwards. What the code has to get right is the order, and this test reads
+    it at the moment the swap starts rather than trusting the reading order of a function.
     """
     from pharmaos_api import maintenance_state
     from pharmaos_api.routers import backup as backup_router
@@ -89,10 +92,10 @@ async def test_the_flag_is_set_before_the_cluster_is_touched(monkeypatch, tmp_pa
 def test_the_gate_keeps_open_the_endpoint_the_cli_refusal_probes() -> None:
     """One property, not two facts that happen to agree today.
 
-    The CLI's refusal asks the API "are you serving?" by GETting backup_service.API_HEALTH_PATH. The
-    gate has to keep exactly that path answering, or a restore started from a terminal would be told
-    the API is down while the API is up, and a restore started from the screen would be told it is up
-    while it is refusing. Both arms of the fix then ask the same question in the same words.
+    The CLI's refusal asks the API "are you serving?" by GETting backup_service.API_HEALTH_PATH.
+    The gate has to keep exactly that path answering, or a restore started from a terminal would be
+    told the API is down while the API is up, and a restore started from the screen would be told it
+    is up while it is refusing. Both arms then ask the same question in the same words.
     """
     from pharmaos_api.middleware import _MAINTENANCE_EXEMPT_PATHS
     from pharmaos_api.services import backup_service

@@ -20,12 +20,12 @@ from pharmaos_api.services import backup_service
 from pharmaos_api.services.backup_service import BackupError
 
 
-class _StopAfterPort(Exception):
+class _StopAfterPortError(Exception):
     """Raised by the patched decrypt to prove the port block was passed."""
 
 
 def _stop_at_decrypt(_backup_file: object) -> None:
-    raise _StopAfterPort()
+    raise _StopAfterPortError()
 
 
 @pytest.fixture()
@@ -85,7 +85,7 @@ def test_it_retries_and_takes_the_third_free_port(
     # Stop at the first step that would need a database, and prove the port block was passed.
     monkeypatch.setattr(backup_service, "decrypt_backup", _stop_at_decrypt)
 
-    with pytest.raises(_StopAfterPort):
+    with pytest.raises(_StopAfterPortError):
         _restore(tmp_path)
 
     # One initial choice plus two retries: three offers, and the loop stopped at the free one.

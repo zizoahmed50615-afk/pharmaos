@@ -83,11 +83,11 @@ def _save_upload(upload: UploadFile, destination: Path) -> tuple[int, str]:
 def _run_restore(backup_file: Path) -> dict[str, object]:
     try:
         with maintenance_lock(), maintenance_operation("backup.restore"):
-            # No drain, by the owner's decision (see maintenance_state). Waiting for requests already
-            # in flight would only turn a truthful 500 into a 200 whose work this restore discards:
-            # every connection they hold points at the cluster being moved aside. They end with an
-            # error and are re-entered afterwards - which is why a restore belongs outside trading
-            # hours, and why the launch gate says so.
+            # No drain, by the owner's decision (see maintenance_state). Waiting for requests
+            # already in flight would only turn a truthful 500 into a 200 whose work this restore
+            # discards: every connection they hold points at the cluster being moved aside. They
+            # end with an error and are re-entered afterwards - which is why a restore belongs
+            # outside trading hours, and why the launch gate says so.
             return backup_service.restore_to_cluster(
                 backup_file,
                 pgdata_dir=default_data_dir() / "pgdata",

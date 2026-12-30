@@ -211,11 +211,11 @@ _CONSOLE_UTF8 = True
 def _prepare_console() -> bool:
     """Make the console and the two streams able to carry Arabic, and say whether they can.
 
-    Windows gives a process the console's legacy code page, and Python encodes stdout/stderr with it;
-    when a character does not fit, stderr substitutes backslash escapes. The result is that the one
-    sentence telling a pharmacist to print their recovery key arrives as "\\u062a\\u0646..." - a
-    remedy that cannot be read. That is every Arabic string the CLI emits, not one message, so the
-    fix belongs here rather than in the message.
+    Windows gives a process the console's legacy code page, and Python encodes stdout/stderr with
+    it; when a character does not fit, stderr substitutes backslash escapes. The result is that the
+    one sentence telling a pharmacist to print their recovery key arrives as "\\u062a\\u0646..."
+    - a remedy that cannot be read. That is every Arabic string the CLI emits, not one message, so
+    the fix belongs here rather than in the message.
 
     Best effort by design: an old console may refuse the code page, a redirected stream may refuse
     reconfiguration, and a device with neither must still run every command. The return value tells
@@ -261,10 +261,10 @@ RECOVERY_KIT_REMINDER = (
 
 # THE SAME TWO SENTENCES IN ENGLISH, USED ONLY WHEN THE CONSOLE CANNOT SHOW ARABIC. A pharmacy
 # operator on a legacy console was being shown "\u062a\u0646\u0628\u064a\u0647: ..." instead of
-# their own language, because Python's stderr falls back to backslashreplace when the encoding cannot
-# carry the characters (seen in installer drill run 52745291855). The layer is fixed first - see
-# _prepare_console - and these are the floor under it, never the design: the product is Arabic-first
-# and an operator should not be handed English because the console is old.
+# their own language, because Python's stderr falls back to backslashreplace when the encoding
+# cannot carry the characters (seen in installer drill run 52745291855). The layer is fixed first -
+# see _prepare_console - and these are the floor under it, never the design: the product is
+# Arabic-first and an operator should not be handed English because the console is old.
 RECOVERY_KIT_WARNING_EN = (
     "Keep this sheet somewhere safe. If it is lost, backups cannot be restored on a new device: "
     "the key that opens the archive's keys exists only on this sheet."
@@ -289,8 +289,8 @@ def _backup_export_recovery_kit() -> int:
 
     # This command is the remedy the backup reminder names, so when it cannot run it has to SAY why
     # in one line rather than print a traceback. The refusal that can still happen here is a device
-    # with a cluster and no recovery key (provisioned before the key was created at device-init, or a
-    # wiped keystore): the message then names the true remedies - the device keys or an encrypted
+    # with a cluster and no recovery key (provisioned before the key was created at device-init, or
+    # a wiped keystore): the message then names the true remedies - the device keys or an encrypted
     # backup - and deliberately does not send the operator back to this command.
     try:
         key = keystore.ensure_recovery_key().hex()
@@ -1700,16 +1700,17 @@ def _device_init(pgdata: str | None) -> int:
     # which time this function has already created the cluster. So on a freshly installed device the
     # first backup failed with "device keystore entry BACKUP_RECOVERY_KEY is missing ... while a
     # database cluster is present", and the remedy that message names - print the kit with
-    # `backup export-recovery-kit` - calls the same function and refuses with the same words. Found by
-    # installer drill run 52741213761, which reached `backup create` for the first time and got that
-    # traceback (keystore.py:303, :396, backup_service.py:384).
+    # `backup export-recovery-kit` - calls the same function and refuses with the same words.
+    # Found by installer drill run 52741213761, which reached `backup create` for the first time and
+    # got that traceback (keystore.py:303, :396, backup_service.py:384).
     #
-    # Creating it here, before initdb, is what the comment above asks for: every non-rotating secret
-    # exists before the marker that makes the device look provisioned. The guard is untouched, so the
-    # real recovery case - a device that already holds archives and has lost its key - still refuses
-    # rather than silently generating a key that can never open them. The print-and-confirm flow does
-    # not change: the kit is still printed by `backup export-recovery-kit`, and the first backup still
-    # says the key is unconfirmed until the owner confirms it.
+    # Creating it here, before initdb, is what the comment above asks for: every non-rotating
+    # secret exists before the marker that makes the device look provisioned. The guard is
+    # untouched, so the real recovery case - a device that already holds archives and has lost its
+    # key - still refuses rather than silently generating a key that can never open them. The
+    # print-and-confirm flow does not change: the kit is still printed by
+    # `backup export-recovery-kit`, and the first backup still says the key is unconfirmed until the
+    # owner confirms it.
     keystore.ensure_recovery_key()
     keystore.set_db_password(password)
     # The runtime connects as the application role (F-02), which owns nothing and

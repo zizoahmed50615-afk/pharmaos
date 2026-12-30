@@ -1,9 +1,9 @@
 """A restore refuses to run under a running API, and says what it found.
 
-The restore replaces the database under whatever is connected to it. The route disposes its own pool
-before the swap, but nothing stopped a second process - the desktop app, a till, the scheduled task -
-from writing into a cluster that was being moved away, and the result is a mixed state nobody can
-reason about afterwards. Disposing a pool is not a lock.
+The restore replaces the database under whatever is connected to it. The route disposes its own
+pool before the swap, but nothing stopped a second process - the desktop app, a till, the scheduled
+task - from writing into a cluster that was being moved away, and the result is a mixed state
+nobody can reason about afterwards. Disposing a pool is not a lock.
 
 So the CLI's restore asks first: is the API answering on this device's port? If it is, the restore
 refuses, names the port and the API, and says what to do. These tests hold the three facts that make
@@ -23,12 +23,12 @@ from pharmaos_api.services import backup_service
 from pharmaos_api.services.backup_service import BackupError
 
 
-class _ReachedDecrypt(Exception):
+class _ReachedDecryptError(Exception):
     """Raised by the patched decrypt to prove the guard let the restore through."""
 
 
 def _stop_at_decrypt(_backup_file: object) -> None:
-    raise _ReachedDecrypt()
+    raise _ReachedDecryptError()
 
 
 @pytest.fixture()
@@ -78,7 +78,7 @@ def test_a_stopped_api_lets_the_restore_through(
     monkeypatch.setattr(backup_service, "_api_is_serving", lambda _port: False)
     monkeypatch.setattr(backup_service, "decrypt_backup", _stop_at_decrypt)
 
-    with pytest.raises(_ReachedDecrypt):
+    with pytest.raises(_ReachedDecryptError):
         _restore(tmp_path)
 
 
@@ -91,5 +91,5 @@ def test_the_route_is_not_blocked_by_its_own_guard(
     monkeypatch.setattr(backup_service, "_api_is_serving", lambda _port: True)
     monkeypatch.setattr(backup_service, "decrypt_backup", _stop_at_decrypt)
 
-    with pytest.raises(_ReachedDecrypt):
+    with pytest.raises(_ReachedDecryptError):
         _restore(tmp_path, api_is_caller=True)

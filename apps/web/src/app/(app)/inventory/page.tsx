@@ -3290,7 +3290,16 @@ function InventoryRowActions({
           {t('shortages.add_to_list')}
         </Button>
       )}
-      <Button size="sm" variant="ghost" className="min-h-11 precise:min-h-9" onClick={onBatches}>
+      {/* THE SAME HOOK ON THE COMPOSITION THAT DRAWS AT THE WIDER ARMS. The row has two action
+          compositions - a menu above the fold and this flat one - and a hook on one of them is a hook a
+          state finds at some widths and not others. */}
+      <Button
+        size="sm"
+        variant="ghost"
+        className="min-h-11 precise:min-h-9"
+        onClick={onBatches}
+        data-inv-batches-open=""
+      >
         {t('inventory.view_batches')}
       </Button>
     </div>

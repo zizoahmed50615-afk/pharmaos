@@ -138,6 +138,67 @@ def login(username: str, password: str) -> dict[str, str]:
     }
 
 
+# THE PASSWORD A ROLE ENDS UP WITH, AFTER THE CHANGE THE PRODUCT MAKES IT MAKE. An administrator-set
+# password is good for one login and nothing else: every other route answers 403 E-AUTH-007 "This
+# account is still using a password an administrator set". Measured 31 Dec 2026: this rig created
+# the three role users, every login succeeded, and every later call was refused, so the shoot
+# at the seed and the procedure in docs/dev/stores-rig.md did not mention it.
+ROLE_PASSWORD_FINAL = os.environ.get("DEV_ROLE_PASSWORD_FINAL", ROLE_PASSWORD + "-own")
+KNOWN_PASSWORDS: dict[str, str] = {}
+
+
+def login_ready(username: str, admin_password: str) -> dict[str, str]:
+    """Log in, complete the first-login change if the product demands one, return the live session.
+
+    Idempotent: a re-run finds the account already on its own password, logs in with that, and the
+    probe finds nothing to change. That is what makes this rig re-runnable instead of one-shot.
+    """
+    # THE PASSWORD THIS RIG LAST SET GOES FIRST: every wrong guess spends the product's login
+    # throttle, and a re-run that tried three candidates per user hit 429 before the last role.
+    candidates = [KNOWN_PASSWORDS.get(username, ""), ROLE_PASSWORD_FINAL, admin_password]
+    for password in [c for c in candidates if c]:
+        r = httpx.post(
+            f"{API}/api/v1/auth/login", json={"username": username, "password": password}
+        )
+        if r.status_code == 200:
+            KNOWN_PASSWORDS[username] = password
+            break
+    r.raise_for_status()
+    session = {
+        "access": r.cookies.get("pharmaos_access", ""),
+        "csrf": r.cookies.get("pharmaos_csrf", ""),
+    }
+    # /auth/me IS ALLOWED WHILE THE FLAG IS SET: it is the route the forced-change screen calls,
+    # so probing it says nothing. Measured 31 Dec 2026: the owner logged in, /me answered 200, this
+    # function returned early, and every real call after it was refused E-AUTH-007. The change is
+    # therefore ATTEMPTED, not probed: 2xx means it was needed and is done, a refusal that is not
+    # E-AUTH-007 means there was nothing to change.
+    # A PARTIAL EARLIER RUN LEAVES THE FLAG SET WITH THE FINAL PASSWORD ALREADY IN PLACE, so the
+    # password must differ from the current one every time: the product refuses a change to the
+    # string, and a rig that assumed otherwise looped on E-AUTH-007.
+    new_password = ROLE_PASSWORD_FINAL
+    if new_password == password:
+        new_password = f"{ROLE_PASSWORD_FINAL}-{int(time.time()) % 100000}"
+    changed = httpx.post(
+        f"{API}/api/v1/auth/password/change",
+        headers=cookies(session),
+        json={"current_password": password, "new_password": new_password},
+    )
+    if changed.status_code == 200:
+        KNOWN_PASSWORDS[username] = new_password
+        print(f"user {username}: first-login password changed to its own")
+        return {
+            "access": changed.cookies.get("pharmaos_access", ""),
+            "csrf": changed.cookies.get("pharmaos_csrf", ""),
+        }
+    body = changed.json() if changed.content else {}
+    code = body.get("error", {}).get("code")
+    if code == "E-AUTH-007":
+        changed.raise_for_status()
+    print(f"user {username}: no first-login change needed ({changed.status_code} {code})")
+    return session
+
+
 def cookies(session: dict[str, str]) -> dict[str, str]:
     return {
         "X-CSRF-Token": session["csrf"],
@@ -243,7 +304,11 @@ def main() -> None:
     cli("bootstrap-admin", "--username", OWNER_USERNAME, "--full-name", "صاحب الصيدلية")
     branch_id = asyncio.run(seed())
 
-    owner = login(OWNER_USERNAME, OWNER_PASSWORD)
+    # THE OWNER NEEDS IT TOO, and that is the half that made this look like a role problem:
+    # bootstrap-admin creates the owner with an administrator-set password, so the owner's first
+    # request (POST /users)
+    # is refused E-AUTH-007 and the three role users are never created at all.
+    owner = login_ready(OWNER_USERNAME, OWNER_PASSWORD)
     for username, role, full in ROLES:
         create_user(owner, username, role, branch_id, full)
 
@@ -254,7 +319,7 @@ def main() -> None:
 
     sessions = {"owner": owner}
     for username, role, _ in ROLES:
-        sessions[role] = login(username, ROLE_PASSWORD)
+        sessions[role] = login_ready(username, ROLE_PASSWORD)
     TOKENS_PATH.write_text(json.dumps(sessions))
     print(f"tokens for {sorted(sessions)} written to {TOKENS_PATH}")
 

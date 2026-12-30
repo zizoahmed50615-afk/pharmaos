@@ -1,4 +1,4 @@
--- 20261230000100 — the five money tables that had no immunity, now have it (plan ٣.٦)
+-- 20261230000100 — six money tables take the family's guard: four that had none, two re-asserted (plan ٣.٦)
 --
 -- THE STATE THIS FIXES, MEASURED ON THE MIGRATED DATABASE rather than read off a list:
 -- `payments`, `stock_movements`, `customer_ledger_entries`, `invoices`, `invoice_items`,
@@ -15,16 +15,17 @@
 --   cash_sessions            the drawer. Nothing stopped a DELETE of a closed shift, and a
 --                            closed shift is the Z report that was printed and signed.
 --
--- AND A SIXTH, FOUND BY WRITING THE DESIGN RATHER THAN BY RUNNING THE PLAN. `cash_movements`
--- (20261209000100) carries neither trigger either. The plan did not count it because nothing in
--- the application updates or deletes a movement today - but "nothing edits it" is not a guard, it
--- is an absence of accidents. A drawer movement is a signed money row: `direction = 'out'` writes
--- a negative amount, and SUM is the drawer's movement total. One UPDATE turns a safe drop into a
--- deposit, and one DELETE makes cash that left the drawer disappear from every reconciliation.
--- It joins the same two arrays below, and the down file refuses on it like the rest.
+-- WHY SIX NAMES WHEN THE PLAN SAID FIVE, AND WHY THAT COUNT WAS WRONG TWICE. The plan counted
+-- `expenses` among the five because its PRIVILEGE half was missing; it already had both triggers
+-- from 20261226000600. And `cash_movements` was never in the count at all, yet it has been
+-- append-only since 20261209000100: `trg_cash_movements_immutable`, BEFORE UPDATE OR DELETE,
+-- calling `forbid_ledger_mutation()`, and no migration drops it. So this file carries six names
+-- to make one thing true rather than to fix six things: the four that had nothing
+-- (supplier_ledger_entries, returns, return_items, cash_sessions) get the pair, and the two that
+-- already had it (expenses, cash_movements) get the same pair from the same statement, so the
+-- family reads as one rule instead of two eras of it.
 --
--- `expenses` already had both triggers (20261226000600). The plan counted it among the five
--- because the PRIVILEGE half was missing there too: 20261212000300 granted `app_user` DELETE
+-- The plan counted `expenses` among the five because the PRIVILEGE half was missing there too: 20261212000300 granted `app_user` DELETE
 -- on every table and only six ledgers got it revoked. So the fifth gap is a grant, not a
 -- trigger, and this migration closes it in the same place it closes the other four.
 --

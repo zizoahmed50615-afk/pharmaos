@@ -2,11 +2,11 @@
   "part": "3",
   "measured_at": "",
   "kind": "test-run",
-  "command": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_five_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q",
-  "git_sha": "d3c7431ffd1fd4bf3f75be862083e6ad469c8add",
+  "command": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_six_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q",
+  "git_sha": "99d1e6fecec13130e414eb18c99dee700c8de1be",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-3.junit.xml",
-  "junit_sha256": "809bb7bc4c8b4884a100f61aff6615b450f95473c4b9b39342f668b0ad55e3b8",
+  "junit_sha256": "f923042ab6ac6e857e5cf3d8ab7965d74383e01e2f0f2755ef29a8ce09fe1813",
   "passed": [
     "test_a_cancellation_after_the_close_names_what_it_moved",
     "test_a_cancellation_while_the_day_is_open_settles_nothing",
@@ -16,12 +16,12 @@
     "test_a_sale_after_midnight_is_yesterday_in_every_report",
     "test_an_order_with_no_tax_still_reads_zero",
     "test_deleting_a_closed_day_expense_leaves_the_drawer_frozen",
-    "test_no_role_can_update_or_delete_a_row_in_any_of_the_five",
-    "test_the_application_role_can_no_longer_delete_any_of_the_five",
+    "test_no_role_can_update_or_delete_a_row_in_any_of_the_six",
+    "test_the_application_role_can_no_longer_delete_any_of_the_six",
     "test_the_rates_are_read_from_the_settings_not_from_the_code",
     "test_the_tax_entered_on_the_order_is_what_the_bundle_reports",
     "test_the_z_the_bundle_and_the_receipt_print_the_same_tax"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_five_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q — 13 passed, 0 failed, no timestamp (git d3c7431ffd1f)"
+  "source": "python -m pytest tests/test_one_tax_number.py tests/test_the_bundle_reads_the_business_day.py tests/test_a_cancellation_after_the_close_is_a_settlement.py tests/test_the_six_money_tables_are_append_only.py tests/test_a_closed_day_takes_no_expense.py tests/test_input_vat_is_captured.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-3.junit.xml -q — 13 passed, 0 failed, no timestamp (git 99d1e6fecec1)"
 }

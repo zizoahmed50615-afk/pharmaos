@@ -148,7 +148,7 @@ PROOFS: dict[str, list[str]] = {
         "tests/test_one_tax_number.py",
         "tests/test_the_bundle_reads_the_business_day.py",
         "tests/test_a_cancellation_after_the_close_is_a_settlement.py",
-        "tests/test_the_five_money_tables_are_append_only.py",
+        "tests/test_the_six_money_tables_are_append_only.py",
         "tests/test_a_closed_day_takes_no_expense.py",
         "tests/test_input_vat_is_captured.py",
     ],

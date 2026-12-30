@@ -1,9 +1,9 @@
-# Merge note — `part5-period-lock` (for the writer)
+# Merge note: `part5-period-lock` (for the writer)
 
 **Branch:** `part5-period-lock`. The code as measured is `dbab112`: every commit after it on this
 branch is documentation or the evidence record, and no test and no app file moves after `dbab112`.
 **Base:** `plan-execution` `9fba6da`. `git merge-tree` against the integration tip: no conflicts.
-**Merge, do not cherry-pick** — see the migration note at the end.
+**Merge, do not cherry-pick**. See the migration note at the end.
 
 ## What it carries
 
@@ -38,15 +38,28 @@ files and `check-migration-ids` names mine as the duplicate.
 ## After the merge, in this order
 
 1. `python apps/api/scripts/record_launch_evidence.py --part 3 --part 5 --part 10`
-2. `git add evidence/launch && git commit` — the record only; the gate accepts an evidence-only
-   commit as still describing the tree.
-3. `python apps/api/scripts/launch_gate.py` — read the rows, not the last line.
+2. `git add evidence/launch && git commit` - the record only, and nothing else in that commit (see
+   the rule below). The gate accepts an evidence-only commit as still describing the tree.
+3. `python apps/api/scripts/launch_gate.py` - read the rows, not the last line.
 4. `test_the_six_money_tables_are_append_only.py` and `test_response_key_audit_cycle.py`, because both
    read the migration and the router.
 
 If the gate drops a part to NOT MEASURED after step 2, the code moved after recording: go back to 1.
-Do not edit the record to make it pass — the gate re-derives the passed list from the junit and a
+Do not edit the record to make it pass: the gate re-derives the passed list from the junit and a
 name with no passing testcase is RED, not green.
+
+## The record commit carries the record and nothing else, ever
+
+A standing rule for every commit that touches `evidence/launch/**`, not a step to perform once. The
+freshness check asks whether anything outside `evidence/launch/**` moved since `measured_at`, and a
+**document is a move**. This branch learned it the hard way: one commit carried the record and this
+note together and dropped parts 3, 5 and 10 to NOT MEASURED, because a `.md` file under `docs/`
+counted as the tree changing. The check was right. The record describes a tree, and if the tree moved
+the record is stale.
+
+So prose commits and record commits never travel together. Land the documentation first, then record,
+then commit the record alone. If a row reads NOT MEASURED and the last commit was not the record by
+itself, that is why: re-record and commit again, rather than widening the exclusion.
 
 ## Part 2 reads RED, and that is correct
 

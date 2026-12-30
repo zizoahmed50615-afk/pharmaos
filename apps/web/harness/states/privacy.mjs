@@ -102,6 +102,35 @@ export const privacyStates = {
     })()`,
   },
 
+  // THE DIALOG THAT ENDS AN IDENTITY, OPENED THE WAY A PHARMACIST OPENS IT: tick that you read what
+  // survives, then press. The trigger is disabled until the box is ticked, so the state ticks it
+  // first - a state that clicked a disabled button would photograph a dialog that never opened and
+  // report the resting page as the confirmation.
+  //
+  // WHAT IT ASSERTS IS THE POINT OF THE DIALOG: it names the person, by the name and the phone the
+  // record holds, and its declared action bar is on screen. Those are the fixture's own facts, not
+  // dictionary sentences, so improving the wording cannot turn this red.
+  PR4erase-dialog: {
+    page: 'privacy',
+    router: '1',
+    route: '/privacy',
+    role: 'pharmacist',
+    id: PERSON,
+    tab: 'erasure',
+    click: '#privacy-confirm-box',
+    dialog: '[data-privacy-erase-button]',
+    assert: `(() => {
+      const panel = document.querySelector('[role="dialog"]');
+      const text = panel ? (panel.textContent || '') : '';
+      const namesPerson = text.includes('هدى شعبان عبد الرحمن السيد') && text.includes('01001234567');
+      const actions = panel
+        ? panel.querySelectorAll('[data-dialog-actions] button, [data-dialog-actions] a[href]').length
+        : 0;
+      const buttons = panel ? panel.querySelectorAll('button').length : 0;
+      return { ok: !!panel && namesPerson && actions >= 2, panel: !!panel, namesPerson, actions, buttons };
+    })()`,
+  },
+
   // THE ACCESS SCREEN: what we hold, the notice it was consented under, and the export as a link.
   PR2access: {
     page: 'privacy',

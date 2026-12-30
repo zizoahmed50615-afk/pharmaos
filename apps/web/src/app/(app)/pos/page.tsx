@@ -5446,7 +5446,7 @@ export default function PosPage() {
       )}
 
       {quickOpen === 'discount' && (
-        <Modal
+        <Modal data-dialog-pos-discount-panel
           open
           onClose={() => setQuickOpen(null)}
           title={t('pos.discount_label')}
@@ -5832,7 +5832,7 @@ export default function PosPage() {
           the sale logic changes. check:dialog-reach found this only after it started scoring the panel its last
           step produced and refusing a panel that another panel covers. */}
       {belowCost && (
-        <Modal
+        <Modal data-dialog-pos-below-cost
           open
           onClose={() => setBelowCost(null)}
           title={

@@ -275,7 +275,7 @@ export default function PeriodsPage() {
         </Card>
       </QueryState>
 
-      <Modal
+      <Modal data-dialog-finance-periods-close
         open={!!closing}
         onClose={() => setClosing(null)}
         title={t('periods.close_dialog_title')}
@@ -348,7 +348,7 @@ export default function PeriodsPage() {
         )}
       </Modal>
 
-      <Modal
+      <Modal data-dialog-finance-periods-reopen
         open={!!reopening}
         onClose={() => setReopening(null)}
         title={t('periods.reopen_dialog_title')}

@@ -6,7 +6,9 @@
    "page": "inventory",
    "open": "text:استلام مخزون",
    "why": "the dialog that receives stock: its submit is a disabled primary and its three actions sat below the viewport at 390",
-   "panel": "استلام تشغيلة جديدة"
+   "panel": "استلام تشغيلة جديدة",
+   "file": "src/app/(app)/inventory/page.tsx",
+   "selector": "[data-dialog-inventory-receive]"
   },
   {
    "name": "pos/discount-panel",
@@ -14,7 +16,9 @@
    "open": "[data-pos-discount-open]",
    "state": "cart=1",
    "why": "the manual-discount panel: one input and one close control, opened by one click from a cart line. It is the trigger for the approval dialog, which is a decision about money, so the panel is shot on its own first.",
-   "panel": "خصم يدوي"
+   "panel": "خصم يدوي",
+   "file": "src/app/(app)/pos/page.tsx",
+   "selector": "[data-dialog-pos-discount-panel]"
   },
   {
    "name": "inventory/expiry-sweep",
@@ -22,7 +26,9 @@
    "open": "text:تشغيل الحجر التلقائي",
    "state": "tab=expiry&window=expired",
    "why": "the auto-quarantine confirm: a ConfirmDialog whose footer declares its action bar from the primitive. The control lives in ExpiryAlertsTab, and the page reads ?tab= and ?window= from location.search (inventory/page.tsx:106-118) with 'stock' as the default tab - without the parameters the button is never rendered, and the reach check correctly reported NOT RUN for a state nobody had asked for.",
-   "panel": "تشغيل الحجر التلقائي"
+   "panel": "تشغيل الحجر التلقائي",
+   "file": "src/app/(app)/inventory/page.tsx",
+   "selector": "[data-dialog-inventory-expiry-sweep]"
   },
   {
    "name": "cashier/close-session",
@@ -30,7 +36,9 @@
    "open": "text:إغلاق الوردية",
    "state": "query=shift-open",
    "why": "the close-and-count dialog: a drawer close is a money decision, and its form (counted cash, a required reason when the figures differ) is the last thing between a cashier and a short drawer. It is the first of the five money dialogs the owner's queue names.",
-   "panel": "إغلاق الوردية وجرد الدرج"
+   "panel": "إغلاق الوردية وجرد الدرج",
+   "file": "src/app/(app)/cashier/page.tsx",
+   "selector": "[data-dialog-cashier-close-session]"
   },
   {
    "name": "cashier/cash-in",
@@ -38,21 +46,27 @@
    "open": "text:إيداع نقد في الدرج",
    "state": "query=shift-open",
    "why": "paying cash into the drawer: the same modal primitive as the close, driven from a different button. Declared separately because one primitive rendering two dialogs is not proof that both open.",
-   "panel": "إيداع نقد في الدرج"
+   "panel": "إيداع نقد في الدرج",
+   "file": "src/app/(app)/cashier/page.tsx",
+   "selector": "[data-dialog-cashier-cash-in]"
   },
   {
    "name": "opening/approve",
    "page": "opening",
    "open": "text:اعتماد الرصيد",
    "why": "approving an opening balance posts stock into the pharmacy: a ConfirmDialog whose confirm is the commit. The customer side of the fixture is the draft, so this is the button the page renders for it.",
-   "panel": "اعتماد الرصيد؟"
+   "panel": "اعتماد الرصيد؟",
+   "file": "src/app/(app)/inventory/opening/page.tsx",
+   "selector": "[data-dialog-opening-approve]"
   },
   {
    "name": "opening/reverse",
    "page": "opening",
    "open": "text:عكس الرصيد",
    "why": "reversing an approved opening balance moves the stock back out. It is a Modal with a required reason, declared separately from the approve because one screen rendering two dialogs is not proof that both open.",
-   "panel": "عكس الرصيد"
+   "panel": "عكس الرصيد",
+   "file": "src/app/(app)/inventory/opening/page.tsx",
+   "selector": "[data-dialog-opening-reverse]"
   },
   {
    "name": "staff/role-change",
@@ -60,7 +74,9 @@
    "open": "text:تغيير الدور",
    "why": "changing a person's role is a permission decision on a person's record: the dialog sets the role code and, when it changes what they can reach, a required reason. Declared because the call site appeared on 2026-12-22 (a8b179fe) with no assertion behind it. The page is a client component that reads useParams, and the harness's useParams answers from ?id=, NOT from the route (harness/shims/next-navigation.ts): a state carrying only a route mounted the page with id undefined, it answered /api/v1/staff/undefined, and the row read 'no visible, enabled trigger matched' - a verdict about the state, not about the dialog. The id is the one the staff fixture answers for (harness/fixtures/staff.ts, STAFF_ID).",
    "state": "router=1&route=/staff/3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71&id=3f9a1c22-7d64-4b18-9e30-5c8b2a6d4f71",
-   "panel": "تغيير الدور"
+   "panel": "تغيير الدور",
+   "file": "src/app/(app)/staff/[id]/page.tsx",
+   "selector": "[data-dialog-staff-role-change]"
   },
   {
    "name": "pos/below-cost",
@@ -71,7 +87,9 @@
    ],
    "why": "a below-cost line is a decision: the pay call answers with a refusal and this modal asks the cashier to acknowledge it (2026-12-23, d0450726). IT OPENS ON A SERVER ANSWER, NOT A CLICK - there is no trigger to press, and no fixture produces the below-cost envelope yet, so the row is expected to read NOT RUN with this reason until one does. Declared rather than left undeclared so that gap is written down and countable. SINCE 28 DEC 2026 A FIXTURE PRODUCES IT: ?below_cost=1 on POST /api/v1/pos/sale answers the same 409 E-POS-002 the service does, with the lines payload, and the row walks two steps: press the pay control, then commit the sale in the payment sheet, which is where the refusal is produced.",
    "state": "cart=1&below_cost=1",
-   "panel": "صنف أقل من تكلفته"
+   "panel": "صنف أقل من تكلفته",
+   "file": "src/app/(app)/pos/page.tsx",
+   "selector": "[data-dialog-pos-below-cost]"
   },
   {
    "name": "pos/price-changed",
@@ -82,7 +100,9 @@
    ],
    "why": "when the catalogue price moved between the cart and the pay call, this modal prints the lines that actually moved before the sheet re-opens (2026-12-23, d923c519). It is rendered with `open` from the page's own state, so there is no trigger to click and no fixture that produces an applied price change yet: the row is expected to read NOT RUN with this reason, which is the record that it has never been measured. SINCE 28 DEC 2026 A FIXTURE PRODUCES IT: ?price_changed=1 answers the refusal with server_total and expected_total in details[0], and the row presses the pay control and then commits in the sheet.",
    "state": "cart=1&price_changed=1",
-   "panel": "السعر اتغير قبل الدفع"
+   "panel": "السعر اتغير قبل الدفع",
+   "file": "src/components/pos-price-changed.tsx",
+   "selector": "[data-dialog-pos-price-changed]"
   },
   {
    "name": "pos/sale-unresolved",
@@ -93,7 +113,9 @@
    ],
    "why": "a sale whose outcome is unknown - the check failed, nothing is settled - and this is the one dialog on the screen that cannot be dismissed with Escape, because every other exit leaves an unresolved attempt behind a disabled button (2026-12-23, d923c519). Rendered with `open` from the page's state, so no click opens it and no fixture produces an unresolved attempt yet: NOT RUN with this reason until one does. SINCE 28 DEC 2026 A FIXTURE PRODUCES IT: ?sale_unresolved=1 answers 503, which is not a definite refusal, so the till keeps the attempt and opens this dialog - the row presses the pay button.",
    "state": "cart=1&sale_unresolved=1",
-   "panel": "محاولة بيع بلا نتيجة معروفة"
+   "panel": "محاولة بيع بلا نتيجة معروفة",
+   "file": "src/components/pos-sale-unresolved.tsx",
+   "selector": "[data-dialog-pos-sale-unresolved]"
   },
   {
    "name": "purchases/plan-change",
@@ -101,7 +123,9 @@
    "open": "text:عدّل الكمية",
    "why": "the buying-plan line's change dialog: a quantity input and a confirm that writes an accepted_qty. A Modal call site the per-file baseline counted as zero, so nothing measured whether its actions were reachable at 390 - the defect the receive dialog shipped with. THE ROW ADDRESSES THE TAB IT DECLARES: the plan lives on ?tab=plan, the page opens on orders, and a row that looked for the line buttons on the orders tab reported \"no trigger\" about a screen it was never on (2026-12-28).",
    "panel": "عدّل الكمية المقترحة",
-   "state": "tab=plan"
+   "state": "tab=plan",
+   "file": "src/app/(app)/purchases/plan-tab.tsx",
+   "selector": "[data-dialog-purchases-plan-change]"
   },
   {
    "name": "purchases/plan-reject",
@@ -109,21 +133,27 @@
    "open": "text:ارفض",
    "why": "the buying-plan line's reject dialog: a written reason and a confirm. Same class and same gap - a decision about a supplier's line, opened from a button in the plan table. THE ROW ADDRESSES THE TAB IT DECLARES: the plan lives on ?tab=plan, the page opens on orders, and a row that looked for the line buttons on the orders tab reported \"no trigger\" about a screen it was never on (2026-12-28).",
    "panel": "ارفض السطر",
-   "state": "tab=plan"
+   "state": "tab=plan",
+   "file": "src/app/(app)/purchases/plan-tab.tsx",
+   "selector": "[data-dialog-purchases-plan-reject]"
   },
   {
    "name": "finance/periods-close",
    "page": "periods",
    "open": "[data-periods-close]",
    "why": "the month close: a signature on a figure, and the dialog re-reads the month it is about to sign so a month that moved is refused rather than signed stale. Its footer carries data-dialog-actions, so the reach check measures the cancel and the sign rather than a field-level control",
-   "panel": "إقفال الشهر"
+   "panel": "إقفال الشهر",
+   "file": "src/app/(app)/finance/periods/page.tsx",
+   "selector": "[data-dialog-finance-periods-close]"
   },
   {
    "name": "finance/periods-reopen",
    "page": "periods",
    "open": "[data-periods-reopen]",
    "why": "the reopen of a signed month: a reason field and a confirm that stays disabled under five characters. It is the only way a closed month becomes writable again, so the control that does it is measured rather than described",
-   "panel": "إعادة فتح شهر موقَّع"
+   "panel": "إعادة فتح شهر موقَّع",
+   "file": "src/app/(app)/finance/periods/page.tsx",
+   "selector": "[data-dialog-finance-periods-reopen]"
   },
   {
    "name": "privacy/erase",
@@ -131,14 +161,18 @@
    "open": "[\"#privacy-confirm-box\",\"[data-privacy-erase-button]\"]",
    "state": "router=1&route=%2Fprivacy&id=cus-harness-0007&tab=erasure&role=pharmacist",
    "why": "the confirmation that ends a person's identity. It is the last moment anything can be checked, so its actions have to be on screen when it opens. What the row needs and the first attempt missed: the pharmacist role (privacy.view is not the default harness role), route=/privacy (with router=1 and no route the harness renders its default page - the frame was «نقطة البيع»), and two steps rather than a click chain (the trigger is disabled until the box is ticked, and a parallel click= chain ran on its own timer before the card had rendered).",
-   "panel": "هل تمسح هوية هدى شعبان عبد الرحمن السيد، وهاتفها 01001234567"
+   "panel": "هل تمسح هوية هدى شعبان عبد الرحمن السيد، وهاتفها 01001234567",
+   "file": "src/app/(app)/privacy/page.tsx",
+   "selector": "[data-dialog-privacy-erase]"
   },
   {
    "name": "inventory/lot-trace",
    "page": "inventory",
    "open": "[data-inv-trace]",
    "why": "where a sold batch went: the panel that answers the shelf's question. A new call site on 30 Dec 2026, added by 9c9a878 (the lot number in the trace title made one token), and it appeared undeclared - 9 call sites in inventory/page.tsx against a baseline of 8. Declared rather than removed because the control is the way out of the shelf and into the record: every other control on that row is about the box that is here. The trigger is the trace control under the first batch number in the stock table (inventory/page.tsx:1129), which is the default tab, so no state is needed.",
-   "panel": "أين ذهبت وحدات هذه التشغيلة"
+   "panel": "أين ذهبت وحدات هذه التشغيلة",
+   "file": "src/app/(app)/inventory/page.tsx",
+   "selector": "[data-dialog-inventory-lot-trace]"
   }
  ]
 }

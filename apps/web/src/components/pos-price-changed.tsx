@@ -37,7 +37,7 @@ export function PosPriceChangedDialog({
 }) {
   const code = change.currencyCode ?? currency;
   return (
-    <Modal open onClose={onClose} title={t('pos.price_changed_title')} size="md">
+    <Modal data-dialog-pos-price-changed open onClose={onClose} title={t('pos.price_changed_title')} size="md">
       <div className="space-y-4" data-pos-price-changed="">
         <p className="text-sm text-ink-muted">{t('pos.price_changed_body')}</p>
         <div className="flex items-baseline justify-between rounded-md border border-border bg-surface px-3 py-2">

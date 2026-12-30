@@ -821,7 +821,7 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
             {/* THE DIALOG NAMES THE PERSON. An irreversible act confirmed against a button is an act
                 confirmed against nothing; if the wrong record is open, this is the only place that
                 catches it. */}
-            <ConfirmDialog
+            <ConfirmDialog data-dialog-privacy-erase
               open={confirming}
               onClose={() => setConfirming(false)}
               onConfirm={() => {

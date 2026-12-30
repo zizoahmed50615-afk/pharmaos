@@ -46,7 +46,7 @@ export function PosSaleUnresolvedDialog({
 }) {
   const found = result?.found === true;
   return (
-    <Modal
+    <Modal data-dialog-pos-sale-unresolved
       open
       /* THE ONE DIALOG ON THIS SCREEN THAT CANNOT BE DISMISSED WITH ESCAPE. Every other exit
          leaves an unresolved attempt behind a button that is disabled with no way to clear it,

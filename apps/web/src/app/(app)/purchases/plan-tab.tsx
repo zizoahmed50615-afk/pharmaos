@@ -566,7 +566,7 @@ export function PlanTab() {
         </CardContent>
       </Card>
 
-      <Modal
+      <Modal data-dialog-purchases-plan-change
         open={editing !== null}
         onClose={() => setEditing(null)}
         title={t('plan.change_title')}
@@ -609,7 +609,7 @@ export function PlanTab() {
         </div>
       </Modal>
 
-      <Modal
+      <Modal data-dialog-purchases-plan-reject
         open={rejecting !== null}
         onClose={() => setRejecting(null)}
         title={t('plan.reject_title')}

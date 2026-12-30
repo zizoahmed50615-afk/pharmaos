@@ -155,7 +155,7 @@ export default function OpeningBalancesPage() {
         </div>
       )}
 
-      <ConfirmDialog
+      <ConfirmDialog data-dialog-opening-approve
         open={approveFor !== null}
         onClose={() => setApproveFor(null)}
         onConfirm={() => approveFor && approveMutation.mutate(approveFor.id ?? '')}
@@ -167,7 +167,7 @@ export default function OpeningBalancesPage() {
         danger={false}
       />
 
-      <Modal
+      <Modal data-dialog-opening-reverse
         open={reverseFor !== null}
         onClose={() => setReverseFor(null)}
         title={t('opening.reverse')}

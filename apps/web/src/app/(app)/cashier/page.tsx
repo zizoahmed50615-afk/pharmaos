@@ -1237,7 +1237,7 @@ function CloseModal({
   const needsReason = gap.needsReason;
 
   return (
-    <Modal open onClose={onClose} title={t('cashier.close_title')}>
+    <Modal data-dialog-cashier-close-session open onClose={onClose} title={t('cashier.close_title')}>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -1364,7 +1364,7 @@ function CashMovementModal({
     !mut.isPending;
 
   return (
-    <Modal
+    <Modal data-dialog-cashier-cash-in
       open
       onClose={onClose}
       title={direction === 'in' ? t('cashier.cash_in_action') : t('cashier.cash_out_action')}

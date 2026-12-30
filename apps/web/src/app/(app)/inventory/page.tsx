@@ -2184,7 +2184,7 @@ function ReceiveModal({
   }
 
   return (
-    <Modal
+    <Modal data-dialog-inventory-receive
       open
       onClose={onClose}
       title={t('inventory.receive_title')}
@@ -2733,7 +2733,7 @@ function ExpiryAlertsTab({
               >
                 {t('inventory.run_sweep')}
               </Button>
-              <ConfirmDialog
+              <ConfirmDialog data-dialog-inventory-expiry-sweep
                 open={confirmSweep}
                 onClose={() => setConfirmSweep(false)}
                 onConfirm={() => {
@@ -3334,7 +3334,7 @@ export function BatchTracePanel({
     // THE LOT NUMBER IS ONE TOKEN. As a plain string the title broke after the hyphen at 390
     // («LOT-» / «2291»), and the harness's own bidi check caught it: the token's x positions jump from
     // 114 to 309 with `sameLine: false`. An identifier split in half is two identifiers.
-    <Modal
+    <Modal data-dialog-inventory-lot-trace
       open
       onClose={onClose}
       title={

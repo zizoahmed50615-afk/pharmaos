@@ -458,7 +458,7 @@ function StaffPersonView() {
         </CardContent>
       </Card>
 
-      <Modal open={roleOpen} onClose={() => setRoleOpen(false)} title={t('staff.role_change')}>
+      <Modal data-dialog-staff-role-change open={roleOpen} onClose={() => setRoleOpen(false)} title={t('staff.role_change')}>
         <form
           className="space-y-4"
           onSubmit={(e) => {

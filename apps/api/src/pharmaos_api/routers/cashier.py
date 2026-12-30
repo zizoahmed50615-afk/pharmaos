@@ -176,9 +176,16 @@ class CashSessionRowData(BaseModel):
 
 
 class VatByRateData(BaseModel):
-    """One VAT rate's share of the day: sales and returns kept apart (plan ٣.٩)."""
+    """One VAT rate's share of the day: sales and returns kept apart (plan ٣.٩).
 
-    rate: str
+    `rate` is a NUMBER on the wire, not a string (30 Dec 2026). A rate travels so a screen can
+    format it and a client can compute with it; `"14.00"` makes every consumer parse it back, and
+    the type rule that walks this surface (`test_percent_fields`) names the three fields here that
+    were still strings. The money beside it stays a string on purpose - a decimal amount through a
+    float loses cents; a rate is two decimals of a percentage and loses nothing.
+    """
+
+    rate: float
     rate_class: str
     sales_net: str
     sales_vat: str
@@ -256,8 +263,9 @@ class DayReportData(BaseModel):
     #: tax profile; declared here for the same reason as the three figures above - the response
     #: model is what reaches the screen, and a field it does not name is a field the Z drops.
     vat_by_rate: list[VatByRateData] = []
-    standard_vat_rate: str | None = None
-    medicine_vat_rate: str | None = None
+    #: The branch's own settings, as numbers, for the same reason as `rate` above.
+    standard_vat_rate: float | None = None
+    medicine_vat_rate: float | None = None
     #: What moved this day after its close, and what it said when it closed (plan ٣.٤/٣.٥).
     settlements: CountTotalData
     total_sales_as_announced: str
@@ -630,6 +638,24 @@ async def list_sessions(
     )
 
 
+def _report_summary(row, live: dict[str, object]) -> dict[str, object]:
+    """The Z's summary: the stored sheet when there is one, plus what moved after it.
+
+    Both paths print a frozen `expected_cash` beside a live `post_close_cash`; they differ only in
+    WHICH figures are frozen. A closed session with a stored document reports the document it
+    printed (counts, totals, the expected it was closed against); one closed before that column
+    existed falls back to the live summary with the frozen expected, which is what `_frozen_summary`
+    has always done.
+    """
+    if row.z_document:
+        expected, post_close = svc.reported_expected(row, live)
+        summary = dict(row.z_document)
+        summary.setdefault("expected_cash", str(expected))
+        summary["post_close_cash"] = str(post_close)
+        return summary
+    return _frozen_summary(row, live)
+
+
 def _frozen_summary(row, summary: dict[str, object]) -> dict[str, object]:
     """A closed drawer reports the expected it was closed against, plus what moved after.
 
@@ -655,16 +681,20 @@ async def session_report(
     row = await svc.get_session(session, session_id)
     await _own_or_viewer(session, actor, row)
     closer = (await svc.closed_by_display(session, {row.closed_by})).get(row.closed_by)
+    live_summary = await svc.session_summary(session, row)
     return success_envelope(
         {
             "session": _session_json(row, closer),
-            # THE STORED SHEET WINS (20261229001400). A closed session reports the document it
-            # printed; only a session that never stored one falls back to the live summary.
-            "summary": (
-                dict(row.z_document)
-                if row.z_document
-                else _frozen_summary(row, await svc.session_summary(session, row))
-            ),
+            # THE STORED SHEET WINS (20261229001400), AND THE MOVEMENT SINCE IT IS STILL SAID
+            # (30 Dec 2026). The stored document was computed AT the close, so it carries no
+            # `post_close_cash` at all - serving it as-is let `DrawerSummaryData` fill that field
+            # with its "0.00" default, and the screen's "the drawer should hold X, less what moved
+            # after the count" line printed the signed figure as though a refund taken out of this
+            # drawer afterwards had never happened. The sheet stays the sheet: its counts, totals
+            # and expected are the ones that were signed. The single figure that is ABOUT the time
+            # after it is computed live, which is the same rule `_frozen_summary` applies when
+            # there is no stored document to serve.
+            "summary": _report_summary(row, live_summary),
             # Cash that left this drawer after it was counted, with the moment this report was
             # produced - the frozen figures stay frozen and the movement is visible beside them.
             "post_close": await svc.post_close_refunds(session, row, closer),

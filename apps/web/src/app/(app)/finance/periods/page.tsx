@@ -148,6 +148,20 @@ export default function PeriodsPage() {
         </div>
       ) : null}
 
+      {branchesQuery.isError ? (
+        <QueryState
+          isLoading={false}
+          isError
+          onRetry={() => void branchesQuery.refetch()}
+          isEmpty={false}
+          emptyText={t('periods.empty')}
+          errorText={formatApiErrorMessage(errCode(branchesQuery.error), t('periods.close_failed'))}
+          retryLabel={t('common.retry')}
+        >
+          {null}
+        </QueryState>
+      ) : null}
+
       <QueryState
         isLoading={periodsQuery.isLoading || branchesQuery.isLoading}
         isError={periodsQuery.isError}
@@ -241,7 +255,19 @@ export default function PeriodsPage() {
         title={t('periods.close_dialog_title')}
         closeLabel={t('common.cancel')}
       >
-        {readingQuery.isLoading || !reading ? (
+        {readingQuery.isError ? (
+          <QueryState
+            isLoading={false}
+            isError
+            onRetry={() => void readingQuery.refetch()}
+            isEmpty={false}
+            emptyText={t('periods.empty')}
+            errorText={formatApiErrorMessage(errCode(readingQuery.error), t('periods.close_failed'))}
+            retryLabel={t('common.retry')}
+          >
+            {null}
+          </QueryState>
+        ) : readingQuery.isLoading || !reading ? (
           <div className="flex justify-center py-6">
             <Spinner />
           </div>

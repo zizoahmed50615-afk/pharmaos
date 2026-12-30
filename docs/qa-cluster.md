@@ -139,6 +139,27 @@ python -m pytest tests -q
 A 3.12 interpreter with the API's dependencies already installed is at
 `/tmp/env312/bin/python`.
 
+### One red that is not yours: the verdict record lives on a ref
+
+`tests/test_gate_last_green.py::test_a_completed_verdict_exists_within_a_day_on_an_ancestor`
+fails on a fresh clone, and the failure is the environment rather than the tree:
+
+    AssertionError: the ref api-gate-record is not in this clone, so the gate's verdict cannot be
+    read and this tree's freshness is unknown. Fetch it by name: git fetch --no-tags origin
+    +refs/heads/api-gate-record:refs/heads/api-gate-record. There is no in-tree copy to fall back
+    to: since 28 Dec 2026 the record lives only on the ref.
+
+Since 28 Dec 2026 the API gate's verdicts live on `api-gate-record` and nowhere in the tree, so the
+suite cannot answer "is this tree certified" without that fetch. Do it once per clone:
+
+```sh
+git fetch --no-tags origin +refs/heads/api-gate-record:refs/heads/api-gate-record
+```
+
+Measured 30 Dec 2026 on 724a1d3: without the fetch the file reads "1 failed, 44 passed, 1 skipped"
+over the gate and cutover set; with it, "46 passed in 8.55s". It is written down here because
+otherwise every fresh machine diagnoses it from scratch.
+
 ## What this box cannot do
 
 - **The client tools on `PATH` are PostgreSQL 14** (`/usr/bin/pg_dump`, `/usr/bin/psql`) and

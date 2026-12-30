@@ -76,7 +76,12 @@ _LATER_REAL_SQL: dict[str, str] = {
     "supplier": (
         "SELECT COUNT(*) FROM supplier_ledger_entries"
         " WHERE branch_id = :b AND NOT is_deleted"
-        "   AND entry_type IN ('purchase_invoice', 'supplier_payment')"
+        # A REVERSAL IS A MOVEMENT. Leaving it out let a pharmacy that cleared a cheque before
+        # the cutover and had it come back afterwards keep reading "approved" over a payable that
+        # had risen since the figures were signed. The list is every type that moves this side's
+        # money; a type added to the ledger has to be added here in the same change.
+        "   AND entry_type IN ('purchase_invoice', 'supplier_payment',"
+        "                       'supplier_payment_reversal')"
         "   AND created_at > :t"
     ),
 }

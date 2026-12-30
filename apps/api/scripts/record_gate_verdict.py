@@ -34,7 +34,17 @@ from pathlib import Path
 
 SHA = re.compile(r"^[0-9a-f]{40}$")
 # The gate's own closing line, and the only shape that certifies anything.
-COMPLETE = re.compile(r"^api gate: COMPLETE - (\d+) of (\d+) chunks pass$")
+# THE CLOSING LINE NOW CARRIES THE SKIP TOTAL. "N of N chunks pass" counts CHUNKS, so a chunk whose
+# every test skipped at runtime is indistinguishable from a chunk where every test passed - the
+# import-time skip is guarded in gate-api.sh but a pytestmark.skipif evaluated at runtime is
+# invisible. Measured 30 Dec 2026: tests/test_financial_immutability.py:151 skips with
+# "purchase_items is empty for this fixture; the trigger is asserted below", so one table's
+# immutability trigger is not asserted on that path, in a file about money, and the certificate said
+# nothing. The field is OPTIONAL in this regex so an older log still parses - and the refusal below
+# is what stops this script writing "skipped: 0" for a sweep that never said it.
+COMPLETE = re.compile(r"^api gate: COMPLETE - (\d+) of (\d+) chunks pass(?:, (\d+) skipped)?$")
+# The gate's own line naming the chunks that skipped, printed after the summary.
+SKIPPED = re.compile(r"^api gate: SKIPPED, NOT MEASURED: (\d+) test\(s\) in chunk\(s\) (.+?) - ")
 # What the sweep measured outside itself, carried into the record because a number whose exclusions
 # are not stated is a number a reader will over-read.
 SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*$")
@@ -42,10 +52,22 @@ SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*
 # how many had a result, and it is printed whether the sweep passed or failed - which is the whole
 # point: a red sweep is a verdict, and refusing to record it is what deadlocked the record.
 SUMMARY = re.compile(r"^api gate: (\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result")
+# THE SKIP TOTAL ON THE SUMMARY LINE. A red verdict never sees a COMPLETE line, so its skip count comes
+# from the summary's own tail: "... 344 passed, 2 skipped, 0 xfailed". Absent means the sweep did not
+# say, and the recorder refuses rather than writing a zero it did not measure.
+SUMMARY_SKIPPED = re.compile(r"^api gate: .*, (\d+) passed, (\d+) skipped, (\d+) xfailed")
 # BOTH NUMBERS. The gate prints "1 chunk is red: 52" for a single red chunk and "9 chunks are
 # red: ..." for more, and this parser only knew the plural: a one-red sweep's own line was
 # unreadable here even when it reached the log unindented (run 52676959541, 30 Dec 2026).
 REDS = re.compile(r"^api gate: (\d+) chunks? (?:is|are) red: (.+)$")
+
+
+def skipped_line(log: str) -> str | None:
+    """The gate's own line naming the chunks that skipped, or None when it printed none."""
+    for line in reversed([row.strip() for row in log.splitlines() if row.strip()]):
+        if SKIPPED.match(line):
+            return line
+    return None
 
 
 def complete_line(log: str) -> str | None:
@@ -88,7 +110,9 @@ def already_recorded(record: Path, sha: str) -> bool:
     return bool(lines) and lines[0].strip() == sha
 
 
-def record_text(sha: str, line: str, slow: str | None, now: dt.datetime) -> str:
+def record_text(
+    sha: str, line: str, slow: str | None, now: dt.datetime, skipped: int = 0
+) -> str:
     notes = [
         sha,
         "# Recorded by the CI run that certified this commit, at "
@@ -99,6 +123,11 @@ def record_text(sha: str, line: str, slow: str | None, now: dt.datetime) -> str:
     ]
     if slow:
         notes.append(f"# Measured outside the sweep, and not excluded from the count: {slow}")
+    if skipped:
+        notes.append(
+            f"# {skipped} test(s) skipped at runtime in this sweep - counted green by chunk and not "
+            "run by test."
+        )
     return "\n".join(notes) + "\n"
 
 
@@ -124,7 +153,15 @@ def verdict_line(log: str) -> tuple[str, int, int, int, int, str] | None:
 
 
 def verdict_text(
-    sha: str, colour: str, green: int, red: int, plan: int, reds: str, written: dt.datetime
+    sha: str,
+    colour: str,
+    green: int,
+    red: int,
+    plan: int,
+    reds: str,
+    written: dt.datetime,
+    skipped: int,
+    skipped_named: str | None = None,
 ) -> str:
     """The verdict record: what the gate SAID about a commit, which is not the same as passing it.
 
@@ -144,6 +181,10 @@ def verdict_text(
         # REFUSES to record a red verdict whose log names none - so this line cannot be reached with red > 0
         # and an empty list, which is what keeps "none" honest.
         f"red: {reds}" if reds else "red: none",
+        # A SKIP IS A MEASUREMENT THAT DID NOT HAPPEN, and it is on its own line beside the verdict so
+        # a reader cannot take "green" for "everything ran". It is only ever written from a number the
+        # sweep printed: main() refuses a log whose closing line does not say it.
+        f"skipped: {skipped}",
         "",
         f"# Written {written.isoformat()} by the run that completed the sweep on this commit: "
         f"{green} green, {red} red, {plan} of {plan} chunks with a result.",
@@ -155,6 +196,13 @@ def verdict_text(
     ]
     if reds:
         lines.append(f"# The chunks that were red in that run: {reds}.")
+    if skipped:
+        lines.append(
+            f"# {skipped} test(s) skipped at runtime in that run. A skipped test is not a passed "
+            "test: the chunk counts green and the assertion inside it did not run."
+        )
+        if skipped_named:
+            lines.append(f"# The gate named them: {skipped_named}")
     return "\n".join(lines) + "\n"
 
 
@@ -220,7 +268,30 @@ def main(argv: list[str] | None = None) -> int:
         if already_recorded(args.record, args.sha):
             print(f"the verdict record already names {args.sha}; nothing to do")
             return 0
-        text = verdict_text(args.sha, colour, green, red, plan, reds, dt.datetime.now(dt.UTC))
+        summary = next(
+            (row.strip() for row in reversed(log.splitlines()) if SUMMARY.match(row.strip())), None
+        )
+        skip_match = SUMMARY_SKIPPED.match(summary) if summary else None
+        if skip_match is None:
+            print(
+                "refusing: the sweep's summary does not say how many tests skipped, so this verdict "
+                "cannot carry a skip count. A verdict that writes 'skipped: 0' for a sweep that never "
+                "said it is the defect wearing the fix's clothes.",
+                file=sys.stderr,
+            )
+            return 1
+        named = skipped_line(log)
+        text = verdict_text(
+            args.sha,
+            colour,
+            green,
+            red,
+            plan,
+            reds,
+            dt.datetime.now(dt.UTC),
+            int(skip_match.group(2)),
+            named,
+        )
         if args.check:
             print(f"would write {args.record}:")
             print(text, end="")
@@ -243,6 +314,15 @@ def main(argv: list[str] | None = None) -> int:
     match = COMPLETE.match(line)
     if match is None:  # the regex matched a moment ago; this is here so no assert carries the check
         print(f"refusing: {line!r} is not the gate's closing line", file=sys.stderr)
+        return 1
+    skipped_text = match.group(3)
+    if skipped_text is None:
+        print(
+            f"refusing: {line!r} does not say how many tests skipped. A verdict that writes "
+            "'skipped: 0' for a sweep that never said it is the defect wearing the fix's clothes: "
+            "the number has to come from the gate's own closing line, not from a default here.",
+            file=sys.stderr,
+        )
         return 1
     if match.group(1) != match.group(2):
         print(
@@ -272,7 +352,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"the record already names {args.sha}; nothing to do")
         return 0
 
-    text = record_text(args.sha, line, slow_line(log), dt.datetime.now(dt.UTC))
+    text = record_text(
+        args.sha, line, slow_line(log), dt.datetime.now(dt.UTC), int(skipped_text)
+    )
     if args.check:
         print(f"would write {args.record}:")
         print(text, end="")

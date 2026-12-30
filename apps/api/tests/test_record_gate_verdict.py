@@ -29,7 +29,7 @@ api gate: collection complete - 502 test files in the tree, 502 in the plan
 api gate: chunk 1 (tests/test_catalog_io.py) was measured OUTSIDE the sweep - 45 of 45 passed \
 in 106s; why: the gate pays a cold setup per invocation
 api gate: chunk 214 green
-api gate: COMPLETE - 214 of 214 chunks pass
+api gate: COMPLETE - 214 of 214 chunks pass, 0 skipped
 """
 
 PARTIAL_LOG = """api gate: chunk 7 red
@@ -123,7 +123,7 @@ def test_a_run_that_did_not_say_complete_is_refused(tmp_path: Path) -> None:
 
 def test_a_complete_line_that_does_not_cover_the_plan_is_refused(tmp_path: Path) -> None:
     repo, sha = _repo(tmp_path)
-    log = _log(tmp_path, "api gate: COMPLETE - 3 of 214 chunks pass\n")
+    log = _log(tmp_path, "api gate: COMPLETE - 3 of 214 chunks pass, 0 skipped\n")
     assert _run(repo, sha, log) == 1
     assert not (repo / RECORD_REL).exists()
 
@@ -155,11 +155,11 @@ def test_check_writes_nothing(tmp_path: Path) -> None:
 def test_the_closing_line_is_read_from_the_end_of_the_log() -> None:
     # A resumed sweep prints more than one verdict-shaped line; the last one is the run's.
     log = (
-        "api gate: COMPLETE - 100 of 100 chunks pass\n"
+        "api gate: COMPLETE - 100 of 100 chunks pass, 0 skipped\n"
         "...\n"
-        "api gate: COMPLETE - 214 of 214 chunks pass\n"
+        "api gate: COMPLETE - 214 of 214 chunks pass, 0 skipped\n"
     )
-    assert rgv.complete_line(log) == ("api gate: COMPLETE - 214 of 214 chunks pass")
+    assert rgv.complete_line(log) == ("api gate: COMPLETE - 214 of 214 chunks pass, 0 skipped")
     assert rgv.complete_line(PARTIAL_LOG) is None
 
 
@@ -275,7 +275,8 @@ RED_SUMMARY = (
     "api gate: 209 green, 10 red, 0 retryable, 0 excluded, 1 measured outside the sweep, "
     "220 of 220 chunks with a result, 11 chunk(s) needed more than one attempt, "
     "231 attempts total: "
-    "chunk(s) 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183 - a retry is a repair, not a proof\n"
+    "chunk(s) 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183 - a retry is a repair, not a proof, "
+    "344 passed, 2 skipped, 0 xfailed\n"
 )
 RED_NAMES = "api gate: 10 chunks are red: 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183\n"
 

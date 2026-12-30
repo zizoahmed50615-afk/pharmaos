@@ -1085,10 +1085,35 @@ PYEOF
     fi
     echo "api gate: output kept at $fail_log"
   fi
-  flock -x "${RESUME_FILE}.lock" "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" "$CHUNK_MS" "$chunk" "$is_slow" <<'PYEOF'
-import json, os, sys
+  # WHAT THE CHUNK EXECUTED, NOT ONLY WHETHER IT EXITED 0. A chunk whose every test skipped exits 0,
+  # and in a verdict that counts chunks it is indistinguishable from a chunk where every test passed.
+  # The live example: tests/test_financial_immutability.py:151 skips with "purchase_items is empty for
+  # this fixture; the trigger is asserted below" - one table's immutability trigger not asserted on
+  # that path, in a file about money - and the chunk reports green, so "228 of 228 chunks pass" carries
+  # no way for a reader to learn it happened. The counts are read from the chunk's own tail, which the
+  # gate already captures; nothing is re-derived and nothing is assumed.
+  chunk_tail=$(printf '%s\n' "$out" | tail -6)
+  flock -x "${RESUME_FILE}.lock" "$PY" - "$RESUME_FILE" "$index" "$rc" "$attempt" "$first" "$fail_log" "$CHUNK_MS" "$chunk" "$is_slow" "$chunk_tail" <<'PYEOF'
+import json, os, re, sys
 path, index, rc, attempt, first, fail_log = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], sys.argv[6]
 chunk_ms, chunk_files, is_slow = int(sys.argv[7]), sys.argv[8], sys.argv[9] == "1"
+chunk_tail = sys.argv[10] if len(sys.argv) > 10 else ""
+
+
+def _tail_count(word):
+    """How many tests the chunk's own tail says it <word>.
+
+    Two shapes are read: this repository's suite line ("SUITE: collected 18, executed 18, passed 16,
+    failed 2, errored 0, skipped 0, NOT EXECUTED 0") and pytest's own tail ("16 passed, 2 skipped in
+    22.90s"). A word with no count is a zero: pytest does not print a count it does not have.
+    """
+    found = re.findall(rf"\b{word} (\d+)", chunk_tail)
+    return int(found[-1]) if found else 0
+
+
+chunk_passed = _tail_count("passed")
+chunk_skipped = _tail_count("skipped")
+chunk_xfailed = _tail_count("xfailed")
 state = json.load(open(path))
 status = "green" if rc == 0 else ("retryable" if rc == 124 else
           ("killed" if rc in (124, 137, 143) else "red"))
@@ -1128,6 +1153,12 @@ state["chunks"][index] = {
     "seconds": round(chunk_ms / 1000.0, 1),
     "files": chunk_files,
     "slow": is_slow,
+    # WHAT THE CHUNK EXECUTED. Without these three a chunk that skipped every test and a chunk that
+    # passed every test produce the same record, which is how a skip becomes invisible in a
+    # certificate that counts chunks.
+    "passed": chunk_passed,
+    "skipped": chunk_skipped,
+    "xfailed": chunk_xfailed,
 }
 tmp = path + ".tmp"
 with open(tmp, "w") as fh:
@@ -1260,7 +1291,27 @@ line = (
 )
 if retried:
     line += f": chunk(s) {', '.join(str(i) for i in retried)} - a retry is a repair, not a proof"
+# THE COUNTS THAT WERE INVISIBLE. A verdict that counts chunks says nothing about what the chunks
+# executed, so "228 of 228 chunks pass" could hide a chunk where every test skipped. These are totals
+# over the final state, like every other number on this line.
+def _total(field):
+    return sum(int(c.get(field) or 0) for c in chunks.values())
+
+
+passed_total = _total("passed")
+skipped_total = _total("skipped")
+xfailed_total = _total("xfailed")
+line += f", {passed_total} passed, {skipped_total} skipped, {xfailed_total} xfailed"
 print(line)
+# A CHUNK THAT SKIPPED IS A CHUNK THAT MEASURED LESS THAN ITS COUNT SAYS, and it is named rather than
+# folded into a number: the reader of a certificate has to be able to see it without the state file.
+skipped_chunks = sorted(int(i) for i, c in chunks.items() if int(c.get("skipped") or 0) > 0)
+if skipped_chunks:
+    print(
+        f"api gate: SKIPPED, NOT MEASURED: {skipped_total} test(s) in chunk(s) "
+        + ", ".join(str(i) for i in skipped_chunks)
+        + " - a chunk that skipped is a chunk that measured less than its count says"
+    )
 # THE RED CHUNKS ARE NAMED ON A COMPLETED SWEEP TOO, NOT ONLY ON AN INCOMPLETE ONE. This list was printed
 # only under "INCOMPLETE - re-run the same command", so a sweep that finished and ended red printed its
 # counts and no list of which chunks failed. record_gate_verdict.py reads these lines and nothing else, so
@@ -1272,7 +1323,17 @@ print(line)
 red_chunks = sorted(int(i) for i, c in chunks.items() if c.get("status") in ("red", "killed"))
 if red_chunks:
     noun = "chunk is" if len(red_chunks) == 1 else "chunks are"
-    print(f"api gate: {len(red_chunks)} {noun} red: {', '.join(str(i) for i in red_chunks)}")
+
+    # A RED MUST CARRY ITS NAME. "red: 146" is honest and useless: this file exists so a person who was
+    # not there can act on it, and a number cannot be acted on. Measured 30 Dec 2026 on 63e2038, where
+    # the verdict read "red: 146, 178" and nothing in the artifact said what 146 was. The first FAILED
+    # line of each red chunk is already in the state - it is what the run printed when the chunk
+    # failed - so the name costs nothing and travels into the record with this line.
+    def _name(i):
+        first = (chunks[str(i)].get("first_failure") or "").strip() or "no FAILED line"
+        return f"{i} ({first})"
+
+    print(f"api gate: {len(red_chunks)} {noun} red: {', '.join(_name(i) for i in red_chunks)}")
 # EXCLUDED IS TERMINAL AND IT IS NAMED. A run is complete when every chunk is green or excluded,
 # and a complete run that excluded anything says so on its own line, because a number whose
 # exclusion is only in the state file is a number that reads as full coverage.
@@ -1397,7 +1458,14 @@ reds = sorted(
 )
 if reds:
     noun = "chunk is" if len(reds) == 1 else "chunks are"
-    print(f"api gate: {len(reds)} {noun} red: {', '.join(str(i) for i in reds)}")
+
+    # THE NAME TRAVELS WITH THE NUMBER, for the reason the summary's copy of this line gives: a verdict
+    # that names chunks 146 and 178 and nothing else cannot be acted on by anyone who was not there.
+    def _name(i):
+        first = (state["chunks"][str(i)].get("first_failure") or "").strip() or "no FAILED line"
+        return f"{i} ({first})"
+
+    print(f"api gate: {len(reds)} {noun} red: {', '.join(_name(i) for i in reds)}")
 PYEOF
 }
 { echo "$SUMMARY" | sed '$d' | tail -n +2 \
@@ -1588,4 +1656,8 @@ PYEOF
   echo "api gate: $(echo "$SUMMARY" | head -1)"
 fi
 print_red_names
-echo "api gate: COMPLETE - $index of $index chunks pass"
+# ALWAYS, INCLUDING ZERO. A field that appears only when it is non-zero is a field a reader has to
+# know to look for, and the recorder refuses to write a verdict whose sweep did not say the number.
+# Printing it every time is what makes "skipped: 0" a measurement rather than a default.
+skipped_total=$(echo "$SUMMARY" | head -1 | sed -n 's/.*, \([0-9][0-9]*\) skipped,.*/\1/p')
+echo "api gate: COMPLETE - $index of $index chunks pass, ${skipped_total:-unknown} skipped"

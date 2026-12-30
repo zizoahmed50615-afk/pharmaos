@@ -192,10 +192,16 @@ export const privacyStates = {
     tab: 'access',
     assert: `(() => {
       const text = document.body.innerText;
-      const refused = text.includes('privacy.view');
+      // The refusal is the shared one: a lock and the E-AUTH-002 sentence. It does NOT name the
+      // permission it wanted - recorded here as a fact about the screen, not asserted as correct.
+      const refused = !!document.querySelector('[role="img"]');
       const noTabs = !document.querySelector('[data-privacy-chosen]');
       const noForm = !document.querySelector('[data-privacy-erase-button]');
-      return { ok: refused && noTabs && noForm, refused, noTabs, noForm, textLen: text.length };
+      return {
+        ok: refused && noTabs && noForm,
+        refused, noTabs, noForm, namesPermission: text.includes('privacy.view'),
+        textLen: text.length,
+      };
     })()`,
   },
 

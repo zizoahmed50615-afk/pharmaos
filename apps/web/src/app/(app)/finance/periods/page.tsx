@@ -156,7 +156,7 @@ export default function PeriodsPage() {
           onRetry={() => void branchesQuery.refetch()}
           isEmpty={false}
           emptyText={t('periods.empty')}
-          errorText={formatApiErrorMessage(errCode(branchesQuery.error), t('periods.close_failed'))}
+          errorText={formatApiErrorMessage(errCode(branchesQuery.error), t('periods.load_failed'))}
           retryLabel={t('common.retry')}
         >
           {null}
@@ -169,7 +169,7 @@ export default function PeriodsPage() {
         onRetry={() => void periodsQuery.refetch()}
         isEmpty={periods.length === 0 && unclosed.length === 0}
         emptyText={t('periods.empty')}
-        errorText={formatApiErrorMessage(errCode(periodsQuery.error), t('periods.close_failed'))}
+        errorText={formatApiErrorMessage(errCode(periodsQuery.error), t('periods.load_failed'))}
         retryLabel={t('common.retry')}
       >
         <Card>
@@ -288,7 +288,7 @@ export default function PeriodsPage() {
             onRetry={() => void readingQuery.refetch()}
             isEmpty={false}
             emptyText={t('periods.empty')}
-            errorText={formatApiErrorMessage(errCode(readingQuery.error), t('periods.close_failed'))}
+            errorText={formatApiErrorMessage(errCode(readingQuery.error), t('periods.load_failed'))}
             retryLabel={t('common.retry')}
           >
             {null}

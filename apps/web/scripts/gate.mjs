@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 119 gates in this array, 57 of them named by a workflow step, 62 named by no workflow at all; and 10 more a workflow runs that this array does not describe (check:announced-errors, check:duplicate-definitions, check:hidden-overlay, check:numerals, check:populations, check:table-columns, check:test-isolation, lint, test, typecheck).
+ * 120 gates in this array, 57 of them named by a workflow step, 63 named by no workflow at all; and 10 more a workflow runs that this array does not describe (check:announced-errors, check:duplicate-definitions, check:hidden-overlay, check:numerals, check:populations, check:table-columns, check:test-isolation, lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:body-attr, check:build-id, check:bundle-fresh, check:capture-mode, check:cause-arms, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:current-marker, check:design, check:direction, check:drawer-theme, check:enum-in-dom, check:failure-states, check:fields, check:fixture-money, check:fixtures-shadowed, check:focus-ring, check:font-legibility, check:format, check:frames-provenance, check:i18n, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:migration-versions, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:pos-round1, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:secrets, check:shell-under-500, check:statehierarchy, check:states, check:states-import, check:surface-contrast, check:sweep-verdict, check:tables, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:used-font.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -170,6 +170,14 @@ const GATES = [
   // before a land rather than after it. Measured 30 Dec 2026: it was RED (7 uncovered steps) and nothing
   // ran it on a push.
   'check:preflight-buckets',
+  // A FAILURE MESSAGE MUST SAY WHAT FAILED. tools/design-rules/check-error-subjects.mjs judges every
+  // failure message the product renders - 154 from the errors.* dictionary and 45 more at an error site
+  // across 200 files - against a lexicon of things a person can point at, and it was RED and running
+  // nowhere. Two real defects, not 198: the finance screen used periods.close_failed as the fallback for
+  // THREE LOAD failures (branches, periods, the month's reading), so a load failure told the reader the
+  // month had not been closed, and the two finance keys named a month the lexicon did not carry. Fixed:
+  // periods.load_failed exists for the loads, and the lexicon carries شهر and فترة with the reason.
+  'check:error-subjects',
   'check:copy-register',
   'check:label-parentheticals',
   'check:enum-in-dom',

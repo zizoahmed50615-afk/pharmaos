@@ -286,7 +286,7 @@ export const privacyStates = {
     role: 'pharmacist',
     id: PERSON,
     tab: 'access',
-    fail: '/api/v1/subjects/cus-harness-0007/erasure/preview',
+    error: '/api/v1/subjects/cus-harness-0007/erasure/preview',
     assert: `(() => {
       const text = document.body.innerText;
       const retry = Array.from(document.querySelectorAll('button')).some((b) =>

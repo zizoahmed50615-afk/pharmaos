@@ -26,6 +26,7 @@ import asyncio
 import datetime as dt
 import io
 import uuid
+from collections.abc import Mapping
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,7 +50,7 @@ SYSTEM_NAME = "PharmaOS"
 SYSTEM_VERSION = "1.1.0"
 
 
-def _header_row(columns: dict[str, tuple[str, ...]]) -> list[str]:
+def _header_row(columns: Mapping[str, tuple[str, ...]]) -> list[str]:
     """The canonical column names, in the order the mapping declares them."""
     return list(columns.keys())
 

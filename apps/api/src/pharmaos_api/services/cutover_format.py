@@ -166,6 +166,10 @@ class RejectedRow:
     reason: str
     detail: str = ""
     name: str = ""
+    # THE CELLS AS THEY ARRIVED. Two call sites already passed this and the field did not exist, so
+    # the one thing the person fixing the file needs - what the sheet actually said - was either a
+    # TypeError or silently absent. It is part of the record now, and it is in as_dict.
+    raw: dict[str, object] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -174,6 +178,7 @@ class RejectedRow:
             "reason": self.reason,
             "detail": self.detail,
             "name": self.name,
+            "raw": self.raw,
         }
 
 

@@ -17,13 +17,16 @@
 
 const FACT = (needle) => `document.body.innerText.includes(${JSON.stringify(needle)})`;
 
-const PERSON = 'person=cus-harness-0007&person_name=' + encodeURIComponent('هدى شعبان');
+// THE HARNESS ADDRESSES A RECORD WITH `id=` AND A SCREEN WITH `tab=`, both as plain params on the
+// capture page's own URL - the same two the customer profile is mounted with.
+const PERSON = 'cus-harness-0007';
 
 export const privacyStates = {
   // THE ERASURE SCREEN, PREVIEW FIRST.
   PR1preview: {
     page: 'privacy',
-    query: PERSON + '&tab=erasure',
+    id: PERSON,
+    tab: 'erasure',
     assert: `(() => {
       const text = document.body.innerText;
       const scrub = ${FACT('سيُمسح')};
@@ -55,7 +58,7 @@ export const privacyStates = {
   // THE ACCESS SCREEN: what we hold, the notice it was consented under, and the export as a link.
   PR2access: {
     page: 'privacy',
-    query: PERSON,
+    id: PERSON,
     assert: `(() => {
       const text = document.body.innerText;
       const exportLink = Array.from(document.querySelectorAll('a')).find((a) =>

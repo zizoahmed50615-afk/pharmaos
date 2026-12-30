@@ -130,7 +130,9 @@ function PrivacyScreens() {
   // the route's static render depend on one. A missing or blank id simply leaves the picker empty.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const id = params.get('person');
+    // `id` as well as `person`: the harness addresses a record with `?id=`, the same way the customer
+    // profile is mounted, so a state and a link use the same word for the same thing.
+    const id = params.get('person') ?? params.get('id');
     if (!id) return;
     // `?tab=erasure` opens the second screen directly: a link from a request form or the harness
     // state should land on the screen the person came for, not on the other one.

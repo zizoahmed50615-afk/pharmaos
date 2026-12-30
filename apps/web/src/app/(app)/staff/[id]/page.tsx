@@ -246,6 +246,13 @@ function StaffPersonView() {
 
   // Safe after the guard above: the page has data or it has already returned.
   const { profile, sales, drawers, returns } = data;
+  // THE SUMMARY'S OWN SUB-OBJECTS, BOUND ONCE. `data.management.can_manage`, `data.window.date_from`
+  // and `data.permissions.map` were read straight off the payload: a 200 missing any one of them threw
+  // in the header's action, the window sentence or the permissions list. Each is bound here, at the
+  // read, so a summary that answers without one of them loses that part instead of the page.
+  const canManage = data.management?.can_manage ?? false;
+  const period = data.window ?? null;
+  const permissions = data.permissions ?? null;
 
   return (
     <div className="mx-auto max-w-content space-y-6">
@@ -272,7 +279,7 @@ function StaffPersonView() {
             >
               {t('staff.title')}
             </Link>
-            {data.management.can_manage ? (
+            {canManage ? (
               <Button
                 variant="outline"
                 className="min-h-11"
@@ -340,16 +347,16 @@ function StaffPersonView() {
         />
       </StatRow>
 
-      <p className="text-xs text-ink-muted">
-        {t('staff.window')
-          .replace('{from}', data.window.date_from)
-          .replace('{to}', data.window.date_to)}
-      </p>
+      {period ? (
+        <p className="text-xs text-ink-muted">
+          {t('staff.window').replace('{from}', period.date_from).replace('{to}', period.date_to)}
+        </p>
+      ) : null}
 
       {/* READING ORDER: who this is (header, above), the job (employment), what they have done
           (counters), what it came to (sales history), the money by role, what came back, the
           figures with their caveat, and what the account can still act through. */}
-      <EmploymentCard employment={data.employment} canManage={data.management.can_manage} />
+      <EmploymentCard employment={data.employment} canManage={canManage} />
 
       <OverviewCounters overview={data.overview} />
 
@@ -427,13 +434,13 @@ function StaffPersonView() {
               {t('roles.title')}
             </Link>
           </div>
-          {!data.iam || data.permissions === null ? (
+          {!data.iam || permissions === null ? (
             // NOT AN EMPTY LIST. "Holds nothing" and "cannot answer yet" are different statements,
             // and this says which one it is.
             <p className="text-sm text-ink-muted">{t('staff.permissions_unavailable')}</p>
           ) : (
             <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-              {data.permissions.map((permission) => (
+              {permissions.map((permission) => (
                 <li
                   key={permission.code}
                   className="flex items-center justify-between gap-2 border-b border-border py-1.5"

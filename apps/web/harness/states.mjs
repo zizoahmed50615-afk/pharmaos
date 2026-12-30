@@ -13,6 +13,7 @@ import { purchasesStates } from './states/purchases.mjs';
 import { miscStates } from './states/misc.mjs';
 import { notificationsStates } from './states/notifications.mjs';
 import { parkedStates } from './states/parked.mjs';
+import { periodsStates } from './states/periods.mjs';
 import { posStates } from './states/pos.mjs';
 import { prescriptionStates } from './states/prescriptions.mjs';
 import { receivablesStates } from './states/receivables.mjs';
@@ -42,6 +43,7 @@ export const STATES = {
   ...miscStates,
   ...notificationsStates,
   ...parkedStates,
+  ...periodsStates,
   ...posStates,
   ...prescriptionStates,
   ...receivablesStates,

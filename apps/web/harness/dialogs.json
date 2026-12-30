@@ -110,6 +110,20 @@
    "why": "the buying-plan line's reject dialog: a written reason and a confirm. Same class and same gap - a decision about a supplier's line, opened from a button in the plan table. THE ROW ADDRESSES THE TAB IT DECLARES: the plan lives on ?tab=plan, the page opens on orders, and a row that looked for the line buttons on the orders tab reported \"no trigger\" about a screen it was never on (2026-12-28).",
    "panel": "ارفض السطر",
    "state": "tab=plan"
+  },
+  {
+   "name": "finance/periods-close",
+   "page": "periods",
+   "open": "[data-periods-close]",
+   "why": "the month close: a signature on a figure, and the dialog re-reads the month it is about to sign so a month that moved is refused rather than signed stale. Its footer carries data-dialog-actions, so the reach check measures the cancel and the sign rather than a field-level control",
+   "panel": "إقفال الشهر"
+  },
+  {
+   "name": "finance/periods-reopen",
+   "page": "periods",
+   "open": "[data-periods-reopen]",
+   "why": "the reopen of a signed month: a reason field and a confirm that stays disabled under five characters. It is the only way a closed month becomes writable again, so the control that does it is measured rather than described",
+   "panel": "إعادة فتح شهر موقَّع"
   }
  ]
 }

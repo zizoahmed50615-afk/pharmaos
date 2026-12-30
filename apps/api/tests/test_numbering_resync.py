@@ -31,7 +31,7 @@ from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  #
 async def test_a_counter_behind_the_table_still_sells(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch,  # type: ignore[no-untyped-def]
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811
     cashier,  # type: ignore[no-untyped-def]  # noqa: F811
 ) -> None:
     seller = await _seed_role_user(db_session, "cashier", branch.id)

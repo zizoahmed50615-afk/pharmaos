@@ -52,6 +52,7 @@
     "test_a_cancellation_after_the_close_is_a_settlement.py",
     "test_a_chain_wide_price_is_the_owners_to_set.py",
     "test_a_closed_day_takes_no_expense.py",
+    "test_a_closed_period_takes_no_expense.py",
     "test_a_purchase_return_cannot_be_posted_across_branches.py",
     "test_activation_backoff.py",
     "test_admin_totp.py",
@@ -314,6 +315,7 @@
     "test_penny_split_property.py",
     "test_per_person_read_indexes.py",
     "test_percent_fields.py",
+    "test_period_screen.py",
     "test_permission_denial_names.py",
     "test_permission_resolution_is_cached.py",
     "test_permissions_audit.py",
@@ -473,6 +475,7 @@
     "test_staff_profile_sections.py",
     "test_staff_query_plans.py",
     "test_staff_summary.py",
+    "test_statements_match_the_ledger.py",
     "test_stock_cache_disagreement.py",
     "test_stock_rules_agree.py",
     "test_stocktake_m2.py",
@@ -495,10 +498,11 @@
     "test_the_audit_window_is_the_pharmacy_day.py",
     "test_the_bundle_reads_the_business_day.py",
     "test_the_financial_guard_keeps_every_allowance.py",
-    "test_the_five_money_tables_are_append_only.py",
     "test_the_formatter_is_one_formatter.py",
+    "test_the_guard_reaches_the_databases_the_edit_missed.py",
     "test_the_pharmacy_day_at_the_boundary.py",
     "test_the_pharmacy_day_is_the_products_day.py",
+    "test_the_six_money_tables_are_append_only.py",
     "test_till_client_certificate_handshake.py",
     "test_till_gateway.py",
     "test_till_gateway_sync.py",
@@ -1156,7 +1160,7 @@
       "test_the_bundle_reads_the_business_day.py"
     ],
     [
-      "test_the_five_money_tables_are_append_only.py"
+      "test_the_six_money_tables_are_append_only.py"
     ],
     [
       "test_the_pharmacy_day_at_the_boundary.py",
@@ -1207,6 +1211,18 @@
     ],
     [
       "test_gate_records_are_dated.py"
+    ],
+    [
+      "test_a_closed_period_takes_no_expense.py"
+    ],
+    [
+      "test_period_screen.py"
+    ],
+    [
+      "test_statements_match_the_ledger.py"
+    ],
+    [
+      "test_the_guard_reaches_the_databases_the_edit_missed.py"
     ]
   ],
   "meta": {

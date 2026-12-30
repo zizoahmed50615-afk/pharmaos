@@ -412,6 +412,17 @@ if ! "$PY" "$REPO/apps/api/scripts/check-test-seeds-grant-a-branch.py"; then
   exit 1
 fi
 
+# THE OTHER HALF OF "DID THIS TEST MEASURE WHAT IT SAYS": a seed that grants a branch is not enough if
+# the request is answered by a different actor. The client fixture is ONE cookie jar, so a test that
+# logs in twice and then sends the first actor's token is talking to itself - measured 30 Dec 2026 on
+# chunk 24, where the manager's close was refused because the cashier had logged in after him, and on
+# two more tests that were green while proving nothing. Defects fail; bare requests after a switch are
+# counted and printed so the weak route stays visible.
+if ! "$PY" "$REPO/apps/api/scripts/check-test-sessions.py"; then
+  echo "FAIL  api gate: a test carries an actor's token after that actor's session was replaced, so the request is answered by the wrong person"
+  exit 1
+fi
+
 # The harness-contract pre-check below reports and continues; this one does not, because this one
 # can be decided in two seconds and cannot be made true by any chunk passing.
 if [ "${LINT_DEFS_OK:-1}" != 1 ]; then

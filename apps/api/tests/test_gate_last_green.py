@@ -308,9 +308,25 @@ def test_the_record_is_a_commit_this_repository_knows() -> None:
     )
     for name in names:
         sha = name.split(".")[0]
-        assert _git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}"), (
-            f"the record ref names {sha[:12]}, which is not a commit in this repository: "
-            "the record was copied from another tree, or the branch was rewritten. Re-run the gate."
+        # THE MESSAGE HAS TO NAME THE RIGHT ABSENCE, because the advice depends on which one it is.
+        # Measured 30 Dec 2026 (chunk 102, run 52769215121): this assertion failed with "not a
+        # in this repository ... Re-run the gate" for c5194489db26 - a sha that resolves on the
+        # and in every verdict on the record ref, and that this clone had never been given, because
+        # `actions/checkout` with fetch-depth 0 fetches the pushed ref's history and not every
+        # in the repository. The record was sound, the clone was narrow, and "re-run the gate" could
+        # never have worked: a re-run produces the same clone.
+        resolved = _git("rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+        assert resolved, (
+            f"the record ref names {sha[:12]}, which is not in THIS CLONE. That is not the same as "
+            "not existing: a verdict for a commit whose branch was deleted resolves on the "
+            "remote and "
+            "in no checkout, so this clone has to be given the object. Re-running the gate will "
+            "do it - the next run produces the same clone. Fetch the sha "
+            "(`git fetch origin "
+            f"{sha}`), or make it reachable from a ref the checkout fetches - a tag such as "
+            f"`record-anchor-{sha[:12]}` is what the record expects, and gate-image.yml fetches "
+            "refs/tags/record-anchor-* for exactly this. A re-pointed record is not the fix: the "
+            "verdict must keep naming the tree it measured."
         )
 
 

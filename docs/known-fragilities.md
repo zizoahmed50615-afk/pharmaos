@@ -607,3 +607,64 @@ The lesson is the one this file keeps recording in different clothes: a fix appl
 system is not a fix at the level below it, and the only way to know which level a reader is looking at
 is to check a run on each side of the change. The two green steps are real and they are historical -
 which is why a count of "green steps" without the commit that wrote them is not a count of anything.
+
+## Two reds, two classes, and only one of them was a class (30 December 2026)
+
+The container sweep 52769215121 came back with two red chunks on 17c35d98, and they were not the same
+kind of thing. Written down because the temptation is to call both "the month-close row" and learn
+nothing from either.
+
+**Chunk 207 was a fix that had not landed.** The suite manifest did not list a test file, the guard
+caught it, and 52769215121 - the first sweep whose tree contains 8a14dfcd - measures it GREEN. A red
+that a landing closes.
+
+**Chunk 24 was the test suite measuring the wrong actor**, and the sweep of that class found two more
+tests that were GREEN while proving nothing: `test_crud_permission_tiers` asserted "cashier can VIEW
+but NOT edit" against a `data_entry` session, and
+`test_a_grant_widens_what_the_api_allows_on_the_next_request` proved that a grant widened what an
+ADMIN could do. 98 test files log in more than once; 3 carried a stale token; 5 make a bare request
+that runs as whoever logged in last; ~64 are right because the author was careful - **correct by
+habit, not by proof**, and habits do not survive the next person. `check:test-sessions` is the
+instrument now: the defect arm fails (0 left, and it must stay 0) and the weak arm prints its count so
+a growth in "answered by whoever logged in last" is visible.
+
+**AND THE SCOPE THAT WAS EMPTY, said plainly:** a sweep of every test that touches `/finance/*` found
+nothing else. `test_expenses_m9.py` and `test_drawer_movements_w2.py` are refusal assertions and
+correct; `test_period_screen.py` seeds `branch_manager`; the reversal test is the manager at the tip.
+No file reads a periods or finance figure as a refused role expecting 200. The red was one test, and
+the class behind it was the cookie jar, not the permission gate.
+
+## A verdict's sha can be absent from a clone and present in the repository
+
+Measured 30 December 2026, run 52769215121, chunk 102. `test_the_record_is_a_commit_this_repository_
+knows` runs `git rev-parse --verify --quiet <sha>^{commit}` inside the gate's own checkout, and the
+checkout is `actions/checkout` with `fetch-depth: 0` - the full history of the pushed ref, not every
+object in the repository. A verdict for a commit whose branch was deleted resolves on github.com and
+in no clone, so the test read its own clone and accused the record. All 36 verdict files on
+`api-gate-record` (33 distinct shas) resolve in the repository; the absence was the clone's.
+
+Two things came out of it. The tag `record-anchor-c5194489db26` makes the object reachable from a ref
+the checkout fetches, and `gate-image.yml` fetches `+refs/tags/record-anchor-*` explicitly beside the
+record refs - belt and braces, because `fetch-depth: 0` already brings tags and a fetch that depends
+on somebody remembering which is doing the work is the same class of defect. And the assertion's
+message now distinguishes the two absences and gives advice that can succeed: "not in THIS CLONE ...
+Re-running the gate will not do it - the next run produces the same clone", with the fetch and the
+anchor as the two routes. A permanent red with advice that cannot be followed is worse than no check.
+
+## A plan row said "recorded" and nothing in the suite had ever run that path
+
+`cutover_import` records cash, stock and capital as DRAFTS through `opening_balance_service.save_draft`
+
+- `_record_operational_openings`, called from the importer for the rows whose side is one of the three.
+  The plan's row 5.14 said so, and no test had ever executed it: `test_cutover_part7`'s 7.6 test asserts
+  the customer and supplier drafts only, the sample workbook it imports has no `OpeningBalances` sheet at
+  all, and `test_opening_balances_operational` / `test_opening_balances_export` create their five drafts
+  with a helper rather than through an import. A sentence true of the code and unproven by the suite is
+  the same shape as a ratchet pin nobody can check out. `test_a_cutover_records_cash_stock_and_capital_
+as_drafts` now runs the real importer over a workbook that carries the sheet, and its first execution
+  is a container sweep.
+
+One fact that settles the screen's shape: `saveOpeningDraft` is defined at `lib/api.ts:6268` with zero
+callers anywhere in `apps/web`, so no screen can enter ANY of the five sides. The cutover import is the
+only path that records them, which is why the opening-balances screen is read-only and why that is a
+fact about all five sides and not only the three.

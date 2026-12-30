@@ -436,6 +436,11 @@ const GATES = [
   // row declares the interpreter the product asks for (apps/api/pyproject.toml: requires-python
   // ">=3.12"), refuses green when the suite did not run, names which precondition failed, and says
   // where the suite does run. It is red on this box and that is the truth about this box.
+  // A TEST THAT LOGS IN TWICE MUST SAY WHICH ACTOR ANSWERED. The client fixture is one cookie jar, so
+  // a request carrying the first actor's token after the second actor logged in is answered by the
+  // wrong person - measured 30 Dec 2026 on chunk 24 (a manager's close refused because the cashier had
+  // logged in after him) and on two more tests that were green while proving nothing.
+  'check:test-sessions',
   'check:api-tests',
   // THE FIRST THING A PHARMACY DOES. A fresh install could not activate its licence on 2026-12-19 - the
   // clock-chain append dialled 127.0.0.1:5433 from settings defaults while DATABASE_URL pointed at 5432 -
@@ -704,7 +709,6 @@ const GATES = [
   // it out again. It cannot see a case copied to a path that is neither - that is what the separate
   // repository and the different judging agent are for, and the register row says so.
   'check:holdout',
-
 ];
 
 /**

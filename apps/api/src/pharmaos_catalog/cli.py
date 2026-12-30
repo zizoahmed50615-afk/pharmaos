@@ -17,6 +17,8 @@ from typing import Any
 import psycopg2
 import psycopg2.extensions
 
+from pharmaos_api.cli_output import say
+
 from . import PARSER_VERSION
 from .alarm import check_row_count
 from .export import export_dataset
@@ -85,7 +87,7 @@ def cmd_migrate(args: argparse.Namespace) -> int:
                 (path.name,),
             )
             applied.append(path.name)
-    print(json.dumps({"applied": applied, "skipped": skipped}, ensure_ascii=False))
+    say(json.dumps({"applied": applied, "skipped": skipped}, ensure_ascii=False))
     return 0
 
 
@@ -151,7 +153,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
                     ),
                 )
         conn.commit()
-        print(
+        say(
             json.dumps(
                 {
                     "status": "held",
@@ -274,7 +276,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
             for k, v in checks.items()
         },
     }
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    say(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -434,14 +436,14 @@ def _grouped_worklist(groups: list[dict[str, Any]], by: str) -> str:
 def cmd_queue(args: argparse.Namespace) -> int:
     conn = psycopg2.connect(args.dsn)
     if args.action == "stats":
-        print(json.dumps(stats(conn), ensure_ascii=False, indent=2))
+        say(json.dumps(stats(conn), ensure_ascii=False, indent=2))
         return 0
     if args.action == "next" and args.grouped:
         groups = next_groups(conn, limit=args.limit, claim_by=args.by)
         if args.format == "worklist":
-            print(_grouped_worklist(groups, args.by))
+            say(_grouped_worklist(groups, args.by))
         else:
-            print(
+            say(
                 json.dumps(
                     {
                         "groups": len(groups),
@@ -458,7 +460,7 @@ def cmd_queue(args: argparse.Namespace) -> int:
     if args.action == "confirm":
         candidates = confirm_candidates(conn, limit=args.limit)
         if not args.apply:
-            print(
+            say(
                 json.dumps(
                     {"proposed": len(candidates), "items": candidates},
                     ensure_ascii=False,
@@ -478,7 +480,7 @@ def cmd_queue(args: argparse.Namespace) -> int:
                     dataset_version=args.dataset_version,
                 )
             )
-        print(
+        say(
             json.dumps(
                 {"confirmed": len(done), "coverage": done[-1]["coverage"] if done else None},
                 ensure_ascii=False,
@@ -490,9 +492,9 @@ def cmd_queue(args: argparse.Namespace) -> int:
     if args.action == "next":
         tasks = next_tasks(conn, limit=args.limit, claim_by=args.by)
         if args.format == "worklist":
-            print(_worklist(tasks, args.by))
+            say(_worklist(tasks, args.by))
         else:
-            print(
+            say(
                 json.dumps(
                     {"claimed": len(tasks), "by": args.by, "tasks": tasks},
                     ensure_ascii=False,
@@ -514,7 +516,7 @@ def cmd_queue(args: argparse.Namespace) -> int:
             note_ar=args.note,
             dataset_version=args.dataset_version,
         )
-        print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+        say(json.dumps(result, ensure_ascii=False, indent=2, default=str))
         return 0
     if args.action == "decide":
         result = decide(
@@ -529,11 +531,11 @@ def cmd_queue(args: argparse.Namespace) -> int:
             note_ar=args.note,
             dataset_version=args.dataset_version,
         )
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        say(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     if args.action == "build":
         result = build_queue(conn, source_id=args.source_id, dataset_version=args.dataset_version)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        say(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     raise SystemExit(f"إجراء غير معروف: {args.action}")
 

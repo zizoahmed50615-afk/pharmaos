@@ -29,6 +29,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from pharmaos_api.cli_output import say
 from pharmaos_api.pg_bin import exe_name
 
 REQUIRED_PYTHON = (3, 12)
@@ -244,11 +245,11 @@ def problems() -> list[tuple[str, str]]:
 def main() -> int:
     found = problems()
     if not found:
-        print("gate environment: every capability the gate needs is present")
+        say("gate environment: every capability the gate needs is present")
         return 0
-    print(f"gate environment: {len(found)} capability(ies) missing\n")
+    say(f"gate environment: {len(found)} capability(ies) missing\n")
     for name, problem in found:
-        print(f"  [{name}] {problem}\n")
+        say(f"  [{name}] {problem}\n")
     return 1
 
 

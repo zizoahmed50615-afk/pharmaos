@@ -32,6 +32,7 @@ from typing import Any
 
 import asyncpg
 
+from pharmaos_api.cli_output import say
 from pharmaos_api.config import session_server_settings
 
 # Each category maps to SQL returning two columns: a stable name-path key and a JSON
@@ -449,28 +450,28 @@ def main(argv: list[str] | None = None) -> int:
             restored = json.load(handle)
         differences, cosmetic = compare(source, restored)
         counts = {c: len(source.get(c, {})) for c in source}
-        print("objects compared: " + ", ".join(f"{c}={n}" for c, n in counts.items()))
+        say("objects compared: " + ", ".join(f"{c}={n}" for c, n in counts.items()))
         if cosmetic:
             total_soft = sum(len(v) for v in cosmetic.values())
-            print(
+            say(
                 f"cast-annotation differences (same expression, a re-parse added ::text): {total_soft}"
             )
             if args.verbose:
                 for category, lines in cosmetic.items():
                     for line in lines:
-                        print(f"  [{category}] {line}")
+                        say(f"  [{category}] {line}")
         if not differences:
-            print("RESULT: identical - no behaviour difference in any category")
+            say("RESULT: identical - no behaviour difference in any category")
             return 0
         total = sum(len(v) for v in differences.values())
-        print(f"RESULT: {total} difference(s) across {len(differences)} category(ies)")
+        say(f"RESULT: {total} difference(s) across {len(differences)} category(ies)")
         for category, lines in differences.items():
-            print(f"\n[{category}] {len(lines)} difference(s)")
+            say(f"\n[{category}] {len(lines)} difference(s)")
             shown = lines if args.verbose else lines[: args.limit]
             for line in shown:
-                print(f"  {line}")
+                say(f"  {line}")
             if len(shown) < len(lines):
-                print(f"  ... {len(lines) - len(shown)} more (use --verbose)")
+                say(f"  ... {len(lines) - len(shown)} more (use --verbose)")
         return 1
 
     if not args.dsn or not args.out:
@@ -478,7 +479,7 @@ def main(argv: list[str] | None = None) -> int:
     taken = asyncio.run(snapshot(args.dsn))
     with open(args.out, "w", encoding="utf-8") as handle:
         json.dump(taken, handle, indent=0, sort_keys=True)
-    print("objects captured: " + ", ".join(f"{c}={len(v)}" for c, v in taken.items()))
+    say("objects captured: " + ", ".join(f"{c}={len(v)}" for c, v in taken.items()))
     return 0
 
 

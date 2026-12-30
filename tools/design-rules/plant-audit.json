@@ -1148,5 +1148,13 @@
  "check:holdout": {
   "script": "node tools/design-rules/check-holdout-paths.mjs",
   "plant": "PROVEN 2026-12-30 on d94e46e, three ways. (1) Against the tree as it was, with the six cases still in it: `node tools/design-rules/check-holdout-paths.mjs` printed \"FAIL holdout paths: 168 holdout path(s) in a tree of 3199, against 7 rule(s)\" and exited 1. (2) --plant, after the extraction commit: planted RED (exit 1, \"1 holdout path(s) in a tree of 3032\"), removed GREEN (exit 0, \"3031 path(s) read, 7 forbidden rule(s), 0 violations\"); the plant copies the index and leaves the real one untouched. (3) --self-test: 5 tree(s), 0 failed - a clean tree (0), a case at its old path (1), a renamed copy inside the namespace (1), a burned case filed under another directory (1), and a clean path whose content mentions a case name (0, which is the arm that proves it reads paths and not words)."
- }
+ },
+  "check:no-explicit-any": {
+    "script": "node apps/web/scripts/check-no-explicit-any.mjs",
+    "plant": "PROVEN 2026-12-30 on d995308. `--self-test` runs nine in-memory arms in both directions and exits 0 (three `any` shapes, `any[]`, @ts-ignore refused; `unknown`, a string containing the word, a comment containing the word, and a line carrying `// allow-any: <reason>` cleared) - and it caught two real defects in its own first run: the suppression and the hatch were being matched against comment-stripped text, so neither could ever fire. On the real tree: appending `const planted: any = 1;` to apps/mobile/src/api/client.ts made it exit 1 naming `apps/mobile/src/api/client.ts` and the line, and restoring the file made it exit 0 over 272 files in 7 roots. That file is the arm that matters: apps/mobile has no lint script, so eslint has never read it."
+  },
+  "check:cli-output-reach": {
+    "script": "node apps/web/scripts/check-cli-output-reach.mjs",
+    "plant": "PROVEN 2026-12-30 on d995308 plus the cli_output patch. `--self-test` runs eight in-memory arms both directions and exits 0: an import in a routers/ module is refused twice (from-import and plain import), while a main(), a run_cli(), a cli.py, an apps/api/scripts/ module and an __main__ block are all cleared, and a file that imports only logging is cleared. On the real tree: appending `from pharmaos_api.cli_output import say` to apps/api/src/pharmaos_api/routers/alerts.py made it exit 1 with `apps/api/src/pharmaos_api/routers/alerts.py:240: imports pharmaos_api.cli_output, but this module is not a command entrypoint`, and restoring the file made it exit 0 over 908 python files, 4 command entrypoints allowed. It also exits 2 rather than 0 if nothing imports cli_output at all, because a guard over nothing bounds nothing."
+  }
 }

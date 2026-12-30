@@ -22,6 +22,7 @@ import asyncpg
 import httpx
 
 from pharmaos_api import __version__
+from pharmaos_api.cli_output import say
 from pharmaos_api.config import default_data_dir, get_settings, session_server_settings
 from pharmaos_api.migrations_runner import default_migrations_dir
 from pharmaos_api.printing.capabilities import UNKNOWN, resolve_printer
@@ -671,7 +672,7 @@ def _verified_owner(cookie_input: str) -> bool:
 
 def run_cli(startup_stage: str | None, log_unwritable: bool) -> int:
     if startup_stage is None and not _verified_owner(sys.stdin.readline(65537)):
-        print("owner_session_required", file=sys.stderr)
+        say("owner_session_required", file=sys.stderr)
         return 4
     if getattr(sys, "frozen", False):
         stamp = Path(sys.executable).parent.parent / "build-info.json"
@@ -688,7 +689,7 @@ def run_cli(startup_stage: str | None, log_unwritable: bool) -> int:
         )
         file = write_report(_profile() / "PharmaOS Diagnostics", report)
     except (OSError, ValueError):
-        print("diagnostics_could_not_be_saved", file=sys.stderr)
+        say("diagnostics_could_not_be_saved", file=sys.stderr)
         return 1
-    print(json.dumps({"path": str(file)}, ensure_ascii=True))
+    say(json.dumps({"path": str(file)}, ensure_ascii=True))
     return 0

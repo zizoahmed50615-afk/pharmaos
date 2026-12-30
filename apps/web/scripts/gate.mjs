@@ -219,6 +219,26 @@ const GATES = [
   // disagreement between two definitions of 'a gate' that this row closes.
   'check:cash-movements',
   'check:rescued',
+  // THE RULE EXISTED AND THE POPULATION DID NOT INCLUDE EVERYTHING IT CLAIMED. eslint.config.mjs
+  // spreads tseslint's recommended set, which carries @typescript-eslint/no-explicit-any and
+  // ban-ts-comment at error - but apps/web's lint command names apps/web, packages/ui/src,
+  // packages/db, packages/shared and tools, and apps/mobile and apps/desktop have no lint script
+  // at all. So the two apps that ship to a phone and a desktop were outside the rule that protects
+  // the product, and nothing failed to say so. This row walks the roots themselves - apps/*/src,
+  // apps/mobile/app, packages/*/src, 272 files in 7 roots on the day it landed - and refuses a
+  // new `any` or a `@ts-ignore` in any of them, with `// allow-any: <reason>` as the only written
+  // way out. Zero findings on this tree, so the number it prints is a population and not a budget.
+  'check:no-explicit-any',
+  // THE EXCEPTION NEEDS A PERIMETER OR IT IS THE RULE AGAIN. check-api-logs refuses a raw print in
+  // apps/api/src; the 28 it carried were all a command line's own result, so the exception is now one
+  // module - pharmaos_api.cli_output.say() - with one annotated print inside it. That trades "no print
+  // anywhere" for "no print outside cli_output.py", and a rule stated in a comment does not survive the
+  // first person debugging a request: `from pharmaos_api.cli_output import say` in a router is as
+  // invisible as the print it replaced. This reads every python file under apps/api (908 of them) and
+  // refuses an import of cli_output from anything that is not a command entrypoint - __main__, a
+  // main()/run_cli() definition, cli.py, or apps/api/scripts/. Four entrypoints may reach it today;
+  // no service or router may. The allowlist is empty and an entry without a reason is a finding.
+  'check:cli-output-reach',
   // THE PRODUCT IS SERVED ONCE FROM THIS TREE, AND THE PAGE IS ALIVE. On 28 Dec 2026 the tree could not
   // be served at all - a class-shaped token in a non-source file had been compiled into the stylesheet
   // and every route answered 500 - while every visual gate stayed green, because the harness compiles

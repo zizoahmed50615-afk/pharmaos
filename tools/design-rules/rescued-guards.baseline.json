@@ -186,14 +186,9 @@
       "named": 0
     },
     "api-logs": {
-      "counts": {
-        "apps/api/src/pharmaos_api/services/catalog_snapshot.py": 9,
-        "apps/api/src/pharmaos_api/services/gate_environment.py": 3,
-        "apps/api/src/pharmaos_api/services/support_diagnostics.py": 3,
-        "apps/api/src/pharmaos_catalog/cli.py": 13
-      },
-      "count": 28,
-      "named": 28
+      "counts": {},
+      "count": 0,
+      "named": 0
     },
     "boundaries": {
       "counts": {},
@@ -201,11 +196,9 @@
       "named": 0
     },
     "env": {
-      "counts": {
-        "apps/web/src/app/(app)/about/page.tsx": 1
-      },
-      "count": 1,
-      "named": 1
+      "counts": {},
+      "count": 0,
+      "named": 0
     },
     "migrations": {
       "counts": {

@@ -6256,6 +6256,8 @@ export interface OpeningSideState {
   posted_total: string;
   posted_rows: number;
   approved_by: string | null;
+  /** Who signed it, in words: the screen renders this and never the id above. */
+  approved_by_name: string | null;
   approved_at: string | null;
   self_approved: boolean;
   locked: boolean;

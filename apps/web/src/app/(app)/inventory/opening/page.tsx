@@ -42,7 +42,7 @@ import {
   type OpeningSideState,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth-store';
-import { formatMoney } from '@/lib/format';
+import { formatDateTime, formatMoney } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import {
   OPENING_OPERATIONAL_SIDES,
@@ -413,11 +413,22 @@ function OpeningSideCard({
 
         {copy.approverKey !== null && <p className="text-sm text-ink">{t(copy.approverKey)}</p>}
 
-        {side.approved_by !== null && (
+        {/* WHO SIGNED IT IS A PERSON, AND WHEN IS A TIME A READER CAN READ. This line printed the
+          approver's UUID and the raw ISO timestamp - "اعتمده: 5540a31d-... · 2026-12-30T17:23:12.673136+00:00"
+          - which the first real frame of this screen caught. A UUID is a fact about a row and an ISO
+          string is a fact about a serialiser; the name comes from the payload (approved_by_name) and
+          the moment is formatted for the reader in device-local time. The id is still carried for
+          machines and is never printed. */}
+        {(side.approved_by_name !== null || side.approved_at !== null) && (
           <p className="text-sm text-ink-muted">
-            {t('opening.approved_by')}: {side.approved_by}
-            {side.approved_at ? ` · ${side.approved_at}` : ''}
-            {side.self_approved ? ` · ${t('opening.self_approved')}` : ''}
+            {side.approved_by_name !== null && (
+              <span>
+                {t('opening.approved_by')}: {side.approved_by_name}
+              </span>
+            )}
+            {side.approved_by_name !== null && side.approved_at !== null && ' · '}
+            {side.approved_at !== null && <span>{formatDateTime(side.approved_at)}</span>}
+            {side.self_approved && ` · ${t('opening.self_approved')}`}
           </p>
         )}
 

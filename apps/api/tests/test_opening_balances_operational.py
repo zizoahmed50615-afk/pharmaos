@@ -105,6 +105,11 @@ async def test_cash_stock_and_capital_are_recorded_and_approved_without_a_ledger
     assert approved["posted_rows"] == 1, (
         "an approved operational figure must report itself as recorded: " f"{approved}"
     )
+    # WHO SIGNED IT, IN WORDS. The screen printed the approver's UUID and the first real frame of it
+    # caught the lie - a machine identifier where a pharmacist reads a person's name. The payload
+    # carries the name beside the id, so the screen never has to resolve one to render the other.
+    assert approved["approved_by_name"] == actor.full_name, approved
+    assert approved["approved_by"] == str(actor.id), approved
 
     assert await _ledger_opening_rows(db_session, branch.id) == before, (
         "approving an operational opening balance wrote a ledger entry: cash, stock and capital "

@@ -36,6 +36,7 @@ function side(over: Partial<OpeningSide> = {}): OpeningSide {
     posted_total: '0.00',
     posted_rows: 0,
     approved_by: null,
+    approved_by_name: null,
     approved_at: null,
     self_approved: false,
     locked: false,

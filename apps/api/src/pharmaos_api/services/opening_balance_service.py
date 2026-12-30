@@ -173,14 +173,21 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         (
             await session.execute(
                 text(
-                    "SELECT id, status, version, currency_code, switch_date, total_amount,"
-                    " note, approved_by, approved_at, self_approved, created_at,"
-                    " reversed_at, reversal_reason"
-                    " FROM opening_balances"
-                    " WHERE branch_id = :b AND side = :s AND NOT is_deleted"
+                    # THE NAME BESIDE THE ID. A screen that prints `approved_by` prints a UUID: a
+                    # machine identifier where a pharmacist expects the person who signed. The name
+                    # is a fact about a person and it belongs in the payload, not in a lookup the
+                    # browser would have to be given a permission for.
+                    "SELECT ob.id, ob.status, ob.version, ob.currency_code, ob.switch_date,"
+                    " ob.total_amount, ob.note, ob.approved_by, u.full_name AS approved_by_name,"
+                    " ob.approved_at, ob.self_approved, ob.created_at,"
+                    " ob.reversed_at, ob.reversal_reason"
+                    " FROM opening_balances ob"
+                    " LEFT JOIN users u ON u.id = ob.approved_by"
+                    " WHERE ob.branch_id = :b AND ob.side = :s AND NOT ob.is_deleted"
                     # live row first, then the newest superseded one, so a reversal is
                     # still visible to the screen after it has been replaced by a draft
-                    " ORDER BY (status IN ('draft', 'approved')) DESC, created_at DESC LIMIT 1"
+                    " ORDER BY (ob.status IN ('draft', 'approved')) DESC, ob.created_at DESC"
+                    " LIMIT 1"
                 ).bindparams(b=branch_id, s=side)
             )
         )
@@ -264,6 +271,11 @@ async def _side_state(session: AsyncSession, *, branch_id: uuid.UUID, side: str)
         "total_amount": str(_q(Decimal(str(row["total_amount"])))) if row is not None else None,
         "note": row["note"] if row is not None else None,
         "approved_by": str(row["approved_by"]) if row is not None and row["approved_by"] else None,
+        # What the screen renders: who signed it, in words. Null only when the row names no user or
+        # that user is gone, which is why the screen must not fall back to printing the id.
+        "approved_by_name": (
+            row["approved_by_name"] if row is not None and row["approved_by_name"] else None
+        ),
         "approved_at": (
             row["approved_at"].isoformat() if row is not None and row["approved_at"] else None
         ),

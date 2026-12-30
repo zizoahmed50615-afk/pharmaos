@@ -1509,6 +1509,9 @@ class OpeningSideOut(BaseModel):
     total_amount: str | None
     note: str | None
     approved_by: str | None
+    #: The approver's NAME, so a screen renders a person and not a UUID. A row's id is a fact about
+    #: a row; "who signed this" is a fact about a person, and only the name answers it.
+    approved_by_name: str | None = None
     approved_at: str | None
     self_approved: bool
     reversed_at: str | None
@@ -1586,9 +1589,15 @@ async def opening_export(
     )
     rows = [",".join(columns)]
     for side in state["sides"]:
+        # THE APPROVER'S NAME IN THE COLUMN THAT SAYS WHO APPROVED IT. This file travels to an
+        # accountant, and a UUID in it is the same lie the screen printed before its first frame
+        # caught it: a fact about a row where the reader asked about a person. The id is the
+        # fallback only for a row whose user is gone, where no name exists to print.
+        readable = dict(side)
+        readable["approved_by"] = side.get("approved_by_name") or side.get("approved_by")
         rows.append(
             ",".join(
-                csv_safe(str(side[column]) if side.get(column) is not None else "")
+                csv_safe(str(readable[column]) if readable.get(column) is not None else "")
                 for column in columns
             )
         )

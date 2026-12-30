@@ -60,6 +60,7 @@ export interface OpeningSide {
   posted_total: string;
   posted_rows: number;
   approved_by: string | null;
+  approved_by_name: string | null;
   approved_at: string | null;
   self_approved: boolean;
   locked: boolean;

@@ -2962,6 +2962,7 @@
       "properties": [
         "approved_at",
         "approved_by",
+        "approved_by_name",
         "currency_code",
         "difference",
         "id",
@@ -2985,6 +2986,7 @@
       "properties": [
         "approved_at",
         "approved_by",
+        "approved_by_name",
         "currency_code",
         "difference",
         "id",
@@ -3008,6 +3010,7 @@
       "properties": [
         "approved_at",
         "approved_by",
+        "approved_by_name",
         "currency_code",
         "difference",
         "id",

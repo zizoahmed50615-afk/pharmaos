@@ -161,10 +161,45 @@ export const SELF_TESTS = [
   ['الملف ده كبير أوي', 'ده'],
   // THE WIDENING'S OWN PROOF, from the sentence that showed the list was too narrow: audit.subtitle
   // shipped as «كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه، وبكام.» with four Egyptian forms and the
-  // detector returned []. Each of those four is now a case, so the list cannot silently narrow again.
+  // detector returned []. Those four are cases below; the block after them is what makes the whole
+  // list, not just this sentence, unable to narrow silently.
   ['كل عملية مسجّلة: مين عملها، وإمتى، وعلى إيه، وبكام.', 'مين'],
   ['الفرق لازم يكون ليه سبب مكتوب', 'ليه'],
   ['لا حاجة لإعادة المحاولة', 'حاجة'],
+  // ONE CASE PER WORD MARKER, because a case that NAMES a marker is the only thing that makes deleting
+  // that marker from WORD_MARKERS fail. Measured on the tree before this block: 21 cases named 7 of the
+  // 25 word markers and both prefix markers, so 18 word markers - مش among them, the one the whole
+  // ratchet leans on - could be deleted with the suite still reporting 21/21. A pin over a quarter of
+  // the list is not a pin. Each sentence below carries exactly one marker, so no case can pass on a
+  // different marker's back, and the proof that this works is the deletion: remove any line from
+  // WORD_MARKERS and its case goes red naming it. The three ledgers that quote "21/21 pass"
+  // (plant-audit.json, gates-can-fail.json, docs/design-rounds/gateable-classes.md) are records of the
+  // run before this block, not claims about the count now.
+  ['المبلغ مش متاح', 'مش'],
+  ['مفيش رصيد في الدرج', 'مفيش'],
+  ['الملف ده كبير', 'ده'],
+  ['الفاتورة دي مقفولة', 'دي'],
+  ['دول الأصناف المتبقية', 'دول'],
+  ['اللي سجّل العملية', 'اللي'],
+  ['اكتب السبب كده', 'كده'],
+  ['اكتب السبب كدا', 'كدا'],
+  ['خلاص اتقفل الشهر', 'خلاص'],
+  ['الفرق كبير أوي', 'أوي'],
+  ['الشهر لسه مفتوح', 'لسه'],
+  ['الدرج بتاع الفرع', 'بتاع'],
+  ['الوردية بتاعت الصبح', 'بتاعت'],
+  ['عشان الدرج مفتوح', 'عشان'],
+  ['الشهر مفتوح دلوقتي', 'دلوقتي'],
+  ['الرصيد ناقص برضه', 'برضه'],
+  ['حاول تاني', 'تاني'],
+  ['كمان صنف في الفاتورة', 'كمان'],
+  ['طب نبدأ الشهر', 'طب'],
+  ['مين سجّل العملية', 'مين'],
+  ['إمتى يتقفل الشهر', 'إمتى'],
+  ['إيه سبب الفرق', 'إيه'],
+  ['بكام الصنف', 'بكام'],
+  ['ليه الفرق موجود', 'ليه'],
+  ['لا حاجة للمحاولة', 'حاجة'],
   // Does not fire: MSA sentences that a naive list would report.
   ['كل عملية مسجَّلة: من نفّذها، ومتى، وعلى ماذا، وبكم.', null],
   ['الفرق يجب أن يكون له سبب مكتوب قبل الإقفال', null],

@@ -3980,12 +3980,12 @@ async def shelf_contents(
     }
 
 
-# THE HALF OF TRACEABILITY THAT WAS MISSING. Every batch route in this product asks about the batch ON
-# THE SHELF: list it, adjust it, change its status, write it off, report its value. None of them answers
-# the question a recall asks - where did the SOLD units go - so on the night a lot is withdrawn the
-# answer needs somebody who can open the database, and a pharmacy does not have one. The rows are already
-# there: invoice_items.batch_id names the batch each sold slice came from, and invoices carries the number,
-# the day and the customer when there is one.
+# THE HALF OF TRACEABILITY THAT WAS MISSING. Every batch route in this product asks about the batch
+# ON THE SHELF: list it, adjust it, change its status, write it off, report its value. None of them
+# answers the question a recall asks - where did the SOLD units go - so on the night a lot is
+# withdrawn the answer needs somebody who can open the database, and a pharmacy does not have one.
+# The rows are already there: invoice_items.batch_id names the batch each sold slice came from, and
+# invoices carries the number, the day and the customer when there is one.
 async def trace_batch_forward(
     session: AsyncSession,
     *,
@@ -3995,9 +3995,10 @@ async def trace_batch_forward(
 ) -> dict[str, object] | None:
     """The invoices that carried this batch, newest first, with what the record can honestly say.
 
-    A walk-in sale carries no customer: `invoices.customer_id` is nullable and most invoices in a real
-    database have none. The answer says so as a count rather than leaving an empty column that reads as a
-    broken screen - "these receipts went out at these times" is the true sentence for a walk-in.
+    A walk-in sale carries no customer: `invoices.customer_id` is nullable and most invoices in a
+    real database have none. The answer says so as a count rather than leaving an empty column that
+    reads as a broken screen - "these receipts went out at these times" is the true sentence for a
+    walk-in.
     """
     batch = (
         await session.execute(
@@ -4081,21 +4082,22 @@ async def trace_batch_forward(
         "totals": {
             "invoices": len(invoices),
             "with_customer": with_customer,
-            # THE TRUE SENTENCE ABOUT PATIENTS, COUNTED. A walk-in sale names nobody, so the view says how
-            # many receipts cannot name a person rather than drawing an empty column and letting the reader
-            # conclude the screen is broken.
+            # THE TRUE SENTENCE ABOUT PATIENTS, COUNTED. A walk-in sale names nobody, so the view
+            # says how many receipts cannot name a person rather than drawing an empty column and
+            # letting the reader conclude the screen is broken.
             "walk_in": len(invoices) - with_customer,
         },
     }
 
 
-# A RECALL NAMES A LOT, NOT AN ID. Two deliveries of the same lot can be two batches - same number on the
-# box, possibly different expiry - so the person holding the notice cannot be asked for a batch id. This
-# resolves every batch in the branch carrying that number and returns the union of their invoices.
+# A RECALL NAMES A LOT, NOT AN ID. Two deliveries of the same lot can be two batches - same number
+# on the box, possibly different expiry - so the person holding the notice cannot be asked for a
+# batch id. This resolves every batch in the branch carrying that number and returns the union of
+# their invoices.
 #
-# THE SAME INVOICE CAN CARRY TWO BATCHES WITH THE SAME NUMBER (a split line), so it appears ONCE with its
-# quantities summed. A recall answer that says "17 receipts" when it means 17 lines is the kind of number
-# that gets repeated on a phone call, so the totals count invoices.
+# THE SAME INVOICE CAN CARRY TWO BATCHES WITH THE SAME NUMBER (a split line), so it appears ONCE
+# with its quantities summed. A recall answer that says "17 receipts" when it means 17 lines is the
+# kind of number that gets repeated on a phone call, so the totals count invoices.
 async def trace_lot_forward(
     session: AsyncSession,
     *,
@@ -4128,8 +4130,8 @@ async def trace_lot_forward(
         )
     ).all()
     if not batches:
-        # NONE RATHER THAN AN EMPTY ANSWER. "No batches with this number" and "the batches sold nothing"
-        # are different sentences, and the first one means the person mistyped the notice.
+        # NONE RATHER THAN AN EMPTY ANSWER. "No batches with this number" and "the batches sold
+        # nothing" are different sentences, and the first one means the person mistyped the notice.
         return None
 
     batch_ids = [b.id for b in batches]

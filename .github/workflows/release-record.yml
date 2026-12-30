@@ -30,7 +30,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-record-${{ github.ref }}
+  # ONE SHA HAS ONE PUBLISHER, NOT THREE COMPETING ONES. This was keyed by github.ref, so the three runs a
+  # single push creates (main, integration and plan-execution all carrying the same commit) sat in three
+  # different groups and published to ONE ref at the same second. Measured 30 Dec 2026 on f59dad9: runs
+  # 52706504684, 52706504314 and 52706504281 all started 07:51:34Z, each fetched refs/heads/release-record,
+  # each read the same parent d0954c18, each built a record commit on it and each pushed with a lease against
+  # it - so at most one could win, and the job died at the publish step after the record had already been
+  # written and uploaded. That is a hole in the release history, not a slow job. Keyed by sha, the duplicates
+  # queue behind the first and the ones that do run find the file already published and stop.
+  group: release-record-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -264,26 +272,67 @@ jobs:
             fi
             echo "refs/heads/release-record does not exist on the remote yet, so this is its first record: the commit starts from an empty tree"
           fi
-          parent="$(git rev-parse --verify --quiet refs/remotes/origin/release-record || true)"
-          blob="$(git hash-object -w "$out")"
-          if [ -n "$parent" ]; then git read-tree "$parent"; else git read-tree --empty; fi
-          git update-index --add --cacheinfo "100644,${blob},gate-verdicts/release-${GITHUB_SHA}.md"
-          tree="$(git write-tree)"
-          # -p ONLY WHEN THERE IS A PARENT. On the first-record path `parent` is empty, and
-          # `git commit-tree <tree> -p ""` fails with "fatal: not a valid object name", exit 128, while the
-          # same command without -p succeeds. So the branch written for the empty case died the moment it
-          # ran, which means the empty case had never been exercised.
-          if [ -n "$parent" ]; then
-            commit="$(git -c user.name='release-record[bot]' -c user.email='release-record@users.noreply.github.com' \
-              commit-tree "$tree" -p "$parent" -m "chore(gates): the release record for ${GITHUB_SHA:0:8}")"
-          else
-            commit="$(git -c user.name='release-record[bot]' -c user.email='release-record@users.noreply.github.com' \
-              commit-tree "$tree" -m "chore(gates): the release record for ${GITHUB_SHA:0:8}")"
+          # READ THE REF, AND TREAT "I CANNOT READ IT" AS A REFUSAL RATHER THAN AS "EMPTY". The fetch's
+          # failure is the signal and it is not swallowed: an unreadable ref that silently became HEAD is the
+          # shape that deleted api-gate-record's certificates twice on 30 Dec 2026 (gate-image.yml). The empty
+          # case is real - the first release ever - and it is taken only when the remote confirms there is
+          # nothing to lose.
+          read_ref() {
+            if ! err=$(git fetch --no-tags origin "+refs/heads/release-record:refs/remotes/origin/release-record" 2>&1); then
+              if git ls-remote --exit-code --heads origin refs/heads/release-record >/dev/null 2>&1; then
+                echo "::error title=the archive could not be read::refs/heads/release-record exists on the remote but this job could not fetch it, so publishing now would start a new history and force it over the archive. Refusing. git said: $(printf '%s' "$err" | tail -1)"
+                exit 1
+              fi
+              echo "refs/heads/release-record does not exist on the remote yet, so this is its first record: the commit starts from an empty tree" >&2
+            fi
+            git rev-parse --verify --quiet refs/remotes/origin/release-record || true
+          }
+
+          # THE COMMIT IS BUILT FROM THE PARENT THIS RUN IS ABOUT TO LEASE AGAINST, so the two can never
+          # disagree. -p ONLY WHEN THERE IS A PARENT: on the first-record path `parent` is empty and
+          # `git commit-tree <tree> -p ""` fails with "fatal: not a valid object name", exit 128 - the branch
+          # written for the empty case died the moment it ran, which means it had never been exercised.
+          build_record_commit() {
+            blob="$(git hash-object -w "$out")"
+            if [ -n "$1" ]; then git read-tree "$1"; else git read-tree --empty; fi
+            git update-index --add --cacheinfo "100644,${blob},${out}"
+            tree="$(git write-tree)"
+            if [ -n "$1" ]; then
+              git -c user.name='release-record[bot]' -c user.email='release-record@users.noreply.github.com' \
+                commit-tree "$tree" -p "$1" -m "chore(gates): the release record for ${GITHUB_SHA:0:8}"
+            else
+              git -c user.name='release-record[bot]' -c user.email='release-record@users.noreply.github.com' \
+                commit-tree "$tree" -m "chore(gates): the release record for ${GITHUB_SHA:0:8}"
+            fi
+          }
+
+          # ALREADY PUBLISHED IS A SUCCESS, NOT A SKIP WITH A SHRUG: the file is keyed by sha, so a ref that
+          # carries gate-verdicts/release-<this sha>.md already holds this exact record and a second writer
+          # has nothing to add. This is what makes the duplicate runs of one sha harmless.
+          parent="$(read_ref)"
+          if [ -n "$parent" ] && git cat-file -e "${parent}:${out}" 2>/dev/null; then
+            echo "refs/heads/release-record already carries ${out} at ${parent:0:8}: this sha's record is published, so this run has nothing to add"
+            exit 0
           fi
+          commit="$(build_record_commit "$parent")"
           git reset -q
-          # A LEASE IN BOTH BRANCHES, INCLUDING THE EMPTY ONE. Two runs publishing at once would otherwise
-          # have the second silently drop the first, and the empty case is not "no lease": an empty expect
-          # value refuses the push when the ref EXISTS, which is exactly what a first-record writer must do
-          # if another run created it in the meantime. A blind --force there is the shape the lease removes.
-          git push --force-with-lease="refs/heads/release-record:${parent}" origin "${commit}:refs/heads/release-record"
-          echo "published gate-verdicts/release-${GITHUB_SHA}.md to refs/heads/release-record"
+          if ! git push --force-with-lease="refs/heads/release-record:${parent}" origin "${commit}:refs/heads/release-record"; then
+            # ONCE, AND NOT A LOOP. The lease was refused, so the ref moved between the read and the push.
+            # Read it again: if it now carries this sha's file, the record is published by whoever moved it and
+            # this run is done. Otherwise rebuild on the new tip and push once more. A second refusal is fatal
+            # and says exactly what is lost, because a record that did not publish is a hole in the history
+            # rather than a job that was slow.
+            echo "the lease was refused, so refs/heads/release-record moved after it was read: reading it again, once"
+            new_parent="$(read_ref)"
+            if [ -n "$new_parent" ] && git cat-file -e "${new_parent}:${out}" 2>/dev/null; then
+              echo "refs/heads/release-record now carries ${out} at ${new_parent:0:8}, published by the run that moved it: nothing left to do"
+              exit 0
+            fi
+            commit="$(build_record_commit "$new_parent")"
+            git reset -q
+            if ! git push --force-with-lease="refs/heads/release-record:${new_parent}" origin "${commit}:refs/heads/release-record"; then
+              echo "::error title=the record did not publish::the lease was refused twice, so two other publishers moved refs/heads/release-record inside this step. The record for ${GITHUB_SHA} was written and uploaded as an artifact and is NOT on the ref. This is a lost record, not a slow one."
+              exit 1
+            fi
+          fi
+          echo "published ${out} to refs/heads/release-record"

@@ -59,7 +59,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'ereceipt.reason.no_device_drain':
       'لا يوجد تعريف للجهاز، ولا جهاز تُربط به هذه السلسلة. تمت البيعة وطُبع الإيصال، ولا يُرسَل المستند حتى يُفعَّل الجهاز.',
     'ereceipt.reason.document_unbuildable': 'تعذّر بناء المستند.',
-    'ereceipt.reason.sale_tax_system_unknown': 'هذا المرتجع يعود على بيع لم يسجّل الجهاز نظامه الضريبي، والفرع الآن على {system}: لا يمكن إرسال إشعار دائن له، والفجوة مسجّلة هنا بدل أن تبقى صامتة.',
+    'ereceipt.reason.sale_tax_system_unknown':
+      'هذا المرتجع يعود على بيع لم يسجّل الجهاز نظامه الضريبي، والفرع الآن على {system}: لا يمكن إرسال إشعار دائن له، والفجوة مسجّلة هنا بدل أن تبقى صامتة.',
     'ereceipt.reason.unconfirmed': 'لم يصل تأكيد من الهيئة على استلام المستند.',
     'ereceipt.reason.unconfirmed_exhausted':
       'لم يصل تأكيد من الهيئة بعد {attempts} محاولات، فأُوقف الإرسال.',
@@ -2461,9 +2462,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // recall notice asks, and the screen had no way to answer it.
     'inventory.trace_sales': 'تتبّع المبيعات',
     'inventory.trace_title': 'أين ذهبت وحدات هذه التشغيلة',
-    'inventory.trace_lot': 'رقم التشغيلة',
     'inventory.trace_batches': 'دفعات وردت بهذا الرقم',
-    'inventory.trace_invoices': 'الإيصالات التي خرجت بها',
     'inventory.trace_none': 'لا توجد أي تشغيلة في هذا الفرع تحمل هذا الرقم.',
     'inventory.trace_none_sales': 'هذه التشغيلة لم تُبع منها أي وحدة بعد.',
     // THE COUNT IS A LABEL, NOT A DECLENSION. «3 إيصالاً» is wrong Arabic for a count of three to ten -
@@ -2472,7 +2471,6 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.trace_header': 'الإيصالات: {invoices}، منها {walk_in} بيعاً نقدياً بلا عميل مسجَّل.',
     'inventory.trace_header_all_named': 'الإيصالات: {invoices}، كلها بأسماء عملاء.',
     'inventory.trace_walk_in': 'بيع نقدي بلا عميل',
-    'inventory.trace_when': 'التاريخ والوقت',
     'inventory.trace_qty': 'الكمية المباعة',
     'inventory.on_shelf': 'على الرف',
     'inventory.time_to_expiry': 'المدة حتى الانتهاء',
@@ -3640,7 +3638,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.serial': 'التسلسل',
     'compliance.reported': 'أُبلغ',
     'compliance.empty_tt': 'لا أحداث تتبّع بعد',
-    'compliance.no_tabs': 'لا تملك صلاحية على أي تبويب في هذه الصفحة. اطلب من مدير الفرع منحك صلاحية قراءة الإيصالات أو الإبلاغ أو مراجعة الصرف.',
+    'compliance.no_tabs':
+      'لا تملك صلاحية على أي تبويب في هذه الصفحة. اطلب من مدير الفرع منحك صلاحية قراءة الإيصالات أو الإبلاغ أو مراجعة الصرف.',
     'compliance.tab_dispense': 'صرف يحتاج مراجعة',
     'compliance.empty_dispense': 'لا يوجد صرف يحتاج تدخّلًا بشريًا',
     'compliance.dispense_help':
@@ -4137,7 +4136,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'periods.subtitle': 'الدرج يُقفل كل ليلة، والشهر يُقفل حين يقرأ أحد رقمًا ويوقّعه.',
     'periods.branch': 'الفرع',
     'periods.unclosed_title': 'أشهر لم تُقفل',
-    'periods.unclosed_hint': 'أشهر فيها مصروفات ولم يوقّعها أحد. تظهر هنا أولًا لأن الشهر غير الموقَّع ليس رقمًا يعتمد عليه أحد.',
+    'periods.unclosed_hint':
+      'أشهر فيها مصروفات ولم يوقّعها أحد. تظهر هنا أولًا لأن الشهر غير الموقَّع ليس رقمًا يعتمد عليه أحد.',
     'periods.unclosed_none': 'كل شهر فيه حركة موقَّع.',
     'periods.expenses_held': 'مصروفات مسجَّلة',
     'periods.close_month': 'أقفل الشهر',
@@ -4152,11 +4152,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'periods.reopen': 'إعادة الفتح',
     'periods.empty': 'لا فترات بعد',
     'periods.close_dialog_title': 'إقفال الشهر',
-    'periods.close_dialog_hint': 'هذا ما يجمعه الشهر الآن. الإقفال توقيع على هذا الرقم: إن تغيّر قبل الضغط يُرفض الإقفال وتُقرأ من جديد.',
+    'periods.close_dialog_hint':
+      'هذا ما يجمعه الشهر الآن. الإقفال توقيع على هذا الرقم: إن تغيّر قبل الضغط يُرفض الإقفال وتُقرأ من جديد.',
     'periods.drawers_open': 'أدراج لم تُقفل في هذا الشهر، أقفلها أولًا:',
     'periods.sign_month': 'أوقّع الشهر',
     'periods.reopen_dialog_title': 'إعادة فتح شهر موقَّع',
-    'periods.reopen_dialog_hint': 'إعادة الفتح تجعل شهرًا أُعلن قابلًا للكتابة من جديد. السبب هو المستند الوحيد لهذا القرار.',
+    'periods.reopen_dialog_hint':
+      'إعادة الفتح تجعل شهرًا أُعلن قابلًا للكتابة من جديد. السبب هو المستند الوحيد لهذا القرار.',
     'periods.reason': 'السبب',
     'periods.reason_placeholder': 'مثال: فاتورة إيجار وصلت متأخرة',
     'periods.reason_hint': 'خمسة أحرف على الأقل، ويُحفظ باسمك.',
@@ -4593,7 +4595,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-016': 'لا يمكن إعادة محاولة استيراد الكتالوج. اختر الملف من جديد',
     'errors.E-CAT-017': 'توقف الاستيراد قبل أن يكتمل، أعد المحاولة',
     'errors.E-CAT-018': 'لم يكتمل استيراد الأصناف. تأكد أن الملف ملف Excel سليم',
-    'errors.E-CAT-019': 'السعر أقل من تكلفة الصنف، فكل بيعة عليه خسارة. أكّد السعر إن أردت حفظه كما هو',
+    'errors.E-CAT-019':
+      'السعر أقل من تكلفة الصنف، فكل بيعة عليه خسارة. أكّد السعر إن أردت حفظه كما هو',
     'errors.E-SET-002': 'لم يكتمل التجهيز بعد. أكمل الخطوات المفتوحة أولاً',
     'errors.E-USR-001': 'اسم المستخدم محجوز بالفعل. اختر اسمًا آخر',
     'errors.E-CAT-002': 'هذا الاسم التجاري مسجَّل لصنف آخر. ميّز الاسم أو استخدم الصنف الموجود',
@@ -5203,8 +5206,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // one being a copy of the other.
     'ereceipt.reason.branch_cannot_issue':
       'This branch is enrolled for e-invoicing but cannot issue a receipt right now.',
-    'ereceipt.reason.payload_build_failed':
-      'The receipt payload could not be built from the sale.',
+    'ereceipt.reason.payload_build_failed': 'The receipt payload could not be built from the sale.',
     'ereceipt.reason.no_device':
       'There is no installation identity, and an e-receipt cannot be issued without the device the chain is per. The sale completed and the receipt printed; the document cannot be sent until the device is activated.',
     'ereceipt.reason.no_device_credit_note':
@@ -5212,7 +5214,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'ereceipt.reason.no_device_drain':
       'There is no installation identity, and no device to chain this receipt to. The sale completed and the receipt printed; the document cannot be sent until the device is activated.',
     'ereceipt.reason.document_unbuildable': 'The document could not be built.',
-    'ereceipt.reason.sale_tax_system_unknown': 'This return credits a sale whose tax system the device never recorded, and the branch is on {system} now: no credit note can be filed for it, and the gap is recorded here rather than left silent.',
+    'ereceipt.reason.sale_tax_system_unknown':
+      'This return credits a sale whose tax system the device never recorded, and the branch is on {system} now: no credit note can be filed for it, and the gap is recorded here rather than left silent.',
     'ereceipt.reason.unconfirmed': 'The authority has not confirmed that it received the document.',
     'ereceipt.reason.unconfirmed_exhausted':
       'The authority did not confirm after {attempts} attempts, so sending stopped.',
@@ -6206,9 +6209,11 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.compliance.dispense_review': 'dispense review queue',
     'compliance.why_unreversible':
       'Returned with no pack serial named - the dispense still stands as the record of what the patient received. Name the pack serial to reverse it.',
-    'compliance.why_partial': 'Part of the return was reversed; the rest came back with no pack serial named.',
+    'compliance.why_partial':
+      'Part of the return was reversed; the rest came back with no pack serial named.',
     'compliance.why_reversed': 'The dispense was fully reversed.',
-    'compliance.why_unscanned': 'A serialized pack was dispensed without scanning its serial, so there is no dispense to report.',
+    'compliance.why_unscanned':
+      'A serialized pack was dispensed without scanning its serial, so there is no dispense to report.',
     'compliance.why_partial_scan': 'Only part of the pack was scanned; the rest left unscanned.',
     'perm.controlled_substances.view': 'view controlled substances',
     'perm.customers.create': 'add a customer',
@@ -7593,15 +7598,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.batch_number': 'Batch number',
     'inventory.trace_sales': 'Trace sales',
     'inventory.trace_title': 'Where this batch went',
-    'inventory.trace_lot': 'Lot number',
     'inventory.trace_batches': 'Deliveries under this number',
-    'inventory.trace_invoices': 'Receipts that carried it',
     'inventory.trace_none': 'No batch in this branch carries that lot number.',
     'inventory.trace_none_sales': 'No unit of this batch has been sold yet.',
-    'inventory.trace_header': 'Receipts: {invoices}, {walk_in} of them walk-in sales with no customer on record.',
+    'inventory.trace_header':
+      'Receipts: {invoices}, {walk_in} of them walk-in sales with no customer on record.',
     'inventory.trace_header_all_named': 'Receipts: {invoices}, every one with a customer named.',
     'inventory.trace_walk_in': 'Walk-in sale, no customer',
-    'inventory.trace_when': 'Date and time',
     'inventory.trace_qty': 'Quantity sold',
     'inventory.on_shelf': 'On the shelf',
     'inventory.time_to_expiry': 'Time to expiry',
@@ -8719,7 +8722,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'compliance.serial': 'Serial',
     'compliance.reported': 'Reported',
     'compliance.empty_tt': 'No track & trace events yet',
-    'compliance.no_tabs': 'You have no permission on any tab of this page. Ask a branch manager to grant you e-receipt, reporting or dispense review access.',
+    'compliance.no_tabs':
+      'You have no permission on any tab of this page. Ask a branch manager to grant you e-receipt, reporting or dispense review access.',
     'compliance.tab_dispense': 'Dispense - needs review',
     'compliance.empty_dispense': 'Nothing dispensed needs a human',
     'compliance.dispense_help':
@@ -9154,10 +9158,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'reports.week': 'Week',
     'reports.tab_profit': 'Profitability',
     'periods.title': 'Accounting periods',
-    'periods.subtitle': 'A drawer closes every night; a month closes when somebody reads a figure and signs it.',
+    'periods.subtitle':
+      'A drawer closes every night; a month closes when somebody reads a figure and signs it.',
     'periods.branch': 'Branch',
     'periods.unclosed_title': 'Months nobody signed',
-    'periods.unclosed_hint': 'Months that hold expenses and were never signed. They lead here because an unsigned month is not a figure anybody can rely on.',
+    'periods.unclosed_hint':
+      'Months that hold expenses and were never signed. They lead here because an unsigned month is not a figure anybody can rely on.',
     'periods.unclosed_none': 'Every month with activity is signed.',
     'periods.expenses_held': 'Expenses recorded',
     'periods.close_month': 'Close the month',
@@ -9172,11 +9178,13 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'periods.reopen': 'Reopen',
     'periods.empty': 'No periods yet',
     'periods.close_dialog_title': 'Close the month',
-    'periods.close_dialog_hint': 'This is what the month totals now. Closing signs this figure: if it moved before you press, the close is refused and you read it again.',
+    'periods.close_dialog_hint':
+      'This is what the month totals now. Closing signs this figure: if it moved before you press, the close is refused and you read it again.',
     'periods.drawers_open': 'Drawers still open in this month - close them first:',
     'periods.sign_month': 'Sign the month',
     'periods.reopen_dialog_title': 'Reopen a signed month',
-    'periods.reopen_dialog_hint': 'Reopening makes a month that was reported writable again. The reason is the only record of that decision.',
+    'periods.reopen_dialog_hint':
+      'Reopening makes a month that was reported writable again. The reason is the only record of that decision.',
     'periods.reason': 'Reason',
     'periods.reason_placeholder': 'For example: the rent invoice arrived late',
     'periods.reason_hint': 'At least five characters, and it is saved under your name.',
@@ -9566,8 +9574,10 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.reading': 'Reading the file…',
     'setup.catalog.branch': 'Branch: {branch}',
     'setup.catalog.branch_loading': 'Reading the branch…',
-    'setup.catalog.branch_failed': 'The branch could not be read. Check the connection, then reload.',
-    'setup.catalog.branch_unknown': 'No branch yet: create the branch first, then come back to this step.',
+    'setup.catalog.branch_failed':
+      'The branch could not be read. Check the connection, then reload.',
+    'setup.catalog.branch_unknown':
+      'No branch yet: create the branch first, then come back to this step.',
     'setup.ready.title': 'Final check',
     'setup.ready.all_good': 'This device is ready to sell',
     'setup.ready.with_warnings': 'Ready, with warnings',
@@ -9625,7 +9635,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-CAT-016': 'The catalogue import cannot be retried — choose the file again',
     'errors.E-CAT-017': 'The import stopped before it finished — retry',
     'errors.E-CAT-018': 'The item import did not finish — check the file is a valid Excel workbook',
-    'errors.E-CAT-019': 'This price is below what the item cost, so every sale at it loses money. Confirm it to set the price anyway',
+    'errors.E-CAT-019':
+      'This price is below what the item cost, so every sale at it loses money. Confirm it to set the price anyway',
     'errors.E-SET-002': 'Setup is not finished yet — complete the open steps first',
     'errors.E-USR-001': 'That username is already taken. Choose another one',
     'errors.E-CAT-002':
@@ -10103,7 +10114,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     // ------------------------------- privacy (part 4) -------------------------------
     'errors.E-PRV-006':
       "This device's disk is not encrypted, so selling is stopped. Reading, exporting and backup still work.",
-    'errors.E-PRV-007': 'This person is a customer of more than one branch; erasing them needs the owner.',
+    'errors.E-PRV-007':
+      'This person is a customer of more than one branch; erasing them needs the owner.',
     'errors.E-RX-004': 'A controlled substance can only be dispensed by a pharmacist.',
     'privacy.title': 'Privacy and data-subject rights',
     'privacy.subtitle':
@@ -10115,7 +10127,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'privacy.chosen': 'Chosen',
     'privacy.no_person': 'Nobody matches that name or number.',
     'privacy.pick_first_title': 'Choose a person first',
-    'privacy.pick_first_body': 'Both screens are about one person, so neither is read before one is chosen.',
+    'privacy.pick_first_body':
+      'Both screens are about one person, so neither is read before one is chosen.',
     'privacy.tab_access': 'Access and export',
     'privacy.tab_erasure': 'Erasure and its history',
     'privacy.access_title': 'What we hold about this person',
@@ -10123,7 +10136,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'The file is handed to its owner: a CSV to print and a JSON for an automated request. Every export is recorded with who made it, when and how big.',
     'privacy.export_csv': 'Download CSV',
     'privacy.export_json': 'Download JSON',
-    'privacy.export_recorded': 'Every export lands on the audit trail; the document itself is never stored here.',
+    'privacy.export_recorded':
+      'Every export lands on the audit trail; the document itself is never stored here.',
     'privacy.consents_title': 'Consents',
     'privacy.notice_current': 'Notice shown: version {version}, effective {date}.',
     'privacy.notice_version': 'version {version}',
@@ -10177,7 +10191,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'privacy.confirm_action': 'Erase the identity for good',
     'privacy.cancel': 'Cancel',
     'privacy.no_phone_on_record': 'no phone on record',
-    'privacy.already_erased': 'This person’s identity was erased on {date}; nothing else is cleared.',
+    'privacy.already_erased':
+      'This person’s identity was erased on {date}; nothing else is cleared.',
     'privacy.channel.label': 'How the request arrived',
     'privacy.reference_label': 'Request reference (optional)',
     'privacy.note_label': 'Note (optional)',

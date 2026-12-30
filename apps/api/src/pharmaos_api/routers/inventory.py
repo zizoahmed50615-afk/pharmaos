@@ -493,8 +493,8 @@ class BatchStatusReportOut(BaseModel):
 class BatchTraceInvoice(BaseModel):
     """One invoice that carried the batch.
 
-    `customer_name` is null on a walk-in sale, which is most of them: the invoice is real and the buyer
-    is not on it. The screen says that as a count rather than drawing an empty column.
+    `customer_name` is null on a walk-in sale, which is most of them: the invoice is real and the
+    buyer is not on it. The screen says that as a count rather than drawing an empty column.
     """
 
     invoice_id: str
@@ -1272,8 +1272,9 @@ async def trace_lot(
 ) -> dict[str, object]:
     """Where the sold units of a LOT went, across every batch in the branch carrying that number.
 
-    The second shape, and the one a recall notice can actually be typed into: the notice names a lot, and
-    a lot can arrive in two deliveries with two expiries. The union is counted in invoices, not lines.
+    The second shape, and the one a recall notice can actually be typed into: the notice names a
+    lot, and a lot can arrive in two deliveries with two expiries. The union is counted in invoices,
+    not lines.
     """
     del actor
     result = await svc.trace_lot_forward(
@@ -1299,9 +1300,10 @@ async def trace_batch(
 ) -> dict[str, object]:
     """Where the sold units of this batch went: the invoices that carried it.
 
-    The other half of traceability. Every other batch route is about the box on the shelf - list it,
-    adjust it, hold it, write it off, report its value - and none of them can answer a recall, which asks
-    about the boxes that left the building. Read-only: tracing a lot must never change it.
+    The other half of traceability. Every other batch route is about the box on the shelf - list
+    it, adjust it, hold it, write it off, report its value - and none of them can answer a recall,
+    which asks about the boxes that left the building. Read-only: tracing a lot must never change
+    it.
     """
     del actor
     result = await svc.trace_batch_forward(

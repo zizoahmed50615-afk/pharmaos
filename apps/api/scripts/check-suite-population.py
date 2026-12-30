@@ -142,8 +142,9 @@ def main() -> int:
     for name in stale:
         print(f"  in the manifest, not on disk: {name}", file=sys.stderr)
     print(
-        "Regenerate with `scripts/run-suite-manifest.sh --write` in measurement mode, "
-        "never from a file count.",
+        "Add each missing file to tests/suite-manifest.json by hand, in the chunk that holds "
+        "files of similar cost. `run-suite-manifest.sh --write` refuses (exit 78) rather "
+        "than partition from a file count, and there is no measurement mode to ask for.",
         file=sys.stderr,
     )
     return 1

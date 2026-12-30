@@ -4984,6 +4984,10 @@ const ROUTES: Record<string, () => React.ReactElement> = {
   '/pos': PAGES.pos!,
   '/catalog': PAGES.catalog!,
   '/settings': PAGES.settings!,
+  // The privacy screens at the address that owns a tab: two privacy tabs with no name is the
+  // confusion this screen exists to prevent, so the route has to be reachable in router mode for the
+  // composition gate to have a subject at all.
+  '/privacy': PAGES.privacy!,
   // ONE PERSON'S RECORD, at the address that owns a tab. A static table cannot hold a route with an id
   // in it, and the customer profile is the screen the tab-title round is about: without it the strip
   // was drawn over the home screen, which is a frame that would have "shown" a named tab over a page

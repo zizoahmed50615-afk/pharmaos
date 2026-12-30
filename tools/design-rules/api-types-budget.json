@@ -1,5 +1,5 @@
 {
-  "measured_at": "2026-12-24",
+  "measured_at": "2026-12-30",
   "command": "mypy src/pharmaos_api (apps/api/pyproject.toml, strict)",
   "scope": "src/pharmaos_api only; the test tree is not yet analysable (see the gate header)",
   "_meta": {
@@ -8,18 +8,18 @@
     "platform": "linux",
     "recorded_by": "node tools/design-rules/check-api-types.mjs --update"
   },
-  "total": 122,
+  "total": 119,
   "files": {
     "src/pharmaos_api/branch_access.py": {
       "count": 2,
       "errors": [
         {
-          "line": 332,
+          "line": 404,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         },
         {
-          "line": 335,
+          "line": 407,
           "code": "arg-type",
           "message": "Argument 1 to \"append\" of \"list\" has incompatible type \"Any | None\"; expected \"Callable[..., Awaitable[None]]\""
         }
@@ -29,22 +29,22 @@
       "count": 4,
       "errors": [
         {
-          "line": 732,
+          "line": 745,
           "code": "arg-type",
           "message": "Argument 1 to \"dict\" has incompatible type \"int | SupportsKeysAndGetItem[str, int]\"; expected \"SupportsKeysAndGetItem[str, int]\""
         },
         {
-          "line": 736,
+          "line": 749,
           "code": "assignment",
           "message": "Incompatible types in assignment (expression has type \"Sequence[Row[Any]]\", variable has type \"dict[str, int]\")"
         },
         {
-          "line": 751,
+          "line": 764,
           "code": "str-unpack",
           "message": "Unpacking a string is disallowed"
         },
         {
-          "line": 751,
+          "line": 764,
           "code": "assignment",
           "message": "Incompatible types in assignment (expression has type \"str\", variable has type \"int\")"
         }
@@ -54,17 +54,17 @@
       "count": 3,
       "errors": [
         {
-          "line": 652,
+          "line": 738,
           "code": "call-overload",
           "message": "No overload variant of \"list\" matches argument type \"object\""
         },
         {
-          "line": 673,
+          "line": 759,
           "code": "index",
           "message": "Unsupported target for indexed assignment (\"object\")"
         },
         {
-          "line": 701,
+          "line": 787,
           "code": "attr-defined",
           "message": "\"Result[Any]\" has no attribute \"rowcount\""
         }
@@ -106,27 +106,22 @@
       ]
     },
     "src/pharmaos_api/routers/cashier.py": {
-      "count": 4,
+      "count": 3,
       "errors": [
         {
-          "line": 543,
+          "line": 680,
           "code": "no-untyped-def",
           "message": "Function is missing a type annotation for one or more parameters"
         },
         {
-          "line": 550,
-          "code": "arg-type",
-          "message": "Argument 2 to \"reported_expected\" has incompatible type \"dict[str, object]\"; expected \"dict[str, str | int]\""
+          "line": 698,
+          "code": "no-untyped-def",
+          "message": "Function is missing a type annotation for one or more parameters"
         },
         {
-          "line": 562,
+          "line": 724,
           "code": "arg-type",
           "message": "Argument 1 to \"get\" of \"dict\" has incompatible type \"UUID | None\"; expected \"UUID\""
-        },
-        {
-          "line": 566,
-          "code": "arg-type",
-          "message": "Argument 2 to \"_frozen_summary\" has incompatible type \"dict[str, str | int]\"; expected \"dict[str, object]\""
         }
       ]
     },
@@ -149,17 +144,17 @@
       "count": 3,
       "errors": [
         {
-          "line": 1249,
+          "line": 1346,
           "code": "misc",
           "message": "List comprehension has incompatible type List[tuple[str, str, Decimal]]; expected List[tuple[str, str, str]]"
         },
         {
-          "line": 1773,
+          "line": 1884,
           "code": "arg-type",
           "message": "Argument 1 to \"dict\" has incompatible type \"Sequence[Row[tuple[UUID, str | None]]]\"; expected \"Iterable[tuple[UUID, str]]\""
         },
         {
-          "line": 1783,
+          "line": 1894,
           "code": "arg-type",
           "message": "Argument 1 to \"dict\" has incompatible type \"Sequence[Row[tuple[UUID, str | None]]]\"; expected \"Iterable[tuple[UUID, str]]\""
         }
@@ -249,7 +244,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 1256,
+          "line": 1523,
           "code": "arg-type",
           "message": "Argument 1 to \"get\" of \"dict\" has incompatible type \"UUID | None\"; expected \"UUID\""
         }
@@ -259,12 +254,12 @@
       "count": 2,
       "errors": [
         {
-          "line": 660,
+          "line": 664,
           "code": "dict-item",
           "message": "Dict entry 8 has incompatible type \"str\": \"dict[str, int]\"; expected \"str\": \"int\""
         },
         {
-          "line": 661,
+          "line": 665,
           "code": "dict-item",
           "message": "Dict entry 9 has incompatible type \"str\": \"str\"; expected \"str\": \"int\""
         }
@@ -274,27 +269,27 @@
       "count": 5,
       "errors": [
         {
-          "line": 331,
+          "line": 332,
           "code": "arg-type",
           "message": "Argument 1 to \"order_by\" of \"GenerativeSelect\" has incompatible type \"*list[object]\"; expected \"Literal[_NoArg.NO_ARG] | str | ColumnElement[Any] | _HasClauseElement[Any] | SQLCoreOperations[Any] | ExpressionElementRole[Any] | TypedColumnsClauseRole[Any] | Callable[[], ColumnElement[Any]] | LambdaElement | None\""
         },
         {
-          "line": 331,
+          "line": 332,
           "code": "arg-type",
           "message": "Argument 1 to \"order_by\" of \"GenerativeSelect\" has incompatible type \"*list[object]\"; expected \"str | ColumnElement[Any] | _HasClauseElement[Any] | SQLCoreOperations[Any] | ExpressionElementRole[Any] | TypedColumnsClauseRole[Any] | Callable[[], ColumnElement[Any]] | LambdaElement\""
         },
         {
-          "line": 335,
+          "line": 336,
           "code": "arg-type",
           "message": "Argument 2 to \"order_by\" of \"GenerativeSelect\" has incompatible type \"*list[object]\"; expected \"str | ColumnElement[Any] | _HasClauseElement[Any] | SQLCoreOperations[Any] | ExpressionElementRole[Any] | TypedColumnsClauseRole[Any] | Callable[[], ColumnElement[Any]] | LambdaElement\""
         },
         {
-          "line": 345,
+          "line": 346,
           "code": "arg-type",
           "message": "Argument 3 to \"order_by\" of \"GenerativeSelect\" has incompatible type \"*list[object]\"; expected \"str | ColumnElement[Any] | _HasClauseElement[Any] | SQLCoreOperations[Any] | ExpressionElementRole[Any] | TypedColumnsClauseRole[Any] | Callable[[], ColumnElement[Any]] | LambdaElement\""
         },
         {
-          "line": 353,
+          "line": 354,
           "code": "arg-type",
           "message": "Argument 3 to \"order_by\" of \"GenerativeSelect\" has incompatible type \"*list[object]\"; expected \"str | ColumnElement[Any] | _HasClauseElement[Any] | SQLCoreOperations[Any] | ExpressionElementRole[Any] | TypedColumnsClauseRole[Any] | Callable[[], ColumnElement[Any]] | LambdaElement\""
         }
@@ -304,7 +299,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 398,
+          "line": 399,
           "code": "type-arg",
           "message": "Missing type arguments for generic type \"dict\""
         }
@@ -314,7 +309,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 1427,
+          "line": 1499,
           "code": "assignment",
           "message": "Incompatible types in assignment (expression has type \"object\", variable has type \"SQLCoreOperations[str | None] | str | None\")"
         }
@@ -514,12 +509,12 @@
       "count": 2,
       "errors": [
         {
-          "line": 106,
+          "line": 108,
           "code": "call-overload",
           "message": "No overload variant of \"list\" matches argument type \"object\""
         },
         {
-          "line": 117,
+          "line": 119,
           "code": "no-any-return",
           "message": "Returning Any from function declared to return \"list[str]\""
         }
@@ -539,29 +534,19 @@
       "count": 3,
       "errors": [
         {
-          "line": 321,
+          "line": 322,
           "code": "attr-defined",
           "message": "\"object\" has no attribute \"__iter__\"; maybe \"__dir__\" or \"__str__\"? (not iterable)"
         },
         {
-          "line": 1148,
+          "line": 1433,
           "code": "arg-type",
           "message": "Argument 1 to \"dict\" has incompatible type \"Sequence[Row[tuple[UUID | None, datetime]]]\"; expected \"Iterable[tuple[UUID, object]]\""
         },
         {
-          "line": 1161,
+          "line": 1446,
           "code": "attr-defined",
           "message": "\"object\" has no attribute \"isoformat\""
-        }
-      ]
-    },
-    "src/pharmaos_api/services/cutover_import.py": {
-      "count": 1,
-      "errors": [
-        {
-          "line": 296,
-          "code": "attr-defined",
-          "message": "Module \"pharmaos_api.services.pilot_import\" does not explicitly export attribute \"medication_name_key\""
         }
       ]
     },
@@ -589,7 +574,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 136,
+          "line": 157,
           "code": "union-attr",
           "message": "Item \"None\" of \"Path | None\" has no attribute \"parent\""
         }
@@ -599,12 +584,12 @@
       "count": 2,
       "errors": [
         {
-          "line": 1460,
+          "line": 1634,
           "code": "call-overload",
           "message": "No overload variant of \"int\" matches argument type \"object\""
         },
         {
-          "line": 3167,
+          "line": 3439,
           "code": "arg-type",
           "message": "Argument 1 to \"Decimal\" has incompatible type \"object\"; expected \"Decimal | float | str | tuple[int, Sequence[int], int]\""
         }
@@ -614,32 +599,32 @@
       "count": 6,
       "errors": [
         {
-          "line": 229,
+          "line": 254,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         },
         {
-          "line": 229,
+          "line": 254,
           "code": "no-any-return",
           "message": "Returning Any from function declared to return \"int\""
         },
         {
-          "line": 229,
+          "line": 254,
           "code": "call-overload",
           "message": "No overload variant of \"int\" matches argument type \"object\""
         },
         {
-          "line": 247,
+          "line": 272,
           "code": "call-overload",
           "message": "No overload variant of \"int\" matches argument type \"object\""
         },
         {
-          "line": 286,
+          "line": 311,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         },
         {
-          "line": 286,
+          "line": 311,
           "code": "call-overload",
           "message": "No overload variant of \"int\" matches argument type \"object\""
         }
@@ -649,12 +634,12 @@
       "count": 2,
       "errors": [
         {
-          "line": 277,
+          "line": 480,
           "code": "arg-type",
           "message": "Argument 1 to \"_json\" has incompatible type \"list[dict[str, str | None]]\"; expected \"list[dict[str, str]]\""
         },
         {
-          "line": 302,
+          "line": 505,
           "code": "arg-type",
           "message": "Argument 1 to \"_json\" has incompatible type \"list[dict[str, str | None]]\"; expected \"list[dict[str, str]]\""
         }
@@ -664,7 +649,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 449,
+          "line": 464,
           "code": "call-overload",
           "message": "No overload variant of \"int\" matches argument type \"object\""
         }
@@ -699,57 +684,52 @@
       "count": 5,
       "errors": [
         {
-          "line": 388,
+          "line": 404,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         },
         {
-          "line": 598,
+          "line": 612,
           "code": "arg-type",
           "message": "Argument \"internal_code\" to \"_queue_duplicate_candidate\" has incompatible type \"object\"; expected \"str | None\""
         },
         {
-          "line": 800,
+          "line": 818,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         },
         {
-          "line": 801,
+          "line": 819,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         },
         {
-          "line": 802,
+          "line": 820,
           "code": "unused-ignore",
           "message": "Unused \"type: ignore\" comment"
         }
       ]
     },
     "src/pharmaos_api/services/privacy_service.py": {
-      "count": 5,
+      "count": 4,
       "errors": [
         {
-          "line": 257,
+          "line": 401,
           "code": "attr-defined",
           "message": "\"Result[Any]\" has no attribute \"rowcount\""
         },
         {
-          "line": 273,
-          "code": "attr-defined",
-          "message": "\"Result[Any]\" has no attribute \"rowcount\""
-        },
-        {
-          "line": 744,
+          "line": 1024,
           "code": "call-overload",
           "message": "No overload variant of \"int\" matches argument type \"object\""
         },
         {
-          "line": 1065,
+          "line": 1355,
           "code": "attr-defined",
           "message": "\"Result[Any]\" has no attribute \"rowcount\""
         },
         {
-          "line": 1070,
+          "line": 1360,
           "code": "attr-defined",
           "message": "\"Result[Any]\" has no attribute \"rowcount\""
         }
@@ -759,7 +739,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 584,
+          "line": 801,
           "code": "arg-type",
           "message": "Argument 1 to \"sorted\" has incompatible type \"list[str] | None\"; expected \"Iterable[str]\""
         }
@@ -769,7 +749,7 @@
       "count": 1,
       "errors": [
         {
-          "line": 1649,
+          "line": 1699,
           "code": "arg-type",
           "message": "Argument \"batch_id\" to \"record_dispense\" has incompatible type \"UUID | None\"; expected \"UUID\""
         }

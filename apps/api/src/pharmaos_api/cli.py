@@ -227,8 +227,16 @@ def _prepare_console() -> bool:
         try:
             import ctypes
 
-            # 65001 is UTF-8. A zero return means the console refused it.
-            if ctypes.windll.kernel32.SetConsoleOutputCP(65001) == 0:
+            # WINDLL IS A WINDOWS-ONLY NAME, AND THE TYPE CHECKER READS BOTH PLATFORMS. The runtime
+            # guard above is right and stays: this block never runs on linux. But mypy is asked to
+            # check the tree for win32 as well as for the host, and on the host's stubs that name
+            # does not exist - so the gate reported a platform delta on a line that cannot execute
+            # there, and a budget lowered to the linux number would have written that defect into
+            # the file the Windows side reads. `getattr` names it the same way on both
+            # platforms and changes nothing at runtime on Windows: 65001 is UTF-8, and a zero return
+            # means the console refused it.
+            windll = getattr(ctypes, "windll", None)
+            if windll is None or windll.kernel32.SetConsoleOutputCP(65001) == 0:
                 ok = False
         except Exception:
             ok = False

@@ -1,12 +1,12 @@
 {
   "part": "10",
-  "measured_at": "2026-12-30T03:20:40.787061+02:00",
+  "measured_at": "2026-12-30T03:21:26.374087+02:00",
   "kind": "test-run",
   "command": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q",
-  "git_sha": "dbab11245ed136c11a9f8d2ce1c1aade333ef47b",
+  "git_sha": "2909d995ea16efa4655cdfc963b06f30ea1443c4",
   "pytest_version": "pytest 9.1.1",
   "junit": "part-10.junit.xml",
-  "junit_sha256": "d2703bfeac81757dcb79b4065600c20b2f3f3267890b84ebd3e7eec556505919",
+  "junit_sha256": "255cb2e9e4cab2b228e29b489ab2f1807bb80aacab20c72ac14358b7556a6f13",
   "passed": [
     "test_a_code_commit_after_the_measurement_is_not_measured",
     "test_a_hand_edited_evidence_file_stops_matching_its_run",
@@ -30,5 +30,5 @@
     "test_the_same_binding_accepts_a_real_measurement"
   ],
   "failed": [],
-  "source": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q — 20 passed, 0 failed, 2026-12-30T03:20:40.787061+02:00 (git dbab11245ed1)"
+  "source": "python -m pytest tests/test_launch_gate.py --junitxml=/var/tmp/pharmaos/evidence/launch/part-10.junit.xml -q — 20 passed, 0 failed, 2026-12-30T03:21:26.374087+02:00 (git 2909d995ea16)"
 }

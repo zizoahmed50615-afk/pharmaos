@@ -27,6 +27,17 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ROOTS = ['apps/web/src', 'packages/ui/src'].map((p) => join(REPO, p)).filter(existsSync);
+// A ROOT THAT IS NOT THERE IS NOT A CLEAN ROOT, and an empty list of them is not a clean tree.
+// Measured 30 Dec 2026 by check:gate-subjects, which asks every walking gate this question: this file
+// filtered its two roots with existsSync, so on a checkout missing either one it scanned less and said
+// nothing, and with both missing it would have reported "OK - no undeclared null-on-error return" over
+// zero files. The count is printed below so the population is a fact on every run.
+if (ROOTS.length === 0) {
+  console.error(
+    'FAIL: neither apps/web/src nor packages/ui/src exists here - this check measured nothing',
+  );
+  process.exit(2);
+}
 const DECLARED = join(REPO, 'tools/design-rules/null-on-error.declared.json');
 const argv = process.argv.slice(2);
 const declared = existsSync(DECLARED) ? JSON.parse(readFileSync(DECLARED, 'utf8')) : {};
@@ -84,4 +95,4 @@ if (findings.length) {
   );
   process.exit(1);
 }
-console.log(`null-on-error: OK - no undeclared null-on-error return. ${unit}.`);
+console.log(`null-on-error: OK - no undeclared null-on-error return. ${unit}, ${ROOTS.length} root(s).`);

@@ -255,11 +255,22 @@ function walk(dir) {
   return out;
 }
 
-function errorSites() {
+// A WALK THAT READ NOTHING HAS NOT JUDGED ANYTHING. check:gate-subjects asks every gate that walks a
+// directory this question, and this one could not answer it: with src/ missing it would have printed
+// "0 failure message(s) judged" and exited 0, a green about a population of nothing. Measured 30 Dec 2026.
+const SOURCE_FILES = walk(SRC);
+// A WALK THAT READ NOTHING HAS NOT JUDGED ANYTHING: without this, a checkout missing src/ prints
+// "0 failure message(s) judged" and exits 0, a green about a population of nothing.
+if (SOURCE_FILES.length === 0) {
+  console.error(`FAIL: no .ts/.tsx source under ${SRC} - this check measured nothing`);
+  process.exit(2);
+}
+
+function errorSites(files) {
   const hits = new Map();
   let scanned = 0;
   let calls = 0;
-  for (const file of walk(SRC)) {
+  for (const file of files) {
     const text = readFileSync(file, 'utf8');
     scanned += 1;
     for (const m of text.matchAll(CALL)) {
@@ -466,7 +477,11 @@ function run(i18nText, siteHits) {
   };
 }
 
-const { hits, scanned, calls } = errorSites();
+const { hits, scanned, calls } = errorSites(SOURCE_FILES);
+if (scanned === 0) {
+  console.error(`FAIL: no .tsx/.ts source under ${SRC} - this check measured nothing`);
+  process.exit(2);
+}
 const result = run(source, hits);
 const {
   population,
@@ -523,6 +538,7 @@ if (PLANT) {
     },
   ];
   let ok = true;
+  console.log(`  self-test: ${cases.length} case(s) over the lexicon's own verdicts`);
   for (const c of cases) {
     const file = join(dir, `${c.name}.ts`);
     writeFileSync(file, body(c.pairs));
@@ -580,7 +596,8 @@ const A = [...population.values()].filter((v) => v.startsWith('A:')).length;
 const C = population.size - A;
 console.log(
   `error subjects: ${population.size} failure message(s) judged - ${A} from errors.* (the dictionary's own ` +
-    `contract) and ${C} more found at an error site in ${scanned} source file(s) across ${calls} t() call(s)`,
+    `contract) and ${C} more found at an error site in ${scanned} source file(s) across ${calls} t() call(s); ` +
+    `lexicon: ${SUBJECTS.length} subject term(s), ${SITES.length} render marker(s)`,
 );
 console.log(
   `  accepted: ${accepted.subject} name a subject, ${accepted.field} interpolate the thing that failed, ` +

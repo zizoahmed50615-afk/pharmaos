@@ -1,0 +1,123 @@
+#!/usr/bin/env sh
+# .husky/pre-push - the fast half of tools/preflight/pre-push.sh, in front of every push.
+#
+# WHY THIS EXISTS. tools/preflight/pre-push.sh is a command a person types. Nothing invoked it:
+# .husky carried pre-commit and commit-msg and no pre-push, so every check whose only home is that
+# script - the register's cheap gates, the migration pairings, the source scanners, the schema and
+# invariant checks - ran when somebody remembered to type it. A script everybody believes is a hook
+# is a script nobody runs. This file is the hook.
+#
+# WHAT RUNS HERE, and it is the fast half of the same script, not a second copy of it. Measured on
+# this tree on 30 Dec 2026, with node_modules and the Python toolchain installed:
+#   --stage gates   every gate the register declares cheap (apps/web/scripts/gate.mjs --needs)   91s
+#   --stage tree    migration pairs, the ruff ratchet, the source checkers, black, harness lint  44s
+#   --stage lint    eslint over every web file that differs from what is pushed                   a few s
+# The hook calls the script; it does not re-implement a single check, so the two cannot drift.
+#
+# WHY THE LINE FALLS THERE. Those three are the stages a laptop can run with the tree's own tools.
+# db needs a migrated PostgreSQL cluster and web is the whole vitest suite at ~106 seconds; both are
+# reachable by hand and both run in CI on the same commit, so the hook names them and moves on.
+# About two and a half minutes in front of a push is the price of the checks that were not running
+# at all before this file existed - and it is deliberately NOT raised by adding the suite: a hook
+# slow enough to be bypassed protects nothing.
+#
+# WHAT DOES NOT RUN, named on every push rather than left to trust:
+#   --stage db      needs a migrated PostgreSQL database. There is none on a laptop between pushes,
+#                   and a check that prints NOT RUN when it means "I had nothing to measure against"
+#                   is the defect this chain exists to remove. CI's gate-image runs it on the push.
+#                   By hand: PHARMAOS_SCHEMA_DSN=... tools/preflight/pre-push.sh --stage db
+#   --stage web     the whole vitest suite, ~106 seconds on its own. Too slow to sit in front of
+#                   every push, and CI runs it in the js job. By hand:
+#                   tools/preflight/pre-push.sh --stage web
+#
+# A STAGE THAT CANNOT RUN BECAUSE ITS TOOLS ARE MISSING IS NOT A PASS. If node_modules is absent the
+# hook cannot run the two stages it exists for, so it refuses the push and prints the install command
+# - a hook that silently skips everything is worse than no hook. If only the Python toolchain is
+# missing (ruff, black), the tree stage is named as NOT RUN and the push proceeds: the gates stage
+# still measured the tree, and CI's lint job runs ruff and black on the same commit.
+#
+# THE ESCAPE HATCH IS GIT'S OWN: `git push --no-verify`. There is no environment variable that turns
+# this hook off, because a documented bypass becomes the default within a week.
+#
+# Exit: 0 the stages that ran are green and the skipped ones are named; 1 a stage that ran is red, or
+# the tools it needs are absent and nothing was measured.
+
+set -u
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$ROOT" || exit 0
+PRE_PUSH="tools/preflight/pre-push.sh"
+[ -f "$PRE_PUSH" ] || { echo "pre-push: $PRE_PUSH is missing - refusing a push no gate measured" >&2; exit 1; }
+
+# GIT WRITES THE REFS IT IS PUSHING TO THIS HOOK'S STDIN. Nothing here reads them, but a hook that
+# leaves stdin unread can block the push on a full pipe.
+while read -r _local_ref _local_sha _remote_ref _remote_sha; do :; done
+
+echo "pre-push: the fast half of $PRE_PUSH (gates, tree, lint). db and web are NOT run here; see the header."
+
+ran=""
+skipped=""
+red=""
+
+# --- the tools the stages need ---------------------------------------------------------------
+if [ ! -d apps/web/node_modules ]; then
+  echo "  NOT RUN  gates, lint  - apps/web/node_modules is absent; run: pnpm install --frozen-lockfile" >&2
+  echo "pre-push: REFUSED - the two stages this hook exists for could not run" >&2
+  exit 1
+fi
+
+PY="${PHARMAOS_PYTHON:-}"
+if [ -z "$PY" ]; then
+  if [ -x "$ROOT/.venv/bin/python" ]; then PY="$ROOT/.venv/bin/python"; else PY="$(command -v python3 || true)"; fi
+fi
+HAVE_PY_TOOLCHAIN=0
+if [ -n "$PY" ] && "$PY" -m black --version >/dev/null 2>&1 && (command -v ruff >/dev/null 2>&1 || "$PY" -m ruff --version >/dev/null 2>&1); then
+  HAVE_PY_TOOLCHAIN=1
+fi
+
+# --- the stages ------------------------------------------------------------------------------
+run_stage() {
+  stage="$1"
+  log="/tmp/husky-pre-push-$stage.log"
+  echo ""
+  echo "== $stage"
+  if PHARMAOS_PYTHON="$PY" PATH="$HOME/.local/bin:$PATH" bash "$PRE_PUSH" --stage "$stage" >"$log" 2>&1; then
+    # THE STAGE'S OWN LAST LINE, NOT A SUMMARY OF IT: a hook that prints "OK" over a stage that
+    # reported NOT RUN inside is the green-about-nothing this repository keeps finding.
+    tail -3 "$log"
+    ran="$ran $stage"
+  else
+    rc=$?
+    tail -20 "$log"
+    echo "  -- stage $stage FAILED (exit $rc); full log: $log" >&2
+    red="$red $stage"
+  fi
+}
+
+run_stage gates
+if [ "$HAVE_PY_TOOLCHAIN" = "1" ]; then
+  run_stage tree
+else
+  echo ""
+  echo "  NOT RUN  tree  - no Python with black and ruff ($PY); the migration pairings, the ruff ratchet,"
+  echo "           black and the source checkers did not run here. Install them:"
+  echo "           $PY -m pip install --user ruff==0.15.21 black   (CI's lint job runs both)"
+  skipped="$skipped tree"
+fi
+run_stage lint
+
+# --- what this push was not measured against --------------------------------------------------
+echo ""
+echo "  NOT RUN  db    - no migrated database in front of a push; gate-image runs the schema parity and"
+echo "                   the ten invariants on this commit. By hand: PHARMAOS_SCHEMA_DSN=... $PRE_PUSH --stage db"
+echo "  NOT RUN  web   - the vitest suite is ~106s and CI's js job runs it. By hand: $PRE_PUSH --stage web"
+skipped="$skipped db web"
+
+echo ""
+if [ -n "$red" ]; then
+  echo "pre-push: REFUSED - red:$red (ran:$ran)" >&2
+  echo "          fix the red, or push with --no-verify and say why in the commit message." >&2
+  exit 1
+fi
+echo "pre-push: green - ran:$ran; not run:$skipped (named above with the reason and the command)"
+exit 0

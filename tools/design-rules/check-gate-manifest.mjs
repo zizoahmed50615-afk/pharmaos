@@ -71,6 +71,11 @@ const NOT_IN_RUNNER = {
   'check:sale-session':
     'python3 apps/api/scripts/check-sale-session.py - source-only; runs in the CI lint job as ' +
     '`npm run check:sale-session`. Not a row of check:all for the same reason.',
+  'check:money-rounding':
+    'python3 apps/api/scripts/check-money-rounding.py - a static scan that needs Python 3.12 to parse ' +
+    'the API source (PEP 695 generics); runs in the CI lint job as `npm run check:money-rounding`. It ' +
+    'also runs inside gate-api.sh and pre-push.sh --stage tree. Not a row of check:all: the web runner ' +
+    'has no Python.',
   'check:test-seeds':
     'python3 apps/api/scripts/check-test-seeds-grant-a-branch.py - source-only; runs in the CI lint ' +
     'job as `npm run check:test-seeds`. Not a row of check:all for the same reason.',

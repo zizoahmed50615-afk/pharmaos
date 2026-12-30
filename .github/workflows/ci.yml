@@ -720,6 +720,17 @@ jobs:
             failed+=("check:sale-session (exit $rc)")
             echo "::error title=sale-session guard::failed - its own output is above"
           fi
+          # AND THE ONE THAT NEEDS 3.12 TO PARSE THE TREE AT ALL. check-money-rounding.py is a static
+          # scan (every money quantize must name rounding=ROUND_HALF_UP), and the API source uses PEP 695
+          # generics, so on a 3.10 box it can only answer with a SyntaxError. Measured under this job's
+          # 3.12 on 30 Dec 2026: "OK: 291 files, every money quantize names its rounding mode", exit 0,
+          # and a planted quantize(Decimal('0.01')) exits 1 naming the file and the line.
+          echo "== check:money-rounding"
+          rc=0; npm run -s check:money-rounding || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:money-rounding (exit $rc)")
+            echo "::error title=money-rounding guard::failed - its own output is above"
+          fi
           echo "== check:test-seeds"
           rc=0; npm run -s check:test-seeds || rc=$?
           if [ "$rc" != 0 ]; then

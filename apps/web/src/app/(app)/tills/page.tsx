@@ -608,149 +608,161 @@ function TillsScreen() {
               className="pb-3"
             />
           )}
-          <QueryState
-            isLoading={false}
-            isError={false}
-            onRetry={() => void statusQuery.refetch()}
-            isEmpty={status.tills.length === 0}
-            emptyText={t('tills.empty')}
-            emptyAction={
-              canEdit ? (
-                <Button onClick={() => setAddOpen(true)}>{t('tills.empty_action')}</Button>
-              ) : undefined
-            }
-            errorText={formatApiErrorMessage(statusQuery.error)}
-            retryLabel={t('common.retry')}
-          >
-            {/* ONE DOM, TWO SHAPES. Measured 2026-12-19 at 390: this table's scroll
+          {/* THE READ IS GUARDED WHERE IT HAPPENS. `status.tills.map` was the last HARD read in the
+              tree (check:nested-reads): a 200 whose body carries no `tills` threw here, and with the
+              root boundary above the page that is a screen that loses its frame. `tills` is one
+              guarded binding used by both the empty check and the map, so neither can see a shape the
+              payload did not promise - and the guard is at the read, not a reshaping that would stop
+              the detector counting. */}
+          {(() => {
+            const tills = status.tills ?? [];
+            return (
+              <QueryState
+                isLoading={false}
+                isError={false}
+                onRetry={() => void statusQuery.refetch()}
+                isEmpty={tills.length === 0}
+                emptyText={t('tills.empty')}
+                emptyAction={
+                  canEdit ? (
+                    <Button onClick={() => setAddOpen(true)}>{t('tills.empty_action')}</Button>
+                  ) : undefined
+                }
+                errorText={formatApiErrorMessage(statusQuery.error)}
+                retryLabel={t('common.retry')}
+              >
+                {/* ONE DOM, TWO SHAPES. Measured 2026-12-19 at 390: this table's scroll
                 container was 292px wide with 696px of content, so two of nine columns
                 were visible at a time and every row's تعديل and تعطيل sat two screens
                 to the left with nothing on screen saying so. Below sm the same cells
                 stack into a card; at sm and up they are the table they always were. */}
-            <table className="w-full text-start text-sm max-sm:block">
-              <thead className="max-sm:hidden">
-                <tr className="border-b border-border text-xs text-ink-muted">
-                  <th className="p-2 text-start">{t('tills.col_label')}</th>
-                  <th className="p-2 text-start">{t('tills.col_code')}</th>
-                  <th className="p-2 text-start">{t('tills.col_branch')}</th>
-                  <th className="p-2 text-start">{t('tills.col_address')}</th>
-                  <th className="p-2 text-start">{t('tills.col_state')}</th>
-                  <th className="p-2 text-start">{t('tills.col_edge')}</th>
-                  <th className="p-2 text-start">{t('tills.col_printer')}</th>
-                  <th className="p-2 text-start">{t('tills.col_last_seen')}</th>
-                  <th className="p-2" />
-                </tr>
-              </thead>
-              <tbody className="max-sm:block">
-                {status.tills.map((till) => (
-                  <tr
-                    key={till.id}
-                    className="border-b border-border/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
-                  >
-                    <td className="p-2 font-medium max-sm:col-start-1 max-sm:row-start-1 max-sm:p-0">
-                      {till.label}
-                    </td>
-                    <td className="p-2 font-mono text-xs max-sm:col-start-1 max-sm:row-start-2 max-sm:p-0">
-                      {till.code}
-                    </td>
-                    <td className="p-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:justify-self-start max-sm:p-0">
-                      {branchName(till.branch_id) ?? (
-                        <span className="text-ink-faint">{t('tills.branch_unread')}</span>
-                      )}
-                    </td>
-                    <td className="p-2 font-mono text-xs max-sm:col-span-2 max-sm:row-start-3 max-sm:p-0">
-                      {/* Same rule as the address lists above: dir belongs to the glyphs, not
+                <table className="w-full text-start text-sm max-sm:block">
+                  <thead className="max-sm:hidden">
+                    <tr className="border-b border-border text-xs text-ink-muted">
+                      <th className="p-2 text-start">{t('tills.col_label')}</th>
+                      <th className="p-2 text-start">{t('tills.col_code')}</th>
+                      <th className="p-2 text-start">{t('tills.col_branch')}</th>
+                      <th className="p-2 text-start">{t('tills.col_address')}</th>
+                      <th className="p-2 text-start">{t('tills.col_state')}</th>
+                      <th className="p-2 text-start">{t('tills.col_edge')}</th>
+                      <th className="p-2 text-start">{t('tills.col_printer')}</th>
+                      <th className="p-2 text-start">{t('tills.col_last_seen')}</th>
+                      <th className="p-2" />
+                    </tr>
+                  </thead>
+                  <tbody className="max-sm:block">
+                    {tills.map((till) => (
+                      <tr
+                        key={till.id}
+                        className="border-b border-border/60 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1 max-sm:py-3"
+                      >
+                        <td className="p-2 font-medium max-sm:col-start-1 max-sm:row-start-1 max-sm:p-0">
+                          {till.label}
+                        </td>
+                        <td className="p-2 font-mono text-xs max-sm:col-start-1 max-sm:row-start-2 max-sm:p-0">
+                          {till.code}
+                        </td>
+                        <td className="p-2 max-sm:col-start-2 max-sm:row-start-2 max-sm:justify-self-start max-sm:p-0">
+                          {branchName(till.branch_id) ?? (
+                            <span className="text-ink-faint">{t('tills.branch_unread')}</span>
+                          )}
+                        </td>
+                        <td className="p-2 font-mono text-xs max-sm:col-span-2 max-sm:row-start-3 max-sm:p-0">
+                          {/* Same rule as the address lists above: dir belongs to the glyphs, not
                           to the line box, or the address paints at the opposite edge from the
                           facts it belongs with. */}
-                      <span dir="ltr">{till.client_address}</span>
-                    </td>
-                    <td className="p-2 max-sm:col-start-2 max-sm:row-start-1 max-sm:justify-self-start max-sm:p-0">
-                      <Badge tone={till.is_active ? 'success' : 'neutral'}>
-                        {t(till.is_active ? 'tills.state_active' : 'tills.state_inactive')}
-                      </Badge>
-                    </td>
-                    <td className="p-2 max-sm:col-span-2 max-sm:row-start-4 max-sm:p-0">
-                      {/* «مسموح» alone does not say allowed WHERE, and below sm the column
+                          <span dir="ltr">{till.client_address}</span>
+                        </td>
+                        <td className="p-2 max-sm:col-start-2 max-sm:row-start-1 max-sm:justify-self-start max-sm:p-0">
+                          <Badge tone={till.is_active ? 'success' : 'neutral'}>
+                            {t(till.is_active ? 'tills.state_active' : 'tills.state_inactive')}
+                          </Badge>
+                        </td>
+                        <td className="p-2 max-sm:col-span-2 max-sm:row-start-4 max-sm:p-0">
+                          {/* «مسموح» alone does not say allowed WHERE, and below sm the column
                           header that answered it is not drawn. The label travels with the
                           badge instead of the fact travelling without one. */}
-                      <span className="me-1 text-xs text-ink-faint sm:hidden">
-                        {t('tills.col_edge')}:
-                      </span>
-                      <EdgeBadge state={edgeStateOf(status, till)} />
-                    </td>
-                    <td className="p-2 text-xs max-sm:col-span-2 max-sm:row-start-5 max-sm:p-0 max-sm:pt-2">
-                      {/* items-start, because a column that stretches paints «ضبط الطابعة»
-                          as a 296px bar beside a 59px «تعديل» in the next column. */}
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="me-1 text-xs text-ink-faint sm:hidden">
-                          {t('tills.col_printer')}:
-                        </span>
-                        <span dir="ltr">
-                          {till.printer
-                            ? t('tills.printer_value', {
-                                host: till.printer.host,
-                                port: till.printer.port,
-                              })
-                            : t('tills.printer_unset')}
-                        </span>
-                        {printerMovedFrom(till.printer, till.client_address) ? (
-                          <span className="text-xs text-ink-muted">
-                            {t('tills.printer_moved', {
-                              address: printerMovedFrom(till.printer, till.client_address) ?? '',
-                            })}
+                          <span className="me-1 text-xs text-ink-faint sm:hidden">
+                            {t('tills.col_edge')}:
                           </span>
-                        ) : null}
-                        {canEdit ? (
-                          <Button variant="outline" onClick={() => openPrinter(till)}>
-                            {t('tills.printer_action')}
-                          </Button>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="p-2 text-xs max-sm:col-span-2 max-sm:row-start-6 max-sm:p-0">
-                      <span className="me-1 text-xs text-ink-faint sm:hidden">
-                        {t('tills.col_last_seen')}:
-                      </span>
-                      {till.last_activity
-                        ? t('tills.last_seen_value', {
-                            at: formatDateTime(till.last_activity.at),
-                          })
-                        : '—'}
-                    </td>
-                    <td className="p-2 max-sm:col-span-2 max-sm:row-start-7 max-sm:p-0 max-sm:pt-2">
-                      {canEdit ? (
-                        <div className="flex justify-end gap-2 max-sm:justify-start">
-                          <Button
-                            variant="outline"
-                            onClick={() => {
-                              setEditTarget(till);
-                              setEditLabel(till.label);
-                              setEditAddress(till.client_address);
-                            }}
-                          >
-                            {t('tills.edit')}
-                          </Button>
-                          {till.is_active ? (
-                            <Button variant="outline" onClick={() => setDeactivateTarget(till)}>
-                              {t('tills.deactivate')}
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              disabled={activeMut.isPending}
-                              onClick={() => activeMut.mutate({ id: till.id, isActive: true })}
-                            >
-                              {t('tills.reactivate')}
-                            </Button>
-                          )}
-                        </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </QueryState>
+                          <EdgeBadge state={edgeStateOf(status, till)} />
+                        </td>
+                        <td className="p-2 text-xs max-sm:col-span-2 max-sm:row-start-5 max-sm:p-0 max-sm:pt-2">
+                          {/* items-start, because a column that stretches paints «ضبط الطابعة»
+                          as a 296px bar beside a 59px «تعديل» in the next column. */}
+                          <div className="flex flex-col items-start gap-1">
+                            <span className="me-1 text-xs text-ink-faint sm:hidden">
+                              {t('tills.col_printer')}:
+                            </span>
+                            <span dir="ltr">
+                              {till.printer
+                                ? t('tills.printer_value', {
+                                    host: till.printer.host,
+                                    port: till.printer.port,
+                                  })
+                                : t('tills.printer_unset')}
+                            </span>
+                            {printerMovedFrom(till.printer, till.client_address) ? (
+                              <span className="text-xs text-ink-muted">
+                                {t('tills.printer_moved', {
+                                  address:
+                                    printerMovedFrom(till.printer, till.client_address) ?? '',
+                                })}
+                              </span>
+                            ) : null}
+                            {canEdit ? (
+                              <Button variant="outline" onClick={() => openPrinter(till)}>
+                                {t('tills.printer_action')}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="p-2 text-xs max-sm:col-span-2 max-sm:row-start-6 max-sm:p-0">
+                          <span className="me-1 text-xs text-ink-faint sm:hidden">
+                            {t('tills.col_last_seen')}:
+                          </span>
+                          {till.last_activity
+                            ? t('tills.last_seen_value', {
+                                at: formatDateTime(till.last_activity.at),
+                              })
+                            : '—'}
+                        </td>
+                        <td className="p-2 max-sm:col-span-2 max-sm:row-start-7 max-sm:p-0 max-sm:pt-2">
+                          {canEdit ? (
+                            <div className="flex justify-end gap-2 max-sm:justify-start">
+                              <Button
+                                variant="outline"
+                                onClick={() => {
+                                  setEditTarget(till);
+                                  setEditLabel(till.label);
+                                  setEditAddress(till.client_address);
+                                }}
+                              >
+                                {t('tills.edit')}
+                              </Button>
+                              {till.is_active ? (
+                                <Button variant="outline" onClick={() => setDeactivateTarget(till)}>
+                                  {t('tills.deactivate')}
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="outline"
+                                  disabled={activeMut.isPending}
+                                  onClick={() => activeMut.mutate({ id: till.id, isActive: true })}
+                                >
+                                  {t('tills.reactivate')}
+                                </Button>
+                              )}
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </QueryState>
+            );
+          })()}
         </CardContent>
       </Card>
 

@@ -103,6 +103,23 @@ powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1
 بيقراه. و«إيقاف الوصول للشبكة» إجراء إداري منفصل (`POST /api/v1/tills/lan-access`)
 بيخلي البوابة تخدم صفر تِلات بينما الجهاز الرئيسي شغال عادي، وقابل للرجوع ومُدقَّق.
 
+## قاعدة عند تشغيل أمر أصلي من سكربت (اقرأها قبل ما تكتب سطر `& $exe`)
+
+**ممنوع تعمل pipe على أمر بيسيب عملية شغالة وراه.** لو كتبت `$out = & $exe ... 2>&1` أو `& $exe | Out-Null`
+على `pg_ctl start` أو `pg_ctl stop` أو `pharmaos-api backup restore` — أو أي أمر بيبدأ خدمة أو عملية ويتسيب
+شغالة — العملية الابن بتورث طرف الكتابة في الـpipe، والـpipe ما بيقفلش أبداً، والسكربت يستنى للأبد. العلامة
+المميزة: الخطوة تقعد من غير أي إخراج لحد ما الـtimeout يقتلها، وآخر سطر في اللوج هو الأمر اللي قبلها.
+
+الطريقتان المسموحتان، وموجودتان في الشجرة:
+
+1. **بلا أي إعادة توجيه** — `& $pgCtl -D $PgData start -l $PgLog` ثم اقرأ `$LASTEXITCODE` (كما في
+   `install-steps.ps1` عند إيقاف الـpostmaster سابق).
+2. **`Start-Process` مع `-RedirectStandardOutput` إلى ملف** — كما في `Invoke-RehearsalProcess` في
+   `launch-rehearsal.ps1`، وهي الطريقة اللي تصلح لما محتاج الإخراج فعلاً.
+
+اللي حصل فعلاً: `installer/verify/Test-BackupRestore.ps1` عمل pipe على `pg_ctl start` (في 91ab940)،
+فالتشغيل 52706507726 قعد خمسة عشر دقيقة على أول خطوة وما وصلش للنسخ الاحتياطي أصلاً.
+
 ## حدود معروفة
 
 - المثبّت **غير موقّع** → SmartScreen: "More info → Run anyway" (التوقيع بند لاحق).

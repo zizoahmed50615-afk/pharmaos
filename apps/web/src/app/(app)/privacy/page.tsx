@@ -259,6 +259,16 @@ function AccessScreen({ subject }: { subject: CustomerSummary }) {
           <CardTitle>{t('privacy.consents_title')}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
+          {/* THE NOTICES READ CAN FAIL, AND A FAILED READ IS NOT "NO NOTICE". Without this branch
+              the screen showed the consents and said nothing about the version they were taken
+              against - which reads exactly like a pharmacy that has no notice in force, and that
+              is a lie about why the line is missing. */}
+          {notices.isError ? (
+            <QueryError error={notices.error} onRetry={() => void notices.refetch()} />
+          ) : null}
+          {notices.data && notices.data.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t('privacy.no_notice')}</p>
+          ) : null}
           {currentNotice ? (
             <p className="text-sm text-ink-muted">
               {t('privacy.notice_current', {
@@ -477,8 +487,13 @@ function ErasureScreen({ subject }: { subject: CustomerSummary }) {
             >
               {erase.isPending ? t('privacy.erasing') : t('privacy.erase_button')}
             </Button>
+            {/* role="alert": a refusal the pharmacist has to act on. The sentence is the whole
+                answer - it is not decoration beside a field, it is why the erasure did not happen -
+                so a screen reader is told it as soon as it appears. */}
             {erase.isError ? (
-              <p className="text-sm text-danger">{formatApiErrorMessage(erase.error)}</p>
+              <p role="alert" className="text-sm text-danger">
+                {formatApiErrorMessage(erase.error)}
+              </p>
             ) : null}
           </CardContent>
         </Card>

@@ -84,3 +84,17 @@ async def test_the_flag_is_set_before_the_cluster_is_touched(monkeypatch, tmp_pa
     assert seen == {"active": True, "operation": "backup.restore", "api_is_caller": True}
     # And it is released: a device that stays gated after a failed restore serves nobody.
     assert maintenance_state.is_active() is False
+
+
+def test_the_gate_keeps_open_the_endpoint_the_cli_refusal_probes() -> None:
+    """One property, not two facts that happen to agree today.
+
+    The CLI's refusal asks the API "are you serving?" by GETting backup_service.API_HEALTH_PATH. The
+    gate has to keep exactly that path answering, or a restore started from a terminal would be told
+    the API is down while the API is up, and a restore started from the screen would be told it is up
+    while it is refusing. Both arms of the fix then ask the same question in the same words.
+    """
+    from pharmaos_api.middleware import _MAINTENANCE_EXEMPT_PATHS
+    from pharmaos_api.services import backup_service
+
+    assert backup_service.API_HEALTH_PATH in _MAINTENANCE_EXEMPT_PATHS

@@ -274,9 +274,16 @@ try {
 # FAIL "refused" on a box whose switch was absent - a red about a product behaving
 # correctly. So the off state gets its own check and the on state keeps the old meaning.
 # The expectation did not move; it was split, because it named two different facts.
-if ($lanOff) {
-    Write-Check -Id 'TG.7a' -Name 'gateway-closed-when-lan-off' -Expected ('LAN access off and :' + $GatewayPort + ' refuses') `
-        -Actual $(if ($listening) { (':' + $GatewayPort + ' accepts with LAN access off') } else { 'refused' }) -Pass (-not $listening)
+#
+# THE CLOSED BRANCH IS "THE SWITCH IS NOT ON", NOT "THE SWITCH SAYS disabled". A fresh
+# device has no switch file at all, and under the old condition it fell through to the RAW
+# line below: no config (TG.5a's fact) and no port check either, so a device that had never
+# enabled the gateway had nobody certify that :9443 refuses. That is the same hole TG.5
+# had, one check over. A device that has never been enabled must still refuse the port, and
+# that is a fact to certify rather than a state to skip.
+if ($lanSwitch -ne 'enabled') {
+    Write-Check -Id 'TG.7a' -Name 'gateway-closed-when-lan-not-on' -Expected ('LAN access not on and :' + $GatewayPort + ' refuses') `
+        -Actual $(if ($listening) { (':' + $GatewayPort + ' accepts with LAN access ' + $lanSwitch) } else { 'refused' }) -Pass (-not $listening)
 } elseif ($admitsTills) {
     Write-Check -Id 'TG.7b' -Name 'gateway-serving-when-lan-on' -Expected ('LAN access on and :' + $GatewayPort + ' accepts') `
         -Actual $(if ($listening) { 'connected' } else { 'refused' }) -Pass $listening

@@ -51,7 +51,16 @@ SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*
 # THE SWEEP'S OWN SUMMARY, for the verdict record. It says how many chunks were green and red and
 # how many had a result, and it is printed whether the sweep passed or failed - which is the whole
 # point: a red sweep is a verdict, and refusing to record it is what deadlocked the record.
-SUMMARY = re.compile(r"^api gate: (\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result")
+# THE COUNTS ARE FOUND WHEREVER THEY SIT ON THE LINE, NOT IMMEDIATELY AFTER THE PREFIX. Run
+# 52709068560 measured every one of its 231 chunks and found five red, and gate-api.sh printed that
+# summary as "api gate: state file: 226 green, 5 red, ... 231 of 231 chunks with a result". The anchor
+# required the counts to begin right after "api gate: ", so a COMPLETE measured sweep read as no sweep
+# at all: the recorder printed "no completed sweep ... so there is no verdict to record" and NOTHING
+# was carried back for 6a6b2b7. Every red sweep was invisible that way, and only green ones could ever
+# produce a verdict - the gate could not report the failures it exists to report.
+SUMMARY = re.compile(
+    r"^api gate: .*?(\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result"
+)
 # THE SKIP TOTAL ON THE SUMMARY LINE. A red verdict never sees a COMPLETE line, so its skip count comes
 # from the summary's own tail: "... 344 passed, 2 skipped, 0 xfailed". Absent means the sweep did not
 # say, and the recorder refuses rather than writing a zero it did not measure.
@@ -110,9 +119,7 @@ def already_recorded(record: Path, sha: str) -> bool:
     return bool(lines) and lines[0].strip() == sha
 
 
-def record_text(
-    sha: str, line: str, slow: str | None, now: dt.datetime, skipped: int = 0
-) -> str:
+def record_text(sha: str, line: str, slow: str | None, now: dt.datetime, skipped: int = 0) -> str:
     notes = [
         sha,
         "# Recorded by the CI run that certified this commit, at "
@@ -352,9 +359,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"the record already names {args.sha}; nothing to do")
         return 0
 
-    text = record_text(
-        args.sha, line, slow_line(log), dt.datetime.now(dt.UTC), int(skipped_text)
-    )
+    text = record_text(args.sha, line, slow_line(log), dt.datetime.now(dt.UTC), int(skipped_text))
     if args.check:
         print(f"would write {args.record}:")
         print(text, end="")

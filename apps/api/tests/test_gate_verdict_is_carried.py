@@ -462,6 +462,62 @@ def test_the_recorder_reads_the_red_names_a_one_red_sweep_prints(tmp_path: Path)
     ), f"the recorded verdict does not name the red chunk: {out}"
 
 
+def test_a_complete_red_sweep_whose_summary_carries_a_prefix_is_still_a_verdict(
+    tmp_path: Path,
+) -> None:
+    """Run 52709068560's own closing line, which the recorder refused, and its own red list.
+
+    The sweep measured all 231 chunks - 226 green, 5 red, 14 skipped - and printed its summary as
+    "api gate: state file: 226 green, 5 red, ...". The recorder's SUMMARY anchored the counts right
+    after "api gate: ", so a complete measured sweep looked like no sweep at all: "refusing: the
+    gate's output has no completed sweep ... so there is no verdict to record", and NOTHING was
+    carried back for 6a6b2b75872216a64adcf722a4f05d8fe25e0e58. Every red sweep was unrecordable that
+    way, and only the green ones could ever produce a certificate. Both lines below are verbatim
+    from that run's log, which is the point: this is the exact input that was thrown away.
+    """
+    line = (
+        "api gate: state file: 226 green, 5 red, 0 retryable, 0 excluded, 0 measured outside the "
+        "sweep, 231 of 231 chunks with a result, 5 chunk(s) needed more than one attempt, 236 "
+        "attempts total: chunk(s) 62, 75, 102, 103, 177 - a retry is a repair, not a proof, "
+        "3797 passed, 14 skipped, 0 xfailed"
+    )
+    reds = (
+        "api gate: 5 chunks are red: 62 (FAILED tests/test_customers_m5.py::"
+        "test_pii_encrypted_at_rest_and_roundtrip), 75 (FAILED "
+        "tests/test_duplicate_definitions_check.py::"
+        "test_a_file_that_does_not_parse_is_two_and_not_a_duplicate), 102 (FAILED "
+        "tests/test_gate_verdict_is_carried.py::test_the_recorder_reads_the_red_names_a_one_red_sweep_"
+        "prints), 103 (FAILED tests/test_harness_contract.py::test_the_exported_contract_is_not_"
+        "stale), 177 (FAILED tests/test_response_model_covers_service_keys.py::"
+        "test_every_response_model_declares_the_keys_its_service_returns)"
+    )
+    code, out = _run_recorder(tmp_path, line + "\n" + reds)
+    assert code == 0, f"the recorder refused a complete measured red sweep: {out}"
+    assert "verdict: red" in out, out
+    for chunk in ("62", "75", "102", "103", "177"):
+        assert f"red: {chunk}" in out or f", {chunk}" in out or f"{chunk} " in out, out
+    assert "skipped: 14" in out, f"the skip count did not survive the prefix: {out}"
+
+
+def test_a_green_sweep_still_produces_a_certificate(tmp_path: Path) -> None:
+    """The other direction: relaxing the anchor must not make a green sweep recordable as red.
+
+    The prefix tolerance added above widens what the recorder accepts, and a widened parser is the
+    way a green sweep becomes a red one or a red one becomes a certificate. So the same recorder is
+    run here on a sweep with nothing red in it, and what is asserted is the colour it writes.
+    """
+    line = (
+        "api gate: 231 green, 0 red, 0 retryable, 0 excluded, 0 measured outside the sweep, "
+        "231 of 231 chunks with a result, 0 chunk(s) needed more than one attempt, 231 attempts "
+        "total, 3797 passed, 14 skipped, 0 xfailed"
+    )
+    complete = "api gate: COMPLETE - 231 of 231 chunks pass, 14 skipped"
+    code, out = _run_recorder(tmp_path, line + "\n" + complete)
+    assert code == 0, f"a green sweep was refused: {out}"
+    assert "verdict: green" in out, f"a green sweep was recorded as something else: {out}"
+    assert "red: none" in out, out
+
+
 def test_an_indented_red_list_is_what_made_the_recorder_refuse(tmp_path: Path) -> None:
     """The negative: the shape the gate used to print, and the refusal it caused."""
     state = _one_red_state(tmp_path)

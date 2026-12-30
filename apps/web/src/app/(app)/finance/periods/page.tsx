@@ -177,7 +177,15 @@ export default function PeriodsPage() {
         onRetry={() => void periodsQuery.refetch()}
         isEmpty={periods.length === 0 && unclosed.length === 0}
         emptyText={t('periods.empty')}
-        errorText={formatApiErrorMessage(errCode(periodsQuery.error), t('periods.load_failed'))}
+        // A REFUSAL IS NOT A FAILURE TO LOAD. Both reads carry finance.expenses on the server
+        // (routers/finance.py:424 and :475), so a role without it is told WHICH permission it needs -
+        // an error card saying "could not load the periods" sends that person to retry a read that
+        // will refuse them every time, and reads as a broken screen rather than a missing grant.
+        errorText={
+          periodsQuery.error instanceof ApiRequestError && periodsQuery.error.status === 403
+            ? t('periods.no_permission')
+            : formatApiErrorMessage(errCode(periodsQuery.error), t('periods.load_failed'))
+        }
         retryLabel={t('common.retry')}
       >
         <Card>

@@ -196,11 +196,14 @@ export const periodsStates = {
       return { ok: retry.length >= 1 && sign.length === 0, retry: retry.length, sign: sign.length };
     })()`,
   },
-  // A ROLE WITHOUT THE PERMISSION SEES THE MONTH AND NO ACT ON IT. The close and the reopen are
-  // gated on `finance.periods` in the page (the server asks for it on both routes), and the harness
-  // derives the effective permission set from the role in the URL, so `?role=cashier` is the same
-  // screen a cashier gets. The rows must still be there: reading the month is not signing it, and a
-  // state that only counted zero controls would pass on a page that failed to render at all.
+  // A ROLE WITHOUT THE PERMISSION DOES NOT SEE THIS SCREEN AT ALL, and the state has to assert the
+  // screen such a person actually meets. The first version of this state asserted twelve rows and no
+  // controls - and it passed, because the FIXTURE answered 200 for every role. The routes say otherwise:
+  // GET /finance/periods and GET /finance/periods/{y}/{m}/reading both carry
+  // require_permission("finance.expenses") (routers/finance.py:29, :424, :475), and a cashier does not
+  // hold it. So a cashier deep-linking here meets the page's read-failure state, which is what this
+  // asserts: the heading, the refusal the screen prints, a retry, and no rows and no acts - because an
+  // empty table that reads as "there are no periods" would be worse than the 403 itself.
   PERcashier: {
     page: 'periods',
     query: 'role=cashier',
@@ -211,27 +214,24 @@ export const periodsStates = {
       const close = Array.from(document.querySelectorAll('[data-periods-close]')).filter(vis);
       const reopen = Array.from(document.querySelectorAll('[data-periods-reopen]')).filter(vis);
       const heading = Array.from(document.querySelectorAll('h1')).filter(vis).some((h) => (h.textContent || '').includes(say('periods.title')));
-      // THE HEADER GOES WITH THE CONTROLS. A column called «إجراء» over twelve empty cells tells a
-      // cashier an act exists that the screen never offers, which is the same defect as a button that
-      // answers 403 one step quieter - so the state that proves the controls are gone proves the
-      // column is gone too, and that the rows it used to sit beside are still painted.
-      const actionHeader = Array.from(document.querySelectorAll('th')).filter(
-        (th) => vis(th) && (th.textContent || '').includes(say('periods.action')),
-      );
+      const retry = buttons.filter((b) => (b.textContent || '').includes(say('common.retry')));
+      const body = (document.body.innerText || '').replace(/\s+/g, ' ');
       return {
         ok:
           heading &&
-          rows.length === 12 &&
-          unclosed.length === 2 &&
+          rows.length === 0 &&
+          unclosed.length === 0 &&
           close.length === 0 &&
           reopen.length === 0 &&
-          actionHeader.length === 0,
+          retry.length >= 1 &&
+          body.includes('finance.expenses'),
         heading,
         rows: rows.length,
         unclosed: unclosed.length,
         close: close.length,
         reopen: reopen.length,
-        actionHeader: actionHeader.length,
+        retry: retry.length,
+        namesPermission: body.includes('finance.expenses'),
       };
     })()`,
   },

@@ -1097,6 +1097,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.ddi.acknowledge': 'إقرار التداخلات الدوائية',
     'perm.finance.expenses': 'المصروفات',
     'perm.finance.periods': 'إقفال الشهر وإعادة فتحه',
+    'periods.no_permission':
+      'قراءة الفترات تحتاج صلاحية المصروفات (finance.expenses)، وهي غير ممنوحة لك. اطلب من المدير منحها لك من صفحة الأدوار.',
     'perm.finance.reports': 'التقارير المالية',
     'perm.inventory.add': 'إضافة صنف للمخزون',
     'perm.inventory.adjust': 'تسوية المخزون',
@@ -6247,6 +6249,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'perm.ddi.acknowledge': 'acknowledge a drug interaction',
     'perm.finance.expenses': 'expenses',
     'perm.finance.periods': 'close and reopen a month',
+    'periods.no_permission':
+      'Reading the periods needs the expenses permission (finance.expenses), which you do not hold. Ask a manager to grant it on the roles page.',
     'perm.finance.reports': 'financial reports',
     'perm.inventory.add': 'add stock',
     'perm.inventory.adjust': 'adjust stock',

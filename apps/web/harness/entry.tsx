@@ -217,6 +217,35 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   // failure state can be measured instead of asserted. The request is recorded with the status it really
   // got, because a gate that reads the request list to decide whether it measured anything has to see the
   // failures as well as the successes.
+  // A CASHIER CANNOT READ THIS SCREEN, AND THE FIXTURE SAID THEY COULD. Measured 30 Dec 2026: both
+  // finance/periods reads carry `require_permission("finance.expenses")` (routers/finance.py:29 and
+  // :424/:475), and a cashier does not hold it - that is the permission the month-close test proves
+  // cannot sign a month. The fixture answered 200 for every role, so a frame of "the periods screen as
+  // a cashier meets it" was a frame of a screen a cashier never sees. Here the answer follows the role
+  // the URL asked for, in the API's own error envelope, so a state can photograph the refusal instead
+  // of inventing it.
+  if (path.startsWith('/api/v1/finance/periods')) {
+    const held = new Set(
+      Object.entries(PERMISSIONS)
+        .filter(([, roles]) => (roles as readonly string[]).includes(ROLE_FOR_FIXTURES))
+        .map(([code]) => code),
+    );
+    if (!held.has('finance.expenses')) {
+      (window as unknown as { __requests: unknown[] }).__requests ??= [];
+      (window as unknown as { __requests: unknown[] }).__requests.push({ path, status: 403 });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: {
+            code: 'E-AUTH-002',
+            message: 'Permission denied: finance.expenses.',
+            details: { required_permissions: ['finance.expenses'] },
+          },
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+  }
   const FAIL_PATH = params.get('fail');
   const HANG_PATH = params.get('hang');
   // ONE SELECTOR FOR A STATE'S VARIANT, under either name: `?notifications=` is this

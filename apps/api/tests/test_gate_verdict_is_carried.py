@@ -17,6 +17,7 @@ step, run against a stub recorder, a real git repository, and a real record ref.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -254,7 +255,7 @@ def test_a_refused_pre_check_says_what_was_measured_and_the_recorder_cannot_read
     summary_re = re.compile(
         r"^api gate: (\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result"
     )
-    reds_re = re.compile(r"^api gate: (\d+) chunks are red: (.+)$")
+    reds_re = re.compile(r"^api gate: (\d+) chunks? (?:is|are) red: (.+)$")
     for line in out.splitlines():
         assert not summary_re.match(line) and not reds_re.match(
             line
@@ -342,3 +343,119 @@ def test_the_judge_names_both_checks_before_it_says_nothing_is_measuring(tmp_pat
     assert (
         "two checks" in out and "gate-image.yml has no run of this sha" in out
     ), f"the sentence does not say which two facts were checked: {out}"
+
+
+def _red_printer() -> str:
+    """The gate's own red-name printer, as the shell it is."""
+    lines = GATE.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("print_red_names() {"))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == "}")
+    return "\n".join(lines[start : end + 1])
+
+
+def _one_red_state(tmp_path: Path) -> Path:
+    state = {
+        "total": 2,
+        "chunks": {
+            "1": {"status": "green", "files": "tests/test_a.py"},
+            "52": {"status": "red", "files": "tests/test_b.py"},
+        },
+    }
+    path = tmp_path / "state.json"
+    path.write_text(json.dumps(state), encoding="utf-8")
+    return path
+
+
+def _printed_red_names(tmp_path: Path, state: Path) -> str:
+    script = tmp_path / "print.sh"
+    script.write_text(
+        f'PY="{sys.executable}"\nRESUME_FILE="{state}"\n{_red_printer()}\nprint_red_names\n',
+        encoding="utf-8",
+    )
+    proc = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout
+
+
+def _run_recorder(tmp_path: Path, log_text: str) -> tuple[int, str]:
+    log = tmp_path / "gate-log.txt"
+    log.write_text(log_text, encoding="utf-8")
+    record = tmp_path / "record.txt"
+    head = subprocess.run(
+        ["git", "-C", str(REPO), "rev-parse", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.strip()
+    # THE RECORDER RUNS AS ITSELF, through a one-line runner: it uses datetime.UTC, which exists
+    # from 3.11, and the API's own interpreter is 3.12 - this only keeps the test runnable on an
+    # older interpreter a tooling environment may have, without touching the recorder.
+    runner = tmp_path / "run_recorder.py"
+    runner.write_text(
+        "import datetime, runpy, sys\n"
+        "if not hasattr(datetime, 'UTC'):\n"
+        "    datetime.UTC = datetime.timezone.utc\n"
+        "sys.argv = ['record_gate_verdict.py'] + sys.argv[1:]\n"
+        f"runpy.run_path({str(REPO / 'apps' / 'api' / 'scripts' / 'record_gate_verdict.py')!r},"
+        " run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(runner),
+            "--verdict",
+            "--log",
+            str(log),
+            "--sha",
+            head,
+            "--record",
+            str(record),
+            "--repo",
+            str(REPO),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    written = record.read_text(encoding="utf-8") if record.is_file() else ""
+    return proc.returncode, written + proc.stdout + proc.stderr
+
+
+SUMMARY_LINE = (
+    "api gate: 1 green, 1 red, 0 retryable, 0 excluded, 0 measured outside the sweep, "
+    "2 of 2 chunks with a result, 0 chunk(s) needed more than one attempt, 2 attempts total"
+)
+
+
+def test_the_recorder_reads_the_red_names_a_one_red_sweep_prints(tmp_path: Path) -> None:
+    """The gate's printer and the recorder, end to end, on the sweep that could not be recorded.
+
+    Run 52676959541 completed with ONE red chunk and step 9 failed with "the log named none",
+    because the only red list it printed was indented by two spaces and the recorder anchors at
+    line start. This runs the printer the gate uses and then the recorder that reads it, so the
+    property asserted is "the recorder can parse it", not "the names appear somewhere".
+    """
+    state = _one_red_state(tmp_path)
+    names = _printed_red_names(tmp_path, state)
+    assert (
+        names.strip() == "api gate: 1 chunk is red: 52"
+    ), f"the printer's line is not the shape the recorder reads: {names!r}"
+    code, out = _run_recorder(tmp_path, SUMMARY_LINE + "\n" + names)
+    assert code == 0, f"the recorder refused a one-red sweep's own log: {out}"
+    assert (
+        "verdict: red" in out and "red: 52" in out
+    ), f"the recorded verdict does not name the red chunk: {out}"
+
+
+def test_an_indented_red_list_is_what_made_the_recorder_refuse(tmp_path: Path) -> None:
+    """The negative: the shape the gate used to print, and the refusal it caused."""
+    state = _one_red_state(tmp_path)
+    names = _printed_red_names(tmp_path, state)
+    code, out = _run_recorder(tmp_path, SUMMARY_LINE + "\n  " + names)
+    assert code == 2, (
+        "an indented red list was accepted, so this test no longer proves what broke "
+        f"52676959541: {out}"
+    )
+    assert "names none of them" in out, out

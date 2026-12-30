@@ -42,7 +42,10 @@ SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*
 # how many had a result, and it is printed whether the sweep passed or failed - which is the whole
 # point: a red sweep is a verdict, and refusing to record it is what deadlocked the record.
 SUMMARY = re.compile(r"^api gate: (\d+) green, (\d+) red, .* (\d+) of (\d+) chunks with a result")
-REDS = re.compile(r"^api gate: (\d+) chunks are red: (.+)$")
+# BOTH NUMBERS. The gate prints "1 chunk is red: 52" for a single red chunk and "9 chunks are
+# red: ..." for more, and this parser only knew the plural: a one-red sweep's own line was
+# unreadable here even when it reached the log unindented (run 52676959541, 30 Dec 2026).
+REDS = re.compile(r"^api gate: (\d+) chunks? (?:is|are) red: (.+)$")
 
 
 def complete_line(log: str) -> str | None:

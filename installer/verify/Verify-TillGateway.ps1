@@ -24,13 +24,146 @@ param(
     [string]$AdminPassword,
     [string]$TestTillAddress = '192.0.2.77',
     [int]$GatewayPort = 9443,
-    [switch]$AllowServiceInterruption
+    [switch]$AllowServiceInterruption,
+    # Proves the TG.5 split in both directions without a device: planted states, both halves.
+    [switch]$SelfTestTg5
 )
 
 . (Join-Path $PSScriptRoot 'Verify-Common.ps1')
 # The one ACL write test, shared with the installer. The copy that used to live here was the copy
 # that was never corrected, and it failed a correct read-and-execute ACL at defffda2.
 . (Join-Path $PSScriptRoot '..\till-gateway\AclWriteTest.ps1')
+
+# ---------------------------------------------------------------------------
+# TG.5 IS TWO FACTS, SPLIT THE WAY TG.7 IS SPLIT BELOW.
+#
+# WHY IT HAD TO SPLIT. TG.5 asked "is Caddyfile.tills present with an allowlist, or is LAN
+# access off", and a fresh install answered neither: the file does not exist. It cannot
+# exist there. The installer stops the API and never starts it (install-steps.ps1:81), the
+# gateway is off by default (TILL_GATEWAY_ENABLED=false, installer/README.md), and
+# till_gateway_service.apply() refuses before writing anything while that flag is false.
+# The switch mirror till-gateway.json is written only by read_lan_access(persist=True),
+# reached from apply() and from the admin switch, both behind the same flag. So on a
+# default install the config and the mirror are both absent BY DESIGN, and TG.5 read that
+# as a defect: measured on run 52647466854 (integration c65ab89, and on b795ed4 before
+# it), actual=missing, detail "switch value: absent".
+#
+# THE FIX IS NOT TO SHIP THE FILE. Writing it from the installer makes a second writer of
+# the file that decides which tills reach the API - install-steps.ps1 refuses it on the
+# record - and passing TG.5 that way also needs till-gateway.json, the mirror of a database
+# row that does not exist yet. A fabricated switch state is the thing this check was
+# rewritten to stop: "Existence used to stand in for off here, which reported LAN access
+# off on any device that had ever used the switch."
+#
+# SO: TG.5a names the closed-device fact, TG.5b names the open-device fact, and each is
+# decided only in the state where it means something. THE OLD PROTECTION SURVIVES: a config
+# that admits tills while the switch is not on fails TG.5a, an unreadable switch fails
+# TG.5a, and an open switch without a real allowlist fails TG.5b. -SelfTestTg5 plants eight
+# states and requires both halves to pass where they should and go red where they must.
+# ---------------------------------------------------------------------------
+# THE SUMMARY LINE CARRIES THE COUNT OF WHAT WAS DECIDED, NOT ONLY WHAT PASSED. A gate that
+# exits 2 (nothing failed, some facts undecided) reads as green in a job log, and "5 passed"
+# next to two undecided facts is the shape of a record that asserts a state the tree does not
+# have. So every summary this script prints starts with "TG DECIDED: X of Y checks decided,
+# Z undecided (RAW): ..." - one line a person can quote without opening the log.
+function Write-TgSummary {
+    # @($list) on a generic List throws "Argument types do not match" under StrictMode (PS 7.4);
+    # the pipe form enumerates it.
+    $all = @($script:Results | ForEach-Object { $_ })
+    $raw = @($all | Where-Object { $_.Verdict -eq 'RAW' } | ForEach-Object { $_.Id })
+    $decided = $all.Count - $raw.Count
+    $list = if ($raw.Count -gt 0) { $raw -join ', ' } else { 'none' }
+    Write-Output ('TG DECIDED: {0} of {1} checks decided, {2} undecided (RAW): {3}' -f $decided, $all.Count, $raw.Count, $list)
+    Write-Summary -Gate 'TG'
+}
+
+function Get-Tg5Verdict {
+    param([string]$ConfigText, [string]$LanSwitch)
+
+    $exists = $ConfigText.Length -gt 0
+    $admits = $ConfigText -match '@tills\s+remote_ip'
+    $switchOn = $LanSwitch -eq 'enabled'
+    $switchUnreadable = ($LanSwitch -eq 'unreadable') -or ($LanSwitch -eq 'unknown')
+    $closedWord = 'LAN access ' + $LanSwitch
+
+    $fresh = [pscustomobject]@{
+        Applies  = $false
+        Pass     = $false
+        Actual   = ''
+        Expected = 'no Caddyfile that admits tills, and LAN access not on'
+    }
+    $open = [pscustomobject]@{
+        Applies  = $false
+        Pass     = $false
+        Actual   = ''
+        Expected = 'LAN access on and Caddyfile.tills admitting tills by allowlist'
+    }
+
+    if ($switchOn) {
+        $open.Applies = $true
+        $open.Actual = if (-not $exists) { 'LAN access on with no Caddyfile' }
+                       elseif ($admits) { 'allowlist present' }
+                       else { 'Caddyfile present without an allowlist' }
+        $open.Pass = ($exists -and $admits)
+    }
+    else {
+        $fresh.Applies = $true
+        if ($switchUnreadable) {
+            $fresh.Actual = 'switch unreadable, so the closed state cannot be certified'
+            $fresh.Pass = $false
+        }
+        elseif ($exists -and $admits) {
+            $fresh.Actual = 'a Caddyfile admits tills while ' + $closedWord
+            $fresh.Pass = $false
+        }
+        elseif ($exists) {
+            $fresh.Actual = 'no Caddyfile that admits tills, ' + $closedWord
+            $fresh.Pass = $true
+        }
+        else {
+            $fresh.Actual = 'no Caddyfile, ' + $closedWord
+            $fresh.Pass = $true
+        }
+    }
+    [pscustomobject]@{ Fresh = $fresh; Open = $open }
+}
+
+if ($SelfTestTg5) {
+    # A SPLIT THAT ONLY PROVES THE GREEN DIRECTION HAS REMOVED A CHECK. Each case below names
+    # the verdict both halves must reach; the planted ones are the states the old TG.5 existed
+    # to refuse, and they have to refuse them through the half that owns the fact.
+    $allowlisted = "@tills remote_ip 10.0.0.0/24`n"
+    $closed = "# generated, closed`n:9443 {`n  respond 404`n}`n"
+    $cases = @(
+        @{ Name = 'fresh device: no file, no switch';                      Config = '';           Switch = 'absent';     FreshPass = $true;  OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'fresh device with a closed config';                     Config = $closed;      Switch = 'absent';     FreshPass = $true;  OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'PLANTED: config admits tills, switch absent';           Config = $allowlisted; Switch = 'absent';     FreshPass = $false; OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'PLANTED: config admits tills, switch disabled';         Config = $allowlisted; Switch = 'disabled';   FreshPass = $false; OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'PLANTED: switch unreadable';                            Config = '';           Switch = 'unreadable'; FreshPass = $false; OpenApplies = $false; OpenPass = $false },
+        @{ Name = 'switch on with a real allowlist';                       Config = $allowlisted; Switch = 'enabled';    FreshPass = $false; OpenApplies = $true;  OpenPass = $true },
+        @{ Name = 'PLANTED: switch on with no config';                     Config = '';           Switch = 'enabled';    FreshPass = $false; OpenApplies = $true;  OpenPass = $false },
+        @{ Name = 'PLANTED: switch on, config without an allowlist';       Config = $closed;      Switch = 'enabled';    FreshPass = $false; OpenApplies = $true;  OpenPass = $false }
+    )
+    $bad = 0
+    foreach ($case in $cases) {
+        $v = Get-Tg5Verdict -ConfigText $case.Config -LanSwitch $case.Switch
+        $ok = ($v.Fresh.Pass -eq $case.FreshPass) -and
+              ($v.Open.Applies -eq $case.OpenApplies) -and
+              ($v.Open.Pass -eq $case.OpenPass)
+        if (-not $ok) { $bad++ }
+        $freshWord = if (-not $v.Fresh.Applies) { 'RAW' } elseif ($v.Fresh.Pass) { 'PASS' } else { 'FAIL' }
+        $openWord = if (-not $v.Open.Applies) { 'RAW' } elseif ($v.Open.Pass) { 'PASS' } else { 'FAIL' }
+        Write-Host ("{0}  {1}  -> TG.5a {2} ({3}) | TG.5b {4} ({5})" -f `
+                $(if ($ok) { 'OK  ' } else { 'FAIL' }), $case.Name, $freshWord, $v.Fresh.Actual, $openWord, $v.Open.Actual)
+    }
+    if ($bad -gt 0) {
+        Write-Host ("{0} case(s) did not reach the verdict they must reach" -f $bad)
+        exit 1
+    }
+    Write-Host ("all {0} cases matched: both halves pass where they should and both go red on the planted states" -f $cases.Count)
+    exit 0
+}
+
 
 $p = Get-PharmaOsPaths -Root $Root
 $helperDir = Join-Path $p.Root 'till-gateway'
@@ -48,6 +181,29 @@ Write-Output ('GATE TG on ' + $p.Root)
 function Get-ConfigText {
     if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) { return '' }
     return (Get-Content -LiteralPath $configPath -Raw)
+}
+
+# The principals a shared pharmacy PC shares with everybody. An Allow ACE naming one of them on
+# the caddy folder or on Caddyfile.tills is the gateway token handed to every local account.
+$broadSids = @('S-1-5-32-545', 'S-1-5-11', 'S-1-1-0')
+
+function Get-BroadAce {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return @() }
+    $acl = Get-Acl -LiteralPath $Path
+    return @($acl.Access | Where-Object {
+            $_.AccessControlType -eq 'Allow' -and
+            ($broadSids -contains $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value)
+        } | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights })
+}
+
+function Get-AceList {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return 'missing' }
+    $acl = Get-Acl -LiteralPath $Path
+    return (@($acl.Access | ForEach-Object {
+                $_.AccessControlType.ToString() + ' ' + $_.IdentityReference.Value + ':' + $_.FileSystemRights
+            }) -join ' | ')
 }
 
 function Get-WritableByUsers {
@@ -115,16 +271,49 @@ if (Test-Path -LiteralPath $switchPath -PathType Leaf) {
     }
 }
 $lanOff = ($lanSwitch -eq 'disabled')
-Write-Check -Id 'TG.5' -Name 'gateway-config-present' -Expected 'Caddyfile.tills with an allowlist or LAN access off' `
-    -Actual $(if (-not $configExists) { 'missing' } elseif ($admitsTills) { 'allowlist present' } elseif ($lanOff) { 'LAN access off' } else { 'present, no allowlist and no switch' }) `
-    -Pass ($configExists -and ($admitsTills -or $lanOff)) -Detail ('switch value: ' + $lanSwitch)
+# TWO ROWS, EACH NAMING ITS OWN FACT, so a red says which one is missing instead of "TG.5".
+$tg5 = Get-Tg5Verdict -ConfigText $configText -LanSwitch $lanSwitch
+if ($tg5.Fresh.Applies) {
+    Write-Check -Id 'TG.5a' -Name 'gateway-closed-on-a-fresh-device' -Expected $tg5.Fresh.Expected `
+        -Actual $tg5.Fresh.Actual -Pass $tg5.Fresh.Pass -Detail ('switch value: ' + $lanSwitch)
+}
+else {
+    Write-Raw -Id 'TG.5a' -Name 'gateway-closed-on-a-fresh-device' -Text ('not applicable: LAN access is ' + $lanSwitch + '; TG.5b decides this device')
+}
+if ($tg5.Open.Applies) {
+    Write-Check -Id 'TG.5b' -Name 'gateway-config-with-allowlist' -Expected $tg5.Open.Expected `
+        -Actual $tg5.Open.Actual -Pass $tg5.Open.Pass -Detail ('switch value: ' + $lanSwitch)
+}
+else {
+    Write-Raw -Id 'TG.5b' -Name 'gateway-config-with-allowlist' -Text ('not applicable: LAN access is ' + $lanSwitch + '; it runs after the switch is opened from inside the product')
+}
 
-if (Test-Path -LiteralPath $caddyExe -PathType Leaf) {
-    $validate = & $caddyExe validate --config $configPath --adapter caddyfile 2>&1
-    $valid = $LASTEXITCODE -eq 0
+# NO CONFIG, NOTHING TO VALIDATE. Asking caddy to validate a file that does not exist is not a
+# red about the config; it is the fresh-device state TG.5a already certifies. Measured on run
+# 52651392250: this line ran caddy against a missing Caddyfile and the script died here.
+if (-not $configExists) {
+    Write-Raw -Id 'TG.6' -Name 'gateway-config-validates' -Text 'no Caddyfile to validate: this device has never generated one (TG.5a/TG.5b decide the surface)'
+}
+elseif (Test-Path -LiteralPath $caddyExe -PathType Leaf) {
+    # WINDOWS POWERSHELL 5.1 TURNS A NATIVE COMMAND'S STDERR INTO A TERMINATING ERROR even with
+    # 2>&1 while $ErrorActionPreference is Stop. caddy writes "Error: reading config from file" to
+    # stderr, and on run 52651392250 that killed the script at this line: TG.7a and TG.8 never ran,
+    # and the exit code said 1 for a device that had nothing to validate. A validator that cannot
+    # report "invalid" is not a validator, so the preference is scoped to this one call.
+    $savedEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $validate = & $caddyExe validate --config $configPath --adapter caddyfile 2>&1
+        $valid = $LASTEXITCODE -eq 0
+    }
+    finally {
+        $ErrorActionPreference = $savedEap
+    }
+    $said = (@($validate | ForEach-Object { "$_" } | Select-Object -First 3) -join ' | ')
     Write-Check -Id 'TG.6' -Name 'gateway-config-validates' -Expected 'caddy validate exits 0' `
-        -Actual $(if ($valid) { 'exit 0' } else { 'exit ' + $LASTEXITCODE }) -Pass $valid
-} else {
+        -Actual $(if ($valid) { 'exit 0' } else { 'exit ' + $LASTEXITCODE + ': ' + $said }) -Pass $valid
+}
+else {
     Write-Raw -Id 'TG.6' -Name 'gateway-config-validates' -Text ($caddyExe + ' is missing, so the config could not be validated here')
 }
 
@@ -144,9 +333,16 @@ try {
 # FAIL "refused" on a box whose switch was absent - a red about a product behaving
 # correctly. So the off state gets its own check and the on state keeps the old meaning.
 # The expectation did not move; it was split, because it named two different facts.
-if ($lanOff) {
-    Write-Check -Id 'TG.7a' -Name 'gateway-closed-when-lan-off' -Expected ('LAN access off and :' + $GatewayPort + ' refuses') `
-        -Actual $(if ($listening) { (':' + $GatewayPort + ' accepts with LAN access off') } else { 'refused' }) -Pass (-not $listening)
+#
+# THE CLOSED BRANCH IS "THE SWITCH IS NOT ON", NOT "THE SWITCH SAYS disabled". A fresh
+# device has no switch file at all, and under the old condition it fell through to the RAW
+# line below: no config (TG.5a's fact) and no port check either, so a device that had never
+# enabled the gateway had nobody certify that :9443 refuses. That is the same hole TG.5
+# had, one check over. A device that has never been enabled must still refuse the port, and
+# that is a fact to certify rather than a state to skip.
+if ($lanSwitch -ne 'enabled') {
+    Write-Check -Id 'TG.7a' -Name 'gateway-closed-when-lan-not-on' -Expected ('LAN access not on and :' + $GatewayPort + ' refuses') `
+        -Actual $(if ($listening) { (':' + $GatewayPort + ' accepts with LAN access ' + $lanSwitch) } else { 'refused' }) -Pass (-not $listening)
 } elseif ($admitsTills) {
     Write-Check -Id 'TG.7b' -Name 'gateway-serving-when-lan-on' -Expected ('LAN access on and :' + $GatewayPort + ' accepts') `
         -Actual $(if ($listening) { 'connected' } else { 'refused' }) -Pass $listening
@@ -154,10 +350,21 @@ if ($lanOff) {
     Write-Raw -Id 'TG.7' -Name 'gateway-listening' -Text ('neither state is provable here: switch=' + $lanSwitch + ', listening=' + $listening)
 }
 
-# The file carries the gateway secret, and the app account has to be able to replace
-# it, so its ACL is a judgement call rather than a pass/fail.
-$configAcl = if (Test-Path -LiteralPath $configPath) { (Get-Acl -LiteralPath $configPath).Access | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights } } else { @('missing') }
-Write-Raw -Id 'TG.8' -Name 'config-acl' -Text (($configAcl -join ' | ') + '  <- this file carries the gateway secret; decide who may read it')
+# THE GATEWAY TOKEN IS IN THIS FOLDER, SO THIS IS A CHECK, NOT A JUDGEMENT CALL. TG.8 used to print
+# the ACL and ask a human, and on a shared pharmacy PC "a human will decide" meant nobody did: the
+# installer granted Users Modify with inheritance, so any local account could read Caddyfile.tills
+# and the token in it. The verdict is now mechanical - no Allow ACE naming Users, Authenticated
+# Users or Everyone on the folder or on the config, whatever rights it carries.
+$broadAces = @(
+    @(Get-BroadAce -Path $p.CaddyDir | ForEach-Object { 'caddy\ ' + $_ })
+    @(Get-BroadAce -Path $configPath | ForEach-Object { 'Caddyfile.tills ' + $_ })
+)
+$tg8Pass = ($broadAces.Count -eq 0)
+Write-Check -Id 'TG.8' -Name 'gateway-secret-not-readable-by-users' `
+    -Expected 'no Users/Authenticated Users/Everyone ACE on caddy\ or Caddyfile.tills' `
+    -Actual $(if ($tg8Pass) { 'none; caddy\: ' + (Get-AceList -Path $p.CaddyDir) } else { $broadAces -join ' ; ' }) `
+    -Pass $tg8Pass `
+    -Detail 'the config carries the gateway token; SYSTEM, Administrators and the account the install ran as are the only principals'
 
 # ---------------------------------------------------------------------------
 # 3 - the API half (needs -AdminUser and -AllowServiceInterruption)
@@ -167,14 +374,14 @@ if (-not $AdminUser) {
     Write-Raw -Id 'TG.9' -Name 'api-checks' -Text 'pass -AdminUser (and -AllowServiceInterruption on a test box) to run add-till, revoke, last-till 409, helper-missing, LAN access off/on, restart'
     Write-Raw -Id 'TG.10' -Name 'revoked-device-probe' -Text 'from the revoked device: open https://<server-lan-ip>:9443/ and expect 404 (not the app, not a login page)'
     Write-Raw -Id 'TG.11' -Name 'commit-failure' -Text 'see the recipe at the end of this script'
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 
 if (-not $AllowServiceInterruption) {
     Write-Output 'REFUSED: the API half creates and revokes a till and turns LAN access off for a few seconds.'
     Write-Output '  On a live install that refuses real counters. Re-run with -AllowServiceInterruption on a test box.'
     Write-Raw -Id 'TG.9' -Name 'api-checks' -Text 'not run: -AllowServiceInterruption was not given'
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 
 if (-not $AdminPassword) {
@@ -219,7 +426,7 @@ $csrfCookie = @($script:Session.Cookies.GetCookies($BaseUrl) | Where-Object { $_
 if ($login.Status -ne 200 -or $csrfCookie.Count -eq 0) {
     Write-Check -Id 'TG.9' -Name 'api-login' -Expected '200 with a csrf_token cookie' `
         -Actual ('status ' + $login.Status + ' ' + $login.Message) -Pass $false
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 $script:Csrf = $csrfCookie[0].Value
 Write-Check -Id 'TG.9' -Name 'api-login' -Expected '200 with a csrf_token cookie' -Actual '200, csrf cookie present' -Pass $true
@@ -232,7 +439,7 @@ if ($branches.Body) {
 }
 if ($branchList.Count -eq 0) {
     Write-Check -Id 'TG.10' -Name 'branch-available' -Expected 'at least one branch' -Actual 'none' -Pass $false
-    Write-Summary -Gate 'TG'
+    Write-TgSummary
 }
 $branchId = $branchList[0].id
 
@@ -312,4 +519,4 @@ Write-Raw -Id 'TG.17' -Name 'revoked-device-probe' -Text 'from the revoked devic
 Write-Raw -Id 'TG.18' -Name 'commit-failure' -Text 'revoke UPDATE on tills for the API role (ALTER TABLE tills OWNER TO ...; or REVOKE UPDATE ON tills FROM <role>), then revoke a till: expect 503 and the Caddyfile back to the previous allowlist; grant it again afterwards'
 Write-Raw -Id 'TG.19' -Name 'helper-account' -Text 'confirm the helper runs as the app account without elevation: the log logs\till-gateway-reload.log must show a reload after an add/revoke, and no UAC prompt may appear'
 
-Write-Summary -Gate 'TG'
+Write-TgSummary

@@ -113,6 +113,24 @@ jobs:
             throw "the installer reported success but laid down no API binary"
           }
 
+      # THE FOLDER HOLDS THE GATEWAY TOKEN, SO ITS ACL IS PRINTED WHERE A READER CAN SEE IT. TG.8
+      # asserts it, and an assertion whose input nobody can read is a verdict without evidence:
+      # this prints the principals the install actually granted, before the gate reads them.
+      - name: Show the caddy folder ACL the install produced
+        shell: pwsh
+        run: |
+          $caddy = Join-Path $env:ProgramData 'PharmaOS\caddy'
+          Write-Host '=== ACL: caddy folder ==='
+          icacls $caddy
+          $config = Join-Path $caddy 'Caddyfile.tills'
+          if (Test-Path -LiteralPath $config) {
+            Write-Host '=== ACL: Caddyfile.tills ==='
+            icacls $config
+          }
+          else {
+            Write-Host 'Caddyfile.tills: not generated on this device (LAN access is off by design)'
+          }
+
       # WHEN THE INSTALL FAILS, THE INSTALLER'S OWN ACCOUNT OF WHY IS ON DISK AND NOWHERE A
       # READER WITHOUT A TOKEN CAN SEE. install-steps.ps1 appends every step it enters to
       # install-status.txt before running it and keeps a transcript per run; both are on the
@@ -154,6 +172,14 @@ jobs:
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File installer\verify\Test-Acl-WriteTest.ps1
 
+      # A SPLIT THAT ONLY PROVES THE GREEN DIRECTION HAS REMOVED A CHECK. TG.5a and TG.5b are
+      # decided in the state each names, so the planted states below are the ones the old TG.5
+      # existed to refuse: a config that admits tills while the switch is not on (5a), and an
+      # open switch with no allowlist (5b). Eight cases, both halves, before the device is read.
+      - name: Prove the TG.5 split can go red in both halves
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File installer\verify\Verify-TillGateway.ps1 -SelfTestTg5
+
       - name: Run the till-gateway acceptance gate
         shell: pwsh
         timeout-minutes: 20
@@ -171,10 +197,10 @@ jobs:
           # Write-Raw prints "RAW   TG.x  ..." for the checks it cannot decide here. The
           # population is read out of that output rather than assumed: what ran, what
           # passed, what failed, and what was declared raw.
-          $ran = @($out | Select-String -Pattern '^(PASS|FAIL)\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique)
-          $passed = @($out | Select-String -Pattern '^PASS\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
-          $failed = @($out | Select-String -Pattern '^FAIL\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
-          $raw = @($out | Select-String -Pattern '^RAW\s+(TG\.\d+)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $ran = @($out | Select-String -Pattern '^(PASS|FAIL)\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[2].Value } | Sort-Object -Unique)
+          $passed = @($out | Select-String -Pattern '^PASS\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $failed = @($out | Select-String -Pattern '^FAIL\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+          $raw = @($out | Select-String -Pattern '^RAW\s+(TG\.\d+[ab]?)' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
           Write-Host ""
           Write-Host "=== what this job proved ==="
           Write-Host ("checks that ran: {0}" -f ($ran -join ', '))
@@ -187,7 +213,51 @@ jobs:
           Write-Host "  - a real EDA connection (no Egyptian Drug Authority endpoint is reachable)"
           Write-Host "  - the commit-failure window (it needs a database intervention mid-sale)"
           Write-Host "Those four are the part that still needs a real device."
-          if ($code -ne 0) {
+
+          # THE RAW REGISTER. Exit 2 may pass this job, so the facts this run did not decide have
+          # to be quotable without opening the log, and they must never read as green. One line
+          # with the counts, then every RAW check by id with the sentence the gate printed, on the
+          # run page (the step summary), in a warning annotation, and in the log. The gate's own
+          # summary now carries the same count ("TG DECIDED: X of Y checks decided ..."), so the
+          # pass and the undecided facts arrive in one breath instead of two places.
+          $decidedLine = (@($out | Select-String -Pattern '^TG DECIDED:' | ForEach-Object { $_.Line }) -join ' ')
+          if (-not $decidedLine) { $decidedLine = 'TG DECIDED: line missing - the gate did not reach its summary' }
+          $rawLines = @($out | Select-String -Pattern '^RAW\s+TG\.' | ForEach-Object { $_.Line })
+          Write-Host ''
+          Write-Host '=== RAW REGISTER (facts this run did not decide) ==='
+          Write-Host $decidedLine
+          if ($rawLines.Count -eq 0) {
+            Write-Host 'RAW checks: none - every check this gate declares was decided on this machine'
+          }
+          else {
+            foreach ($line in $rawLines) { Write-Host $line }
+          }
+          $summaryPath = $env:GITHUB_STEP_SUMMARY
+          if ($summaryPath) {
+            $md = @('## Till gateway gate (TG)', '', ('**' + $decidedLine + '**'), '')
+            if ($rawLines.Count -eq 0) { $md += 'RAW checks: none' }
+            else {
+              $md += ('Undecided (RAW) - decided by a person or by a device, never by this run:')
+              $md += ''
+              foreach ($line in $rawLines) { $md += ('- `' + $line + '`') }
+            }
+            Add-Content -Path $summaryPath -Value (($md -join "`n") + "`n")
+          }
+          if ($rawLines.Count -gt 0) {
+            $joined = ($rawLines -join ' ; ')
+            if ($joined.Length -gt 600) { $joined = $joined.Substring(0, 600) + ' ...' }
+            Write-Host ("::warning title=TillGateway::RAW REGISTER {0} undecided - {1}" -f $rawLines.Count, $joined)
+          }
+          # THE GATE'S EXIT CODE IS THREE-VALUED AND THIS STEP USED TO READ IT AS TWO. 0 is "every
+          # check passed and nothing was left undecided", 1 is "a check failed", 2 is "nothing
+          # failed, and these facts need a human or a real device" (Verify-Common's Write-Summary).
+          # Treating 2 as a failure made this job permanently red for reasons that are not defects:
+          # TG.8 is a judgement call by design and prints RAW on every device, and on a fresh
+          # install TG.5b is undecided because the switch has never been opened. Measured on run
+          # 52651392250: every check that ran passed, TG.5a included, and the job failed anyway.
+          # So 1 still fails the job, and 2 passes it with the undecided facts printed as warnings -
+          # the boundary below is the whole point of this workflow, and it is now stated, not hidden.
+          if ($code -eq 1) {
             # A RED THAT SAYS ONLY "exit code 1" IS THE RED NOBODY CAN ACT ON. The gate's
             # own FAIL lines are printed above, but the job log needs a token to read; a
             # workflow-command annotation is the one part of this output that is visible
@@ -201,3 +271,20 @@ jobs:
             }
             throw "Verify-TillGateway.ps1 exited $code"
           }
+          if ($code -eq 2) {
+            foreach ($line in @($out | Select-String -Pattern '^RAW\s+TG\.' | ForEach-Object { $_.Line })) {
+              $safe = ($line -replace '%', '%25') -replace "`r", '' -replace "`n", ' '
+              Write-Host ("::warning title=TillGateway::{0}" -f $safe)
+            }
+            Write-Host "gate exit 2: no check failed, and the RAW facts above are what this machine cannot decide. They are the boundary, not a green."
+            # EXPLICIT, because the step exited 1 anyway on run 52656675505 after printing this line:
+            # the gate's own exit code stays in $LASTEXITCODE and the runner turns a non-zero
+            # $LASTEXITCODE into the step's exit code even when nothing threw. The verdict here is
+            # "nothing failed", so the step says so in its exit code instead of leaving it to a
+            # variable set two commands ago.
+            exit 0
+          }
+          elseif ($code -ne 0) {
+            throw "Verify-TillGateway.ps1 exited $code"
+          }
+          exit 0

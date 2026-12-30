@@ -313,12 +313,36 @@ try {
         throw "the installer shipped no caddy.exe at $shippedCaddy; the till gateway cannot run without it"
     }
     Copy-Item -LiteralPath $shippedCaddy -Destination (Join-Path $caddyDir 'caddy.exe') -Force
-    # The app account replaces the generated config in caddy\, so that folder needs
-    # Modify - and Modify carries delete-child, which is exactly why the helper lives in
-    # its own folder (see installer/till-gateway/README.md). The binary gets an explicit
-    # read+execute grant as well; the gate's TG.8 prints this folder's ACL so a human can
-    # judge it rather than a green hiding it.
-    icacls $caddyDir /grant '*S-1-5-32-545:(OI)(CI)M' /T | Out-Null
+    # THE FOLDER HOLDS THE GATEWAY TOKEN, SO IT IS NOT A USERS FOLDER. Until 30 December 2026 this
+    # granted Users Modify with inheritance, so on a shared pharmacy PC any local Windows account
+    # could read Caddyfile.tills and the token in it - and TG.8 printed the ACL and asked a human,
+    # which is how a hole survives a gate for a year. The rule is now explicit: Modify for SYSTEM,
+    # Administrators and the account that RUNS the product, with inheritance removed so nothing broad
+    # leaks in from the data root, and NO Read left behind for Users - Read is the leak. TG.8 now
+    # measures this instead of asking.
+    #
+    # THE RUNTIME ACCOUNT IS NOT ALWAYS THE INSTALL ACCOUNT. This script runs elevated, so its own
+    # SID is whoever launched setup; PharmaOS itself runs as the account logged on at the console,
+    # and that is the account the wizard registers the scheduled tasks under. On the normal path they
+    # are the same person. When they are not - IT installs as Administrator, the pharmacist runs
+    # PharmaOS as "pharmacy" - an ACL built only on the install SID locks the product out of the
+    # folder it must rewrite, and the write-failure message becomes the first thing a pharmacist
+    # sees on a working install. So the console user is granted too, and only when it differs.
+    $runtimeSids = @("*$installerUserSid")
+    try {
+        $consoleUser = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).UserName
+        if ($consoleUser) {
+            $consoleSid = (New-Object System.Security.Principal.NTAccount($consoleUser)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            if ($consoleSid -and $consoleSid -ne $installerUserSid) {
+                $runtimeSids += "*$consoleSid"
+                Write-Status "caddy acl: console user $consoleUser ($consoleSid) granted Modify as the runtime account"
+            }
+        }
+    }
+    catch {
+        Write-Status "caddy acl: console user unknown ($($_.Exception.Message)); granting the install account only"
+    }
+    icacls $caddyDir /inheritance:r /grant '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' ($runtimeSids | ForEach-Object { $_ + ':(OI)(CI)M' }) | Out-Null
     Assert-Exit 'icacls caddy'
     icacls (Join-Path $caddyDir 'caddy.exe') /grant '*S-1-5-32-545:RX' | Out-Null
     Assert-Exit 'icacls caddy.exe'

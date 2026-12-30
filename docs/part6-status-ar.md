@@ -62,6 +62,80 @@
 الصحيح اليوم. والشرط المكتوب في الدليل الآن: يوم تتوقف المواصفة عن قول `NOT_BUNDLED`، على البناء أن ينادي
 `prepare_ddi_runtime.py` ويحزم ناتجه.
 
+## فجوة الأجهزة TG.5: أحمر بنيوي (تشغيل 52647466854، فرع integration عند c65ab89)
+
+**الحكم:** `actual=missing` تعني أن ملف `Caddyfile.tills` **غير موجود**، لا أنه موجود بلا allowlist.
+والملف لا يمكن أن يوجد على جهاز ثُبِّت تثبيتًا صامتًا، لثلاثة أسباب مستقلة:
+
+1. المثبّت **لا يشغّل** الـAPI؛ يوقفه فقط (`install-steps.ps1:81`)، فالجهاز بعد التثبيت بلا قاعدة بيانات
+   وبلا تهيئة.
+2. وحتى لو عمل الـAPI: `till_gateway_service.apply()` يرفض قبل أن يكتب أي شيء حين
+   `TILL_GATEWAY_ENABLED=false`، وهو الافتراضي المشحون (`installer/README.md`).
+3. ومرآة المفتاح `till-gateway.json` يكتبها `read_lan_access(persist=True)` وحدها، ولا تُنادى إلا من
+   `apply()` ومن مفتاح المسؤول، وكلاهما خلف العلَم نفسه. فـ`$lanSwitch` يبقى `absent`، و`$lanOff`
+   كاذبة، ولو شُحن ملف لا يقبل تِلات لما مرّ TG.5 أيضًا.
+
+**والدليل الثاني في التشغيل نفسه:** TG.7 يطبع RAW «neither state is provable here: switch=absent» —
+العَرَض نفسه من الغياب نفسه.
+
+**فالتوقّع خاطئ لهذه الحالة، والحل ليس شحن الملف:** `install-steps.ps1` يرفض كتابته بقرار مكتوب (كاتبان
+لملف يقرر من يدخل الشبكة = مصدرا حقيقة)، وكتابته تعني أيضًا تلفيق `till-gateway.json` — مرآة صف في قاعدة
+بيانات لم تُنشأ بعد، وهو بالضبط ما كُتب في البوابة أن TG.5 أُصلح ليمنعه («Existence used to stand in for
+off»).
+
+**وما فُعل: شُقّت البوابة** كما في الخطة (ف.١)، وعلى سابقة TG.7a/ب في الملف نفسه:
+
+- **TG.5a `gateway-closed-on-a-fresh-device`** — تُقرأ حين لا يكون المفتاح مفتوحًا. تنجح حين لا يوجد ملف
+  يقبل تِلات (لا ملف أصلًا، أو ملف مغلق)، وتفشل حين يقبل ملفٌ تِلاتٍ والمفتاح ليس مفتوحًا، وتفشل حين يكون
+  المفتاح غير مقروء. **هذا هو الحفظ القديم، لم يُفقد:** الحالة الخطرة (ملف يفتح الشبكة بلا allowlist) تفشل
+  كما كانت.
+- **TG.5b `gateway-config-with-allowlist`** — تُقرأ حين يكون المفتاح مفتوحًا: تنجح بملف يقبل تِلات بقائمة
+  allowlist، وتفشل بلا ملف أو بملف بلا قائمة. وحين يكون المفتاح مغلقًا تُطبع RAW «not applicable»، لأن
+  الحقيقة ليست في اللعب على هذا الجهاز.
+
+كل صف يطبع اسم نصفه في عموده، فالأحمر يقول أي حقيقة غابت لا رقمًا.
+
+**إثبات الاتجاهين، محليًا:** `-SelfTestTg5` يزرع ثماني حالات ويشترط الحكمين معًا. شُغّل على PowerShell
+7.4.6: ثماني حالات، كلها كما يجب — أربع ناجحة في نصفها، وأربع مزروعة تفشل (`config admits tills, switch
+absent` و`switch disabled` و`switch unreadable` تفشل TG.5a؛ `switch on with no config` و`switch on,
+config without an allowlist` تفشل TG.5b). والخطوة نفسها صارت في `till-gateway-windows.yml` قبل بوابة
+الجهاز، فالتشغيل الواحد يثبت النصفين.
+
+**وTG.7a أُصلحت في نفس المرور:** شرطها كان «المفتاح يقول `disabled`»، والمفتاح على جهاز جديد `absent`،
+فكان الجهاز الجديد يسقط إلى سطر RAW: لا ملف (حقيقة TG.5a) ولا فحص للمنفذ. أي أن جهازًا لم يُفتح فيه
+البوابة قط لم يشهد أحد بأن :9443 يرفض — الثقب نفسه، على بعد فحص واحد. الشرط صار **«المفتاح ليس
+مفتوحًا»**، فتُشهد الحالة المغلقة على جهاز جديد، ويبقى TG.7b للحالة المفتوحة.
+
+**ما بقي:** تشغيل `till-gateway-windows.yml` على هذا الفرع ليُقرأ الحكم على جهاز ويندوز حقيقي (خطوة
+الإثبات ٨/٨، ثم TG.5a PASS وTG.5b RAW وTG.7a PASS لأن المنفذ يرفض)، ويُسجَّل معرّف التشغيل هنا.
+
+## TG.5 مقيسة على ويندوز: تشغيل 52661168124 (sha 96eee81)
+
+الخطوة "Prove the TG.5 split can go red in both halves" نجحت، وآخر سطر فيها: «all 8 cases matched: both
+halves pass where they should and both go red on the planted states». والبوابة نفسها على تثبيت افتراضي:
+
+- `PASS TG.5a gateway-closed-on-a-fresh-device expected=no Caddyfile that admits tills, and LAN access not on
+  actual=no Caddyfile, LAN access absent (switch value: absent)`
+- `RAW  TG.5b ... not applicable: LAN access is absent; it runs after the switch is opened from inside the product`
+- `PASS TG.7a gateway-closed-when-lan-not-on expected=LAN access not on and :9443 refuses actual=refused`
+- `PASS TG.8 gateway-secret-not-readable-by-users ... actual=none; caddy\: Allow NT AUTHORITY\SYSTEM:FullControl
+  | Allow BUILTIN\Administrators:FullControl | Allow <install account>:Modify, Synchronize`
+- `TG DECIDED: 7 of 12 checks decided, 5 undecided (RAW): TG.5b, TG.6, TG.9, TG.10, TG.11`
+- الحكم: `success` — أي أن exit 2 قُرئ كما هو ولم يُقرأ كفشل.
+
+### الخمسة غير المحسومة: ما يحسم كل واحد وأين
+
+| الصف | ما يحسمه | أين |
+| --- | --- | --- |
+| TG.5b | فتح مفتاح الـLAN من داخل المنتج مع عنوان تِلة مسجَّل، فيصير في الملف allowlist حقيقي | على جهاز ٦.٣: تشغيل البوابة بـ`-AdminUser -AllowServiceInterruption` مرة (‏TG.14/TG.15 يفتحان المفتاح ويعيدانه ويتركان allowlist)، ثم تشغيلها مرة ثانية فتقرأ TG.5b allowlist عند أولها. لا يحتاج جهازًا ثانيًا |
+| TG.6 | نفس التشغيل الثاني: `caddy validate` على ملف أنتجته TG.15 | على جهاز ٦.٣ |
+| TG.9 | نصف الـAPI: دخول، إضافة تِلة، إلغاؤها، 409 لآخر تِلة، غياب المساعد، إطفاء/إشعال الـLAN، إعادة التشغيل | على جهاز ٦.٣ بـ`-AdminUser` وحساب المالك الذي ينشئه المعالج؛ يحتاج إنسانًا (كلمة المرور وإعادة التشغيل) |
+| TG.11 | نافذة فشل الالتزام: وصفة في آخر السكربت، تدخّل على قاعدة البيانات أثناء بيع | على جهاز ٦.٣، بيد إنسان يتبع الوصفة؛ لا يحتاج عتادًا إضافيًا |
+| TG.10 | من جهاز ملغى: فتح `https://<server-lan-ip>:9443/` وتوقع 404 | **لا يحسمه ٦.٣**: يحتاج جهازًا ثانيًا على الشبكة. مكانه ف.٢ أو صيدلية الجزء ٨ |
+
+فأربعة من الخمسة يحسمها يوم ٦.٣ نفسه (تشغيلان للبوابة ووصفة يدوية)، ويبقى **TG.10** وحده بلا حاسم حتى
+يوجد جهاز ثانٍ.
+
 ## ما يقوله هذا الملف ولا يقوله
 
 **لا يقول إن المثبّت جاهز.** المثبّت لم يُثبَّت على جهاز نظيف ولا مرة، ولم يُفعَّل بترخيص إنتاجي، ولم يطبع

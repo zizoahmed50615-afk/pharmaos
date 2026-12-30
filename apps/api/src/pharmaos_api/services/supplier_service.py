@@ -412,6 +412,156 @@ async def allocate_payment_to_orders(
     return written
 
 
+async def reverse_payment(
+    session: AsyncSession,
+    *,
+    actor: User,
+    supplier_id: uuid.UUID,
+    entry_id: uuid.UUID,
+    reason: str,
+) -> dict[str, object]:
+    """Undo a supplier payment with a movement of its own, and put the cash back in the drawer.
+
+    NEVER A DELETE. `supplier_ledger_entries` is append-only, so the correction is a POSITIVE entry
+    of type `supplier_payment_reversal` that names the payment it undoes (20261230006000), and the
+    original row is left exactly as it was. The unique index on `reverses_entry_id` is what makes a
+    second reversal a database error rather than a second correction.
+
+    ONE WRITER FOR ONE FACT. The cheque bounce path (`bounce_cheque`) calls this function rather
+    than writing the row itself: before, a reversal was a pointer-less row that only a cheque could
+    explain, and a cash reversal written beside it would have made one entry type mean two things.
+    The cheque keeps its own link (`supplier_cheques.bounce_entry_id`) to the row this returns.
+
+    THE DRAWER HALF IS CONDITIONAL, AND THE CONDITION IS A FACT ABOUT THE ORIGINAL. A cash payment
+    took money out of a drawer; reversing it has to put the same money back, or the payable returns
+    while the till stays short by the amount. A bank or cheque payment touched no drawer, so its
+    reversal must not grow one. The rule is read from the original's own movement rather than
+    assumed from the method, because a cheque that cleared wrote a payment with no movement.
+    """
+    from sqlalchemy import text
+
+    from pharmaos_api.services import cashier_service
+    from pharmaos_api.timeutil import pharmacy_today
+
+    clean_reason = (reason or "").strip()
+    if len(clean_reason) < 3:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "A reversal needs a reason. It is what the next person reads when a distributor's "
+                "balance moved without a sale behind it."
+            ),
+        )
+
+    payment = (
+        await session.execute(
+            text(
+                "SELECT id, branch_id, supplier_id, entry_type, amount, method"
+                " FROM supplier_ledger_entries"
+                " WHERE id = :i AND NOT is_deleted"
+                " FOR UPDATE"
+            ).bindparams(i=entry_id)
+        )
+    ).mappings().one_or_none()
+    if payment is None or str(payment["supplier_id"]) != str(supplier_id):
+        # The supplier in the path and the row's own supplier have to agree: a reversal addressed to
+        # the wrong supplier would move another distributor's balance.
+        raise ApiError(ErrorCode.NOT_FOUND, 404)
+    if payment["entry_type"] != "supplier_payment":
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "Only a supplier payment can be reversed. A purchase invoice is corrected by a "
+                "purchase return, and a reversal of a reversal is a new payment."
+            ),
+        )
+    already = (
+        await session.execute(
+            text(
+                "SELECT 1 FROM supplier_ledger_entries"
+                " WHERE reverses_entry_id = :i AND NOT is_deleted"
+            ).bindparams(i=entry_id)
+        )
+    ).scalar_one_or_none()
+    if already is not None:
+        raise ApiError(
+            ErrorCode.VALIDATION_FAILED,
+            422,
+            message=(
+                "This payment has already been reversed. Record a new payment if the money went "
+                "out again."
+            ),
+        )
+
+    had_movement = (
+        await session.execute(
+            text(
+                "SELECT 1 FROM cash_movements"
+                " WHERE supplier_ledger_entry_id = :i AND NOT is_deleted"
+            ).bindparams(i=entry_id)
+        )
+    ).scalar_one_or_none() is not None
+
+    drawer = None
+    if had_movement:
+        drawer = await cashier_service.drawer_for_supplier_payment(
+            session,
+            branch_id=payment["branch_id"],
+            cashier_id=actor.id,
+            till_id=None,
+        )
+
+    amount = -Decimal(payment["amount"])
+    reversal_id = (
+        await session.execute(
+            text(
+                "INSERT INTO supplier_ledger_entries"
+                " (branch_id, supplier_id, entry_type, amount, method, note, reverses_entry_id,"
+                "  reversal_reason, business_day, created_by)"
+                " VALUES (:b, :s, 'supplier_payment_reversal', :a, :m, :note, :r, :reason, :d, :u)"
+                " RETURNING id"
+            ).bindparams(
+                b=payment["branch_id"],
+                s=payment["supplier_id"],
+                a=amount,
+                m=payment["method"],
+                # The ledger's human line and the structured reason are written from the same value,
+                # as they are on the customer side: one fact in two places, asserted by the tests
+                # rather than assumed to stay equal.
+                note=clean_reason[:200],
+                r=entry_id,
+                reason=clean_reason[:200],
+                d=pharmacy_today(),
+                u=getattr(actor, "id", None),
+            )
+        )
+    ).scalar_one()
+
+    movement_id: str | None = None
+    if drawer is not None:
+        movement = await cashier_service.record_movement(
+            session,
+            actor=actor,
+            cash_session=drawer,
+            direction="in",
+            amount=amount,
+            reason_code=cashier_service.SUPPLIER_REVERSAL_REASON,
+            note=clean_reason[:300],
+            supplier_ledger_entry_id=reversal_id,
+        )
+        movement_id = str(movement.id)
+
+    return {
+        "supplier_id": str(supplier_id),
+        "balance": str(await _balance_of(session, supplier_id)),
+        "reversed_entry_id": str(entry_id),
+        "reversal_entry_id": str(reversal_id),
+        "movement_id": movement_id,
+    }
+
+
 async def cash_payments_without_a_drawer(
     session: AsyncSession, *, branch_id: uuid.UUID, limit: int = 50
 ) -> dict[str, object]:
@@ -761,6 +911,10 @@ class _ChequeRow(NamedTuple):
     cheque_number: str
     amount: Decimal
     status: str
+    #: The payment row this cheque wrote when it cleared, NULL until then. The bounce needs it:
+    #: the reversal names the payment it undoes, and that pointer is the whole difference between a
+    #: reversal a reader can follow and one that only the cheque can explain (20261230006000).
+    ledger_entry_id: uuid.UUID | None
 
 
 async def _cheque_for_update(session: AsyncSession, cheque_id: uuid.UUID) -> _ChequeRow:
@@ -769,7 +923,7 @@ async def _cheque_for_update(session: AsyncSession, cheque_id: uuid.UUID) -> _Ch
     row = (
         await session.execute(
             text(
-                "SELECT id, branch_id, supplier_id, cheque_number, amount, status"
+                "SELECT id, branch_id, supplier_id, cheque_number, amount, status, ledger_entry_id"
                 " FROM supplier_cheques WHERE id = :c FOR UPDATE"
             ).bindparams(c=cheque_id)
         )
@@ -783,6 +937,7 @@ async def _cheque_for_update(session: AsyncSession, cheque_id: uuid.UUID) -> _Ch
         cheque_number=row.cheque_number,
         amount=row.amount,
         status=row.status,
+        ledger_entry_id=row.ledger_entry_id,
     )
 
 
@@ -854,24 +1009,18 @@ async def bounce_cheque(
 
     bounce_entry_id: uuid.UUID | None = None
     if row.status == CHEQUE_CLEARED:
-        bounce_entry_id = (
-            await session.execute(
-                text(
-                    "INSERT INTO supplier_ledger_entries"
-                    " (branch_id, supplier_id, entry_type, amount, method, note, business_day,"
-                    "  created_by, updated_by)"
-                    " VALUES (:b, :s, 'supplier_payment_reversal', :a, 'cheque', :note,"
-                    "         CURRENT_DATE, :u, :u)"
-                    " RETURNING id"
-                ).bindparams(
-                    b=row.branch_id,
-                    s=row.supplier_id,
-                    a=Decimal(str(row.amount)),
-                    note=f"cheque {row.cheque_number} came back unpaid",
-                    u=actor.id,
-                )
-            )
-        ).scalar_one()
+        # ONE WRITER FOR ONE FACT (20261230006000). This used to INSERT the reversal itself, with
+        # no pointer to the payment it undid and no reason of its own: the only account of which
+        # payment came back lived on this cheque row. The reversal writer now records both, and the
+        # cheque keeps its own link to the row it returns.
+        reversed_ = await reverse_payment(
+            session,
+            actor=actor,
+            supplier_id=row.supplier_id,
+            entry_id=row.ledger_entry_id,
+            reason=(reason or "").strip()[:200] or f"cheque {row.cheque_number} came back unpaid",
+        )
+        bounce_entry_id = uuid.UUID(str(reversed_["reversal_entry_id"]))
 
     await session.execute(
         text(

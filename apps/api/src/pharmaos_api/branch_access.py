@@ -92,6 +92,11 @@ ENTITY_PATH_PARAMS: dict[str, str] = {
     # already applies to customer_branches). Before this, `transfer_id` was unchecked and
     # GET /transfers/{id} answered any branch's transfer to anyone holding the id.
     "transfer_id": "branch_transfers",
+    # A supplier payment reversal addresses a supplier_ledger_entries row by id, and that row is
+    # branch-owned: without this entry a manager holding another branch's payment id could reverse
+    # it. The name is `payment_entry_id` and not `entry_id`, because `entry_id` already belongs to
+    # the audit chain - reusing it would make the guard check the wrong table (20261230006000).
+    "payment_entry_id": "supplier_ledger_entries",
     # A cheque is branch-owned (supplier_cheques.branch_id) and the two action routes address one by
     # id. Registered here because the tip carried them unchecked: `test_every_entity_path_id_is_
     # registered` was red on 8f98a4b, and a red guard map is the one red that makes every other
@@ -174,6 +179,13 @@ _BRANCH_OF_SQL: dict[str, str] = {
         "SELECT id, branch_id FROM branch_transfers WHERE id = ANY(:ids) "
         "UNION ALL "
         "SELECT id, to_branch_id AS branch_id FROM branch_transfers WHERE id = ANY(:ids)"
+    ),
+    # `payment_entry_id` was registered in ENTITY_PATH_PARAMS above, and a table with no statement
+    # here is a 403 for every branch-scoped user - the guard raises rather than skipping. That has
+    # happened twice in this file already (`collection_id`, `entry_id`); this is the third entry
+    # that would have shipped unusable without it.
+    "supplier_ledger_entries": (
+        "SELECT id, branch_id FROM supplier_ledger_entries WHERE id = ANY(:ids)"
     ),
 }
 

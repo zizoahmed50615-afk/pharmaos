@@ -499,6 +499,55 @@ class ChequeBounceIn(BaseModel):
     reason: str = Field(default="", max_length=200)
 
 
+class SupplierPaymentReversalIn(BaseModel):
+    #: Why the money came back. Required, and it is stored on the reversal row rather than in a
+    #: note: an unexplained reversal is the entry a reviewer asks about, and a reason in free text
+    #: is a reason nobody can query.
+    reason: str = Field(min_length=3, max_length=200)
+
+
+class SupplierPaymentReversalOut(BaseModel):
+    success: Literal[True]
+    data: dict[str, object]
+
+
+@router.post(
+    "/purchases/suppliers/{supplier_id}/payments/{payment_entry_id}/reverse",
+    response_model=SupplierPaymentReversalOut,
+)
+async def reverse_supplier_payment(
+    supplier_id: uuid.UUID,
+    payment_entry_id: uuid.UUID,
+    body: SupplierPaymentReversalIn,
+    request: Request,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    actor: User = Depends(get_current_user),
+    _: None = Depends(require_permission("purchases.reverse_payment")),
+    __: None = Depends(require_permission("cashier.cash_movement")),
+) -> dict[str, object]:
+    """Undo a supplier payment by writing its reversal, never by deleting it.
+
+    TWO PERMISSIONS, for the reason the payment route carries two: reversing a CASH payment puts
+    money back into a drawer, so a role that may reverse but may not touch the drawer must not be
+    able to move cash sideways through this route. A bank or cheque reversal touches no drawer and
+    still needs both, because the route cannot know which it is before it reads the row.
+
+    THE PARAMETER IS `payment_entry_id`, NOT `entry_id`: `entry_id` already belongs to the audit
+    chain in branch_access.ENTITY_PATH_PARAMS, and a name reused across routers would make the
+    branch guard check the wrong table - the exact bug that map exists to prevent.
+    """
+    enforce_csrf(request)
+    return success_envelope(
+        await svc.reverse_payment(
+            session,
+            actor=actor,
+            supplier_id=supplier_id,
+            entry_id=payment_entry_id,
+            reason=body.reason,
+        )
+    )
+
+
 @router.post("/purchases/cheques/{cheque_id}/clear", response_model=ChequeActionOut)
 async def clear_supplier_cheque(
     cheque_id: uuid.UUID,

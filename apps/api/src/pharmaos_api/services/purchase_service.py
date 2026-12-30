@@ -502,6 +502,15 @@ async def attach_settlement(
                 " FROM supplier_payment_allocations a"
                 " JOIN supplier_ledger_entries e ON e.id = a.payment_entry_id"
                 " WHERE NOT a.is_deleted AND e.supplier_id IN :suppliers"
+                # A REVERSED PAYMENT'S ALLOCATIONS STOP COUNTING. The allocation is the record of
+                # what the money settled while it was paid; once the payment is undone, the order
+                # it settled is owed again, and the reversal is already in the pool below. Without
+                # this the record outlived the fact it describes and the order kept reading paid
+                # after the money came back (20261230006000).
+                "   AND NOT EXISTS ("
+                "     SELECT 1 FROM supplier_ledger_entries r"
+                "     WHERE r.reverses_entry_id = a.payment_entry_id AND NOT r.is_deleted"
+                "   )"
             ).bindparams(bindparam("suppliers", expanding=True)),
             {"suppliers": supplier_ids},
         )

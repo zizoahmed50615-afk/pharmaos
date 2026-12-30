@@ -1,4 +1,4 @@
--- Down for 20261230000300: the operational sides go back out of the check.
+-- Down for 20261230000900: the operational sides go back out of the check.
 -- Any row already recorded on cash/stock/capital has to be deleted first: the constraint
 -- cannot be re-added while such a row exists, and that failure is the honest one - it says
 -- which rows the downgrade would have to destroy instead of destroying them silently.

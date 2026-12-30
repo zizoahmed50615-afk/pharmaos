@@ -1,4 +1,4 @@
--- 20261230000300_opening_balances_cover_cash_stock_and_capital.sql
+-- 20261230000900_opening_balances_cover_cash_stock_and_capital.sql
 --
 -- PART 5 / 5.14. The plan's row: opening balances for CASH, STOCK and CAPITAL, recorded as
 -- OPERATIONAL data rather than as ledger entries (their entries are 11.9, after the double-entry

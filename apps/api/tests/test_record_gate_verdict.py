@@ -322,3 +322,26 @@ def test_a_red_verdict_names_its_reds_when_the_sweep_printed_them(tmp_path: Path
     assert lines[0] == sha
     assert lines[1] == "verdict: red"
     assert lines[2] == "red: 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183"
+
+
+def test_the_record_names_the_tests_that_did_not_run(tmp_path: Path) -> None:
+    """A certificate that says "15 skipped" and cannot say which answers a narrower question.
+
+    The names existed only in the run log and in the resume state - one behind a 403 and one behind
+    a 401 - so a reader with the repository could see that fifteen tests did not run and not what
+    they were. The gate now prints them; this asserts the record carries them, reasons included.
+    """
+    repo, sha = _repo(tmp_path)
+    record = repo / RECORD_REL
+    gate_lines = (
+        "api gate: SKIPPED, NOT MEASURED: 2 test(s) in chunk(s) 2, 71 - a chunk that skipped is a "
+        "chunk that measured less than its count says\n"
+        "api gate: THE TESTS THAT DID NOT RUN: tests/catalog/test_integration_pipeline.py:1: needs "
+        "PHARMAOS_TEST_DSN; tests/test_ddi_service.py:223: the DDI dataset is not in this tree\n"
+        "api gate: COMPLETE - 214 of 214 chunks pass, 2 skipped\n"
+    )
+    assert _run(tmp_path, sha, _log(tmp_path, GREEN_LOG + gate_lines)) == 0
+    text = record.read_text()
+    assert "# The tests that did not run, named by the gate itself:" in text
+    assert "#   tests/catalog/test_integration_pipeline.py:1: needs PHARMAOS_TEST_DSN" in text
+    assert "#   tests/test_ddi_service.py:223: the DDI dataset is not in this tree" in text

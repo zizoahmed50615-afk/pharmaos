@@ -45,6 +45,10 @@ SHA = re.compile(r"^[0-9a-f]{40}$")
 COMPLETE = re.compile(r"^api gate: COMPLETE - (\d+) of (\d+) chunks pass(?:, (\d+) skipped)?$")
 # The gate's own line naming the chunks that skipped, printed after the summary.
 SKIPPED = re.compile(r"^api gate: SKIPPED, NOT MEASURED: (\d+) test\(s\) in chunk\(s\) (.+?) - ")
+# AND THE NAMES. The chunk ids say where to look; the names say what did not run, and the names were
+# only in the run log - a reader with the repository could see "15 skipped" and nothing else. The
+# record carries them so the certificate is self-describing.
+SKIPPED_NAMES = re.compile(r"^api gate: THE TESTS THAT DID NOT RUN: (.+)$")
 # What the sweep measured outside itself, carried into the record because a number whose exclusions
 # are not stated is a number a reader will over-read.
 SLOW = re.compile(r"^api gate: chunk \d+ \(.+\) was measured OUTSIDE the sweep.*$")
@@ -76,6 +80,14 @@ def skipped_line(log: str) -> str | None:
     for line in reversed([row.strip() for row in log.splitlines() if row.strip()]):
         if SKIPPED.match(line):
             return line
+    return None
+
+
+def skipped_names_line(log: str) -> str | None:
+    """The gate's own line naming the TESTS that skipped, or None when it printed none."""
+    for line in reversed([row.strip() for row in log.splitlines() if row.strip()]):
+        if SKIPPED_NAMES.match(line):
+            return SKIPPED_NAMES.match(line).group(1)
     return None
 
 
@@ -119,7 +131,15 @@ def already_recorded(record: Path, sha: str) -> bool:
     return bool(lines) and lines[0].strip() == sha
 
 
-def record_text(sha: str, line: str, slow: str | None, now: dt.datetime, skipped: int = 0) -> str:
+def record_text(
+    sha: str,
+    line: str,
+    slow: str | None,
+    now: dt.datetime,
+    skipped: int = 0,
+    skipped_named: str | None = None,
+    skipped_tests: str | None = None,
+) -> str:
     notes = [
         sha,
         "# Recorded by the CI run that certified this commit, at "
@@ -135,6 +155,15 @@ def record_text(sha: str, line: str, slow: str | None, now: dt.datetime, skipped
             f"# {skipped} test(s) skipped at runtime in this sweep - counted green by chunk and not "
             "run by test."
         )
+        # THE NAMES, IN THE RECORD AND NOT ONLY IN THE LOG. A certificate committed to the tree that says
+        # "15 skipped" without naming them answers a narrower question than the one it is read as
+        # answering, and the names were reachable only through an artifact that needs a token.
+        if skipped_named:
+            notes.append(f"# The chunks that skipped: {skipped_named}")
+        if skipped_tests:
+            notes.append("# The tests that did not run, named by the gate itself:")
+            for name in skipped_tests.split("; "):
+                notes.append(f"#   {name}")
     return "\n".join(notes) + "\n"
 
 
@@ -169,6 +198,7 @@ def verdict_text(
     written: dt.datetime,
     skipped: int,
     skipped_named: str | None = None,
+    skipped_tests: str | None = None,
 ) -> str:
     """The verdict record: what the gate SAID about a commit, which is not the same as passing it.
 
@@ -209,7 +239,11 @@ def verdict_text(
             "test: the chunk counts green and the assertion inside it did not run."
         )
         if skipped_named:
-            lines.append(f"# The gate named them: {skipped_named}")
+            lines.append(f"# The gate named the chunks: {skipped_named}")
+        if skipped_tests:
+            lines.append("# The tests that did not run, named by the gate itself:")
+            for name in skipped_tests.split("; "):
+                lines.append(f"#   {name}")
     return "\n".join(lines) + "\n"
 
 
@@ -298,6 +332,7 @@ def main(argv: list[str] | None = None) -> int:
             dt.datetime.now(dt.UTC),
             int(skip_match.group(2)),
             named,
+            skipped_names_line(log),
         )
         if args.check:
             print(f"would write {args.record}:")
@@ -359,7 +394,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"the record already names {args.sha}; nothing to do")
         return 0
 
-    text = record_text(args.sha, line, slow_line(log), dt.datetime.now(dt.UTC), int(skipped_text))
+    text = record_text(
+        args.sha,
+        line,
+        slow_line(log),
+        dt.datetime.now(dt.UTC),
+        int(skipped_text),
+        skipped_line(log),
+        skipped_names_line(log),
+    )
     if args.check:
         print(f"would write {args.record}:")
         print(text, end="")

@@ -15,6 +15,7 @@
 // and a seeded sale. Usage:
 //   node harness/check-line-elements.mjs --token <access_token> --csrf <csrf_token> [--port 3100]
 import { spawn } from 'node:child_process';
+import { attachFetch } from './net.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (n, d) => {
@@ -79,7 +80,7 @@ async function collect(width) {
     });
   for (let i = 0; i < 100; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       const t = list.find((x) => x.type === 'page' && x.webSocketDebuggerUrl);
       if (t) {
         ws = new WebSocket(t.webSocketDebuggerUrl);

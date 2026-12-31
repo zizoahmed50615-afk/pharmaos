@@ -4,6 +4,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { attachFetch } from './net.mjs';
 
 const CHROME = '/usr/bin/google-chrome';
 const PORT = 9333;
@@ -26,7 +27,7 @@ try {
   let target = null;
   for (let i = 0; i < 60; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       target = list.find((t) => t.type === 'page');
       if (target) break;
     } catch {

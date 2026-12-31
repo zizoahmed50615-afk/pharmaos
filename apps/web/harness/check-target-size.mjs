@@ -51,6 +51,7 @@ import { assertFreshBundle } from './bundle-fresh.mjs';
 
 import { emulateForPage } from './print-only.mjs';
 import { printSections, requestedSection, sectionOfPage } from './sections.mjs';
+import { attachFetch } from './net.mjs';
 
 let faceChecked = false;
 let faceLine = '';
@@ -439,7 +440,7 @@ const chrome = spawn(
 let ws;
 for (let i = 0; i < 90; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);

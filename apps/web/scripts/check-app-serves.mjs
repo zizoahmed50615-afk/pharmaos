@@ -33,6 +33,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { attachFetch } from '../harness/net.mjs';
 
 
 /**
@@ -236,7 +237,7 @@ const send = (method, params = {}) =>
 try {
   for (let i = 0; i < 80; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
       const tab = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (tab) {
         ws = new WebSocket(tab.webSocketDebuggerUrl);
@@ -309,9 +310,6 @@ try {
     stop();
     bail('mounted, errored', problems[0].slice(0, 300));
   }
-  say(
-    `OK (served /login in ${servedMs}ms, stylesheet ${cssHref.split('/').pop()} ${cssText.length} bytes, mounted with ${mounted.react} React root keys, direction ${mounted.direction}, dialled ${HOST})`,
-  );
 
   // THE AUTHENTICATED ARM, AND WHY IT IS A SEPARATE LINE RATHER THAN A SEPARATE GATE.
   //
@@ -327,6 +325,13 @@ try {
   // should not be, so this arm runs where the pieces exist and reports NOT RUN - naming which piece is
   // missing - where they do not. Exit 78 is the repository's "nothing to measure here", which the
   // register counts as not-measured rather than green; a skip would count as neither.
+  // THE FIRST LINE IS THE OUTCOME, NOT THE HALF THAT PASSED. Until 31 Dec 2026 this gate printed
+  // "OK (served /login in 5318ms, ...)" and then exited 78 because the authenticated arm could not run -
+  // so the register's row for it read "OK (...)" while its exit code said NOT MEASURED, and the durable
+  // record published that row as a failure. The sentence and the code now agree: when the authenticated
+  // arm cannot run, the NOT RUN sentence is the first line, and the login arm's own line follows it.
+  const loginLine = `OK (served /login in ${servedMs}ms, stylesheet ${cssHref.split('/').pop()} ${cssText.length} bytes, mounted with ${mounted.react} React root keys, direction ${mounted.direction}, dialled ${HOST})`;
+
   const apiUrl = process.env.PHARMAOS_SERVE_API_URL || '';
   const keyPath = process.env.PHARMAOS_SERVE_LICENSE_KEY || '';
   if (!apiUrl || !keyPath || !existsSync(keyPath)) {
@@ -338,11 +343,13 @@ try {
     chrome.kill();
     stop();
     say(
-      `NOT RUN (the authenticated arm needs ${missing.join(' and ')}, so no logged-in page can be served here; the login arm above still measured, and it measures less than the whole class)`,
+      `NOT RUN (the authenticated arm needs ${missing.join(' and ')}, so no logged-in page can be served here; the login arm still measured, and it measures less than the whole class)`,
     );
+    say(loginLine);
     process.exit(78);
   }
 
+  say(loginLine);
   const auth = await authenticatedArm({ ws, send, problems });
   chrome.kill();
   stop();

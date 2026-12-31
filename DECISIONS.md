@@ -2,13 +2,20 @@
 
 Status: **decided for execution.** Basis: the owner's authorization relayed on 2026-12-07
 (9pm), which delegates every product and technical decision on this project to the assistant on
-the condition that each choice is the best long-term option. That authorization is what closes
+the condition that each choice is the best long-term option.
+
+**The limit of that delegation, written beside it because this is the one place in the tree that records a
+grant wide enough to be misread:** it covers executing this project's decisions. It does **not** move the
+scope boundary - what 1.0 is, what is deferred, and the naming rule are `docs/SCOPE.md`'s, and a reader
+looking here for permission to change them has found the wrong document. That authorization is what closes
 the plan's owner-pending rows (D2, D15ب, D18, D19, D21) below. Rev 5.9 is not revised and no new
 spec is written; this file is the decision log only.
 
 Provenance: the owner decision document dated 2026-12-05 **exists**. It is the owner's
 review of Rev 5.8, sent over Telegram on Dec 5 at 8:48pm and relayed here as
-`message-0089ca6c.txt`. It closes:
+`message-0089ca6c.txt`. **That file is not in this tree**, so the evidence for every decision below cannot
+be opened from a clone - it is named here rather than removed, because a decision log that hides its source
+is worse than one that says the source is missing. It closes:
 
 - **D1 — conditional approval.** R1 is a formal exception to Non-Goals: Android only,
   read-only, LAN only, the eleven routes of §6.2, no offline write, no remote access. The

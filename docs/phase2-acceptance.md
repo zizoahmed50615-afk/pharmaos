@@ -1,7 +1,10 @@
 # Phase 2 — Acceptance Criteria Harvest (P2-M12)
 
 Maps the Phase-2 acceptance criteria (pharmaos.md §Phase-2, CLAUDE.md) to their
-implementation and the automated tests that prove them. Verified on `main` with
+implementation and the automated tests that prove them. **`pharmaos.md` is not in this tree** - this line
+cited it as the source of the criteria, and the criteria themselves are below, so the citation is kept and
+its absence is named rather than the reference deleted: an acceptance document pointing at a document
+nobody can open is a reader's dead end, and saying so is the smallest honest repair. Verified on `main` with
 the full gate set green (migrations up/down/re-up ×24, ruff/black/mypy strict,
 229 pytest on PostgreSQL 17, and the JS toolchain in CI).
 

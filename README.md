@@ -2,8 +2,11 @@
 
 Offline-first pharmacy management system: one local branch, no cloud dependency. **Egypt (EGP)** is the primary market. Built by a single developer. (Cloud sync and multi-branch are deferred by owner decision, 2026-10-05 — see `docs/phase5-execution-plan-offline.md`.)
 
-> The authoritative project specifications are **`CLAUDE.md`** and **`pharmaos.md`**.
-> On any conflict, **`CLAUDE.md` wins**. This README is a convenience entry point, not a source of truth.
+> **On any conflict about scope, naming, release order or gates, `docs/SCOPE.md` governs** - it names the
+> roadmap that wins and the ground it wins on. `CLAUDE.md` is the build handbook, not the authority on
+> scope, and this README is a convenience entry point. The earlier line here named `CLAUDE.md` and
+> `pharmaos.md` as authoritative, with `CLAUDE.md` winning; both claims are superseded, and `pharmaos.md`
+> is **not in this tree** - naming a missing authoritative file is worse than naming none.
 
 **Licence:** proprietary; see [LICENSE](LICENSE). The source is published for review only; it is not open source, and it may not be copied, modified, distributed or used inside another product.
 

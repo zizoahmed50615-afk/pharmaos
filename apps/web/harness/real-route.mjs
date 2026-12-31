@@ -23,6 +23,7 @@
 import { execSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
 const PORT = Number(process.env.REAL_PORT ?? 3100);
@@ -109,7 +110,7 @@ process.on('exit', killAll);
 
 let up = false;
 for (let i = 0; i < 60 && !up; i++) {
-  up = await fetch(`http://127.0.0.1:${PORT}/`)
+  up = await attachFetch(`http://127.0.0.1:${PORT}/`)
     .then((r) => r.ok)
     .catch(() => false);
   if (!up) await sleep(500);
@@ -268,7 +269,7 @@ async function frame({ w, h, name }, theme, scrollEnd) {
 
   let target;
   for (let i = 0; i < 40 && !target; i++) {
-    const list = await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)
+    const list = await attachFetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)
       .then((r) => r.json())
       .catch(() => []);
     target = list.find((t) => t.type === 'page');

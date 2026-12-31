@@ -307,8 +307,12 @@
   "test_opening_balances_export.py",
   "test_opening_balances_operational.py",
   "test_operation_idempotency.py",
+  "test_ops01_three_item_sale.py",
   "test_ops02_mixed_payment_drawer.py",
   "test_ops03_returns_cap_and_condition.py",
+  "test_ops04_shift_close_and_z.py",
+  "test_ops07_fefo_quarantine_stocktake.py",
+  "test_ops08_last_unit_race.py",
   "test_ops09_purchase_to_supplier_ledger.py",
   "test_order_totality.py",
   "test_oversell_lines_route_redaction.py",
@@ -763,7 +767,8 @@
    "test_catalog_coverage_plans.py",
    "test_catalog_identity_pipeline.py",
    "test_qa_shim_is_qa_only.py",
-   "test_property_day.py"
+   "test_property_day.py",
+   "test_ops04_shift_close_and_z.py"
   ],
   [
    "test_cashier_sees_only_his_count.py"
@@ -793,7 +798,8 @@
    "test_scenario_two_cashiers_last_unit.py",
    "test_wave3_arabic_search.py",
    "test_writeoff_never_sellable_m12.py",
-   "test_z_report_vat_m12.py"
+   "test_z_report_vat_m12.py",
+   "test_ops08_last_unit_race.py"
   ],
   [
    "test_cost_snapshot_backfill.py",
@@ -858,7 +864,8 @@
    "test_store_credit_w2.py",
    "test_substitutes_strength_form_w1.py",
    "test_suite_manifest_matches_the_tree.py",
-   "test_suite_population_sources_agree.py"
+   "test_suite_population_sources_agree.py",
+   "test_ops07_fefo_quarantine_stocktake.py"
   ],
   [
    "test_duplicate_definitions_check.py",
@@ -1042,7 +1049,8 @@
    "test_pool_hygiene.py",
    "test_pos_api.py",
    "test_pos_discount_vat.py",
-   "test_till_client_certificate_handshake.py"
+   "test_till_client_certificate_handshake.py",
+   "test_ops01_three_item_sale.py"
   ],
   [
    "test_pos_draft_api.py",
@@ -1311,8 +1319,12 @@
    "test_lock_probe.py",
    "test_no_test_talks_to_another_database.py",
    "test_opening_balances_export.py",
+   "test_ops01_three_item_sale.py",
    "test_ops02_mixed_payment_drawer.py",
    "test_ops03_returns_cap_and_condition.py",
+   "test_ops04_shift_close_and_z.py",
+   "test_ops07_fefo_quarantine_stocktake.py",
+   "test_ops08_last_unit_race.py",
    "test_ops09_purchase_to_supplier_ledger.py",
    "test_packaging_levels_release.py",
    "test_payment_allocation_and_reversal.py",

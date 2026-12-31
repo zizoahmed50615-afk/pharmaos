@@ -302,7 +302,7 @@ jobs:
               exit 0
             fi
           done
-          echo "::error title=no browser on this runner::the rendered gates cannot attach to a browser here, so check:weights and check:labels cannot measure anything and the register would record a NOT MEASURED row about font weights. None of ${CHROME:-<unset>}, /usr/bin/google-chrome-stable, /usr/bin/google-chrome, /usr/bin/chromium, /usr/bin/chromium-browser exists on this runner: install a browser or name one in CHROME. This job stops here rather than letting a gate discover it 18 seconds later as a crash."
+          echo "::error title=no browser on this runner::the rendered gates cannot attach to a browser here, so the font-weight row and the label-width row cannot measure anything and the register would record a NOT MEASURED row about font weights. None of ${CHROME:-<unset>}, /usr/bin/google-chrome-stable, /usr/bin/google-chrome, /usr/bin/chromium, /usr/bin/chromium-browser exists on this runner: install a browser or name one in CHROME. This job stops here rather than letting a gate discover it 18 seconds later as a crash."
           exit 1
 
       - name: Render the harness bundle the rendered gates measure

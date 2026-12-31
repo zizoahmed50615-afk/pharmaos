@@ -386,6 +386,16 @@ function proveVerdictArm() {
     console.error(`  verdict self-test FAIL: ${name}${detail ? ` - ${detail}` : ''}`);
   };
 
+  // THE MEASURED COLUMN'S OWN READING, both words it has ever been printed with, and silence.
+  const mRuns = measuredOf('28 page-state-width rows: 28 measured and 0 measured nothing; 1637 runs checked, 0 findings');
+  const mLines = measuredOf('28 page-state-width rows: 28 measured and 0 measured nothing; 1637 lines checked, 0 findings');
+  const mFiles = measuredOf('Migration guard OK - checked 263 forward SQL file(s)');
+  const mSilent = measuredOf('ok');
+  check('measured reads "N runs checked"', mRuns && mRuns.value === 1637, JSON.stringify(mRuns));
+  check('measured reads "N lines checked"', mLines && mLines.value === 1637, JSON.stringify(mLines));
+  check('measured reads a file count', mFiles && mFiles.value === 263, JSON.stringify(mFiles));
+  check('a row that printed no number stores null, not zero', mSilent === null, JSON.stringify(mSilent));
+
   // P5, the plant's own failure mode: no fixture is not a pass.
   const missing = run(['--verdict', join(dir, 'red', 'register-no-such-quarter.json')]);
   check('a missing record exits 78, not 0', missing.code === 78, `exit ${missing.code}`);
@@ -1148,6 +1158,28 @@ if (proveReason(process.argv.includes('--reason-self-test')) > 0) {
 }
 if (process.argv.includes('--reason-self-test')) process.exit(0);
 
+// WHAT A ROW MEASURED, READ FROM WHAT IT PRINTED. Extracted so the self-test can prove the reading rather
+// than trusting it: this is the function that decides what a durable record says a row counted, and the one
+// time it went wrong was a word change - check:bidi printed "N runs checked" until 31 December 2026 and
+// "N lines checked" after it, so a pattern accepting one word would have matched a different number in the
+// same output. Both words are accepted, and the self-test carries a case for each.
+function measuredOf(said) {
+  const lines = String(said).split('\n').map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const m =
+      line.match(/(\d[\d,]*)\s+(?:forward\s+)?(?:SQL\s+)?files?\b/i) ??
+      line.match(/(\d[\d,]*)\s+(?:runs?|lines?)\s+checked/i) ??
+      line.match(/(\d[\d,]*)\s+rows?\s+measured/i) ??
+      line.match(/(\d[\d,]*)\s+of\s+(\d[\d,]*)\b/i);
+    if (m) {
+      const value = Number(String(m[1]).replace(/,/g, ''));
+      const of = m[2] === undefined ? null : Number(String(m[2]).replace(/,/g, ''));
+      return { value, of, sentence: line.slice(0, 200) };
+    }
+  }
+  return null;
+}
+
 const record = (step, code, ms, firstLine = '', said = '') => {
   // THE POPULATION SENTENCE IS A FACT THIS RUN ALREADY HAS. Matching it here costs one regex over output that
   // is in memory; re-running the gate to find it costs the gate again. `tail` and `crashed` travel with it so
@@ -1155,6 +1187,23 @@ const record = (step, code, ms, firstLine = '', said = '') => {
   // every gate's whole output.
   const pattern = POPULATION_MAP.get(step);
   const sentence = pattern ? (said.match(pattern)?.[0]?.trim() ?? null) : null;
+  // THE NUMBER THE ROW PRINTED TRAVELS WITH THE ROW (31 Dec 2026). The record kept a first line and a tail, so
+  // check:bidi arrived as a code and a duration with no count anywhere: the parked line count lived only in the
+  // quarter's artifact, which is 401 anonymously and expires. The one measurement the afternoon made
+  // deterministic was therefore the one the durable record could not show. This stores what the row itself
+  // printed when it printed a number, and nothing at all when it printed none - absent is not zero, and no
+  // new measurement is added to fill the field.
+  const numeric = measuredOf(said);
+  // A ROW THAT PRINTS PER-STATE COUNTS HAS THEM KEPT TOO. check:bidi prints "pos/parked at 1440px: 19 mixed
+  // Arabic/Latin lines checked, 0 on the wrong side (floor 15)"; the total in the summary line is one number
+  // for twenty pages, and the state a reader is asking about is never the total. Anything matching that shape
+  // is kept, capped so a pathological output cannot bloat the record.
+  const perState = said
+    .split('\n')
+    .map((l) => l.trim().match(/^(\S+) at (\d+)px: (\d+) /))
+    .filter(Boolean)
+    .slice(0, 60)
+    .map((m) => ({ key: m[1], width: Number(m[2]), count: Number(m[3]) }));
   progress.steps.push({
     step,
     run: RUN_ID,
@@ -1165,6 +1214,8 @@ const record = (step, code, ms, firstLine = '', said = '') => {
     population: sentence,
     tail: (said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '').slice(0, 300),
     crashed: /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m.test(said),
+    measured: numeric,
+    per_state: perState.length > 0 ? perState : null,
   });
   writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
   // The summary is rewritten with every step, so the verdict is readable while later steps still run.

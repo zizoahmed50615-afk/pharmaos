@@ -135,9 +135,19 @@ const table = [
     ? 'Every row passed or declared itself not applicable.'
     : `**${reds.length} row(s) did not pass**: ${reds.map((r) => r.row.step).join(', ')}.`,
   '',
-  '| row | verdict | first line |',
-  '| --- | --- | --- |',
-  ...judged.map((r) => `| \`${escapeCell(r.row.step)}\` | ${r.verdict} | ${escapeCell(r.row.first_line)} |`),
+  // THE MEASURED COLUMN IS THE POINT OF THE RECORD. A row's verdict says it passed; this says what it counted,
+  // when it counted anything. The per-state numbers travel in the JSON beside this file, because a table cell is
+  // the wrong place for twenty of them - and a row that printed no number shows an empty cell rather than a
+  // zero, because zero is a measurement and absence is not.
+  '| row | verdict | measured | first line |',
+  '| --- | --- | --- | --- |',
+  ...judged.map((r) => {
+    const m = r.row.measured;
+    const measured = m
+      ? escapeCell(`${m.value}${m.of !== null && m.of !== undefined ? ` of ${m.of}` : ''}`)
+      : '';
+    return `| \`${escapeCell(r.row.step)}\` | ${r.verdict} | ${measured} | ${escapeCell(r.row.first_line)} |`;
+  }),
   '',
 ].join('\n');
 

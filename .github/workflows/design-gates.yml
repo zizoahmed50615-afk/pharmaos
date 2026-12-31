@@ -863,7 +863,8 @@ jobs:
       # THE EVIDENCE LEAVES THE RUNNER. An artifact expires and a log scrolls; a ref keyed by sha is what a
       # reader a month from now can check, and it is the shape this repository already uses for the API
       # gate's certificate, the release record and the contrast record. This writes register/<sha>.json (the
-      # merged record, verbatim) and register/<sha>.md (every row, its verdict and its first line), and it
+      # merged record, verbatim) and register/<sha>.md (every row, its verdict, the number it printed when it
+      # printed one, and its first line), and it
       # refuses to overwrite another run's record: its push is a lease against the parent it read.
       # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
       # publish and it has already said why. This step says so and leaves the red where it belongs.
@@ -1092,3 +1093,46 @@ jobs:
             } | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+  no-verdict-is-not-a-pass:
+    name: A run whose verdict job did not execute does not pass
+    # A SKIPPED JOB CANNOT FAIL, SO THE RUN'S COLOUR IS DECIDED HERE. Measured 31 Dec 2026 on run
+    # 52966778731: quarters a, b, c and d all green on f01e5d8, the aggregate-relevance job printed
+    # "SKIPPED this run would have unioned the register for f01e5d8..., which 2b17d7b... superseded on
+    # main" and concluded SUCCESS, register-aggregates was skipped with zero steps, and the RUN concluded
+    # success. A reader looking at the runs list saw a green design run on a sha the register never
+    # judged, and there was no line anywhere that said so. gate-image.yml answers this shape with a step
+    # that exits non-zero and prints a SUPERSEDED sentence; this is the same answer at the run level.
+    #
+    # IT FAILS ON PURPOSE, AND THE RED IS A STATEMENT ABOUT COVERAGE, NOT ABOUT THE CODE. A run that was
+    # superseded before its verdict measured nothing, and "measured nothing" must not be spelled the same
+    # way as "measured and passed". The sentence names both shas so the red can be read for what it is.
+    if: always()
+    needs: [aggregate-relevance, register-aggregates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Say whether this run produced a register verdict
+        run: |
+          set -euo pipefail
+          agg='${{ needs.register-aggregates.result }}'
+          current='${{ needs.aggregate-relevance.outputs.current }}'
+          if [ "$agg" = "success" ]; then
+            echo "VERDICT  register-aggregates ran and concluded success; this run carries a register verdict for ${GITHUB_SHA:-unknown}"
+            echo "### VERDICT: this run judged ${GITHUB_SHA:-unknown}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
+          echo "::error title=no verdict for ${GITHUB_SHA:-unknown}::this run produced NO register verdict - register-aggregates concluded ${agg}"
+          {
+            echo "NO VERDICT. This run produced no register verdict, so it is not a pass."
+            echo ""
+            echo "register-aggregates concluded: ${agg}"
+            echo "the aggregate-relevance job answered current=${current}"
+            echo ""
+            echo "The usual cause is supersession: a run whose sha stopped being the branch tip before its"
+            echo "quarters finished has nothing to union, and the aggregate-relevance job prints SKIPPED with"
+            echo "both shas named. That is a fact about the tree, not a verdict about the code - and it is the"
+            echo "reason this job is red rather than green. A completed verdict comes from a run that starts"
+            echo "while its sha is the tip, or from the nightly at 02:45 Africa/Cairo."
+          } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          exit 1

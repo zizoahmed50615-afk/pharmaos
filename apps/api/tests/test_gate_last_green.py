@@ -470,8 +470,14 @@ def _assert_ref_free(repo: Path, name: str) -> None:
     assert existing == "", f"refusing {name!r}: a ref of that name already exists ({existing})"
 
 
-def _git(repo: Path, *args: str) -> str:
-    """Run git in the fixture repository and return its stdout."""
+def _fixture_git(repo: Path, *args: str) -> str:
+    """Run git in the fixture repository and return its stdout.
+
+    Named apart from the module's own `_git` on purpose: this file has two helpers that run git, one
+    in the repository and one in a throwaway fixture, and a shared name made the later definition
+    shadow the earlier - so every earlier call changed meaning without a line of it being edited.
+    The duplicate-definitions gate refused to certify the tree over it on 31 Dec 2026.
+    """
     return subprocess.run(  # noqa: S603 - fixed binary, arguments from the test
         ["git", "-c", "user.email=t@local", "-c", "user.name=t", *args],
         cwd=repo,
@@ -481,8 +487,15 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def _fixture_repo(tmp: Path) -> tuple[Path, str]:
-    """A throwaway repository shaped like the one the reader expects, and the sha to measure."""
+def _ancestor_repo(tmp: Path) -> tuple[Path, str]:
+    """A throwaway repository shaped like the one the reader expects, and the sha to measure.
+
+    Named apart from `_fixture_repo` for the same reason `_fixture_git` is named apart from `_git`:
+    the two were merged under one name, this one takes a path and returns a pair while the other
+    takes a record age and returns a path, and Python binds the later definition - so the earlier
+    tests called this one with a keyword it does not accept. The duplicate-definitions gate caught
+    the `_git` half of the collision; running the file caught this half.
+    """
     script_dir = tmp / "apps" / "api" / "scripts"
     script_dir.parent.mkdir(parents=True)
     # THE WHOLE SCRIPTS DIRECTORY, not only the reader: it imports its siblings by path
@@ -500,10 +513,10 @@ def _fixture_repo(tmp: Path) -> tuple[Path, str]:
     (tmp / "gate-verdicts").mkdir()
     (tmp / "gate-verdicts" / ".keep").write_text("")
     (tmp / "code.py").write_text("x = 1\n")
-    _git(tmp, "init", "-q", "-b", "main")
-    _git(tmp, "add", "-A")
-    _git(tmp, "commit", "-qm", "base")
-    return tmp, _git(tmp, "rev-parse", "HEAD")
+    _fixture_git(tmp, "init", "-q", "-b", "main")
+    _fixture_git(tmp, "add", "-A")
+    _fixture_git(tmp, "commit", "-qm", "base")
+    return tmp, _fixture_git(tmp, "rev-parse", "HEAD")
 
 
 def _run_reader(repo: Path, record_ref: str | None) -> subprocess.CompletedProcess[str]:
@@ -531,15 +544,15 @@ def test_the_record_ref_override_reads_a_fixture_ref_and_never_the_real_one(tmp_
     reader that ignored the override and happened to find nothing would look identical to one that
     honoured it.
     """
-    repo, sha = _fixture_repo(tmp_path)
+    repo, sha = _ancestor_repo(tmp_path)
     name = f"{TEST_REF_PREFIX}record-probe-{uuid.uuid4().hex[:12]}"
     _assert_ref_free(repo, name)
 
-    _git(repo, "checkout", "-q", "-b", name)
+    _fixture_git(repo, "checkout", "-q", "-b", name)
     (repo / "gate-verdicts" / f"{sha}.txt").write_text(f"{sha}\nverdict: red\nred: 2\n")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-qm", "a red verdict on the fixture ref")
-    _git(repo, "checkout", "-q", "main")
+    _fixture_git(repo, "add", "-A")
+    _fixture_git(repo, "commit", "-qm", "a red verdict on the fixture ref")
+    _fixture_git(repo, "checkout", "-q", "main")
 
     with_override = _run_reader(repo, name)
     assert with_override.returncode == 1, (
@@ -557,7 +570,7 @@ def test_the_record_ref_override_reads_a_fixture_ref_and_never_the_real_one(tmp_
 
     # THE REAL REF IS NEVER TOUCHED, and no ref outside the fixture namespace exists: the test wrote
     # to a ref it made and to nothing else.
-    refs = _git(repo, "for-each-ref", "--format=%(refname)").split()
+    refs = _fixture_git(repo, "for-each-ref", "--format=%(refname)").split()
     assert f"refs/heads/{name}" in refs, refs
     assert "refs/heads/api-gate-record" not in refs, refs
     strays = [r for r in refs if r not in ("refs/heads/main", f"refs/heads/{name}")]
@@ -571,14 +584,14 @@ def test_the_fixture_ref_guard_refuses_a_branch_that_is_not_a_fixture(tmp_path: 
     exists. Both refusals are asserted here, because a guard nobody has seen refuse is a guard that
     may be decoration.
     """
-    repo, _sha = _fixture_repo(tmp_path)
+    repo, _sha = _ancestor_repo(tmp_path)
     with pytest.raises(AssertionError):
         _assert_ref_free(repo, "api-gate-record")
     with pytest.raises(AssertionError):
         _assert_ref_free(repo, "refs/heads/pharmaos-test/full-ref")
 
     taken = f"{TEST_REF_PREFIX}record-probe-taken"
-    _git(repo, "branch", taken)
+    _fixture_git(repo, "branch", taken)
     with pytest.raises(AssertionError):
         _assert_ref_free(repo, taken)
 

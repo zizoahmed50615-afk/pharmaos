@@ -206,3 +206,21 @@ jobs:
         # "file or directory not found: tests" on run 49106980783.
         working-directory: tools/license-cli
         run: python -m pytest tests -q
+      # ROW 6.11'S CHECK RAN NOWHERE. installer/check-migration-count.mjs judges the one number a person
+      # reads out loud on install day - the count in installer/README.md against the .sql files in
+      # supabase/migrations - and until now nothing invoked it: no package script, no workflow, no wrapper.
+      # A row closed on a check that runs only when somebody remembers to type it is a row closed on a
+      # memory. It is wired HERE, in a required context that runs on every push and every pull request,
+      # and not into check:all, because the register's list is a partition of its rows into quarters:
+      # adding one row shifts every quarter boundary, which is a register-wide conversion and not one
+      # check's business.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: The install-day migration count in the guide matches the tree
+        # What it prints on a green tree: "PASS  installer/README.md: no hand-written count anywhere in
+        # the guide, and the migrate step names the command." and "COUNT <n> migrations in
+        # supabase/migrations on this tree." The check refuses a hand-written count, a guide with no
+        # migrate step, a step that names no command, and a count hidden in another section; --plant
+        # proves all four refusals on the tree it is standing in.
+        run: node installer/check-migration-count.mjs

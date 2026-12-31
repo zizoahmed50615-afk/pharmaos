@@ -364,7 +364,14 @@ jobs:
           name: register-${{ matrix.quarter }}
           path: ${{ runner.temp }}/register-${{ matrix.quarter }}.json
           if-no-files-found: error
-          retention-days: 3
+          # THE RECORD HAS TO OUTLIVE THE DAY IT WAS TAKEN, OR THE CLAIM IT SUPPORTS EXPIRES WITH IT.
+          # This was 3 days. Part 0's done-condition is "the register's four quarters green, no not-measured
+          # rows", and that sentence is checked by reading these four files: at 3 days, the evidence for a
+          # green quarter is gone before the week is out and the only surviving record is a count in a log.
+          # 90 is the maximum this repository's artifact retention allows on a public repo, so it is what
+          # "durable" can mean here without moving the record into git, which is the permanent fix and is
+          # tracked separately rather than smuggled into this branch.
+          retention-days: 90
 
   register-rendered:
     # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
@@ -721,6 +728,20 @@ jobs:
             --merge-out "$record"
           echo "record: $record ($(wc -c < "$record") bytes)"
           echo "REGISTER_RECORD=$record" >> "$GITHUB_ENV"
+      # ONE FILE, NOT FOUR, AND IT OUTLIVES THE RUN THAT WROTE IT. The four quarter files are the evidence,
+      # and a reader who wants to check "no not-measured rows" should not have to download four artifacts and
+      # union them by hand - the union proof above already did that, and its output is the thing the
+      # done-condition is actually about. warn rather than error on a missing file: when the union proof
+      # refused there is no merged record, and that red is already reported by the step above; a second red
+      # here would be the same defect wearing a different step name.
+      - name: Keep the merged record where a reader can fetch it after the run
+        if: always() && steps.relevance.outputs.current == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: register-merged-${{ github.sha }}
+          path: /tmp/pharmaos-register/*.json
+          if-no-files-found: warn
+          retention-days: 90
       - name: check:populations — every declared sentence, read from the merged record
         working-directory: apps/web
         run: |

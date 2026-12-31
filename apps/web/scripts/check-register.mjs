@@ -287,6 +287,33 @@ function judgeVerdictRecords(records) {
   return { rows, reds, abstained };
 }
 
+// THE REFUSALS LIVE IN ONE PLACE, AND THEY ARE NOT BESIDE THE PASS. Two reasons, and the second is not
+// style: the register's own audit (tools/design-rules/check-gate-manifest.mjs, "a gate prints a verdict it
+// did not reach and then exits 0") reads fourteen lines back from every `process.exit(0)` and fails when it
+// finds a NOT MEASURED or NO VERDICT sentence there. Inline, the abstention refusal sat fifteen lines above
+// the final exit 0 and the audit was right to stop on it: the scanner cannot see that the sentence is
+// inside a branch that has already left. Moving the refusals into a function makes the code say what the
+// audit has to assume - the sentence and the exit that goes with it are one thing, in one place - and it is
+// the same finding the register exists to make one level up: a sentence and an exit code that disagree are
+// a defect whether a machine or a person reads them.
+function refuseVerdictUnlessEveryRowPassed(judged) {
+  // AN ABSTENTION BUDGET IS PART OF THE REFUSAL, not a note beside it: a run that abstained on more rows
+  // than the budget measured less than the register claims to measure, and "not measured" is the honest
+  // word for it - not a red (nothing failed) and not a pass (nothing passed).
+  if (judged.abstained.length > ABSTENTION_BUDGET) {
+    console.error(
+      `\nNOT MEASURED: ${judged.abstained.length} abstentions exceeds the declared budget of ${ABSTENTION_BUDGET}. A register where most rows abstain has measured almost nothing, and calling that a pass is how a green stops meaning anything.`,
+    );
+    process.exit(78);
+  }
+  if (judged.reds.length > 0) {
+    console.error(
+      `\nREFUSING the aggregate: ${judged.reds.length} row(s) in the merged record are not a pass. The union proof beside this one says the four lists are a partition; it does not say the register passed, and a green here would be a green over ${judged.reds.length} red row(s).`,
+    );
+    process.exit(1);
+  }
+}
+
 // THE PLANT, AND IT HAS TO BE BIDIRECTIONAL. A one-direction plant - "the red fixture must fail" -
 // passes a script that always exits 1, and an instrument that always says the same thing measures
 // nothing. So: the red fixture must exit 1 naming exactly its four non-PASS rows, the all-pass fixture
@@ -466,21 +493,8 @@ if (verdictIdx !== -1) {
     writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${summaryLine}\n`, { flag: 'a' });
   }
   // <verdict-refusal>
-  // AN ABSTENTION BUDGET IS PART OF THE REFUSAL, not a note beside it: a run that abstained on more rows
-  // than the budget measured less than the register claims to measure, and "not measured" is the honest
-  // word for it - not a red (nothing failed) and not a pass (nothing passed).
-  if (judged.abstained.length > ABSTENTION_BUDGET) {
-    console.error(
-      `\nNOT MEASURED: ${judged.abstained.length} abstentions exceeds the declared budget of ${ABSTENTION_BUDGET}. A register where most rows abstain has measured almost nothing, and calling that a pass is how a green stops meaning anything.`,
-    );
-    process.exit(78);
-  }
-  if (judged.reds.length > 0) {
-    console.error(
-      `\nREFUSING the aggregate: ${judged.reds.length} row(s) in the merged record are not a pass. The union proof beside this one says the four lists are a partition; it does not say the register passed, and a green here would be a green over ${judged.reds.length} red row(s).`,
-    );
-    process.exit(1);
-  }
+  // THE REFUSALS ARE ONE CALL, DEFINED ABOVE, FOR THE REASON WRITTEN THERE.
+  refuseVerdictUnlessEveryRowPassed(judged);
   // </verdict-refusal>
   console.log('every row in the union is a pass, or a declared not applicable');
   process.exit(0);

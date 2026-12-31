@@ -1,0 +1,7 @@
+sha: 1dcde37d337124f0849d02141f9c58c838bb3e03
+run_id: 52948045159
+written_at: 2026-12-31T10:28:09+00:00
+expires_at: 2026-12-31T11:58:09+00:00
+ceiling_minutes: 90
+tip_at_claim: 1dcde37d337124f0849d02141f9c58c838bb3e03
+tip_checked_at: 2026-12-31T10:28:09Z

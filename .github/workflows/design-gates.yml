@@ -260,6 +260,29 @@ jobs:
           # it (check:contrast-stability) has no branch fallback left to hide behind. Without this fetch
           # that row would answer NOT RUN about every tree the sweep had measured.
           git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it"
+          # AND THE REGISTER'S OWN, which the row below reads: register/<sha>.json carries the row table AND
+          # the publication block (was_tip_at_publication, tip_at_publication) the aggregate stamps at
+          # publication time. Without this fetch the row answers NOT RUN about a ref that exists.
+          git fetch --no-tags origin +refs/heads/register-record:refs/heads/register-record || echo "no register-record ref yet: the first aggregate after this change creates it"
+      # IS THE BRANCH TIP CERTIFIED BY THE REGISTER? THE OTHER HALF OF THE 31 DEC 2026 RULING.
+      #
+      # aggregate-relevance stopped deciding whether a measurement may be published; it answers the tip
+      # question and the publish step stamps the answer onto the record. This row is the reader that decides
+      # CERTIFICATION from that field - so the two decisions are separate instruments instead of one gate
+      # silently swallowing the other. It fails on a record that says it was published after the tip moved,
+      # on a record whose measured_sha is not the tip, and on a record with no rows; it abstains (78) when
+      # there is no record for the tip yet or the tip could not be read at publication time.
+      #
+      # DECLARED OUTSIDE THE RUNNER (tools/design-rules/check-gate-manifest.mjs, declaredManual): it needs the
+      # fetched ref and a token, and a row in check:all would answer "the ref is not in this clone" on every
+      # push.
+      - name: Is the branch tip certified by the register?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # THE TIP IS ASKED OF GITHUB BY THE ROW ITSELF; this names the run's own sha as the fallback so a
+          # run that cannot ask is not silently judged against a merge commit.
+          JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node tools/design-rules/check-register-fresh.mjs
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.3

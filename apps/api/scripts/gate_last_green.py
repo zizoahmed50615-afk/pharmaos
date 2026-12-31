@@ -448,7 +448,10 @@ def _ref_present(repo: Path) -> bool:
 
 
 def verdict(
-    repo: Path, *, claim_of: "Callable[[Path, str], dict[str, str] | None]" = _claim_for
+    repo: Path,
+    *,
+    claim_of: "Callable[[Path, str], dict[str, str] | None]" = _claim_for,
+    head: str | None = None,
 ) -> tuple[str, str]:
     """THE REGISTER'S QUESTION, ASKED OF THE REF. ('green' | 'carried' | 'red', sentence).
 
@@ -457,8 +460,14 @@ def verdict(
       b. if not, is HEAD's PARENT certified on the ref, and is HEAD's whole diff record paths?
     Nothing here reads the branch copy of the record. That file has not been written since the writer moved
     to the ref, so reading it is reading a two-day-old answer to a question about today's tree.
+
+    WHICH COMMIT "HEAD" IS, IS THE CALLER'S TO SAY (head=, or --sha on the command line). Until 31 Dec 2026
+    it was always git HEAD, and on a pull_request checkout HEAD is refs/pull/N/merge - a commit no sweep ever
+    certifies - so a reader asking about the branch head got an answer about the merge commit. The default is
+    still HEAD, because that is the right subject on a push and every existing caller keeps its meaning.
     """
-    head = _git(repo, "rev-parse", "HEAD")
+    if head is None:
+        head = _git(repo, "rev-parse", "HEAD")
     if not head:
         return "red", "cannot establish which commit this is: no git, or no checkout."
     if not _ref_present(repo):
@@ -968,7 +977,18 @@ if __name__ == "__main__":
         # documented interface with no caller is an interface nobody has tried. Measured 30 Dec 2026.
         state = None
     else:
-        state, sentence = verdict(root)
+        # THE SUBJECT CAN BE NAMED, so a caller whose question is about a commit that is not its checkout
+        # (check-api-gate-fresh.mjs under JUDGED_SHA, on a pull_request run) asks about that commit instead of
+        # about the merge ref. --sha defaults to HEAD, which is what every caller had before 31 Dec 2026.
+        subject = None
+        if "--sha" in sys.argv:
+            i = sys.argv.index("--sha")
+            if i + 1 < len(sys.argv):
+                subject = sys.argv[i + 1].strip()
+            if not subject or not SHA.match(subject):
+                print(f"NOT MEASURED  --sha takes a 40-character lowercase commit, not {subject!r}")
+                sys.exit(78)
+        state, sentence = verdict(root, head=subject)
         ok = state in ("green", "carried")
         # "not triggered" reads as NOT TRIGGERED, and it is not green: the name says which of the four answers
         # this is, the exit code says what it is worth.

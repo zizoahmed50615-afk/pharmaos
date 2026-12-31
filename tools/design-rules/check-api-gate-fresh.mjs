@@ -40,8 +40,13 @@ if (selfTest.status !== 0) {
   process.exit(1);
 }
 
+// THE SUBJECT IS PASSED DOWN, NOT RE-DERIVED. The reader below has always judged git HEAD; on a
+// pull_request checkout HEAD is the merge commit, and the API arm now asks about JUDGED_SHA - so without this
+// argument the two arms would name two different commits in the same row (measured 31 Dec 2026: "no
+// certificate for fe8d863..." beside a subject of aa11aa11...). gate_last_green.py takes --sha and defaults to
+// HEAD, so a caller that names nothing keeps exactly the behaviour it had.
 const readOnce = () =>
-  spawnSync(process.env.PYTHON || 'python3', [join(REPO, 'apps', 'api', 'scripts', 'gate_last_green.py')], {
+  spawnSync(process.env.PYTHON || 'python3', [join(REPO, 'apps', 'api', 'scripts', 'gate_last_green.py'), '--sha', JUDGED.sha], {
     cwd: REPO,
     encoding: 'utf8',
     // THREE MINUTES, NOT ONE, AND THE REASON IS MEASURED. The reader walks up to 400 ancestors to find a
@@ -93,7 +98,6 @@ const readOnce = () =>
 // catch a run that is about to finish, short enough never to be the reason a quarter times out. When the
 // bound expires the row says so in those words and exits NOT MEASURED, which is the truth: the tree has not
 // been certified yet, and the certificate is a minute or an hour away.
-const API_GATE_MINUTES = [43, 53, 98];
 const WAIT_MINUTES = Number(process.env.API_GATE_WAIT_MINUTES || 2);
 const TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '';
 const SLUG =
@@ -107,11 +111,26 @@ const SLUG =
       return '';
     }
   })();
-const HEAD_SHA = (() => {
+// THE COMMIT THE QUESTION IS ABOUT, AND ON A PULL REQUEST IT IS NOT HEAD.
+//
+// ci.yml's js job runs this row too, and on a pull_request event HEAD is refs/pull/N/merge - a commit no
+// sweep ever certifies. Measured 31 Dec 2026: the row abstains there only because that job has no token
+// (exit 78, "the runs API could not be asked (no token)"). The day someone gives it a token, HEAD would ask
+// the runs API about a merge commit, find no run, and FAIL "no API gate run exists for <merge sha> at all:
+// this push was never measured" - a false red by construction, on a tree that was being measured under its
+// own head sha. So the subject is JUDGED_SHA when the caller sets it (the same expression gate-image.yml and
+// ci.yml's api-gate-verdict job already use), and HEAD only when nothing names a commit. Every sentence
+// that names the subject says which of the two it used.
+const JUDGED = (() => {
+  const fromEnv = (process.env.JUDGED_SHA || '').trim();
+  if (/^[0-9a-f]{40}$/.test(fromEnv)) return { sha: fromEnv, from: 'JUDGED_SHA' };
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
+    return {
+      sha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(),
+      from: 'HEAD (no JUDGED_SHA was set)',
+    };
   } catch {
-    return '';
+    return { sha: '', from: 'nothing: no JUDGED_SHA and no git' };
   }
 })();
 
@@ -139,6 +158,25 @@ const gateRunFor = async (sha) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// HOW LONG THE GATE ACTUALLY TAKES, ASKED RATHER THAN TYPED. This sentence used to read "the gate's own recent
+// runs took 43, 53, 98 minutes" from a constant array - a number in an evidence line that nobody measured, and
+// one that goes stale within days (instrument-audit question 3 and 7). It is read from the runs the API
+// already answers for, and when that call fails the sentence says so instead of inventing a figure.
+const recentDurationsNote = async () => {
+  try {
+    const data = await api(`/repos/${SLUG}/actions/workflows/gate-image.yml/runs?status=completed&per_page=5`);
+    const minutes = (data.workflow_runs || [])
+      .filter((r) => r.run_started_at && r.updated_at)
+      .map((r) => Math.round((new Date(r.updated_at) - new Date(r.run_started_at)) / 60000))
+      .filter((m) => m > 0)
+      .slice(0, 3);
+    if (!minutes.length) return 'The runs API returned no completed runs of that workflow to measure, so no duration is quoted here.';
+    return `The last ${minutes.length} completed runs of that workflow took ${minutes.join(', ')} minutes, which no register quarter can wait for;`;
+  } catch (error) {
+    return `The recent run durations could not be read (${error.message}), so none is quoted here;`;
+  }
+};
 
 // THE PRECEDENCE, AND IT IS A JUDGEMENT RATHER THAN A FACT, SO IT IS WRITTEN DOWN.
 //
@@ -210,7 +248,7 @@ if (!recordSilent) {
 // cannot be answered from the ref.
 let gateState;
 try {
-  gateState = await gateRunFor(HEAD_SHA);
+  gateState = await gateRunFor(JUDGED.sha);
 } catch (error) {
   gateState = { asked: false, why: error.message };
 }
@@ -218,15 +256,16 @@ try {
 if (!gateState.asked) {
   console.log(
     `NOT MEASURED  the runs API could not be asked (${gateState.why}), so this row cannot tell "a gate run is in ` +
-      `flight" from "no gate run was ever started". The record says: ${said.slice(0, 300)}${dirtyNote}`,
+      `flight" from "no gate run was ever started", for the subject ${JUDGED.sha.slice(0, 12)} (from ${JUDGED.from}). ` +
+      `The record says: ${said.slice(0, 300)}${dirtyNote}`,
   );
   process.exit(78);
 }
 
 if (!gateState.run) {
   console.log(
-    `FAIL  no API gate run exists for ${HEAD_SHA.slice(0, 12)} at all: this push was never measured, which is the ` +
-      `finding. The record says: ${said.slice(0, 300)}${dirtyNote}`,
+    `FAIL  no API gate run exists for ${JUDGED.sha.slice(0, 12)} at all (the subject came from ${JUDGED.from}): ` +
+      `this push was never measured, which is the finding. The record says: ${said.slice(0, 300)}${dirtyNote}`,
   );
   process.exit(1);
 }
@@ -249,9 +288,8 @@ if (current.status !== 'completed') {
   console.log(
     `NOT MEASURED  waited ${WAIT_MINUTES} minute(s) and the API gate had not concluded: run ${current.id} started ` +
       `${current.run_started_at || current.created_at} and is still ${current.status} (${waited} minutes so far). ` +
-      `This row is not a red - the certificate is being produced. The gate's own recent runs took ` +
-      `${API_GATE_MINUTES.join(', ')} minutes, which no register quarter can wait for, so re-run this register ` +
-      `once run ${current.id} has written its certificate.${dirtyNote}`,
+      `This row is not a red - the certificate is being produced. ${await recentDurationsNote()} re-run this ` +
+      `register once run ${current.id} has written its certificate.${dirtyNote}`,
   );
   process.exit(78);
 }

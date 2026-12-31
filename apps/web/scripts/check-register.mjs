@@ -21,7 +21,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 // THE SLICE NAMES, declared here because --list reads them before the run path does.
 const QUARTERS = ['a', 'b', 'c', 'd'];
 const HERE = dirname(fileURLToPath(import.meta.url));
-const WEB = resolve(HERE, '..');
+const WEB = process.env.PHARMAOS_WEB_ROOT ? resolve(process.env.PHARMAOS_WEB_ROOT) : resolve(HERE, '..');
 const pkg = JSON.parse(readFileSync(join(WEB, 'package.json'), 'utf8'));
 const chain = pkg.scripts?.['check:all'];
 if (!chain) {
@@ -184,6 +184,236 @@ if (process.argv.includes('--list')) {
 // a row that appears twice, refuses a declared row that appears in neither, and refuses a row that is not
 // in the declared list at all. `--merge-out` writes the one record check:populations reads, in declared
 // order, so the population rows of both halves are read the way a single run's would be.
+// ===========================================================================
+// --verdict: THE SECOND QUESTION, AND THE ONE THE AGGREGATE'S NAME ASKS.
+//
+// The union proof answers "do the four quarter lists partition the declared list" - a question about
+// NAMES. On run 52873697336 the union was clean and two of the four quarters had failed, so the job
+// named "do the four quarters union to the declared list" concluded success over a red register.
+// Membership is not a verdict, and this mode reads the verdicts.
+//
+//   node scripts/check-register.mjs --verdict <a.json> <b.json> <c.json> <d.json>
+//   node scripts/check-register.mjs --verdict --self-test
+//
+// Exit: 0 every row is a pass, 1 at least one row is not, 78 nothing could be read. A 78 is not a
+// pass and not a red: it is "this did not measure", the register's own word.
+//
+// ABSTENTION. Exit 69 is this tree's "not applicable", and some gates are right to use it:
+// check:pack-verifier prints "NOT APPLICABLE  no pack found: ..." on every run with no pack. A
+// verdict that called that red would be red on every run and read by nobody - the failure mode this
+// file exists to remove. So a 69 row is a declared abstention only when its own first line says NOT
+// APPLICABLE; a 69 that says nothing is a gate that abstained without declaring it, and a silent
+// abstention is a non-verdict like any other.
+function rowVerdict(row) {
+  if (row === undefined || row.code === null || row.code === undefined) {
+    return { label: 'NOT RUN', red: true };
+  }
+  switch (row.code) {
+    case 0:
+      return { label: 'PASS', red: false };
+    case 1:
+      return { label: 'FAIL', red: true };
+    case 124:
+      return { label: 'HUNG', red: true };
+    case 78:
+      return { label: 'NOT MEASURED', red: true };
+    case 69:
+      return String(row.first_line ?? '')
+        .trim()
+        .startsWith('NOT APPLICABLE')
+        ? { label: 'ABSTAINED', red: false }
+        : { label: 'ABSTAINED, undeclared', red: true };
+    default:
+      return { label: `exit ${row.code}`, red: true };
+  }
+}
+
+function readVerdictRecords(paths, labels) {
+  const out = [];
+  for (let i = 0; i < paths.length; i += 1) {
+    const at = paths[i];
+    if (!existsSync(at)) {
+      return {
+        code: 78,
+        lines: [
+          `check register: NOT MEASURED - no record at ${at} for ${labels[i]}. A slice that wrote nothing has no verdict, and an absent record is not a pass`,
+        ],
+      };
+    }
+    let rec;
+    try {
+      rec = JSON.parse(readFileSync(at, 'utf8'));
+    } catch (error) {
+      return {
+        code: 78,
+        lines: [
+          `check register: NOT MEASURED - the record at ${at} (${labels[i]}) does not parse: ${error.message}`,
+        ],
+      };
+    }
+    out.push({ label: labels[i], rec });
+  }
+  return { code: 0, records: out };
+}
+
+function judgeVerdictRecords(records) {
+  const reds = [];
+  const abstained = [];
+  let rows = 0;
+  for (const { label, rec } of records) {
+    for (const row of rec.steps || []) {
+      rows += 1;
+      const verdict = rowVerdict(row);
+      if (verdict.label === 'PASS') continue;
+      const said = String(row.first_line ?? '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .slice(0, 110);
+      const line = `${verdict.label.padEnd(22)} ${label.padEnd(9)} ${String(row.step).padEnd(30)} ${said}`;
+      if (verdict.red) reds.push(line);
+      else abstained.push(line);
+    }
+  }
+  return { rows, reds, abstained };
+}
+
+// THE PLANT, AND IT HAS TO BE BIDIRECTIONAL. A one-direction plant - "the red fixture must fail" -
+// passes a script that always exits 1, and an instrument that always says the same thing measures
+// nothing. So: the red fixture must exit 1 naming exactly its four non-PASS rows, the all-pass fixture
+// must exit 0, and the same fixture run against a COPY OF THIS SCRIPT WITH THE REFUSAL REMOVED must
+// exit 0 - which is what proves the plant bites the guard rather than the fixture.
+function proveVerdictArm() {
+  const dir = join(WEB, 'scripts', '__fixtures__', 'register');
+  const red = QUARTERS.map((q) => join(dir, 'red', `register-${q}.json`));
+  const pass = QUARTERS.map((q) => join(dir, 'pass', `register-${q}.json`));
+  const run = (args, env, scriptPath = process.argv[1]) => {
+    const r = spawnSync(process.execPath, [scriptPath, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, ...(env || {}) },
+    });
+    return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  };
+  let bad = 0;
+  const check = (name, ok, detail) => {
+    if (ok) return;
+    bad += 1;
+    console.error(`  verdict self-test FAIL: ${name}${detail ? ` - ${detail}` : ''}`);
+  };
+
+  // P5, the plant's own failure mode: no fixture is not a pass.
+  const missing = run(['--verdict', join(dir, 'red', 'register-no-such-quarter.json')]);
+  check('a missing record exits 78, not 0', missing.code === 78, `exit ${missing.code}`);
+
+  // P1, and it is the check that keeps the fixture honest: the four fixture records must UNION to the
+  // declared list, by the same proof the aggregate runs. A fixture the register could never have produced
+  // would make the plant a test of a record rather than of the rule - and it would drift silently the first
+  // time a gate is added to check:all, which is exactly how a plant stops meaning anything.
+  const merged = join(tmpdir(), `register-fixture-merge-${process.pid}.json`);
+  const union = run(['--prove-union', ...pass, '--merge-out', merged]);
+  check('the fixture unions to the declared list', union.code === 0, `exit ${union.code}`);
+  try {
+    unlinkSync(merged);
+  } catch {
+    // A leftover merge in the temp directory changes no verdict.
+  }
+
+  // P2, red direction: exactly four named rows, and the declared abstention is not one of them.
+  const redRun = run(['--verdict', ...red]);
+  check('the red fixture exits 1', redRun.code === 1, `exit ${redRun.code}`);
+  check(
+    'it names exactly four non-PASS rows and one declared abstention',
+    /91 row\(s\) from 4 record\(s\) - 4 not PASS, 1 declared not applicable/.test(redRun.out),
+    redRun.out.trim().split('\n').slice(-2).join(' | '),
+  );
+  for (const label of ['FAIL', 'NOT RUN', 'HUNG', 'ABSTAINED, undeclared']) {
+    check(`it names the ${label} row`, redRun.out.includes(label));
+  }
+  check(
+    'it does not call a declared NOT APPLICABLE row red',
+    redRun.out.split('\n').filter((l) => l.startsWith('ABSTAINED, undeclared')).length === 1,
+  );
+
+  // P2, green direction.
+  const passRun = run(['--verdict', ...pass]);
+  check('the all-pass fixture exits 0', passRun.code === 0, `exit ${passRun.code}`);
+  check(
+    'it names zero red rows and zero abstentions',
+    /91 row\(s\) from 4 record\(s\) - 0 not PASS, 0 declared not applicable/.test(passRun.out),
+    passRun.out.trim().split('\n').slice(-2).join(' | '),
+  );
+
+  // P3, the mutation: remove the refusal, keep the input, and the fixture must now pass.
+  const source = readFileSync(process.argv[1], 'utf8');
+  const mutated = source.replace(/[ \t]*\/\/ <verdict-refusal>[\s\S]*?\/\/ <\/verdict-refusal>\n/, '');
+  check('the refusal block is where the mutation expects it', mutated !== source);
+  const mutant = join(tmpdir(), `check-register-mutant-${process.pid}.mjs`);
+  writeFileSync(mutant, mutated);
+  try {
+    const mutantRun = run(['--verdict', ...red], { PHARMAOS_WEB_ROOT: WEB }, mutant);
+    check(
+      'with the refusal removed the same fixture exits 0: the plant bites the guard, not the input',
+      mutantRun.code === 0,
+      `exit ${mutantRun.code}`,
+    );
+  } finally {
+    try {
+      unlinkSync(mutant);
+    } catch {
+      // A leftover copy in the temp directory changes no verdict.
+    }
+  }
+
+  if (bad === 0) console.log('verdict self-test: 10/10 checks passed');
+  return bad === 0 ? 0 : 1;
+}
+
+const verdictIdx = process.argv.indexOf('--verdict');
+if (verdictIdx !== -1) {
+  if (process.argv.includes('--self-test')) {
+    process.exit(proveVerdictArm());
+  }
+  const records = [];
+  for (let i = verdictIdx + 1; i < process.argv.length; i += 1) {
+    const value = process.argv[i];
+    if (!value || value.startsWith('--')) break;
+    records.push(value);
+  }
+  if (records.length === 0) {
+    console.error('check register: --verdict needs at least one record');
+    process.exit(2);
+  }
+  const labels =
+    records.length === 4 ? QUARTERS.map((q) => `quarter ${q}`) : records.map((_, i) => `record ${i + 1}`);
+  const read = readVerdictRecords(records, labels);
+  if (read.code !== 0) {
+    console.log(read.lines[0]);
+    process.exit(78);
+  }
+  const judged = judgeVerdictRecords(read.records);
+  for (const line of judged.reds) console.log(line);
+  for (const line of judged.abstained) console.log(line);
+  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.abstained.length} declared not applicable`;
+  console.log(verdictLine);
+  // THE ABSTENTION COUNT IS A NUMBER IN THE JOB SUMMARY, NOT ONLY IN THE LOG. A declared NOT APPLICABLE
+  // row is the one non-PASS state this verdict does not call red, so it is the one a reader could mistake
+  // for a pass; printing it beside the pass and fail counts on every run is what keeps the exception from
+  // becoming a hole, and a rising count is then noticed by a person rather than by an argument.
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const summaryLine = `- the register's verdict: ${verdictLine.replace(/^verdict: /, '')}`;
+    writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${summaryLine}\n`, { flag: 'a' });
+  }
+  // <verdict-refusal>
+  if (judged.reds.length > 0) {
+    console.error(
+      `\nREFUSING the aggregate: ${judged.reds.length} row(s) in the merged record are not a pass. The union proof beside this one says the four lists are a partition; it does not say the register passed, and a green here would be a green over ${judged.reds.length} red row(s).`,
+    );
+    process.exit(1);
+  }
+  // </verdict-refusal>
+  console.log('every row in the union is a pass, or a declared not applicable');
+  process.exit(0);
+}
+
 const proveIdx = process.argv.indexOf('--prove-union');
 if (proveIdx !== -1) {
   const argAt = (i, label) => {

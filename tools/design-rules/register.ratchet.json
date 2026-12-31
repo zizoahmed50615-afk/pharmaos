@@ -15,7 +15,6 @@
   "inventory.public_price_hint": 1,
   "opening.approve_confirm": 1,
   "opening.intro": 1,
-  "opening.reverse_hint": 1,
   "opening.self_approved": 1,
   "opening.state_approved_detail": 1,
   "opening.state_draft_approver": 1,

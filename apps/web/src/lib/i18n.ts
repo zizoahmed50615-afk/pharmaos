@@ -3268,7 +3268,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
       'بعد الاعتماد يدخل هذا المبلغ في حسابات الفرع، ولا يمكن إزالته إلا بقيد عكسي.',
     'opening.reverse': 'عكس الرصيد',
     'opening.reverse_reason': 'سبب العكس (مطلوب)',
-    'opening.reverse_hint': 'السبب بيتكتب في القيد العكسي وفي سجل التدقيق.',
+    'opening.reverse_hint': 'يُكتب السبب في القيد العكسي وفي سجل التدقيق.',
     'opening.reverse_submit': 'اعكس',
     'opening.approved_done': 'اتعتمد الرصيد ودخل الحساب',
     'opening.reversed_done': 'اتعكس الرصيد',
@@ -3276,6 +3276,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.loading': 'بنحمّل الأرصدة...',
     'opening.nav_link': 'الأرصدة الافتتاحية',
     'opening.draft_badge': 'رصيد افتتاحي في انتظار الاعتماد',
+    'opening.status_not_started': 'لم يُسجَّل بعد',
+    'opening.status_ready_to_record': 'جاهز لتسجيل رأس المال',
+    'opening.status_recorded': 'رأس المال مسجَّل',
     'opening.summary_title': 'ملخّص الأرصدة',
     'opening.summary_col_item': 'البند',
     'opening.summary_col_state': 'الحالة',
@@ -8446,6 +8449,9 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.loading': 'Loading balances...',
     'opening.nav_link': 'Opening balances',
     'opening.draft_badge': 'Opening balance awaiting approval',
+    'opening.status_not_started': 'Not recorded yet',
+    'opening.status_ready_to_record': 'Ready to record capital',
+    'opening.status_recorded': 'Capital recorded',
     'opening.summary_title': 'Balances at a glance',
     'opening.summary_col_item': 'Item',
     'opening.summary_col_state': 'State',
@@ -10489,6 +10495,15 @@ export function errorTextForCode(code: string): string | null {
  * fallback sentence, which says what to do next. A raw code or a literal
  * `errors.*` key is never returned.
  */
+// CODES WHOSE DICTIONARY SENTENCE NAMES NOTHING.
+//
+// «بيانات غير صالحة، راجع الحقول» is the same words whatever was wrong, so a server that said
+// «حقل الفرع مطلوب» reached the person as a shrug. The list lives beside the function that has to
+// choose between the sentence and the server's own words, so both the mutation path and
+// formatLoadErrorMessage read the same set; the next generic sentence belongs in it on the day it is
+// written.
+export const GENERIC_ERROR_CODES: ReadonlySet<string> = new Set(['E-VAL-001', 'E-SYS-001']);
+
 export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-001'): string {
   const err = (typeof e === 'object' && e !== null ? e : {}) as {
     code?: unknown;
@@ -10570,6 +10585,17 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
   if (code) {
     const localized = errorTextForCode(code);
     if (localized !== null) {
+      // A GENERIC SENTENCE LOSES TO THE SERVER'S OWN WORDS. «بيانات غير صالحة، راجع الحقول» is the
+      // same sentence whatever was wrong, so a 422 that said «المبلغ أكبر من قيمة الرفوف» reached a
+      // cashier as a shrug. formatLoadErrorMessage already prefers the server's sentence for these
+      // codes; the mutation path did not, and a validation refusal is exactly where the cause
+      // matters. The set is the same one, so the two paths cannot disagree about which sentences
+      // name nothing. Only the user's own language: a Latin sentence on an Arabic page is its own
+      // defect, and the dictionary line stays for that case.
+      if (GENERIC_ERROR_CODES.has(code)) {
+        const said = typeof err.message === 'string' ? err.message.trim() : '';
+        if (said && said !== 'Validation error' && /[\u0600-\u06FF]/.test(said)) return said;
+      }
       if (code === 'E-VAL-005') {
         const serverText = typeof err.message === 'string' ? err.message.trim() : '';
         const marker = ' Missing: ';
@@ -10605,16 +10631,6 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
  * the server's own words when it did. A pharmacist reads which list failed and
  * what went wrong with it, and no screen keeps a sentence of its own.
  */
-/**
- * CODES WHOSE DICTIONARY SENTENCE NAMES NOTHING.
- *
- * «بيانات غير صالحة، راجع الحقول» is the same words whatever was wrong, so a
- * server that said «حقل الفرع مطلوب» reached the person as a shrug. The list
- * is here, beside the sentences it describes, rather than as a special case in
- * a component: it is a property of the copy, and the next generic sentence
- * belongs in this set on the day it is written.
- */
-export const GENERIC_ERROR_CODES: ReadonlySet<string> = new Set(['E-VAL-001', 'E-SYS-001']);
 
 export function formatLoadErrorMessage(e: unknown, subject: string, failureVerb: string): string {
   const generic = t('errors.E-SYS-001');

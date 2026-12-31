@@ -168,12 +168,9 @@ export const DYNAMIC_KEY_SOURCES: DynamicKeySource[] = [
   },
   // Opening balances: the screen's copy for each state comes from
   // lib/opening-balance.ts, so the keys a state chooses between are named there and
-  // the namespace here is still checked against both dictionaries.
-  {
-    file: 'app/(app)/inventory/opening/page.tsx',
-    expr: 'copy.headlineKey',
-    namespace: 'opening',
-  },
+  // the namespace here is still checked against both dictionaries. The state's own LABEL is not one
+  // of them any more: the card prints the same short label the summary does, through a switch of
+  // literals (`stateBadgeLabel`), so the gate can read it from the call site.
   {
     file: 'app/(app)/inventory/opening/page.tsx',
     expr: 'copy.detailKey',

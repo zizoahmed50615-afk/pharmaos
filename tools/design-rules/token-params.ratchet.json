@@ -5,8 +5,8 @@
   "byArea": {},
   "pinned": [],
   "unreadable": {
-    "ceiling": 45,
-    "occurrences": 60,
+    "ceiling": 44,
+    "occurrences": 59,
     "byReason": {
       "key from an element access this gate cannot read": 2,
       "key from a call whose returns are not all readable (…): key is a property of a value this gate cannot read (…))": 3,
@@ -62,12 +62,6 @@
         "area": "cashier",
         "where": "apps/web/src/app/(app)/cashier/page.tsx:400",
         "reason": "params from `postClose.params`"
-      },
-      {
-        "id": "apps/web/src/app/(app)/inventory/opening/page.tsx|unreadable|t(copy.headlineKey)",
-        "area": "inventory",
-        "where": "apps/web/src/app/(app)/inventory/opening/page.tsx:233",
-        "reason": "key is a property of a value this gate cannot read (copy.headlineKey)"
       },
       {
         "id": "apps/web/src/app/(app)/inventory/opening/page.tsx|unreadable|t(copy.detailKey)",

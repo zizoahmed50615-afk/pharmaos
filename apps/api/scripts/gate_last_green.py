@@ -166,6 +166,23 @@ RED_LINE = re.compile(r"^\s*red:\s*(?!none\b)\S", re.IGNORECASE | re.MULTILINE)
 RED_VERDICT = re.compile(r"^\s*verdict:\s*red\b", re.IGNORECASE | re.MULTILINE)
 
 
+def states_red(text: str | None) -> bool:
+    """Does this .txt state a red verdict in its own words, or name red findings?
+
+    THE TRIGGER IS THE BODY'S SENTENCE, NOT THE ABSENCE OF A CERTIFICATE. The recorder writes <sha>.txt
+    for every completed run and every one of them carries "THIS IS NOT A CERTIFICATE" - sampled on
+    425dc1e3, fa447943 and ab73375e, while the .green.txt does not. So "a .txt that is not a green
+    certificate" was also true of a .txt whose own line says "verdict: green": measured by the verifier
+    on be6910fb, where the row printed "its own line says 'verdict: green': a red verdict on this sha" -
+    a safe conclusion in a sentence that contradicts itself, and a reader would quote it back.
+    A .txt that merely is not a certificate is not a red verdict; it falls through to the arms that
+    already answer for it (a claim, "no verdict found yet", or no certificate at all).
+    """
+    if not text or not text.strip():
+        return False
+    return bool(RED_VERDICT.search(text) or RED_LINE.search(text))
+
+
 def is_green_certificate(text: str | None) -> tuple[bool, str]:
     """Is this body a green certificate? The second element says why not, in words a reader can act on."""
     if text is None:
@@ -493,7 +510,7 @@ def verdict(
     verdict_name = f"{head}.txt"
     if verdict_name in _ref_names(repo):
         verdict_body = _ref_record(repo, verdict_name)
-        if verdict_body.strip() and not is_green_certificate(verdict_body)[0]:
+        if states_red(verdict_body):
             first = next(
                 (ln.strip() for ln in verdict_body.splitlines() if ln.strip().lower().startswith("verdict:")),
                 "no verdict line",
@@ -841,6 +858,36 @@ def self_test() -> int:
         arm_rv = state_rv == "red" and "verdict: red" in sentence_rv
         git(tmp, "update-ref", RECORD_REF, rec_before)
 
+        # AND THE OTHER DIRECTION OF THE SAME ARM, which is the one the verifier found on be6910fb: a .txt
+        # whose own line says "verdict: green", with no .green.txt beside it, is NOT a red verdict - it is
+        # a .txt that is not a certificate, and it belongs to the arms that already answer for that. The
+        # body below is be6910fb's, verbatim, including the "THIS IS NOT A CERTIFICATE" header that made
+        # "not a green certificate" true of it.
+        rec_before_gv = git(tmp, "rev-parse", RECORD_REF).strip()
+        # THE RECORD COMMIT IS BUILT DETACHED AND THE REF IS MOVED TO IT EXPLICITLY. Committing on the
+        # branch left the branch where it was when the previous arm had rewound it, so this arm's file
+        # never reached the ref and the arm passed for the wrong reason - a self-test that does not put
+        # its own fixture where the reader looks is measuring the fixture's absence.
+        git(tmp, "checkout", "-q", "--detach", RECORD_REF)
+        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(
+            f"{head_now}\nverdict: green\nred: none\nred tests: none named in the log\nskipped: 15\n"
+            "# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said\n"
+        )
+        git(tmp, "add", "-A")
+        git(tmp, "commit", "-qm", "a green verdict that is not a certificate, for the same commit")
+        git(tmp, "update-ref", RECORD_REF, "HEAD")
+        git(tmp, "checkout", "-q", "-")
+        assert f"{head_now}.txt" in git(tmp, "ls-tree", "--name-only", f"{RECORD_REF}:{RECORD_DIR}").split(), (
+            "the fixture's own .txt did not reach the ref: this arm would pass by measuring nothing"
+        )
+        state_gv, sentence_gv = verdict(repo, claim_of=lambda _r, _s: None)
+        arm_gv = (
+            state_gv == "not triggered"
+            and "NO VERDICT FOUND YET" in sentence_gv
+            and "a red verdict on this sha" not in sentence_gv
+        )
+        git(tmp, "update-ref", RECORD_REF, rec_before_gv)
+
         git(tmp, "reset", "-q", "--hard", certified)
         Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 6\n")
         git(tmp, "add", "-A")
@@ -871,6 +918,11 @@ def self_test() -> int:
         ("no claim at all: RED, and it says both files are absent", arm_n, True),
         ("a certificate beside a stale claim: GREEN, the certificate wins", arm_cert, True),
         ("a red verdict on the record for a commit no measured path matches: RED, naming its own line", arm_rv, True),
+        (
+            "a green .txt that is not a certificate, with no .green.txt: NOT TRIGGERED, not called a red verdict",
+            arm_gv,
+            True,
+        ),
         *body_arms,
         (
             "a commit no measured path matches: NOT TRIGGERED, saying no verdict was FOUND YET",

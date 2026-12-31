@@ -130,17 +130,37 @@ async def pre_migration_customers(db_session: AsyncSession) -> None:
     for column in _DROPPED:
         await db_session.execute(text(f"ALTER TABLE customers ADD COLUMN IF NOT EXISTS {column}"))
     await db_session.execute(text("ALTER TABLE customers ALTER COLUMN subject_id DROP NOT NULL"))
-    # START FROM A KNOWN EMPTY POPULATION. The two tests share one database and the refusal test's
-    # blank-name row would abort the backfill test's own DO block before it measured anything - the
-    # same leakage that made the first version of this file fail only when run together.
-    await db_session.execute(text("DELETE FROM customers"))
+    # CLEAN UP WHAT THIS FILE CAN HAVE LEFT, NOT THE TABLE. The two tests share one database and the
+    # refusal test's blank-name row would abort the backfill test's own DO block before it measured
+    # anything - the leakage that made the first version of this file fail only when run together.
+    # The answer was `DELETE FROM customers`, and the gate refused it: chunk 140 in the API gate's
+    # shared database carries invoices that reference customers, so the delete raised
+    # `update or delete on table "customers" violates foreign key constraint
+    # "invoices_customer_id_fkey"` and both tests errored at setup. A test that empties a shared
+    # table is a test that cannot run beside the rest of the suite.
+    #
+    # So: delete the rows THIS FILE seeded in this process, and any blank-name row an earlier
+    # attempt committed (the refusal test commits its seed, and that row is the one that would
+    # refuse the next run). Nothing else is touched, and every row this file creates is named here.
+    if _SEEDED:
+        await db_session.execute(
+            text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(_SEEDED)}
+        )
+        _SEEDED.clear()
+    await db_session.execute(text("DELETE FROM customers WHERE btrim(coalesce(name, '')) = ''"))
     await db_session.commit()
+
+
+#: Every customer this file has inserted in this process, so the next test can remove exactly those
+#: and nothing else. See pre_migration_customers for why a blanket delete is not available.
+_SEEDED: list[uuid.UUID] = []
 
 
 async def _seed(connection, rows: list[dict]) -> dict[str, uuid.UUID]:
     ids: dict[str, uuid.UUID] = {}
     for row in rows:
         customer_id = uuid.uuid4()
+        _SEEDED.append(customer_id)
         ids[row["label"]] = customer_id
         await connection.execute(
             text(

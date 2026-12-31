@@ -86,6 +86,22 @@ So the cost of a lane is: **15 minutes of CI, plus a 35-49 minute sweep only if 
 four measured paths.** Two lanes that do not touch them cost half an hour between them, not two sweeps;
 and no lane is free, which is the correction worth writing down before someone plans a night around it.
 
+**A green is about a commit, and a commit is not the base.** That is the sentence to carry, not "check
+your head". A head that was green yesterday is green about yesterday's base; the moment main moves, the
+strict requirement makes that green unusable, and GitHub says it in six words - `6 of 6 required status
+checks are expected` - while every one of the six still reads `success` on the head. The green was never
+wrong. It is just about a tree that is no longer the one being merged.
+
+Which fixes the shape of a wave, not only its arithmetic:
+
+- **Develop concurrently.** File-disjoint lanes can be written at the same time; nothing about a
+  certificate constrains writing.
+- **Land serially, cheapest-first.** Each merge moves main, so every other lane must re-update and
+  re-run before it can land. Order the wave by what each landing costs: the 15-minute lanes first, then
+  the lanes that also need a sweep, then the docs lane, because it describes what the others changed.
+- **Never plan "three lanes in parallel and they all land".** What parallelism buys is development time.
+  Landing is a queue of one, and each landing costs the others a re-run.
+
 ## The order
 
 1. **Superset first, alone**, on the checks its paths need: six contexts for a docs-only head, nine for

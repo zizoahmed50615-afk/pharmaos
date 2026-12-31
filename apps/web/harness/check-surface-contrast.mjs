@@ -45,6 +45,28 @@ const FRAMES = value('--frames', null);
 const { mkdirSync, writeFileSync } = await import('node:fs');
 const FLOOR = 3; // WCAG 1.4.11, non-text contrast.
 
+// EVERY BOUNDARY DECLARES ITS OWN FLOOR, AND A DECLARED FLOOR MAY ONLY RISE. One number for nine boundaries
+// was the defect this gate exists to catch, one level up: a grouping container and a control do not answer to
+// the same rule, and a gate with one floor either reds a hairline that nothing depends on or greens a control
+// nobody can see. So each surface declares `floors` per theme and a `why`, the record below remembers the
+// highest floor ever declared, and a commit that lowers one is refused here rather than in a review.
+const FLOORS_FILE = new URL('../../../tools/design-rules/surface-floors.json', import.meta.url);
+const WRITE_FLOORS = argv.includes('--write-floors');
+const { readFileSync } = await import('node:fs');
+let recorded = {};
+try {
+  recorded = JSON.parse(readFileSync(FLOORS_FILE, 'utf8'));
+} catch {
+  recorded = {};
+}
+const floorKey = (state, surface, theme) => `${state.name} | ${surface.what} | ${theme}`;
+const declaredFloor = (surface, theme) => {
+  const f = surface.floors?.[theme] ?? surface.floors?.light;
+  return typeof f === 'number' ? f : null;
+};
+const floorFailures = [];
+const floorRises = [];
+
 // THE STATES, AND WHY EACH ONE IS HERE. Every surface below is a surface that carries text and floats over
 // something else, which is the population the text sweep cannot reach. The suffixes are the ones the rest of
 // the harness uses, so a state means the same thing in every gate.
@@ -53,20 +75,41 @@ const STATES = [
     name: 'drawer',
     page: 'designStage',
     suffix: '&drawer=long',
-    surfaces: [{ hook: '[role="dialog"]', what: 'the drawer panel' }],
+    surfaces: [
+      {
+        hook: '[role="dialog"]',
+        what: 'the drawer panel',
+        floors: { light: 3, dark: 3 },
+        why: 'a panel that floats over the page: its edge is the only thing that says it is above it, and no fill step separates the two in dark',
+      },
+    ],
   },
   {
     name: 'popover',
     page: 'designStage',
     suffix: '&popover=edge&click=%5Bdata-popover-trigger%5D',
-    surfaces: [{ hook: '[data-popover], [role="dialog"]', what: 'the popover panel' }],
+    surfaces: [
+      {
+        hook: '[data-popover], [role="dialog"]',
+        what: 'the popover panel',
+        floors: { light: 3, dark: 3 },
+        why: 'floats over the page and carries controls; the edge is what stops it merging with what it covers',
+      },
+    ],
   },
   {
     name: 'status-band',
     page: 'home',
     suffix: '',
     // A band is a surface inside the page rather than over it: the same question, one layer down.
-    surfaces: [{ hook: 'a[data-home-tile]', what: 'a home tile' }],
+    surfaces: [
+      {
+        hook: 'a[data-home-tile]',
+        what: 'a home tile',
+        floors: { light: 3, dark: 3 },
+        why: 'a link target: the tile IS the control, and its edge is how a reader finds it on the page',
+      },
+    ],
   },
 ];
 
@@ -337,17 +380,39 @@ for (const theme of THEMES) {
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
         console.log(`  frame ${file}`);
       }
+      // WHICH TWO SURFACES, AT WHICH PIXEL. A count of boundaries is not evidence; the two colours and the
+      // coordinates are what a person can go and look at, and the floor with its reason is why this line is
+      // allowed to pass at the number it prints.
+      const floor = declaredFloor(surface, theme);
       const line =
-        `${theme} ${state.name} ${surface.what} at x=${x},y=${edge}: ` +
-        `outside rgb(${outside}) vs edge rgb(${border ?? inside}) = ${rEdge.toFixed(2)}:1` +
-        (border ? `, fill rgb(${inside}) = ${rFill.toFixed(2)}:1` : '');
+        `${theme} ${state.name} ${surface.what} at x=${x},y=${edge}: compared the page behind it ` +
+        `(rgb(${outside}) at x=${edgeX - dir * 2},y=${midY}) with its own edge ` +
+        `(rgb(${border ?? inside}) at x=${edgeX},y=${midY})` +
+        (border ? ` and its fill (rgb(${inside}) at x=${edgeX + dir * 3},y=${midY})` : '') +
+        ` = ${rEdge.toFixed(2)}:1, floor ${floor ?? 'NOT DECLARED'} declared (${surface.why ?? 'no reason given'})`;
       if (DUMP) console.log(`  ${line}`);
       if (PLANT) plantRows.push({ theme, state: state.name, rEdge, rFill, line });
-      if (rEdge < FLOOR) {
+      const key = floorKey(state, surface, theme);
+      const was = recorded[key]?.floor;
+      if (typeof was === 'number' && floor !== null && floor < was) {
+        floorFailures.push(
+          `${theme} ${state.name} ${surface.what}: declared floor ${floor} is BELOW the recorded ${was} - a declared floor may only rise`,
+        );
+      }
+      if (floor !== null && (typeof was !== 'number' || floor > was)) {
+        const known = floorRises.find((r) => r.key === key);
+        if (known) known.floor = Math.max(known.floor, floor);
+        else floorRises.push({ key, floor, why: surface.why ?? '' });
+      }
+      if (floor === null) {
+        floorFailures.push(
+          `${theme} ${state.name} ${surface.what}: NO FLOOR DECLARED - every boundary answers to its own rule and has to say which`,
+        );
+      } else if (rEdge < floor) {
         if (scrim.scrimmed) scrimmedUnder += 1;
         else under += 1;
         failures.push(line);
-        console.log(`  ${line}  UNDER ${FLOOR}:1`);
+        console.log(`  ${line}  UNDER ${floor}:1`);
       }
     }
   }
@@ -355,9 +420,21 @@ for (const theme of THEMES) {
 
 chrome.kill();
 
+for (const f of floorFailures) console.log(`  FLOOR ${f}`);
+if (WRITE_FLOORS && floorRises.length) {
+  for (const r of floorRises) recorded[r.key] = { floor: r.floor, why: r.why };
+  writeFileSync(FLOORS_FILE, `${JSON.stringify(recorded, null, 2)}\n`);
+  console.log(`  recorded ${floorRises.length} floor(s) in tools/design-rules/surface-floors.json`);
+} else if (floorRises.length) {
+  for (const r of floorRises) {
+    console.log(
+      `  FLOOR ${r.key}: declared ${r.floor}, not yet recorded - rerun with --write-floors in the same commit that declares it`,
+    );
+  }
+}
 console.log(
   `\nsurface contrast: ${boundaries} boundar${boundaries === 1 ? 'y' : 'ies'} over ${STATES.length} surface(s) at ${THEMES.length} theme(s), ` +
-    `${under} under ${FLOOR}:1, ${unmeasured} not measured`,
+    `${under} under its declared floor, ${unmeasured} not measured, ${floorFailures.length} floor failure(s)`,
 );
 if (scrimmedBoundaries) {
   console.log(
@@ -391,4 +468,4 @@ if (boundaries === 0) {
   console.error('no boundary was measured at all - a run that measures nothing is not a pass.');
   process.exit(2);
 }
-process.exit(under > 0 ? 1 : 0);
+process.exit(under > 0 || floorFailures.length > 0 ? 1 : 0);

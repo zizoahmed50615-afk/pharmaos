@@ -16,7 +16,18 @@ export const buttonVariants = cva(
     // Radius follows the border, and the outline takes no part in layout, so the 4px clearance to a neighbour
     // at 390 is unchanged.
     'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 ' +
-    'disabled:pointer-events-none disabled:opacity-60',
+    // THE DISABLED STATE IS A COLOUR, NOT AN OPACITY. The base carried disabled:opacity-60, so every
+    // variant that did not re-declare it painted its label at 60% - measured by check:contrast-rendered at
+    // 2.49:1 for «تعليق البيع» on --surface, and 2.54:1 for a nav label on white. An opacity is also the
+    // reason that gate could not see disabled controls at all: a composited node was counted as dimmed and
+    // skipped. One token instead, the same one the primary's label uses, so a disabled control keeps a
+    // label a reader can read and says what it would do.
+    // THE DISABLED STATE IS DECLARED ONCE, IN THE BASE, FOR EVERY VARIANT. It used to live on the primary
+    // variant alone, so a disabled danger control kept its danger fill and its white label at full strength
+    // - the reverse dialog's own submit, disabled until a reason is typed, looked enabled. A class plus a
+    // pseudo-class beats a variant's plain utility, so the base wins the cascade without a selector fight.
+    'disabled:pointer-events-none disabled:border disabled:border-border disabled:bg-surface ' +
+    'disabled:text-[var(--text-disabled)] disabled:shadow-none',
   {
     variants: {
       variant: {
@@ -25,7 +36,7 @@ export const buttonVariants = cva(
           // white card is 1.05:1 - the control disappeared and the only sign of it was
           // the absence of something. Disabled text is exempt from the contrast rule;
           // a disabled object is not exempt from being visible, so it keeps an edge.
-          'bg-primary-600 text-[var(--on-primary)] hover:bg-[var(--primary-fill-hover)] shadow-sm disabled:border disabled:border-border disabled:bg-surface disabled:text-ink-faint disabled:shadow-none disabled:opacity-100',
+          'bg-primary-600 text-[var(--on-primary)] hover:bg-[var(--primary-fill-hover)] shadow-sm',
         outline:
           'border border-border-control bg-panel text-ink hover:bg-primary-50 hover:text-primary-700 shadow-xs',
         danger: 'bg-danger text-on-danger hover:opacity-90 shadow-sm',

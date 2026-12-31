@@ -1,0 +1,26 @@
+{
+  "drawer | the drawer panel | light": {
+    "floor": 3,
+    "why": "a panel that floats over the page: its edge is the only thing that says it is above it, and no fill step separates the two in dark"
+  },
+  "popover | the popover panel | light": {
+    "floor": 3,
+    "why": "floats over the page and carries controls; the edge is what stops it merging with what it covers"
+  },
+  "status-band | a home tile | light": {
+    "floor": 3,
+    "why": "a link target: the tile IS the control, and its edge is how a reader finds it on the page"
+  },
+  "drawer | the drawer panel | dark": {
+    "floor": 3,
+    "why": "a panel that floats over the page: its edge is the only thing that says it is above it, and no fill step separates the two in dark"
+  },
+  "popover | the popover panel | dark": {
+    "floor": 3,
+    "why": "floats over the page and carries controls; the edge is what stops it merging with what it covers"
+  },
+  "status-band | a home tile | dark": {
+    "floor": 3,
+    "why": "a link target: the tile IS the control, and its edge is how a reader finds it on the page"
+  }
+}

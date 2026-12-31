@@ -7,8 +7,9 @@ import { cn } from './cn';
 // light - visible - and identical to the card surface in dark, so the «نفدت» pill on the batches tab
 // disappeared entirely while its neighbours kept their colour. A state expressed only as a fill
 // disappears the moment the fill matches its parent, and the fix is not a different fill: it is a boundary
-// that is 3:1 against BOTH the page and the card, in both themes, which is what --border-control is for
-// (#82909f light, 3.26:1; #5b6b85 dark, 3.28:1).
+// that is 3:1 against BOTH the page and the card, in both themes. That boundary is --border-status
+// (#66768a light, 4.44:1 on --surface; #6e809e dark), declared apart from --border-control because a
+// grouping and a target must not share a value - and a shared value is a coupling, not a coincidence.
 //
 // THE RING IS TWO PIXELS BECAUSE OF THE SCREEN, NOT THE TOKEN. The token measures 3.28:1, and a 1px ring
 // drawn from it measures 2.92:1 at 1x - never the token's value, because a 1px stroke on a box whose edge
@@ -19,7 +20,7 @@ import { cn } from './cn';
 // A stroke of two device pixels is the smallest one that always lands a full column, so the ring a
 // pharmacist on a 1x screen sees is the ring the token promised.
 const badgeVariants = cva(
-  'inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border-control)] px-2.5 py-0.5 text-xs font-medium',
+  'inline-flex items-center gap-1.5 rounded-full border-2 border-[var(--border-status)] px-2.5 py-0.5 text-xs font-medium',
   {
     variants: {
       tone: {

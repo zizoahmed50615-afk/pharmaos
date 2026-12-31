@@ -180,6 +180,11 @@ const probe = (hookSelector) => `(() => {
   let sig = 0x811c9dc5;
   let unverified = 0;
   let dimmed = 0;
+  let controls = 0;
+  let unpainted = 0;
+  // THE NUMBER IS PRINTED, NOT JUST THE PASS. A row that says "measured at the 3:1 floor" and nothing
+  // else is a claim; the ratio and the two colours are the evidence a stranger reruns.
+  const controlSamples = [];
   const dimmedSamples = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -205,6 +210,65 @@ const probe = (hookSelector) => `(() => {
     // multiplying to 0.9985 counted as dimmed and printed "opacity 1.00" - a dimmed sample that says it is not
     // dimmed. Rounded here, once, so the verdict and the evidence are the same number.
     chainOpacity = Math.round(chainOpacity * 100) / 100;
+    // A DISABLED CONTROL IS MEASURED AS A CONTROL, NOT SKIPPED AS DIMMED TEXT. The skip below is right for
+    // decoration under an opacity: there is no rendered colour to compute, only a computed one. It was also
+    // the reason a disabled primary could sit at 2.45:1 through every green sweep - the shared Button base
+    // carries disabled:opacity-60, so the node was counted as dimmed and refused, and a row that refuses is
+    // a row nobody acted on. The floor here is the one a control's own parts answer to (WCAG 1.4.11, 3:1),
+    // not the 4.5:1 of body text: disabled text is exempt from the text rule, and the control is not exempt
+    // from being visible. The colour measured is the COMPOSITE - the label painted over its fill at the
+    // chain's opacity - because that is the pixel a pharmacist sees.
+    const control = el.closest(
+      'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"], fieldset:disabled button',
+    );
+    // The control floor applies whether or not the control is dimmed: once the disabled state became a
+    // colour instead of an opacity, a disabled label reached the general path and was charged 4.5:1 as if
+    // it were body text - the same instrument answering a narrower question, in the other direction.
+    if (control) {
+      const rect0 = el.getBoundingClientRect();
+      // A BOX ONE PIXEL WIDE IS NOT PAINTED TEXT, it is a screen-reader label: sr-only clips the node to
+      // a 1x1 box, and the first run of this rule refused eight rows on four «— قريبًا» sr-only labels at
+      // 2.54:1 - a ratio about text no reader can see. Counted, not silently dropped, because a control
+      // whose only label is invisible is its own defect and belongs to the label gate, not to this one.
+      if (rect0.width <= 1 || rect0.height <= 1) {
+        unpainted += 1;
+      } else {
+        const fg0 = parse(style.color);
+        const bg0 = bgOf(el);
+        if (fg0 && fg0.a >= 0.1 && bg0) {
+          const a = Math.min(1, fg0.a * chainOpacity);
+          const over = (c, b) => Math.round(c * a + b * (1 - a));
+          const painted = { r: over(fg0.r, bg0.r), g: over(fg0.g, bg0.g), b: over(fg0.b, bg0.b), a: 1 };
+          const rc = Math.round(ratio(painted, bg0) * 100) / 100;
+          controls += 1;
+          measured += 1;
+          controlSamples.push({
+            text: text.slice(0, 32),
+            ratio: rc,
+            color: style.color,
+            bg: 'rgb(' + bg0.r + ', ' + bg0.g + ', ' + bg0.b + ')',
+            opacity: Math.round(chainOpacity * 100) / 100,
+          });
+          for (let i = 0; i < text.length; i += 1) {
+            sig ^= text.charCodeAt(i);
+            sig = Math.imul(sig, 0x01000193) >>> 0;
+          }
+          if (rc < 3) {
+            findings.push({
+              text: text.slice(0, 48),
+              sel: el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''),
+              ratio: rc,
+              need: 3,
+              color: style.color,
+              bg: 'rgb(' + bg0.r + ', ' + bg0.g + ', ' + bg0.b + ')',
+              kind: 'disabled control',
+              opacity: Math.round(chainOpacity * 100) / 100,
+            });
+          }
+          continue;
+        }
+      }
+    }
     if (chainOpacity < 0.999) {
       dimmed += 1;
       dimmedSamples.push({
@@ -250,7 +314,7 @@ const probe = (hookSelector) => `(() => {
       });
     }
   }
-  return JSON.stringify({ measured, unverified, findings, hook, clicked, textSignature: sig.toString(16) });
+  return JSON.stringify({ measured, unverified, findings, controls, unpainted, controlSamples, hook, clicked, textSignature: sig.toString(16) });
 })()`;
 
 const CHROME_BIN = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
@@ -516,6 +580,7 @@ async function sweepOnce() {
   // rendered gates on the same image fifteen minutes later.
   const unmeasuredRows = new Set();
   let totalMeasured = 0;
+  let totalControls = 0;
   let attachedRows = 0;
   let attachMisses = 0;
   let aborted = null;
@@ -550,6 +615,7 @@ async function sweepOnce() {
         }
         attachedRows += 1;
         totalMeasured += data.measured;
+        totalControls += data.controls || 0;
         if (state.hook && data.hook === false) {
           failures += 1;
           failedRows.add(where);
@@ -581,16 +647,21 @@ async function sweepOnce() {
         const floor = paperOnly ? 0 : (state.min ?? 0);
         const thin = data.measured < floor;
         console.log(
-          `${where}: ${data.measured} text nodes measured, ${data.findings.length} below 4.5:1` +
+          `${where}: ${data.measured} text nodes measured (${data.controls || 0} of them inside a disabled control, at the 3:1 floor${data.unpainted ? `; ${data.unpainted} sr-only label(s) inside one left out as unpainted` : ''}), ${data.findings.length} below their floor` +
             (paperOnly
               ? ` - paper only, no screen state to measure: ${paperOnly}`
               : floor
                 ? ` (floor ${floor}${thin ? ' - BELOW FLOOR' : ''})`
                 : ''),
         );
+        for (const c of (data.controlSamples || []).slice(0, 4)) {
+          console.log(
+            `  ▣ disabled control ${c.ratio}:1 (floor 3) ${c.color} on ${c.bg}${c.opacity < 1 ? ` at opacity ${c.opacity}` : ''} - "${c.text}"`,
+          );
+        }
         for (const f of data.findings.slice(0, 12)) {
           console.log(
-            `  ✖ ${f.ratio}:1 (needs ${f.need}) ${f.color} on ${f.bg} in ${f.sel} - "${f.text}"`,
+            `  ✖ ${f.ratio}:1 (needs ${f.need}${f.kind ? `, ${f.kind}${f.opacity ? ` at opacity ${f.opacity}` : ''}` : ''}) ${f.color} on ${f.bg} in ${f.sel} - "${f.text}"`,
           );
         }
         if (thin) {
@@ -630,7 +701,7 @@ async function sweepOnce() {
     }
   }
   console.log(
-    `\n${rows} page-state-width rows, ${totalMeasured} text nodes measured, ${totalUnverified} unverified, ${failures} failing rows`,
+    `\n${rows} page-state-width rows, ${totalMeasured} text nodes measured (${totalControls} inside a disabled control, at the 3:1 floor), ${totalUnverified} unverified, ${failures} failing rows`,
   );
   return {
     failures,

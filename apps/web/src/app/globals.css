@@ -169,6 +169,24 @@
      target. They need opposite treatment and they must not share a value. */
   --border-control: #66768a;
 
+  /* A STATUS PILL AND A FORM CONTROL ARE NOT THE SAME OBJECT, so they do not share a token. The pill's
+     ring says "this is a state"; the field's border says "this is a target". They carry the same value
+     today, and the reason for declaring it separately is not the number but the coupling: while they
+     shared --border-control, any future move to the pill's ring dragged every input in the product with
+     it. Same value, its own name, so the next move to one does not move the other. */
+  --border-status: #66768a;
+  /* THE CARD'S OWN BOUNDARY, AND IT IS NOT --border. A card is a grouping, and in dark it needs an edge
+     rather than a fill step: --panel and the dark page ground are 1.10:1 apart, so a card drawn only by
+     its fill has no boundary at all. It cannot be a `dark:` utility either - this app's dark theme is
+     [data-theme=dark], and a prefers-color-scheme variant is dead code that looks applied. One token,
+     read by the card primitive, so the weight of every card in the product moves in one place. */
+  --card-edge: var(--border);
+  /* THE DISABLED LABEL IS STILL A LABEL. A disabled primary keeps an edge and a fill so it reads as a
+     control, and its label has to say what the control would do - at the old #94a3b8 on --surface it
+     measured 2.45:1 and the word was decoration. 3.09:1 on --surface (#f8fafc) and 3.23:1 on a white
+     card, which is the floor WCAG 1.4.11 asks of a control's own parts. */
+  --text-disabled: #86909e;
+
   /* Text and page ground (plan item 12). Pages used to carry fixed slate
      utilities; these two tokens are what they read instead, so one dark block
      can re-point them without touching a component. */
@@ -366,6 +384,8 @@
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
   --color-border-control: var(--border-control);
+  --color-border-status: var(--border-status);
+  --color-text-disabled: var(--text-disabled);
   /* The semantic names pages read instead of fixed utilities. `ink` is text:
      ink on a page, ink-muted for secondary, ink-faint for labels. The soft/ink
      pairs are a state (warning, danger, success, info) and always go together. */
@@ -529,6 +549,11 @@ html {
   --border: #334155;
   /* 4.43:1 on the dark panel (#111827) and 4.68:1 on the page (#0b1220). */
   --border-control: #6e809e;
+  --border-status: #6e809e;
+  --card-edge: var(--surface-edge);
+  /* 6.92:1 on the dark panel, unchanged from --text-faint: the dark theme's disabled label was never the
+     problem, so it keeps its value and gains its own name. */
+  --text-disabled: #94a3b8;
 
   --page-bg: #0b1220;
   --panel: #111827;
@@ -819,6 +844,8 @@ html {
     --surface-2: #f1f5f9;
     --border: #e2e8f0;
     --border-control: #82909f;
+    --border-status: #82909f;
+    --text-disabled: #7d8896;
     --page-bg: #ffffff;
     --panel: #ffffff;
     --text: #0f172a;

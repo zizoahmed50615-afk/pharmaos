@@ -2184,7 +2184,8 @@ function ReceiveModal({
   }
 
   return (
-    <Modal data-dialog-inventory-receive
+    <Modal
+      data-dialog-inventory-receive
       open
       onClose={onClose}
       title={t('inventory.receive_title')}
@@ -2733,7 +2734,8 @@ function ExpiryAlertsTab({
               >
                 {t('inventory.run_sweep')}
               </Button>
-              <ConfirmDialog data-dialog-inventory-expiry-sweep
+              <ConfirmDialog
+                data-dialog-inventory-expiry-sweep
                 open={confirmSweep}
                 onClose={() => setConfirmSweep(false)}
                 onConfirm={() => {
@@ -3334,7 +3336,8 @@ export function BatchTracePanel({
     // THE LOT NUMBER IS ONE TOKEN. As a plain string the title broke after the hyphen at 390
     // («LOT-» / «2291»), and the harness's own bidi check caught it: the token's x positions jump from
     // 114 to 309 with `sameLine: false`. An identifier split in half is two identifiers.
-    <Modal data-dialog-inventory-lot-trace
+    <Modal
+      data-dialog-inventory-lot-trace
       open
       onClose={onClose}
       title={
@@ -3431,6 +3434,16 @@ export function BatchTracePanel({
             </div>
           );
         })()}
+      {/* THE PANEL'S WAY OUT IS VISIBLE, NOT ONLY ESCAPE AND THE BACKDROP. check:dialog-reach refused
+        two rows here rather than scoring a panel with nothing to press - "the panel has no control and no
+        declared action bar" - and it was right: a pharmacist who opens a lot trace at 320 had Escape and
+        a tap outside, neither of which is a control anyone can see. This is the action, declared where the
+        gate looks for it, so the row is judged rather than refused. */}
+      <div data-dialog-actions className="flex justify-end border-t border-border pt-3">
+        <Button type="button" variant="outline" onClick={onClose}>
+          {t('common.close')}
+        </Button>
+      </div>
     </Modal>
   );
 }

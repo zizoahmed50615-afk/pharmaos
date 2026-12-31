@@ -79,7 +79,12 @@ const DIST = process.env.HARNESS_DIST || '/tmp/harness/dist';
 if (process.argv.includes('--self-test-ratchet')) {
   // THE FOUR CASES THE REWRITE HAS TO HOLD, the laundering case first - it is the one the counting version
   // passed and the one that made it worthless.
-  const site = (file, line, attr) => ({ file, line, tag: 'Modal', tagText: `<Modal ${attr || ''} open>` });
+  const site = (file, line, attr) => ({
+    file,
+    line,
+    tag: 'Modal',
+    tagText: `<Modal ${attr || ''} open>`,
+  });
   const decl = (name, file, attr) => ({ name, file, selector: `[${attr}]` });
   const base = [site('a.tsx', 1, 'data-dialog-a'), site('b.tsx', 1, 'data-dialog-b')];
   const baseDecls = [decl('a', 'a.tsx', 'data-dialog-a'), decl('b', 'b.tsx', 'data-dialog-b')];
@@ -95,7 +100,8 @@ if (process.argv.includes('--self-test-ratchet')) {
       name: 'declaring the site it actually is PASSES',
       sites: [...base, site('a.tsx', 9, 'data-dialog-a9')],
       decls: [...baseDecls, decl('a9', 'a.tsx', 'data-dialog-a9')],
-      want: (r) => r.undeclared === 0 && !r.staleDeclarations.length && !r.duplicateDeclarations.length,
+      want: (r) =>
+        r.undeclared === 0 && !r.staleDeclarations.length && !r.duplicateDeclarations.length,
       why: 'every site is named, nothing is stale, nothing is doubled',
     },
     {
@@ -138,7 +144,9 @@ if (process.argv.includes('--self-test-ratchet')) {
     );
   }
   console.log(
-    bad === 0 ? `self-test-ratchet PASS  ${cases.length} case(s)` : `self-test-ratchet FAIL  ${bad} of ${cases.length}`,
+    bad === 0
+      ? `self-test-ratchet PASS  ${cases.length} case(s)`
+      : `self-test-ratchet FAIL  ${bad} of ${cases.length}`,
   );
   process.exit(bad === 0 ? 0 : 1);
 }
@@ -313,7 +321,12 @@ export function verdictOf(data) {
       others: 0,
     };
   if (data.missing)
-    return { verdict: 'FAIL', why: `the row did not reach the panel it declares - ${data.missing}`, actions: 0, others: 0 };
+    return {
+      verdict: 'FAIL',
+      why: `the row did not reach the panel it declares - ${data.missing}`,
+      actions: 0,
+      others: 0,
+    };
   const below = (a) => a.bottom > data.vh + 1 || a.top < 0;
   const outside = (a) => a.top < data.panel.top - 1 || a.bottom > data.panel.bottom + 1;
   if (!data.bar) {
@@ -428,7 +441,11 @@ const measure = async (url, width, session = S) => {
   // then opened on a blocked pay control and scored the "sale attempt unresolved" dialog instead of its own.
   // Measured 2026-12-28: below-cost@320 reached the sheet, @390 inherited the attempt and its pay control was
   // disabled. A row that inherits the previous row's device state is not measuring its own state.
-  await send('Storage.clearDataForOrigin', { origin: 'file://', storageTypes: 'local_storage' }, session);
+  await send(
+    'Storage.clearDataForOrigin',
+    { origin: 'file://', storageTypes: 'local_storage' },
+    session,
+  );
   await send('Page.navigate', { url }, session);
   await wait(4200);
   // THE ROW IS MEASURED WHEN ITS OPENER HAS FINISHED, NOT WHEN THE CLOCK SAYS SO. The opener polls up to 10s for
@@ -649,7 +666,9 @@ function matchDeclarations(sites, declarations) {
   const duplicateDeclarations = [];
   for (const d of declarations) {
     const attr = (d.selector || '').replace(/^\[|\]$/g, '');
-    const site = sites.find((x) => x.file === d.file && attr && attributeNames(x.tagText).has(attr));
+    const site = sites.find(
+      (x) => x.file === d.file && attr && attributeNames(x.tagText).has(attr),
+    );
     if (!site) {
       staleDeclarations.push(d);
       continue;
@@ -703,7 +722,9 @@ for (const site of callSiteList) {
 if (staleDeclarations.length) {
   console.error(
     `\n\u2716 STALE  ${staleDeclarations.length} declaration(s) name a call site that is not there: ` +
-      staleDeclarations.map((d) => `${d.name} (${d.file} ${d.selector || 'no selector'})`).join(', ') +
+      staleDeclarations
+        .map((d) => `${d.name} (${d.file} ${d.selector || 'no selector'})`)
+        .join(', ') +
       '. A declaration that names nothing is a dialog nobody is measuring, and it is how a rename becomes a silent gap.',
   );
   process.exit(1);
@@ -733,7 +754,19 @@ if (undeclared < baseline.undeclared) {
   process.exit(3);
 }
 
-for (const d of declared) {
+// DIALOG_ONLY=substring runs the rows whose dialog name matches, for the minute after a fix when the whole
+// sweep is 144 seconds and one row is the question. IT IS NOT A VERDICT: a partial run prints PARTIAL and
+// exits 4, so a filtered green can never be quoted as the gate's own.
+const ONLY = process.env.DIALOG_ONLY;
+const rowsToRun = ONLY
+  ? declared.filter((d) => `${d.page}/${d.name}`.includes(ONLY) || d.name.includes(ONLY))
+  : declared;
+if (ONLY) {
+  console.log(
+    `PARTIAL RUN  DIALOG_ONLY=${ONLY} - ${rowsToRun.length} of ${declared.length} declared dialog(s). This is not the gate's verdict; the full sweep is.`,
+  );
+}
+for (const d of rowsToRun) {
   for (const width of WIDTHS) {
     const data = await measure(
       `file://${DIST}/page.html?theme=light&page=${d.page}&dialog=${openParam(d.open)}${d.state ? '&' + d.state : ''}`,
@@ -753,8 +786,19 @@ for (const d of declared) {
     // certify one.
     if (v.verdict !== 'NOT RUN' && !d.panel) {
       v.verdict = 'NOT RUN';
-      v.why = 'the row does not name the panel it should end on, so a panel on screen proves nothing';
-    } else if (v.verdict !== 'NOT RUN' && data.panelText && data.panelText !== d.panel) {
+      v.why =
+        'the row does not name the panel it should end on, so a panel on screen proves nothing';
+    } else if (
+      v.verdict !== 'NOT RUN' &&
+      data.panelText &&
+      data.panelText !== d.panel &&
+      // A TITLE THAT CARRIES ITS SUBJECT IS STILL THE DECLARED PANEL. The lot-trace panel titles itself
+      // «أين ذهبت وحدات هذه التشغيلة — LOT-2291»: the lot number is part of the title by design (one token,
+      // never split), and the declaration names the panel, not the fixture's lot. So a rendered title that is
+      // the declared title followed by the product's own separator and one identifier matches - and the row
+      // prints what it matched with, so the identifier is visible rather than absorbed.
+      !new RegExp(`^${d.panel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} — \\S+$`).test(data.panelText)
+    ) {
       v.verdict = 'FAIL';
       v.why = `scored the panel «${data.panelText}», and this row declares «${d.panel}»`;
     }

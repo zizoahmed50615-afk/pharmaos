@@ -98,6 +98,36 @@ const STATES = [
     ],
   },
   {
+    // THE OPENING SCREEN'S CARD AND ITS STATUS PILL. The card is the boundary the dark theme was missing:
+    // --panel and the dark page ground are 1.10:1 apart, so a card drawn only by its fill has no boundary
+    // at all, and no text rule can see that because every label on it passes against the fill it sits on.
+    // The pill is the other half of the same question: a state expressed as a fill on the card disappears
+    // when the fill matches the card, and its ring is what carries it. Both are measured in both themes,
+    // on the real page, against the pixels either side of the edge.
+    name: 'opening',
+    page: 'opening',
+    suffix: '',
+    surfaces: [
+      {
+        hook: '[data-opening-card]',
+        what: 'the opening balance card',
+        // THE SAME CARD ANSWERS TO TWO DIFFERENT FLOORS, WHICH IS WHY ONE FLOOR WAS THE WRONG INSTRUMENT. A
+        // card is a grouping container: in light it is a hairline plus elevation, and no text or control
+        // depends on that line to be found - 1.2:1 is what it declares and what it has always measured. In
+        // dark there is no elevation cue at all, so at the old 1.06:1 the card was not there: the same box
+        // answers 3:1 because the boundary is the only thing carrying it.
+        floors: { light: 1.2, dark: 3 },
+        why: 'grouping container: in light a hairline plus elevation carries it; in dark there is no elevation, so the edge is all there is',
+      },
+      {
+        hook: '[data-opening-status]',
+        what: 'the status pill',
+        floors: { light: 3, dark: 3 },
+        why: 'a control: the state is carried by its ring, and a fill that matches the card erases the state',
+      },
+    ],
+  },
+  {
     name: 'status-band',
     page: 'home',
     suffix: '',

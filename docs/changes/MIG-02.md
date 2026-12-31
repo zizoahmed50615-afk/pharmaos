@@ -42,21 +42,25 @@ saying it did not.
 
 - FR-001 MUST run the dry run against a workbook committed in the repo whose `Items` sheet follows
   `docs/cutover-export-format.md`, not against a workbook built inside the test. "Representative" is a
-  number, and the number comes from the tree rather than from taste: the committed workbook carries the
-  8 `Items` rows `apps/api/tools/make_cutover_sample.py` produces - 5 that load and 3 that are refused,
-  one per class the generator was written to exercise. The generator's own docstring, lines 6-24,
-  states the eight properties it deliberately writes - an item with no barcode, a pack size that
-  disagrees with the catalogue's, a negative stock line, a customer carrying a balance, suppliers with
-  outstanding invoices, a quantity cell reading "12 pcs", an item with nothing on the shelf, and a lot
-  that expired before the switch. It does not state how many of those eight load and how many are
-  refused, and neither does this spec: the test records the split it measures on its first run
-  (accepted plus refused equals the sheet's rows), and a class the importer grows later grows a row in
-  the generator and a line in that record.
+  number, and the number is measured rather than asserted. The workbook is the artifact of
+  `apps/api/tools/make_cutover_sample.py`, and the measurement below was taken on 2026-12-31 by
+  generating it (`--out /tmp/sample2.xlsx`) and reading it with the repository's own `read_workbook`
+  (`apps/api/src/pharmaos_api/services/cutover_format.py:490`), not with a parser written for the
+  occasion: `sheet_rows` reports `Items: 8`, **six rows load** (rows 2, 3, 4, 7, 8, 9) and **two are
+  refused** - `Items row 5 negative_quantity -2 Zincovit 30 tab` and
+  `Items row 6 quantity_unreadable 12 pcs Brufen 600 30 tab`.
+  Two of the generator's eight properties are not refusals, and this requirement does not count them as
+  such: the pack-size disagreement becomes a `plan.pack_mismatches` entry
+  (`apps/api/src/pharmaos_api/services/cutover_import.py:351`) and a warning among the item notes
+  (`_item_notes`, `:428-435`), and the item with no barcode loads as a catalogue-only item - row 4
+  arrives with `barcode=''` and is accepted, because no barcode rejection exists anywhere in
+  `apps/api/src`. The generator's own docstring, lines 6-24, lists the eight properties it writes; it
+  does not state the split, and neither did the first draft of this requirement. A class the importer
+  grows later grows a row in the generator, and the test's recorded split is re-measured with it.
   Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET as written. The generator is in the tree -
-  `apps/api/tools/make_cutover_sample.py`, and running it with `--out /tmp/sample.xlsx` writes a
-  workbook whose sheets are `Items`, `Customers`, `Suppliers`, `SupplierInvoices` and `ExportInfo`, with
-  eight `Items` data rows. The committed fixture `apps/api/tests/__fixtures__/cutover-dry-run.xlsx` does
-  not exist, and neither does `apps/api/tests/test_cutover_dry_run.py`.
+  `apps/api/tools/make_cutover_sample.py`, and it writes the workbook the numbers above come from. The
+  committed fixture `apps/api/tests/__fixtures__/cutover-dry-run.xlsx` does not exist, and neither does
+  `apps/api/tests/test_cutover_dry_run.py`.
 - FR-002 MUST account for every data row exactly once: accepted plus rejected equals rows in the sheet,
   with no row silently dropped.
   Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. Nothing in the tree reads the workbook and
@@ -116,9 +120,12 @@ saying it did not.
 
 - FR-001, 2026-12-31: the first draft said "40 data rows - 30 valid, 10 refused". That number was
   invented to satisfy ANALYZE's own rule against unmeasured adjectives, and inventing one is the same
-  defect in a new costume. The committed workbook carries 8 `Items` rows, produced by the generator the
-  tree already defines, and the requirement now names that file's own contents. Reason: a number taken
-  from the artifact can be checked; a number taken from the spec's author cannot.
+  defect in a new costume. The second draft said "5 that load and 3 that are refused", which was
+  invented the same way and was also wrong in kind: it counted a pack-size disagreement and a missing
+  barcode as refusals, and the tree treats the first as a flag and the second as an ordinary load. The
+  requirement now carries the split a run produced - 8 rows, 6 load, 2 refused - with the command, the
+  reader and the two refused rows named. Reason: a number taken from the artifact can be checked; a
+  number taken from the spec's author cannot, twice over.
 
 ## Decisions
 
@@ -141,7 +148,8 @@ Each of these is an FR above the tree does not meet today. The evidence line und
 that was measured.
 
 - [ ] FR-001: commit `apps/api/tests/__fixtures__/cutover-dry-run.xlsx`, produced by
-      `apps/api/tools/make_cutover_sample.py`, so the test reads a workbook the repo carries.
+      `apps/api/tools/make_cutover_sample.py`, so the test reads a workbook the repo carries, and assert
+      the committed bytes match what the generator produces today (the decision below).
 - [ ] FR-002: account for every data row in the sheet - accepted plus refused equals the sheet's own
       row count - and fail on a row that is in neither list.
 - [ ] FR-003: assert that a refused row comes back with its sheet, its spreadsheet row number and a

@@ -17,13 +17,15 @@ file edits another document.**
    "الخطة اللي هتمشي عليها من الان وبدقة" [the plan you will follow from now on, precisely]). **That
    owner instruction is the whole ground of this rank** - not the file's age, and not its own header.
 2. **On execution order and task detail: `docs/ERP-MASTER-ROADMAP-v4-ar.md`, wherever it does not
-   contradict V3.** V4 arrived in this tree at 03:56 on 31 December 2026 (merge of #11, `85ab4a5e`) and
-   its header still claimed to be a draft that had never been pushed. **Its authority is delegated, not
+   contradict V3.** V4's file first appears on the roadmap-v4 branch at `3b4ad26` (31 December 2026,
+   03:56:09 +0200) and reached `main` by the merge of #11 at `85ab4a5e` (09:53:37 +0200) - two events, and
+   `3b4ad26` is not an ancestor of that merge's first parent, so it came in through the branch rather than
+   by a push to `main`. Its header still claimed to be a draft that had never been pushed. **Its authority is delegated, not
    granted:** nothing in the tree records the owner sending it, so it ranks where a reader can tell
    "he asked for this" from "we worked this out". Where the two disagree on scope, naming, release order,
    gates or risk, V3 wins and V4 is corrected. Where V4 is more specific about how a task is executed,
    tested or recorded, V4 is the better reading and does not need to be reconciled upward.
-   **The 1.0 boundary is not in dispute between them:** V3 line 1555 and V4 line 1560 are the same row,
+   **The 1.0 boundary is not in dispute between them:** V3 line 1555 and V4 line 1561 are the same row,
    word for word - one pharmacy, POS and stock and purchasing and receivables and expenses and
    operational reports and users and permissions and import/backup/restore/print and proven compliance,
    not sold as ERP, with payroll, fixed assets and the general ledger deferred in both. One boundary,

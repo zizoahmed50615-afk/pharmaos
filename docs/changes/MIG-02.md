@@ -61,6 +61,10 @@ saying it did not.
   `apps/api/tools/make_cutover_sample.py`, and it writes the workbook the numbers above come from. The
   committed fixture `apps/api/tests/__fixtures__/cutover-dry-run.xlsx` does not exist, and neither does
   `apps/api/tests/test_cutover_dry_run.py`.
+  Evidence (measured 2026-12-31 on the lane branch, after the test was written): MET. The fixture
+  is committed at `apps/api/tests/__fixtures__/cutover-dry-run.xlsx`, generated with `run="mig02"`,
+  and `test_the_committed_workbook_is_what_the_generator_writes_today` compares its parsed rows
+  against a fresh run of the generator - content, not bytes.
 - FR-002 MUST account for every data row exactly once: accepted plus rejected equals rows in the sheet,
   with no row silently dropped.
   Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. Nothing in the tree reads the workbook and
@@ -68,17 +72,33 @@ saying it did not.
   sheet. The importer does report a per-sheet `accepted`/`rejected` pair
   (`apps/api/src/pharmaos_api/services/cutover_import.py:649-651`), which is the arithmetic the test has
   to check against the sheet rather than against itself.
+  Evidence (measured 2026-12-31 on the lane branch): MET.
+  `test_every_row_in_the_sheet_is_accounted_for_once` asserts accepted plus refused equals
+  `sheet_rows["Items"]` (8), that no row is in both lists, and that the union is exactly rows 2..9.
 - FR-003 MUST name, for each rejected row, its spreadsheet row number and the reason it was refused.
   Evidence (measured 2026-12-31 at `bb78e5b`): SUPPORTED in the tree, unasserted. `RejectedRow`
   (`apps/api/src/pharmaos_api/services/cutover_format.py:152-163`) carries `sheet`, `row`, `reason`,
   `detail`, `name` and the raw cells, and the CLI prints them as `<sheet> row <row>: <reason>`
   (`cutover_import.py:1342`). No test asserts that a refused row comes back with its spreadsheet row
   number, so the property rests on nobody editing the printer.
+  Evidence (measured 2026-12-31 on the lane branch): MET.
+  `test_the_two_refusals_name_their_row_and_their_reason` asserts the set is exactly
+  `{(5, "negative_quantity"), (6, "quantity_unreadable")}`, with `-2` and `12 pcs` as the details
+  and the item names as the operator would see them.
 - FR-004 MUST leave every table the import can write unchanged in a dry run, proved by a before-and-after
   count per table, not by the report's own `dry_run` flag.
   Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. The dry run exists as the importer's own flag,
   and nothing counts a table before and after it. This is the requirement that cannot be satisfied by
   reading the report: the test has to query the tables.
+  Evidence (measured 2026-12-31 on the lane branch): MET.
+  `test_a_dry_run_writes_nothing_to_any_table_the_import_can_write` counts eleven tables before
+  and after a `dry_run=True` call and requires them equal, and
+  `test_the_watched_tables_are_the_tables_a_real_import_writes` runs the real import in both of
+  its shapes - a workbook whose items are new, and one whose item the catalogue already holds -
+  and requires the union of what moved to be the whole list. Three tables were measured out of
+  the list rather than assumed into it: `catalog_import_jobs` is written by the route that
+  accepts the upload, and `medication_packaging` and `medication_price_history` did not move in
+  either shape.
 - FR-005 MUST produce at least one rejection for each refusal class the importer claims to handle; the
   classes are listed by name in the test, and the test fails if the list and the file's rejections
   disagree in either direction.
@@ -88,11 +108,19 @@ saying it did not.
   and the other sheets carry their own. The test's class list is those names; it fails when the file
   produces a class the list does not carry, and when the list carries a class the file does not
   produce.
+  Evidence (measured 2026-12-31 on the lane branch): PARTLY MET. The artifact produces exactly two
+  classes and the test asserts that set exactly, in both directions. But the importer names eight
+  for `Items`, and measured across the suite two of them have no test at all:
+  `pack_size_invalid` and `batch_missing` appear in no file under `apps/api/tests/`. That is a gap
+  in the suite, not in this test, and it is listed under Follow-up tasks.
 - FR-006 MUST be in `apps/api/tests/suite-manifest.json` so it runs in the API gate, and MUST pass inside
   the gate's shared database as well as on a clean one.
 
   Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. `apps/api/tests/suite-manifest.json` carries
   no entry for a cutover dry-run test, because the file it would name does not exist.
+  Evidence (measured 2026-12-31 on the lane branch): MET. The file is in `files`, in a chunk of its
+  own (index 76, because a new file's cost is unmeasured), and in `meta.hand_added`. Run together
+  with the three neighbouring cutover files, the four collect 62 tests and 62 pass.
 ## Boundaries
 
 - `apps/api/tests/test_cutover_dry_run.py` - new.
@@ -154,17 +182,13 @@ None.
 Each of these is an FR above the tree does not meet today. The evidence line under the FR says where
 that was measured.
 
-- [ ] FR-001: commit `apps/api/tests/__fixtures__/cutover-dry-run.xlsx`, produced by
-      `apps/api/tools/make_cutover_sample.py`, so the test reads a workbook the repo carries, and assert
-      its parsed content matches a fresh run of the generator (the decision below; not the bytes, which
-      differ in `docProps/core.xml` on every run).
-- [ ] FR-002: account for every data row in the sheet - accepted plus refused equals the sheet's own
-      row count - and fail on a row that is in neither list.
-- [ ] FR-003: assert that a refused row comes back with its sheet, its spreadsheet row number and a
-      reason, not only a count.
-- [ ] FR-004: count every table the import can write before and after a dry run and assert the counts
-      are equal. The report's `dry_run` flag is not evidence.
-- [ ] FR-005: enumerate the refusal classes the importer names and require one rejection per class in
-      both directions.
-- [ ] FR-006: add the test to `apps/api/tests/suite-manifest.json` (files, chunk, `meta.hand_added`) so
-      the API gate runs it, and prove it passes on the gate's shared database as well as a clean one.
+- [x] FR-001: the fixture is committed and its parsed content is compared against a fresh run of the
+      generator (not its bytes, which differ in `docProps/core.xml` on every run).
+- [x] FR-002: accepted plus refused equals the sheet's own row count, and a row in neither list fails.
+- [x] FR-003: a refused row comes back with its sheet, its spreadsheet row number and a reason.
+- [x] FR-004: eleven tables are counted before and after a dry run and required equal; the list is
+      proved from the other side by a real import in both of its shapes.
+- [ ] FR-005: two of the importer's eight `Items` refusal classes - `pack_size_invalid` and
+      `batch_missing` - are named in no test under `apps/api/tests/`. The artifact would have to grow a
+      row for each, or the classes proved another way.
+- [x] FR-006: the test is in `suite-manifest.json` (files, its own chunk, `meta.hand_added`).

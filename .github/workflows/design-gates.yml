@@ -290,20 +290,16 @@ jobs:
       # whose only problem was the runner. The resolution happens BEFORE the render step because render.mjs
       # needs the same binary: one browser per job, named in the log with its version, so a version that
       # moves is visible in the evidence rather than inferred from a red row later.
-      - name: The browser the rendered gates attach to, resolved once and named
+      # PINNED, NOT RESOLVED. This block used to walk a candidate list - CHROME, then the image's
+      # google-chrome-stable, then google-chrome, then chromium - which is how a version nobody recorded
+      # became the browser the widths were measured in: on 31 Dec 2026 the image rolled one runner to
+      # 159.0.8154.112 while the rest of the fleet stayed on .58, and check:labels refused a verdict on the
+      # rolled one. A candidate list answers "is there a browser" when the question is "is there THE
+      # browser", so the version is installed and verified instead, and a job that cannot get it stops.
+      - name: The browser the rendered gates attach to, pinned to a named version
         if: steps.relevance.outputs.current == 'true'
         shell: bash
-        run: |
-          set -euo pipefail
-          for candidate in "${CHROME:-}" /usr/bin/google-chrome-stable /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do
-            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-              echo "CHROME=$candidate" >> "$GITHUB_ENV"
-              echo "browser: $candidate ($("$candidate" --version 2>&1 | head -1))"
-              exit 0
-            fi
-          done
-          echo "::error title=no browser on this runner::the rendered gates cannot attach to a browser here, so the font-weight row and the label-width row cannot measure anything and the register would record a NOT MEASURED row about font weights. None of ${CHROME:-<unset>}, /usr/bin/google-chrome-stable, /usr/bin/google-chrome, /usr/bin/chromium, /usr/bin/chromium-browser exists on this runner: install a browser or name one in CHROME. This job stops here rather than letting a gate discover it 18 seconds later as a crash."
-          exit 1
+        run: bash tools/ci/pin-chromium.sh
 
       - name: Render the harness bundle the rendered gates measure
         shell: bash

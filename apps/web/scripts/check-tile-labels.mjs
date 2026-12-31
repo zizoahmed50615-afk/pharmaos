@@ -46,7 +46,13 @@ const PORT = 9931;
 // dot state, 1100 a counter monitor.
 const WIDTHS = [390, 820, 1100];
 const HEIGHT = 844;
-const CHROME = '/usr/bin/google-chrome-stable';
+// WHICH BROWSER IS A PARAMETER, NOT A CONSTANT. The path was hardcoded to the ubuntu-latest image's
+// google-chrome-stable, which is exactly how this gate came to measure in a browser nobody had pinned:
+// on 31 Dec 2026 the image rolled one runner to 159.0.8154.112 while the rest of the fleet stayed on
+// .58, and the same tree refused a verdict on one machine and answered on another. CI now installs a
+// named version and passes it in CHROME (tools/ci/pin-chromium.sh); the old path stays as the fallback
+// for a developer box that has no pin.
+const CHROME = process.env.CHROME || '/usr/bin/google-chrome-stable';
 // The environment this gate measured in, and the record of the one it is allowed to answer in.
 // The verdict turned out to depend on it: the same tree, the same 34 tiles, one label overflowing
 // on one machine and fitting on another. A gate that answers differently depending on which

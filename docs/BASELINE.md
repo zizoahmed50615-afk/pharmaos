@@ -395,3 +395,57 @@ different denominators. Where they disagree, the disagreement is the finding, no
 - **What is OBSERVED about the register aggregate is a separate fact from either**: two shas,
 `c3a1108b` and `9556d1e`, each read from the runs' own job conclusions. It is not a window and it needs
 no denominator. It is the same shape twice, which is what makes it a defect rather than an incident.
+
+## The label environment is pinned to a named browser, 31 December 2026
+
+`check:labels` refuses a verdict when the browser it measures in is not the browser the widths were
+measured in, and it was right to. On 31 December it refused on a tree that had changed nothing about
+labels:
+
+- **run 52932407680**, JS job on `09c835c`, 08:41:23Z - `"chromium":"Google Chrome 159.0.8154.112"`,
+  refused: `environment differs in chromium: recorded "Google Chrome 159.0.8154.58", now "Google Chrome
+  159.0.8154.112"`.
+
+**The fleet was mixed, not rolled.** Six JS jobs ran that night and five reported `.58`:
+
+| sha | job | chromium |
+| --- | --- | --- |
+| `494e5ee` | 163811429961 | 159.0.8154.58 |
+| `2ac31e1` | 163834028203 | 159.0.8154.58 |
+| `a370df1` | 163856803095 | 159.0.8154.58 |
+| `8600495c` | 163860016713 | 159.0.8154.58 |
+| `1bfe438` | run 52928062920 | 159.0.8154.58 |
+| `09c835c` | run 52932407680 | **159.0.8154.112** |
+
+So `.112` was one runner, and a re-baseline to it would have been wrong: PR #23 copied `.112` into the
+record and its own CI run reported `.58` and refused in the opposite direction (`environment differs in
+chromium: recorded "Google Chrome 159.0.8154.112", now "Google Chrome 159.0.8154.58"`). #23 was closed
+unmerged with that evidence, and the record stayed at `.58` until the pin below.
+
+**The defect this exposed is the record's subject, not a nuisance.** A required check whose verdict
+depends on which machine picks up the job is not a check, and a baseline declared on a lucky draw cannot
+be re-verified tomorrow. So the browser is now installed at a named version instead of resolved from the
+runner image: `tools/ci/pin-chromium.sh` fetches Chrome for Testing **159.0.8154.112**, verifies the
+binary's own `--version`, exports it as `CHROME`, and stops the job with one sentence if the version it
+got is not the version it asked for. `ci.yml` and `design-gates.yml` both call it, and
+`check-tile-labels.mjs` reads `CHROME` instead of the hardcoded image path.
+
+**The record now names the pinned build**, `Google Chrome for Testing 159.0.8154.112`. How it was
+obtained, stated so the method matches the claim: from the pinned artifact's own `--version` output, run
+on the downloaded binary - `browser pinned: Google Chrome for Testing 159.0.8154.112` - and not copied
+from a run that refused.
+
+**No width moved between the two versions that were both live tonight.** Both printed the same font
+advance widths, to the hundredth of a pixel, and the same bundled font hash (`9f833bdc7002f8a0`):
+
+    .58    advance widths {"Noto Naskh Arabic":85.94,"Segoe UI":91.35,"Tahoma":91.35,"Arial":95.38,"sans-serif":95.38}
+    .112   advance widths {"Noto Naskh Arabic":85.94,"Segoe UI":91.35,"Tahoma":91.35,"Arial":95.38,"sans-serif":95.38}
+
+The widths on the pinned build itself are printed by the run that carries this change; if any of them
+moved against those two lines, that is a finding about the labels and the gate says so rather than
+absorbing it.
+
+**What this does not establish.** The check records font advance widths, not the rendered width of each of
+the 34 labels. "The widths are stable" is therefore a statement about the font metrics the gate prints,
+not about the labels; recording per-label widths is a change to what the instrument measures and is its
+own row.

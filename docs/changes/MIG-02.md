@@ -134,9 +134,16 @@ saying it did not.
 - 2026-12-31: dryness is measured by row counts on every writable table, not by the report's flag. Reason:
   a flag is what the code says about itself, and the claim under test is what the database holds.
 - 2026-12-31: the committed workbook is an ARTIFACT of `apps/api/tools/make_cutover_sample.py`, and the
-  test asserts the committed bytes match what the generator produces today. Reason: the tree already
-  treats that generator as the definition of the sample, and a test that regenerates its own input
-  cannot notice the generator drifting away from the file an operator would be given.
+  test asserts the committed workbook's PARSED CONTENT matches what the generator produces today.
+  Reason: the tree already treats that generator as the definition of the sample, and a test that
+  regenerates its own input cannot notice the generator drifting away from the file an operator would
+  be given.
+  Not the bytes, and this was measured rather than assumed: two consecutive runs of the generator on
+  31 Dec 2026 produced `fc165cb2…` and `3330b645…`, and unzipping both shows exactly one part differs -
+  `docProps/core.xml`, where openpyxl stamps `dcterms:created` and `dcterms:modified` with the wall
+  clock. Every other part is identical. A byte comparison would fail every day at midnight for a reason
+  that is not a row, so the test compares `read_workbook` of the committed file against `read_workbook`
+  of a fresh one, sheet by sheet and field by field. A timestamp is not a row.
 
 ## Open questions
 
@@ -149,7 +156,8 @@ that was measured.
 
 - [ ] FR-001: commit `apps/api/tests/__fixtures__/cutover-dry-run.xlsx`, produced by
       `apps/api/tools/make_cutover_sample.py`, so the test reads a workbook the repo carries, and assert
-      the committed bytes match what the generator produces today (the decision below).
+      its parsed content matches a fresh run of the generator (the decision below; not the bytes, which
+      differ in `docProps/core.xml` on every run).
 - [ ] FR-002: account for every data row in the sheet - accepted plus refused equals the sheet's own
       row count - and fail on a row that is in neither list.
 - [ ] FR-003: assert that a refused row comes back with its sheet, its spreadsheet row number and a

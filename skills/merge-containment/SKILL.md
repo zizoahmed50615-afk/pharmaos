@@ -50,6 +50,42 @@ identical at 19:11. Containment still holds and the sentence changes with it: ca
 identical. A merge message that says identical from a two-hour-old measurement is a claim the tree no
 longer supports.
 
+## What a merge actually costs, measured
+
+Three facts decide the cost of landing a lane, and they are not the ones a queue's prose implies. All
+three were measured on 31 December 2026, on this repository, through the API and the workflow files.
+
+**1. Not every head needs its own gate sweep.** The required check "API gate verdict (a completed
+certificate names this commit)" is answered by `tools/design-rules/check-api-gate-fresh.mjs` through
+`apps/api/scripts/gate_last_green.py`, and that reader carries a certified ancestor's certificate when
+the head's measured tree is byte-identical to it. The measured tree is four paths
+(`gate_last_green.py`, the `MEASURED_PATHS` tuple):
+
+    supabase/migrations/   apps/api/   Dockerfile.gate   .github/workflows/gate-image.yml
+
+`gate-image.yml`'s own `pull_request.paths` is the same four, so a head that touches none of them gets
+no run at all and still passes. On 31 Dec, #3 (14 files: `apps/web/**`, `docs/**`, `packages/ui/**`,
+`tools/design-rules/**`) and #10 (3 files: `packages/ui/**`) were green on that check with **no
+certificate of their own anywhere on `api-gate-record`**. A plan that assumes every lane buys a sweep
+overprices the queue by an order of magnitude; a plan that assumes none do underprices it.
+
+**2. Two lanes' sweeps run concurrently; a second push to one head does not.** The gate's concurrency is
+`group: gate-image-${{ github.sha }}`, `cancel-in-progress: false` (`gate-image.yml:125-127`). Different
+heads are different groups. What dies is a *pending* run in the *same* group - the push-twice problem,
+not the two-lanes problem.
+
+**3. But every lane still pays a branch update, because the required checks are strict.** Main's
+protection has `required_status_checks.strict = true` and `enforce_admins = true`. A head whose checks
+ran before the base moved cannot merge, and GitHub says so in its own words: `6 of 6 required status
+checks are expected.` Measured on #10: all six contexts `success` on `5cdd0b1a`, checks completed
+`02:08:45Z`-`02:23:32Z`, base `dec17054`, main since moved twice, merge refused. The fix is a merge of
+`origin/main` into the lane's branch - a merge commit, never a rebase - and then the five non-gate
+checks re-run on the new head: about fifteen minutes on #10's own timings.
+
+So the cost of a lane is: **15 minutes of CI, plus a 35-49 minute sweep only if it touches one of the
+four measured paths.** Two lanes that do not touch them cost half an hour between them, not two sweeps;
+and no lane is free, which is the correction worth writing down before someone plans a night around it.
+
 ## The order
 
 1. **Superset first, alone**, on the checks its paths need: six contexts for a docs-only head, nine for

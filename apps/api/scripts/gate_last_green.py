@@ -435,6 +435,24 @@ def verdict(
     # own control could not tell from working code - measured here at 21:08 EET, when the arms passed and
     # the row still answered red because verdict() was called without the argument.
     touched, changed = _touches_measured_path(repo, head)
+    # A CLAIM OUTRANKS "NOT TRIGGERED", AND IT DID NOT UNTIL 31 DEC 2026. c3a1108 is a commit whose diff
+    # touches no measured path - apps/web, packages/ui, tools/design-rules - and it had BOTH a claim on the
+    # record ref and a gate run in progress, and this function returned "not triggered" before it ever
+    # looked at the claim. So the row read "no verdict found yet" about a tree that was being measured at
+    # that moment, and no fix in the caller could change it: the answer was decided here.
+    early_claim = claim_of(repo, head)
+    if early_claim is not None:
+        early_expiry = _claim_expiry(early_claim)
+        if early_expiry is not None and dt.datetime.now(dt.timezone.utc) < early_expiry:
+            return (
+                "pending",
+                f"A CERTIFICATE IS BEING PRODUCED FOR THIS SHA: run {early_claim['run_id']} claimed "
+                f"{head[:12]} at {early_claim.get('written_at', 'an unrecorded time')} and has not finished, so "
+                f"{RECORD_DIR}/{head}.green.txt is not written yet and this row is NOT MEASURED rather than red "
+                f"- the claim expires at {early_claim['expires_at']}, and a claim that outlives its own ceiling "
+                f"with no certificate beside it is red again. (The commit's own diff touches none of the "
+                f"measured paths, which is why this answer comes from the claim rather than from the diff.)",
+            )
     if touched is False:
         ancestor, said = _nearest_same_api(repo, head)
         if ancestor:

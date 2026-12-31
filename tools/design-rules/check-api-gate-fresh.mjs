@@ -175,19 +175,104 @@ if (gateState.asked && gateState.run && gateState.run.status !== 'completed') {
 // gate-verdicts/fa447943....green.txt. A claim is a note a run leaves while it works; a certificate is the
 // verdict. When the verdict exists, the note cannot make the row red. Read once, by name, from the ref this
 // check already reads: no API call, no token.
-const certificateFor = (sha) => {
-  if (!sha) return null;
-  for (const suffix of ['.green.txt', '.txt']) {
-    const path = `gate-verdicts/${sha}${suffix}`;
-    try {
-      const text = execFileSync('git', ['show', `api-gate-record:${path}`], { cwd: REPO, encoding: 'utf8' });
-      return { path, text: text.trim() };
-    } catch {
-      /* no such file: keep looking */
-    }
+// A CERTIFICATE IS A FILE THAT SAYS THE GATE PASSED, NOT A FILE WITH THE RIGHT SHAPE OF NAME.
+//
+// The first version of this function tried "<sha>.green.txt" and fell back to "<sha>.txt". The record keeps
+// BOTH for a red run - the .txt carries "verdict: red" and, seven lines down, "THIS IS NOT A CERTIFICATE" -
+// so a red tree was certified by the check that exists to certify trees. It was caught by the verifier on
+// f3845ae6: the check printed PASS on a file whose own words are "verdict: red".
+//
+// Two independent reasons for the same answer, because this is the function that decides whether a release
+// is certified: the NAME must end .green.txt, and the CONTENT must not say red. Either alone would have
+// caught it; both together mean a future renaming cannot bring the defect back.
+const certificateIsGreen = (text) => {
+  const body = (text || '').toLowerCase();
+  if (/this is not a certificate/.test(body)) return false;
+  if (/^\s*verdict:\s*red\b/m.test(body)) return false;
+  // "red: none" is a green certificate's own line; "red: 2" and "red: api gate" are not.
+  if (/^\s*red:\s*(?!none\b)\S/m.test(body)) return false;
+  return true;
+};
+
+// Exported for the self-test and for any reader that wants the decision without the git call.
+export const certificateFromCandidates = (candidates) => {
+  for (const { path, text } of candidates) {
+    if (!path.endsWith('.green.txt')) continue; // the name, first
+    if (!certificateIsGreen(text)) continue; // the content, second
+    return { path, text };
   }
   return null;
 };
+
+const readRecordFile = (path) => {
+  try {
+    return execFileSync('git', ['show', `api-gate-record:${path}`], {
+      cwd: REPO,
+      encoding: 'utf8',
+      // GIT'S OWN COMPLAINT IS NOT THIS CHECK'S OUTPUT. The probe for a missing file printed
+      // "fatal: path ... does not exist" to stderr above the PASS line, which reads as a failure
+      // beside a pass. A probe that misses is a normal answer here, so it says nothing.
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+};
+
+const certificateFor = (sha) => {
+  if (!sha) return null;
+  const candidates = [];
+  for (const suffix of ['.green.txt', '.txt']) {
+    const path = `gate-verdicts/${sha}${suffix}`;
+    const text = readRecordFile(path);
+    if (text !== null) candidates.push({ path, text });
+  }
+  return certificateFromCandidates(candidates);
+};
+
+// THE DECISION THAT CERTIFIES A RELEASE GETS ITS OWN CONTROL, AND THE CONTROL IS THE OLD LOGIC.
+//
+// certificateFromCandidates() is the one function here whose answer a release depends on, and its first
+// version accepted "<sha>.txt" - which is the file the record keeps for a RED run. The verifier found it on
+// f3845ae6: the check printed PASS over a file whose own lines are "verdict: red" and "THIS IS NOT A
+// CERTIFICATE". So the self-test carries both the new predicate and the old one, and asserts that they
+// disagree on exactly that fixture: a test that only exercised the new code would pass against the defect.
+if (process.argv.includes('--self-test')) {
+  const redTxt = { path: 'gate-verdicts/abc.txt', text: 'abc\nverdict: red\nred: 2\nTHIS IS NOT A CERTIFICATE\n' };
+  const redNamedGreen = { path: 'gate-verdicts/abc.green.txt', text: 'abc\nverdict: red\n' };
+  const green = { path: 'gate-verdicts/abc.green.txt', text: 'abc\nverdict: green\nred: none\n' };
+  const oldLogic = (candidates) => {
+    // bea1488's rule, verbatim in shape: the first candidate whose name looks like a verdict file.
+    for (const c of candidates) if (/\.(green\.)?txt$/.test(c.path)) return c;
+    return null;
+  };
+  const cases = [
+    ['a red verdict file named .txt is not a certificate', [redTxt], null],
+    ['a red verdict file named .green.txt is not a certificate either', [redNamedGreen], null],
+    ['a real green certificate is one', [green], green.path],
+    ['a missing .green.txt with a red .txt beside it is nothing', [redTxt], null],
+  ];
+  let bad = 0;
+  for (const [name, candidates, want] of cases) {
+    const got = certificateFromCandidates(candidates);
+    const ok = (got?.path ?? null) === want;
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name} -> ${got?.path ?? 'nothing'}`);
+    if (!ok) bad += 1;
+  }
+  // THE CONTROL: the old rule must return the red file, or this test would have passed against bea1488.
+  const control = oldLogic([redTxt]);
+  const controlOk = control !== null;
+  console.log(
+    `${controlOk ? 'ok  ' : 'FAIL'}  the old rule accepts the red file (${control?.path ?? 'nothing'}) - this is the defect, and the case above is what catches it`,
+  );
+  if (!controlOk) bad += 1;
+  console.log(
+    bad === 0
+      ? `PASS  ${cases.length} certificate case(s) and the control behave: a red verdict is never a certificate`
+      : `FAIL  ${bad} certificate case(s) wrong`,
+  );
+  process.exit(bad === 0 ? 0 : 1);
+}
 
 const certificate = certificateFor(HEAD_SHA);
 if (certificate) {
@@ -253,7 +338,15 @@ if (run.status !== 0 && gateState.asked && !gateState.run) {
 } else if (run.status !== 0 && gateState.asked && gateState.run) {
   tail = `  [the API gate run for this sha is ${gateState.run.id}, concluded ${gateState.run.conclusion}]`;
 } else if (!gateState.asked) {
-  tail = `  [the runs API could not be asked (${gateState.why}), so "no run" and "a run in flight" cannot be told apart here]`;
+  // "I COULD NOT ASK" IS ITS OWN SENTENCE. It used to fall through to the record arm's "no run exists" shape,
+  // which is the conflation this whole change exists to remove - and in CI the token was absent, so that was
+  // the only path quarter d ever took.
+  console.log(
+    `NOT MEASURED  the runs API could not be asked (${gateState.why}), so this row cannot tell "a gate run is in ` +
+      'flight" from "no gate run was ever started". The record says: ' +
+      said.replace(/^(GREEN|RED|CARRIED|NOT TRIGGERED)\s+/, '').slice(0, 400),
+  );
+  process.exit(78);
 }
 console.log(
   `${run.status === 0 ? 'PASS' : 'FAIL'}  ${said.replace(/^(GREEN|RED|CARRIED|NOT TRIGGERED)\s+/, '')}` +

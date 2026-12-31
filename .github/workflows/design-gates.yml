@@ -181,6 +181,11 @@ jobs:
       # The contract row asks this variable first, then .venv, then python3. Set here so the row measures
       # instead of reporting NOT RUN on a runner where python3 exists but cannot import the app.
       PHARMAOS_PYTHON: python3
+      # THE ROW THAT ASKS "IS THIS TREE CERTIFIED" HAS TO BE ABLE TO ASK GITHUB. check:api-gate-fresh
+      # tells "a gate run is in flight" from "no gate run was ever started" by asking the runs API, and
+      # without a token that question is unanswerable - so the row printed the same sentence for both,
+      # which is the conflation it exists to remove. The job's own token, read-only.
+      GH_TOKEN: ${{ github.token }}
     steps:
       # IS THIS RUN STILL RELEVANT? The API gate has asked this since 25 Dec 2026 and this workflow needs it
       # MORE, not less: this IS the register, and a cancelled register run is the one that would have told

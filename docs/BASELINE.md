@@ -66,6 +66,22 @@ prevents a disagreeing publisher from writing a durable record (`steps.readers-a
 register's verdict job) is proved by the workflow's own condition, not by a forced failure: no run has yet
 been made with that guard deliberately failing. A forced-failure rehearsal is owed.
 
+### The register's population, and why it did not change on 31 December
+
+The register declares **92 steps** on the baseline sha, and the declaration above quotes **91 rows** of
+them (the aggregate itself is the ninety-second and is not a row). On 31 December a new guard,
+`check:register-readers-agree`, was added to the tree - it proves the aggregate and the publisher classify
+every row the same way - and it is **declared outside the register's population rather than as a row of
+it**, for the same structural reason `check:populations` is: it reads the merged record the register writes
+moments earlier, so a row of `check:all` would run beside the register with nothing to read and pass over
+an empty comparison. It runs in the register's verdict job immediately before the publish step, and the
+publish step is conditional on its outcome.
+
+So the count a later reader sees is 92 before and after, and the 91 rows and the digest above stay exactly
+what they were measured as on `1dcde37d`. If a future change does add a row, the count moves and this
+section gains a line with its date - a count that moves without a note beside it is how a reader meets a
+discrepancy and cannot tell it from a defect.
+
 ### What was measured before this declaration
 
 Everything below this section was measured on `c3a1108b0c87e976d5f4868598b18c3d285125bd`, an earlier tree, and

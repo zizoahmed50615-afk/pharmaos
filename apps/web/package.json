@@ -153,7 +153,8 @@
     "check:skills": "node ../../tools/design-rules/check-skills.mjs",
     "check:numeric-isolation": "node ../../tools/design-rules/check-numeric-isolation.mjs",
     "check:ratchet-hygiene": "node ../../tools/design-rules/check-ratchet-hygiene.mjs",
-    "check:test-sessions": "python3 ../../apps/api/scripts/check-test-sessions.py"
+    "check:test-sessions": "python3 ../../apps/api/scripts/check-test-sessions.py",
+    "check:register-readers": "node ../../tools/design-rules/check-register-readers-agree.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "5.9.2",

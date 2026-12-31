@@ -46,6 +46,20 @@ const GATE = join(ROOT, 'apps/web/scripts/gate.mjs');
  * decision that the check does not matter.
  */
 const NOT_IN_RUNNER = {
+  // THE READERS-AGREE GUARD IS OUTSIDE THE RUNNER FOR THE SAME STRUCTURAL REASON check:populations IS: it
+  // reads the merged record the register produces. A row of check:all would run beside the register with
+  // nothing to read and pass over an empty comparison, which is the exact shape of defect this file exists
+  // to catch. It runs as a step of the register's verdict job, immediately before the publish step, where
+  // the record exists - and the publish step is conditional on it, so a failing guard leaves the ref
+  // untouched. Added 31 Dec 2026 after #26 shipped it invoked by a workflow step and declared nowhere,
+  // which the manifest caught on the first run after the merge (quarter b, check:manifest, exit 1).
+  'check:register-readers':
+    'node tools/design-rules/check-register-readers-agree.mjs [<record.json>] - ' +
+    "IT READS THE REGISTER'S MERGED RECORD, so it cannot be a row in the runner: with no record it can only " +
+    'check the source (that neither reader defines its own classification), and the comparison it exists for ' +
+    'needs the record the register writes moments earlier. Declared outside the runner and invoked by name in ' +
+    "design-gates.yml's verdict job as `npm run check:register-readers -- <record>`, immediately before the " +
+    'publish step, which is conditional on its outcome.',
   // TWO PYTHON GUARDS THAT NEED AN INTERPRETER THIS RUNNER DOES NOT HAVE. apps/web/scripts/gate.mjs runs
   // the web toolchain; these two parse the API's own source and tests with `ast`, and the API tree uses
   // PEP 695 generics (apps/api/src/pharmaos_api/utils_async.py: `def run_coro_sync[T]`), which only Python
@@ -242,6 +256,15 @@ if (process.argv.includes('--self-test')) {
 // live; leaving a directory out of it is the same defect as walking a missing one.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules', 'tools'];
 const declaredManual = {
+  // DECLARED OUTSIDE THE RUNNER, BY FILE, FOR THE SAME REASON ITS GATE NAME IS: it reads the register's
+  // merged record. Added 31 Dec 2026, the first run after #26 merged, when the manifest reported this file
+  // as "in neither the runner, a CI step, nor the declared manual list" - the gate-name entry above was
+  // not enough, because this list is keyed by file.
+  'tools/design-rules/check-register-readers-agree.mjs':
+    'node tools/design-rules/check-register-readers-agree.mjs [<record.json>] - ' +
+    'reads the merged record the register writes; runs in the verdict job immediately before the publish step, ' +
+    'which is conditional on its outcome. It cannot be a row of check:all for the same reason ' +
+    'check:populations cannot: a row would run beside the register with nothing to read.',
   // FOUR CHECKS THAT MEASURE A RENDERED SCREEN, NOT A SOURCE TREE. Each needs the bundle the launcher
   // builds; run against a tree whose bundle came from other source they refuse to judge it rather than
   // guess. Measured on this tree, all four exit 78 with "NOT RUN: the bundle was built from different

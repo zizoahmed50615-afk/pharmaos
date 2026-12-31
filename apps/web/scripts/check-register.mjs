@@ -269,6 +269,7 @@ function readVerdictRecords(paths, labels) {
 function judgeVerdictRecords(records) {
   const reds = [];
   const abstained = [];
+  const unmeasured = [];
   let rows = 0;
   for (const { label, rec } of records) {
     for (const row of rec.steps || []) {
@@ -280,11 +281,17 @@ function judgeVerdictRecords(records) {
         .replace(/\s+/g, ' ')
         .slice(0, 110);
       const line = `${verdict.label.padEnd(22)} ${label.padEnd(9)} ${String(row.step).padEnd(30)} ${said}`;
-      if (verdict.red) reds.push(line);
+      // A ROW THAT COULD NOT BE MEASURED IS NOT A ROW THAT FAILED (31 Dec 2026). Both were collected as
+      // "red" here, so a browser-less runner produced "1 row(s) in the merged record are not a pass ... a
+      // green here would be a green over 1 red row(s)" - the collapse this file's own comment warns
+      // against one function up. They are different answers and they now leave by different exits: 78 for
+      // "this did not measure", 1 for "this measured a failure".
+      if (verdict.label === 'NOT MEASURED') unmeasured.push(line);
+      else if (verdict.red) reds.push(line);
       else abstained.push(line);
     }
   }
-  return { rows, reds, abstained };
+  return { rows, reds, abstained, unmeasured };
 }
 
 // THE REFUSALS LIVE IN ONE PLACE, AND THEY ARE NOT BESIDE THE PASS. Two reasons, and the second is not
@@ -303,6 +310,16 @@ function refuseVerdictUnlessEveryRowPassed(judged) {
   if (judged.abstained.length > ABSTENTION_BUDGET) {
     console.error(
       `\nNOT MEASURED: ${judged.abstained.length} abstentions exceeds the declared budget of ${ABSTENTION_BUDGET}. A register where most rows abstain has measured almost nothing, and calling that a pass is how a green stops meaning anything.`,
+    );
+    process.exit(78);
+  }
+  // A REGISTER WITH AN UNMEASURED ROW IS NOT A FAILED REGISTER, and it must not be worded as one. This
+  // is checked BEFORE the reds: a run where the browser was missing and a run where a gate failed are
+  // two different facts about two different things, and the exit code is the only thing a reader (or a
+  // script) reads first.
+  if (judged.unmeasured.length > 0) {
+    console.error(
+      `\nNOT MEASURED: ${judged.unmeasured.length} row(s) in the merged record could not be measured here. That is not a failure and it is not a pass: this register has not been measured on this tree, and calling it red would name a defect nobody found. The rows and their own first lines are above.`,
     );
     process.exit(78);
   }
@@ -359,7 +376,7 @@ function proveVerdictArm() {
   check('the red fixture exits 1', redRun.code === 1, `exit ${redRun.code}`);
   check(
     'it names exactly four non-PASS rows and one declared abstention',
-    /91 row\(s\) from 4 record\(s\) - 4 not PASS, 1 declared not applicable/.test(redRun.out),
+    /91 row\(s\) from 4 record\(s\) - 4 not PASS, 0 could not be measured, 1 declared not applicable/.test(redRun.out),
     redRun.out.trim().split('\n').slice(-2).join(' | '),
   );
   for (const label of ['FAIL', 'NOT RUN', 'HUNG', 'ABSTAINED, undeclared']) {
@@ -375,7 +392,7 @@ function proveVerdictArm() {
   check('the all-pass fixture exits 0', passRun.code === 0, `exit ${passRun.code}`);
   check(
     'it names zero red rows and zero abstentions',
-    /91 row\(s\) from 4 record\(s\) - 0 not PASS, 0 declared not applicable/.test(passRun.out),
+    /91 row\(s\) from 4 record\(s\) - 0 not PASS, 0 could not be measured, 0 declared not applicable/.test(passRun.out),
     passRun.out.trim().split('\n').slice(-2).join(' | '),
   );
 
@@ -417,6 +434,26 @@ function proveVerdictArm() {
     `exit ${justOverBudget.code}`,
   );
 
+  // A ROW THAT COULD NOT BE MEASURED, BOTH DIRECTIONS (31 Dec 2026). This is the case the verifier found
+  // in the shipped code: one row at 78 made the aggregate exit 1 with a sentence calling it a red row,
+  // which is the collapse the file's own comment warns against. The two directions are asserted together
+  // because a change that made everything 78 would pass the first one alone.
+  const oneUnmeasured = run([
+    '--verdict',
+    ...writeVariant('one-unmeasured', (steps) =>
+      steps.map((row, i) => (i === 0 ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row)),
+    ),
+  ]);
+  check(
+    'a row at 78 makes the aggregate NOT MEASURED (78), not a red',
+    oneUnmeasured.code === 78 && /NOT MEASURED: \d+ row\(s\) in the merged record could not be measured/.test(oneUnmeasured.out),
+    `exit ${oneUnmeasured.code}`,
+  );
+  check(
+    'and its sentence does not call the row a red',
+    !/not a pass .*red row/.test(oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' ')),
+    oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' | '),
+  );
   const empty = run(['--verdict', ...writeVariant('empty', () => [])]);
   check(
     'a record with no rows is NOT MEASURED, not "0 row(s), 0 not PASS" and a pass',
@@ -472,6 +509,7 @@ if (verdictIdx !== -1) {
     process.exit(78);
   }
   const judged = judgeVerdictRecords(read.records);
+  for (const line of judged.unmeasured) console.log(line);
   for (const line of judged.reds) console.log(line);
   for (const line of judged.abstained) console.log(line);
   // A VERDICT OVER NOTHING IS NOT A VERDICT. The workflow's union proof refuses an empty record first, but
@@ -482,7 +520,7 @@ if (verdictIdx !== -1) {
     );
     process.exit(78);
   }
-  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.abstained.length} declared not applicable, budget ${ABSTENTION_BUDGET}`;
+  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.unmeasured.length} could not be measured, ${judged.abstained.length} declared not applicable, budget ${ABSTENTION_BUDGET}`;
   console.log(verdictLine);
   // THE ABSTENTION COUNT IS A NUMBER IN THE JOB SUMMARY, NOT ONLY IN THE LOG. A declared NOT APPLICABLE
   // row is the one non-PASS state this verdict does not call red, so it is the one a reader could mistake

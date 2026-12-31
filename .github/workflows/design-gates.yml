@@ -540,6 +540,14 @@ jobs:
           python -m pip install --quiet -e apps/api
           python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
 
+      # THE SAME PIN, IN THE JOB THAT ACTUALLY RUNS THE FOURTEEN RENDERED GATES. This job had no browser
+      # step at all: it installed the font, rendered the bundle, and ran fourteen gates that attach to a
+      # browser, so the browser was whatever the image shipped - which is how one runner came to measure in
+      # 159.0.8154.112 while five others measured in .58 on 31 Dec 2026. One pin, called from every job that
+      # measures, so there is one place to change it and no second answer to drift from.
+      - name: The browser the rendered gates attach to, pinned to a named version
+        shell: bash
+        run: bash tools/ci/pin-chromium.sh
       - name: Render the harness bundle the rendered gates measure
         shell: bash
         working-directory: apps/web

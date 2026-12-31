@@ -506,16 +506,17 @@ jobs:
           # check:labels names the same path. It is resolved explicitly and ahead of both gates rather than
           # between them, so the failure mode is "no browser" instead of a silent skip - which is how
           # globals.css went unscanned - and so both gates read the same binary.
-          if [ -z "${CHROME:-}" ]; then
-            if [ -x /usr/bin/google-chrome-stable ]; then
-              export CHROME=/usr/bin/google-chrome-stable
-            elif [ -x /usr/bin/google-chrome ]; then
-              export CHROME=/usr/bin/google-chrome
-            else
-              echo "No Chrome found for the icon-side check. Set CHROME to a browser; the check cannot run without one and a silent skip is how globals.css went unscanned." >&2
-              exit 1
-            fi
+          # THE CANDIDATE LIST IS GONE ON PURPOSE. It used to walk CHROME, then google-chrome-stable, then
+          # google-chrome - a second answer to "which browser" that could disagree with the pin above, which
+          # is the mixed fleet again in a different costume. The pin step exports CHROME and stops the job if
+          # it cannot install the version it named, so the only thing left to check here is that the export
+          # arrived. A silent skip is how globals.css went unscanned; a silent fallback is how a width got
+          # measured in a browser nobody recorded.
+          if [ -z "${CHROME:-}" ] || [ ! -x "${CHROME}" ]; then
+            echo "::error title=no pinned browser::CHROME is '${CHROME:-<unset>}' at the icon-side check, so the pin step did not export a usable browser. The rendered gates cannot measure without one and this step refuses rather than falling back to whatever the image ships." >&2
+            exit 1
           fi
+          echo "icon-side check will measure in: ${CHROME} ($("${CHROME}" --version 2>&1 | head -1))"
           # WHAT THIS STEP DOES WITH A GATE'S ANSWER, AND WHY IT DOES NOT SWALLOW ANY OF THEM.
           # 78 is NOT MEASURED: the gate could not attach to a browser (check:labels and check:icons say so
           # themselves since 30 Dec 2026, commit 43f1f9f; before that check:labels died with a TypeError and

@@ -1,16 +1,76 @@
 # BASELINE, the tree this evidence is about
 
-**NO BASELINE HAS BEEN DECLARED YET.** This line will name the declared commit when there is one, and
-until then it names none, because the file used to assert one and that assertion was wrong in the
-direction that matters: on 31 December at main `1dcde37d` this line still read `c3a1108b`, an ancestor
-**83 commits behind the tip**, so a reader - or a lawyer, or a judge - took a three-day-old tree for the
-baseline the launch is measured on.
+**BASELINE DECLARED: `1dcde37d337124f0849d02141f9c58c838bb3e03`** - "Plant mechanism: three plants proved
+on this tree (#16)", the merge of `da63d958` and `0c73d1fe`, merged 2026-12-31 at 10:27:45Z.
 
-**What the evidence below IS about: `c3a1108b0c87e976d5f4868598b18c3d285125bd`** ("BASE-02: the gates
-measure the question they print, and the lot-trace panel gets a way out", committed 2026-12-31 02:49:53
-+0200, read from `git log` on a clone of the repository). Every number below was measured on that commit
-and is a real measurement of it. That is a record of what was measured, not a declaration that the launch
-is baselined there - and a report that does not name the sha it measured is about a different tree.
+Everything a reader needs to check that declaration is in this section and nothing in it needs a log that
+has expired.
+
+### The six runs on that sha, each read from its own conclusion
+
+| workflow | run | conclusion |
+| --- | --- | --- |
+| CI | [52948045138](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52948045138) | success |
+| Queue check | [52948045121](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52948045121) | success |
+| Release record | [52948045116](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52948045116) | success |
+| Till gateway (windows-latest) | [52948045120](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52948045120) | success |
+| Design and quality gates | [52948045136](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52948045136) | success |
+| API gate (container) | [52948045159](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52948045159) | success |
+
+### The API gate's own certificate for this sha
+
+`api-gate-record:gate-verdicts/1dcde37d337124f0849d02141f9c58c838bb3e03.green.txt`, recorded by that run at
+`2026-12-31T11:17:34Z`. Its own closing line:
+
+    api gate: COMPLETE - 235 of 235 chunks pass, 15 skipped
+
+This is the sha's **own** certificate, not a carried answer from an earlier commit: the file's first line is
+`1dcde37d337124f0849d02141f9c58c838bb3e03` and nothing else.
+
+### The register's verdict and its record
+
+The design run's own sentence:
+
+    verdict: 91 row(s) from 4 record(s) - 0 not PASS, 0 could not be measured, 0 declared not applicable, budget 3, 4 not measurable in ci
+
+The durable row table is `register-record:register/1dcde37d337124f0849d02141f9c58c838bb3e03.json` at ref
+commit `0f3c90db`: **91 rows, of which 87 PASS and 4 are NOT MEASURABLE HERE** (the four artefact gates
+declared in `tools/design-rules/gate-environments.json`), sha256 of the sorted green row names
+`fb0a86d65a7425ef5d1847fc9ade95af9f46ba473c1a245e1125ae62b147db92`.
+
+### The tests that did not run
+
+The gate skipped **15 tests** and still reported `COMPLETE`, because a chunk counts green when it completes
+and a skipped test does not stop it. All fifteen are named in `docs/skipped-tests.md`, measured on this sha,
+with the gate's own reason for each.
+
+One of them is not a detail: **`tests/catalog/test_integration_pipeline.py:130`
+`test_publish_gate_blocks_pending_permission` is the only database-level control behind DATA-01** - it
+exercises `ref.assert_publishable` refusing to publish a catalogue whose source still says
+`permission_pending`. That control is never exercised by a green gate, and a green gate says nothing about it.
+
+### Two things a reader should be told rather than left to discover
+
+**This sha is an ancestor of the tip by now, and that is what a baseline is.** The commits after it carry
+forward on top of it; they do not replace it as the tree the launch was measured on. A claim that names no
+sha is a claim about no tree.
+
+**The register workflow can change without being measured before merge.** `design-gates.yml` has no
+`pull_request` trigger. Its triggers are pushes to `main`, `integration`, `feat/enterprise-transformation`
+and `plan-execution`, `workflow_dispatch`, and a nightly schedule at 00:45 UTC - so a change to the register
+is first measured by the run after it lands. This is a real limit of this baseline's evidence, not a detail
+of the tooling.
+
+**And one concession, stated because it is the sort of thing this file exists to catch.** The step that
+prevents a disagreeing publisher from writing a durable record (`steps.readers-agree.outcome` in the
+register's verdict job) is proved by the workflow's own condition, not by a forced failure: no run has yet
+been made with that guard deliberately failing. A forced-failure rehearsal is owed.
+
+### What was measured before this declaration
+
+Everything below this section was measured on `c3a1108b0c87e976d5f4868598b18c3d285125bd`, an earlier tree, and
+is kept as the record of those measurements. It is not the baseline. Where a number below disagrees with the
+numbers above, the numbers above are the declared baseline's.
 
 ## The tests the gate skipped, and the one that matters most
 
@@ -18,9 +78,10 @@ The API gate sweep on `1dcde37d337124f0849d02141f9c58c838bb3e03` (run **52948045
 
 One of them is not a detail: **`tests/catalog/test_integration_pipeline.py:130` `test_publish_gate_blocks_pending_permission` is the only database-level control behind DATA-01** - it exercises `ref.assert_publishable` refusing to publish a catalogue whose source still says `permission_pending`. That control is therefore never exercised by a green gate, and a green gate says nothing about it.
 
-## Why this sha and not the tip
+## Why `c3a1108b` was measured and not the tip that existed on 31 December
 
-The tip moved while this file was being written, by three commits.
+When the `c3a1108b` measurements below were taken, the tip moved while the file was being written, by
+three commits. That sentence is about that era; the declared baseline above is `1dcde37d`.
 
 - At 03:06 EET `git ls-remote origin refs/heads/main` returned `c3a1108b…`, the same sha the
   task that asked for this file named.

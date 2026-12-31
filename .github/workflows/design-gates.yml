@@ -858,6 +858,12 @@ jobs:
       - name: Publish the row table to the register-record ref, keyed by sha
         if: always() && steps.relevance.outputs.current == 'true'
         shell: bash
+        # JUDGED_SHA, NOT GITHUB_SHA, AND FOR THE REASON gate-image.yml ALREADY WRITES DOWN: on a
+        # pull_request event GITHUB_SHA is refs/pull/N/merge, an ephemeral commit that no later reader can
+        # check out. A record keyed by a sha nobody can fetch is not evidence. This is the same expression
+        # gate-image.yml uses for the same variable.
+        env:
+          JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -uo pipefail
           record="${REGISTER_RECORD:-}"
@@ -865,7 +871,7 @@ jobs:
             echo "no merged record was written, so there is no row table to publish - the union proof above says why"
             exit 0
           fi
-          node tools/design-rules/publish-register-record.mjs --record "$record" --sha "$GITHUB_SHA" --ref register-record
+          node tools/design-rules/publish-register-record.mjs --record "$record" --sha "$JUDGED_SHA" --ref register-record
 
   # ONE SENTENCE, FOR THE PERSON WHO OPENS THIS RUN AND KNOWS NOTHING ABOUT WHICH JOB TO LOOK AT.
   #

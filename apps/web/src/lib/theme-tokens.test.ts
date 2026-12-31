@@ -6,6 +6,12 @@
  * that follows a hand-maintained list is a colour added to :root and forgotten
  * in the dark block, which shows up as a light patch on a dark page. This reads
  * the stylesheet and fails on the first missing token, so the list cannot drift.
+ *
+ * COMMENTS IN globals.css ARE STRIPPED BEFORE ANYTHING IS PARSED, and that is not tidiness. A comment
+ * may name a token ("unchanged from --text-faint: ..."), and a token named inside a comment used to
+ * open a match that ran on to the next real semicolon and swallowed the declaration after it - so this
+ * test reported --text-disabled missing from a dark block that declares it (31 Dec 2026, and it made
+ * the JS check red on every open PR). Write comments freely: the reader ignores them.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -19,7 +25,13 @@ function declarationsIn(selector: string): Map<string, string> {
   if (start === -1) throw new Error(`no block for ${selector}`);
   const open = css.indexOf('{', start);
   const close = css.indexOf('}', open);
-  const body = css.slice(open + 1, close);
+  // COMMENTS COME OUT BEFORE THE DECLARATIONS ARE READ, AND THEY HAVE TO. The pattern below matches
+  // `--name: value;` and a comment holds no semicolon of its own, so a token NAMED INSIDE A COMMENT
+  // starts a match that runs on to the next real semicolon and swallows the declaration after it.
+  // Measured 31 Dec 2026: the dark block declares --text-disabled, the comment above it said
+  // "unchanged from --text-faint: ...", and this test reported --text-disabled missing. The stylesheet
+  // was right and this reader was wrong, which is the one thing a gate must never be.
+  const body = css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, '');
   const out = new Map<string, string>();
   for (const match of body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
     out.set(match[1] as string, (match[2] as string).trim());

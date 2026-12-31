@@ -19,7 +19,13 @@ function declarationsIn(selector: string): Map<string, string> {
   if (start === -1) throw new Error(`no block for ${selector}`);
   const open = css.indexOf('{', start);
   const close = css.indexOf('}', open);
-  const body = css.slice(open + 1, close);
+  // COMMENTS COME OUT BEFORE THE DECLARATIONS ARE READ, AND THEY HAVE TO. The pattern below matches
+  // `--name: value;` and a comment holds no semicolon of its own, so a token NAMED INSIDE A COMMENT
+  // starts a match that runs on to the next real semicolon and swallows the declaration after it.
+  // Measured 31 Dec 2026: the dark block declares --text-disabled, the comment above it said
+  // "unchanged from --text-faint: ...", and this test reported --text-disabled missing. The stylesheet
+  // was right and this reader was wrong, which is the one thing a gate must never be.
+  const body = css.slice(open + 1, close).replace(/\/\*[\s\S]*?\*\//g, '');
   const out = new Map<string, string>();
   for (const match of body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
     out.set(match[1] as string, (match[2] as string).trim());

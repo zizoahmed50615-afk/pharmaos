@@ -1,6 +1,6 @@
 # skills/
 
-Three skill families the owner made part of how this programme works. They live in the repo so a
+The skill families the owner made part of how this programme works. They live in the repo so a
 fresh sandbox reads them instead of a chat message it never saw.
 
 ## design-hillclimb/
@@ -126,3 +126,24 @@ Source: https://github.com/addyosmani/agent-skills at `abeb209c`, v0.6.22, MIT, 
 copied: the two upstream skills it draws from (`code-review-and-quality`, `doubt-driven-development`)
 are merged into one lane with this repo's severity vocabulary and its rule that a report without a
 "what I did not check" line is incomplete.
+
+## find-skills/
+
+`find-skills/SKILL.md` - how a lane looks for an installable skill before writing a capability from
+scratch: name the domain, name the specific task, ask whether the task is common enough that one
+exists, check the ecosystem's leaderboard before searching, and read the candidate's own file before
+adopting any of it. The rule that decides is this repository's: a candidate is judged against what the
+tree already has, and refused when the tree is stricter.
+
+A lane uses it before it writes a capability from scratch, and when the owner sends a skill to adopt. It
+installs nothing: adoption here is a file under `skills/`, a section in this file naming the source and
+what was adapted, and a line that loads it. Anything else is a download.
+
+Source: https://github.com/vercel-labs/skills, `skills/find-skills/SKILL.md`, MIT - the LICENSE at that
+repository's root reads "Copyright (c) 2026 Vercel, Inc." and was read from the repository, not assumed
+from its description. Adapted rather than copied: upstream's subject is installing skills (`npx skills
+add`, `npx skills update`, a plugin directory), and none of that activates here, so what was kept is the
+discovery order and the rule that an update replaces local edits, while upstream's evaluation criterion
+(install counts, stars, audit badges) is replaced by this repo's - the tree is the judge, and a candidate
+loses to anything already here that is stricter. `docs/agent-skills-review.md` records why a plugin is
+not a capability here.

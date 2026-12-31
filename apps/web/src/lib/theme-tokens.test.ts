@@ -6,6 +6,12 @@
  * that follows a hand-maintained list is a colour added to :root and forgotten
  * in the dark block, which shows up as a light patch on a dark page. This reads
  * the stylesheet and fails on the first missing token, so the list cannot drift.
+ *
+ * COMMENTS IN globals.css ARE STRIPPED BEFORE ANYTHING IS PARSED, and that is not tidiness. A comment
+ * may name a token ("unchanged from --text-faint: ..."), and a token named inside a comment used to
+ * open a match that ran on to the next real semicolon and swallowed the declaration after it - so this
+ * test reported --text-disabled missing from a dark block that declares it (31 Dec 2026, and it made
+ * the JS check red on every open PR). Write comments freely: the reader ignores them.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

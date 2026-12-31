@@ -1,78 +1,101 @@
-# The branches, what each one holds, and who writes it
+# The branches: what each one holds, and what should happen to it
 
-> **Two lines before you land a web-only commit.** A push touching only `apps/web` starts **no**
-> container sweep: `gate-image.yml` is the only workflow with a path filter and `apps/web` is not in
-> it. What measures it instead is `ci.yml` and `design-gates.yml`, both filterless. If the commit
-> needs a container measurement, dispatch it -
-> `curl -X POST -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/zizoahmed50615-afk/pharmaos/actions/workflows/gate-image.yml/dispatches -d '{"ref":"main","inputs":{"workers":"1"}}'`
->
-> - and say so in the landing note. A dispatch of a sha that is not the tip ends itself in seconds.
->
-> **A dispatch buys a measurement only if the branch is QUIESCED until the run claims.** The queue is
-> ten to fifteen minutes and a commit cadence of minutes beats it. Measured 30 December 2026: run
-> 52780685087 was the dispatch of 34e55ea on main, created 15:27:10; its "Is this run still relevant?"
-> job did not start until 15:41:35 - fourteen minutes of queue - and by then main was d28e7dab at
-> 15:30:22. The relevance step failed, the gate job was skipped, and the run completed failure with NO
-> VERDICT for 34e55ea. It was the tip when it was dispatched and stopped being the tip while waiting.
-> So the rule is **dispatch AND freeze**, not dispatch: no commit lands on the branch from the dispatch
-> until the run's claim names the sha.
->
-> **And a second line, learned the hard way at 16:29 on 30 December 2026.** Artifact and documentation
-> commits go in BEFORE a dispatch, never during one. A docs-only commit (3dc6712, the frames commit)
-> landed while the design register was running for 17c35d9 and superseded it before a single quarter
-> started: the run reads `failure` and its verdict job printed "THIS RUN MEASURED NOTHING: superseded by
-> 3dc67128... before the quarters ran". The frames were worth landing; the timing cost the tip its
-> design verdict, and the verdict had to be re-run.
+**Measured 31 December 2026 at 03:26-03:28 EET.** Method, so this can be repeated:
 
-Part 1, tasks ١.١ and ١.٣ of `docs/erp-plan-v5.md`: every branch's state in one table, the unique
-branches archived rather than deleted, and their names collected here. Nothing in this file is a
-branch decision to put to the owner.
+    git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+    git rev-list --left-right --count origin/main...origin/<branch>     # first number = behind main, second = ahead
+    git cherry origin/main origin/<branch>                              # '-' landed under another sha, '+' not landed
+    git diff --name-only origin/main...origin/<branch>                  # files the branch would bring
 
-Measured 30 December 2026, 01:28 (Cairo) with `git fetch origin '+refs/heads/*:refs/remotes/origin/*'`
-and `git rev-list --count` in both directions. **Nine heads**, not four: the lane branches below were
-created after the first version of this file, which is exactly why it now carries a timestamp and a
-measurement rather than a count in prose.
+`main` is `016d58a1a4e99141d40397b0e9ff5d04bda41baa`. The remote has **36 branch heads and 3 tags**.
+The previous version of this file was measured against `plan-execution` on 30 December and listed nine
+heads; it is replaced rather than appended to, because every number in it is now wrong.
 
-| branch                       | head      | kind                                                                        | ahead of `plan-execution` | behind it | last commit                                                                    |
-| ---------------------------- | --------- | --------------------------------------------------------------------------- | ------------------------- | --------- | ------------------------------------------------------------------------------ |
-| `main`                       | `2cc4cc8` | integration target: receives `plan-execution` by fast-forward only          | 0                         | 48        | 2026-12-29, "fix(gates): a browser that will not attach is not a failing page" |
-| `plan-execution`             | `9fba6da` | **the work branch**, and the only one that lands on `main`                  | 0                         | 0         | 2026-12-30, "docs: the branch inventory..."                                    |
-| `part0-gates`                | `ff44235` | lane branch: the gate plumbing (concurrency groups, register, verdict jobs) | 4                         | 1         | 2026-12-30, "fix(register): the run-nowhere list names..."                     |
-| `part2-install-import`       | `6e6c967` | lane branch: Part 2, install and import                                     | 2                         | 6         | 2026-12-30, "test(api): the staged pipeline's workbook..."                     |
-| `part3-one-number-for-money` | `d08305b` | lane branch: Part 3, one number for money                                   | 2                         | 0         | 2026-12-30, "feat(purchases): input VAT is captured at..."                     |
-| `part6-installer-machine`    | `b307586` | lane branch: Part 6, the installer on another machine                       | 5                         | 6         | 2026-12-30, "docs(ddi): the gate is not a build-time c..."                     |
-| `api-gate-record`            | `7ec549d` | record branch, written by CI                                                | 4                         | 48        | 2026-12-29, "chore(gates): the API gate claims 9fba6da..."                     |
-| `contrast-record`            | `3b0322d` | record branch, written by CI                                                | 13                        | 57        | 2026-12-29, "chore(gates): the contrast repeat verdict..."                     |
-| `release-record`             | `04644e1` | record branch, written by CI                                                | 3                         | 6         | 2026-12-29, "chore(gates): the release record for 9fba..."                     |
+Two branches moved while this was being measured (`fix/api-gate-fresh-states` at 03:24:12 and
+`fix/opening-round5` at 03:25:13, both pushed from another lane), so this is a snapshot with a
+timestamp, not a standing truth.
 
-No branch is abandoned and none is deleted. The lane branches are work in progress off
-`plan-execution`; each lands through the execution lane rather than being pushed to `plan-execution`
-by its own lane, because two lanes pushing one branch cancel each other's gate runs.
+## The three record refs are not work branches
 
-## The three record branches, and what a verdict is not
+`api-gate-record`, `release-record` and `contrast-record` are the gate's certificate store, written by
+runs and keyed by the sha they measure (`gate-verdicts/README.md` on `api-gate-record` explains why a
+certificate lives on a ref and not on the branch). Their "ahead" counts are record commits, not product
+work, and nothing in them should ever be merged. **Disposition: keep, never merge, never delete.**
 
-`gate-verdicts/README.md` on `release-record` defines both refs' contents, and this file follows it
-rather than counting files:
+| ref | head | ahead of main | what it holds |
+| --- | --- | ---: | --- |
+| `api-gate-record` | `fb9f098` | 142 | `gate-claims/` and `gate-verdicts/` for the API gate |
+| `release-record` | `9f3edfa` | 107 | `gate-verdicts/release-<sha>.md`, the five design rows per sha |
+| `contrast-record` | `59ff1af` | 102 | `contrast-stability/<sha>.json` |
 
-- `api-gate-record` is written by `gate-image.yml` through `apps/api/scripts/record_gate_verdict.py`.
-  At this reading it holds **one certificate** - `gate-verdicts/2cc4cc87595786a585ddbf8f4be14fa45556ac5c.green.txt`,
-  a full green sweep of the baseline commit - and **three claims**:
-  `gate-claims/8efdf95f...claim.txt`, `gate-claims/9fba6da0...claim.txt` and
-  `gate-claims/d4f08aa4...claim.txt`. A claim says a run is in flight. It is not a verdict, it is not
-  a certificate, and a reader who counts claims as verdicts reports three sweeps that never finished.
-- `contrast-record` holds the contrast repeat verdicts, one record-only commit per sha.
-- `release-record` is written by `release-record.yml` and holds `gate-verdicts/release-<sha>.md`: the
-  five design-register rows with the exit code of each row's own command. Three at this reading -
-  `release-8f98a4b6...`, `release-428bfb78...`, `release-9fba6da0...`.
+## Every other branch
 
-All three are force-pushed by design: a record is a chain of verdicts, each a record-only commit whose
-parent is the previous head. A merge into any of them would put a tree nobody measured underneath a
-verdict that says it was measured. They are kept, never deleted, never merged.
+`landed` = commits whose patch is already in `main` under a different sha (`git cherry` `-`).
+`unlanded` = commits `main` does not have in any form (`git cherry` `+`). Where `ahead` is larger than
+`landed + unlanded`, the remainder is merge commits.
 
-## Tags
+| branch | head | behind | ahead | landed / unlanded | last commit | disposition |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `integration` | `425dc1e` | 9 | 0 | 0 / 0 | 2026-12-31 00:57 | **ignore**: carries nothing main does not. V3-2 calls it a work branch; it is a stale copy. |
+| `plan-execution` | `425dc1e` | 9 | 0 | 0 / 0 | 2026-12-31 00:57 | **ignore**: 0 unique commits. V3-2 says it was `identical` to main; that was true at the time and is now false in the other direction, it has fallen 9 behind and holds no work of its own. |
+| `ledger-design-v3` | `8187dd6` | 446 | 14 | 0 / 14 | 2026-12-30 03:19 | **archive**: design input only. V3-2 is right that the visible difference is `docs/ledger-design.md` alone (1 file), but the branch is 14 commits and its own text says `NOT APPROVED` (`6592145`). Do not merge; 2.0 needs an accountant-approved posting matrix first (V3-11, Gate 2). |
+| `ledger-design` | `e8a1c08` | 446 | 5 | 0 / 5 | 2026-12-30 02:31 | **archive**: same file, earlier line of the same design. Superseded by `ledger-design-v3` as a document; neither is approved. |
+| `fix/api-gate-fresh-states` | `36709fe` | 0 | 5 | 0 / 4 | 2026-12-31 03:24 | **merge candidate**: the freshest lane and the only branch on level with main. 15 files: `check:api-gate-fresh` three-state logic, `SEC-02` protection note, opening-screen work. It needs its own gate before landing; this ledger does not merge it. |
+| `fix/opening-round5` | `990c966` | 0 | 4 | 0 / 3 | 2026-12-31 03:25 | **merge candidate**: 14 files, the toast band and the opening screen. Overlaps `fix/api-gate-fresh-states` on 8 files, so the two must land in a decided order or one will conflict. |
+| `part0-gates` | `c087590` | 292 | 3 | 0 / 3 | 2026-12-30 07:10 | **merge candidate**: 8 files, the gate recorder and its tests. This is Part 0 work that main does not have. |
+| `part5-period-lock` | `e7853a1` | 426 | 6 | 0 / 6 | 2026-12-30 03:23 | **merge candidate**: 7 files, `evidence/launch/part-{3,5,10}` records plus a merge note. Evidence, not product code; land it or archive it, but do not leave it ambiguous. |
+| `cutover/part7-real-file` | `6ffd35c` | 446 | 3 | 2 / 1 | 2026-12-30 03:52 | **merge candidate**: 7 files, the cutover cell refusals and the exporter map. One unlanded commit: the Hijri-date refusal. |
+| `switch-day/part8-runbook` | `6707c5d` | 446 | 3 | 2 / 1 | 2026-12-30 01:35 | **merge candidate**: 9 files, the switch-day runbook and the cashier one-pager (docs only plus the cutover files it shares with `cutover/part7-real-file`). |
+| `part5-documents` | `4edd60f` | 444 | 2 | 1 / 1 | 2026-12-30 02:46 | **merge candidate**: 2 commits, one already landed elsewhere, one migration renumber. |
+| `periods-harness` | `0cfc95b` | 294 | 1 | 0 / 1 | 2026-12-30 05:57 | **merge candidate**: 1 commit, the periods harness reading the dictionary. |
+| `periods-states-fix` | `d04ea3e` | 264 | 1 | 0 / 1 | 2026-12-30 06:18 | **merge candidate**: 1 commit, three periods states that guarded nothing. |
+| `proof/enforced-path` | `d68e598` | 0 | 1 | 0 / 1 | 2026-12-31 03:09 | **ignore**: a single `PROOF:` commit testing `enforce_admins`. Its finding belongs in `docs/security/SEC-02-main-protection.md`, not in the product tree. |
+| `cashier-announced-figure` | `0806693` | 207 | 5 | 5 / 0 | 2026-12-30 09:47 | **ignore**: all 5 commits are in main under other shas. |
+| `fix/nested-reads` | `6fd7bfb` | 103 | 7 | 7 / 0 | 2026-12-30 15:59 | **ignore**: all 7 landed. |
+| `gates/no-gate-that-nothing-runs` | `4816f5a` | 214 | 7 | 2 / 0 | 2026-12-30 09:29 | **ignore**: 2 patch-equivalent commits plus merges; nothing unlanded. |
+| `installer-rehearsal-licence` | `b844031` | 43 | 1 | 1 / 0 | 2026-12-30 19:15 | **ignore**: landed. |
+| `month-close-5-3` | `c791d88` | 264 | 1 | 1 / 0 | 2026-12-30 06:06 | **ignore**: landed. |
+| `part0-gates-pre-rebase` | `f71551d` | 420 | 1 | 1 / 0 | 2026-12-30 03:37 | **ignore**: pre-rebase copy of landed work; the name says what it is. |
+| `part2-evidence` | `3b47425` | 432 | 1 | 0 / 0 | 2026-12-30 02:52 | **ignore**: a merge commit of `part2-install-import`, which has 0 unique commits of its own. |
+| `part6-installer-machine` | `c33ca64` | 437 | 1 | 1 / 0 | 2026-12-30 07:25 | **ignore**: landed. |
+| `part9-license-windows` | `57521d0` | 214 | 1 | 1 / 0 | 2026-12-30 09:26 | **ignore**: landed. |
+| `reds-52647466943` | `71c87a7` | 381 | 1 | 1 / 0 | 2026-12-30 06:01 | **ignore**: landed. |
+| `part2-install-import` | `6e6c967` | 450 | 0 | 0 / 0 | 2026-12-30 01:26 | **ignore**: nothing main does not have. |
+| `part3-one-number-for-money` | `2eaf6b2` | 438 | 0 | 0 / 0 | 2026-12-30 02:31 | **ignore**: nothing unlanded. |
+| `part4-privacy` | `6d808db` | 120 | 0 | 0 / 0 | 2026-12-30 14:22 | **ignore**: nothing unlanded. |
+| `integration-9fba6da` | `5e2ef4d` | 408 | 0 | 0 / 0 | 2026-12-30 01:49 | **ignore**: old integration copy. |
+| `fix-lane-reds` | `5db3fc0` | 294 | 0 | 0 / 0 | 2026-12-30 05:11 | **ignore**: nothing unlanded. |
 
-There are none. `git ls-remote --tags origin` returns nothing, so nothing has died because a tag
-pointed at a closed repository - the failure mode task ١.٤ was written for does not exist here. The
-other half of that fact is worth writing down: the product has no release tag at all, so "which
-version is a pharmacy running" cannot be answered from the repository today. That is a gap, not a
-defect of this file, and it is not closed by inventing a tag for a tree nobody has shipped.
+## What this ledger corrects in V3-2
+
+1. **`plan-execution`.** V3-2 (roadmap line 1583) records that at the time of the check it was
+   `identical` to main, and draws the right lesson ("do not assume unmerged work because of a branch
+   name"). Reality now: it is 9 commits **behind** main and holds **0** unique commits. The lesson
+   holds in the other direction too: a branch that is behind holds nothing either.
+2. **`ledger-design-v3`.** V3-2 (line 1584) says the visible difference is `docs/ledger-design.md` only. Measured:
+   the diff against main is exactly 1 file, and the branch carries 14 commits whose subjects are all
+   `docs(ledger):`. V3-2 is right about the file and understates the size of the design: the document
+   says `NOT APPROVED` and carries an appendix of review findings.
+3. **Branch count.** V3-2 does not count branches. There are 36 heads, of which 3 are record refs and
+   33 are work or lane branches; 15 of those 33 carry nothing main does not already have.
+
+## What is unlanded, in one sentence
+
+Eleven work branches carry at least one commit main does not have: `fix/api-gate-fresh-states` (4),
+`fix/opening-round5` (3), `part0-gates` (3), `part5-period-lock` (6), `ledger-design-v3` (14),
+`ledger-design` (5), `cutover/part7-real-file` (1), `switch-day/part8-runbook` (1), `part5-documents`
+(1), `periods-harness` (1), `periods-states-fix` (1), plus `proof/enforced-path` (1, a probe). Nothing
+in this file deletes, merges or forces anything.
+
+## Two rules from the previous version that still hold
+
+They were learned from two measured runs and are kept because they are about the gate, not about the
+branch list:
+
+1. **Dispatch and freeze.** A dispatch buys a measurement only if the branch is quiesced until the run
+   claims it. Measured 30 December 2026: run `52780685087` was the dispatch of `34e55ea`, created
+   15:27:10; its relevance job started 15:41:35, by which time main was `d28e7dab` (15:30:22). The run
+   completed failure with no verdict for `34e55ea`.
+2. **Docs and artifact commits go in before a dispatch, never during one.** A docs commit (`3dc6712`)
+   landed while the design register ran for `17c35d9`; the run's verdict job printed "THIS RUN MEASURED
+   NOTHING: superseded by 3dc67128... before the quarters ran".

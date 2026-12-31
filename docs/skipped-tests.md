@@ -1,11 +1,22 @@
 # Skipped tests, the API gate's own list
 
-Source: the API gate's certificate for `425dc1e33a076ec9fe3bf13fbcfda8b03a430847`, written by run
-`52857549019` and stored on the `api-gate-record` ref as `gate-verdicts/425dc1e3….green.txt`. The
-certificate's own closing line is:
+Source: the API gate's certificate for `1dcde37d337124f0849d02141f9c58c838bb3e03`, written by run
+`52948045159` at `2026-12-31T11:17:34Z` and stored on the `api-gate-record` ref as
+`gate-verdicts/1dcde37d….green.txt`. The certificate's own closing line is:
 
-    api gate: COMPLETE - 234 of 234 chunks pass, 15 skipped
-    api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 206, 215
+    api gate: COMPLETE - 235 of 235 chunks pass, 15 skipped
+    api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 207, 216
+
+**THIS DOCUMENT WAS INHERITED UNTIL 31 DECEMBER AND IS NOW MEASURED.** It used to cite the certificate for
+`425dc1e33a076ec9fe3bf13fbcfda8b03a430847` - `234 of 234 chunks pass, 15 skipped`, skipping in chunks 2, 5,
+72, 76, **206, 215** - with an argument that seven files had not changed since. The baseline cannot rest on
+an argument, so it is re-keyed to the baseline sha's own certificate above: `235 of 235`, chunks **207, 216**.
+
+What differs, stated rather than quietly replaced: the totals moved (234 -> 235 chunks) and two chunk
+numbers moved (206 -> 207, 215 -> 216), because two chunks were added ahead of them in the sweep. **The
+fifteen rows themselves are identical** - the same fifteen file:line pairs, in the same order, with the same
+gate reasons - so no row was added, removed or reclassified by the re-keying. That is checked below, where
+each row is listed from this sha's own "THE TESTS THAT DID NOT RUN" line.
 
 **Read that second line as the warning it is.** The gate counts a chunk green when it completes, and a
 skipped test does not stop a chunk completing. So "234 of 234 chunks pass" is true *and* 15 tests were

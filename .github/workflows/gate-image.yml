@@ -95,6 +95,10 @@ on:
       - 'Dockerfile.gate'
       - '.github/workflows/gate-image.yml'
 
+env:
+  # THE COMMIT THIS RUN JUDGES. On a pull request GITHUB_SHA is refs/pull/N/merge.
+  JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
 permissions:
   # THE RECORD IS COMMITTED BACK BY THIS WORKFLOW, and a read-only token cannot push it. Before
   # 27 Dec 2026 the gate wrote the record inside the container and `docker run --rm` discarded it,
@@ -153,30 +157,23 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -eu
-          # ON A PULL REQUEST, GITHUB_REF_NAME IS "13/merge" AND THAT IS NOT A REF. Measured 31 Dec 2026:
-          # this step died within three seconds on every pull_request event - `gh api .../git/ref/heads/13/merge`
-          # is a 404, `set -eu` kills the step before `current` is written, and the gate job is skipped by its
-          # own `if:`. So the ONE job that runs the suite inside the image was skipped on every pull request,
-          # and the check that did run was reading an ancestor's certificate rather than this commit's suite.
-          # The branch under test on a pull request is the pull request's own head, which the API names
-          # exactly, fork or not: /pulls/<number> -> head.sha.
-          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
-            where="PR #${{ github.event.pull_request.number }}"
-            tip=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
+          if [ -n "${PR_NUMBER:-}" ]; then
+            tip=$(gh api "repos/${{ github.repository }}/pulls/${PR_NUMBER}" --jq .head.sha)
           else
-            where="${GITHUB_REF_NAME}"
             tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
           fi
-          echo "this run would test ${GITHUB_SHA}"
-          echo "the branch tip is  ${tip} (${where})"
-          if [ "$tip" = "${GITHUB_SHA}" ]; then
+          echo "this run would test ${JUDGED_SHA}"
+          echo "the tip is         ${tip}"
+          if [ "$tip" = "${JUDGED_SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
-            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${where}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "RELEVANT  ${JUDGED_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${where}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${JUDGED_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
             # A RUN THAT MEASURED NOTHING MUST NOT READ AS GREEN AT THE RUN LEVEL, and until 27 Dec
             # 2026 it did. The gate job is skipped by its `if:`, GitHub reports the JOB as `skipped`
             # - and the RUN as `completed / success`, because every job either succeeded or was
@@ -208,6 +205,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       # THE RECORD REFS ARE PART OF THE INPUT, AND THE IMAGE HAS TO CARRY THEM.
       #
@@ -287,7 +285,7 @@ jobs:
       # MEASURED naming the run; past the claim's own ceiling with still no certificate it is red again,
       # because a run that died must not leave a row saying "in flight" for ever.
       - name: Claim this sha on the record ref before the gate measures it
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         env:
           # THE SAME TOKEN THE RELEVANCE JOB USES. Without it the re-read below would fail on every run and
           # every claim would say "tip unchecked", which is the state that is honest about a rate limit and
@@ -307,7 +305,7 @@ jobs:
           # below names the ref path explicitly, so a reader sees exactly what it saw before.
           claim_dir="${RUNNER_TEMP}/gate-claims"
           mkdir -p "$claim_dir"
-          claim="${claim_dir}/${GITHUB_SHA}.claim.txt"
+          claim="${claim_dir}/${JUDGED_SHA}.claim.txt"
           # THE TIP IS RE-READ HERE, BECAUSE THE RELEVANCE ANSWER IS OLD BY THE TIME THIS JOB STARTS.
           # Measured 30 Dec 2026: run 52761534162's relevance job passed at 13:40:39, this job started at
           # 13:45:31, and the branch tip moved at 13:43:02 - so the claim it wrote described a tree the
@@ -319,29 +317,19 @@ jobs:
           # measures and turns out to be superseded.
           tip_state="unchecked"
           tip_checked_at="-"
-          # THE SAME PR-AWARE READ AS THE RELEVANCE JOB, for the same reason: on a pull request the branch
-          # name is "13/merge" and the ref does not exist, so this read fell into its "could not read"
-          # branch and claimed a tree without ever comparing it with the tip.
-          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
-            where="PR #${{ github.event.pull_request.number }}"
-            tip_command=(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
-          else
-            where="${GITHUB_REF_NAME}"
-            tip_command=(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
-          fi
-          if tip=$("${tip_command[@]}" 2>/dev/null); then
+          if tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha 2>/dev/null); then
             tip_checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-            if [ "$tip" != "${GITHUB_SHA}" ]; then
-              echo "::error title=superseded-at-claim::SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${where} before the gate started; this run produces NO VERDICT and claims nothing, because a claim on a superseded tree is not evidence about the tip"
+            if [ "$tip" != "${JUDGED_SHA}" ]; then
+              echo "::error title=superseded-at-claim::SUPERSEDED  this run would have tested ${JUDGED_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME} before the gate started; this run produces NO VERDICT and claims nothing, because a claim on a superseded tree is not evidence about the tip"
               exit 1
             fi
             tip_state="$tip"
-            echo "STILL THE TIP  ${GITHUB_SHA} is the tip of ${where} at claim time"
+            echo "STILL THE TIP  ${JUDGED_SHA} is the tip of ${GITHUB_REF_NAME} at claim time"
           else
             echo "::warning title=tip-unchecked::the branch tip could not be read at claim time, so the claim records tip_at_claim: unchecked and the run proceeds - a gate that refuses to measure because it could not read the tip is worse than one that measures and turns out to be superseded"
           fi
           python apps/api/scripts/write_gate_claim.py \
-            --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --ceiling-minutes 90 \
+            --sha "$JUDGED_SHA" --run-id "$GITHUB_RUN_ID" --ceiling-minutes 90 \
             --tip "$tip_state" --tip-checked-at "$tip_checked_at" --out "$claim"
           # BUILT ON THE REF'S OWN TIP, NOT ON THIS CHECKOUT. A claim pushed from the run's tree would
           # replace the ref's tree and delete every certificate on it - a claim that turns a green row
@@ -373,12 +361,12 @@ jobs:
             parent=$(git rev-parse refs/heads/api-gate-record)
             blob=$(git hash-object -w "$claim")
             git read-tree "$parent"
-            git update-index --add --cacheinfo "100644,${blob},gate-claims/${GITHUB_SHA}.claim.txt"
+            git update-index --add --cacheinfo "100644,${blob},gate-claims/${JUDGED_SHA}.claim.txt"
             tree=$(git write-tree)
             git reset -q
             commit=$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
               commit-tree "$tree" -p "$parent" \
-              -m "chore(gates): the API gate claims ${GITHUB_SHA:0:8} before measuring")
+              -m "chore(gates): the API gate claims ${JUDGED_SHA:0:8} before measuring")
             if git push --force-with-lease="refs/heads/api-gate-record:${parent}" origin "${commit}:refs/heads/api-gate-record"; then
               published=1
               break
@@ -387,14 +375,14 @@ jobs:
             sleep 3
           done
           if [ "$published" = 1 ]; then
-            echo "claimed ${GITHUB_SHA:0:8} for run ${GITHUB_RUN_ID}: gate-claims/${GITHUB_SHA}.claim.txt is on api-gate-record, expiring with this job's own 90-minute ceiling"
+            echo "claimed ${JUDGED_SHA:0:8} for run ${GITHUB_RUN_ID}: gate-claims/${JUDGED_SHA}.claim.txt is on api-gate-record, expiring with this job's own 90-minute ceiling"
           else
             # NOT FATAL, AND LOUD. The certificate this run is about to produce is worth more than the
             # claim: a failed claim push costs the row its in-flight sentence and leaves the red it had
             # before, while aborting here would leave no certificate at all. The line is the signal, and
             # the reader's own red sentence says a claim file is absent, so a reader is never told a run
             # claimed a sha when it did not.
-            echo "CLAIM NOT WRITTEN: the claim for ${GITHUB_SHA:0:8} could not be pushed to api-gate-record after three attempts; the register reads this sha as unclaimed until a certificate lands"
+            echo "CLAIM NOT WRITTEN: the claim for ${JUDGED_SHA:0:8} could not be pushed to api-gate-record after three attempts; the register reads this sha as unclaimed until a certificate lands"
           fi
       # The build itself is a capability check: the image's last layer runs
       # pharmaos_api.services.gate_environment, which executes initdb with the product's
@@ -458,7 +446,7 @@ jobs:
         # script, where a test can prove them (tests/test_record_gate_verdict.py): a log that does
         # not end in "api gate: COMPLETE - N of N chunks pass" is refused, a checkout that is not the
         # tested sha is refused, and a record that already names the commit is left alone.
-        if: success() && github.event_name != 'pull_request'
+        if: success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           set -euo pipefail
           # THE SAME FALLBACK AS THE FETCH STEP, because a block that runs under `set -u` in a test's
@@ -467,14 +455,14 @@ jobs:
           mkdir -p gate-verdicts
           python apps/api/scripts/record_gate_verdict.py \
             --log "$GITHUB_WORKSPACE/gate-log.txt" \
-            --sha "$GITHUB_SHA" \
+            --sha "$JUDGED_SHA" \
             --record apps/api/scripts/gate-api-last-green.txt \
             --repo . \
             --record-at-checkout "${state_dir}/record-sha-at-checkout"
           # AND ONE RECORD PER MEASURED COMMIT, on a ref the gate owns (see the red carry-back below
           # for the failure this answers: a branch that moves while the gate measures used to lose the
           # record entirely).
-          cp apps/api/scripts/gate-api-last-green.txt "gate-verdicts/${GITHUB_SHA}.green.txt"
+          cp apps/api/scripts/gate-api-last-green.txt "gate-verdicts/${JUDGED_SHA}.green.txt"
           # THE REF'S OWN TIP IS THE PARENT, NOT THIS CHECKOUT, AND THAT IS A MEASURED FIX.
           #
           # Until 30 Dec 2026 this step committed on top of the checkout and force-pushed that tree to the
@@ -508,10 +496,10 @@ jobs:
             fi
             parent="$(git rev-parse refs/heads/api-gate-record)"
             green_blob="$(git hash-object -w apps/api/scripts/gate-api-last-green.txt)"
-            record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.green.txt")"
+            record_blob="$(git hash-object -w "gate-verdicts/${JUDGED_SHA}.green.txt")"
             git read-tree "$parent"
             git update-index --add --cacheinfo "100644,${green_blob},apps/api/scripts/gate-api-last-green.txt"
-            git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${GITHUB_SHA}.green.txt"
+            git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${JUDGED_SHA}.green.txt"
             tree="$(git write-tree)"
             git reset -q
             if [ "$tree" = "$(git rev-parse "${parent}^{tree}")" ]; then
@@ -519,7 +507,7 @@ jobs:
               exit 0
             fi
             commit="$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
-              commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate certifies ${GITHUB_SHA:0:8}")"
+              commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate certifies ${JUDGED_SHA:0:8}")"
             if git push --force-with-lease="refs/heads/api-gate-record:${parent}" origin "${commit}:refs/heads/api-gate-record"; then
               published=1
               break
@@ -528,10 +516,10 @@ jobs:
             sleep 3
           done
           if [ "$published" != 1 ]; then
-            echo "::error title=the certificate was not published::three attempts, each refused because the ref moved under it. The certificate for ${GITHUB_SHA} is NOT on api-gate-record, and a reader will find no file for it."
+            echo "::error title=the certificate was not published::three attempts, each refused because the ref moved under it. The certificate for ${JUDGED_SHA} is NOT on api-gate-record, and a reader will find no file for it."
             exit 1
           fi
-          echo "the record for ${GITHUB_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME} - a reader who finds no record file in the tree has found this decision, not a missing verdict"
+          echo "the record for ${JUDGED_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME} - a reader who finds no record file in the tree has found this decision, not a missing verdict"
 
       - name: Carry the completed verdict back, red or green
         # THE DEADLOCK THIS BREAKS, measured 27 Dec 2026 on 2f3e1adf: the gate ran, completed the
@@ -545,7 +533,7 @@ jobs:
         # chunks on their own lines, so a reader in a hurry cannot mistake a fresh red record for a
         # certificate. The green record is untouched: only a full green sweep writes that, and the
         # register's "the certified sha is HEAD" question stays with it.
-        if: always() && github.event_name != 'pull_request'
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           set -euo pipefail
           # THE SAME FALLBACK AS THE FETCH AND CERTIFICATE STEPS: RUNNER_TEMP when the runner sets it,
@@ -559,22 +547,22 @@ jobs:
           set +e
           python apps/api/scripts/record_gate_verdict.py --verdict \
             --log "$GITHUB_WORKSPACE/gate-log.txt" \
-            --sha "$GITHUB_SHA" \
+            --sha "$JUDGED_SHA" \
             --record apps/api/scripts/gate-api-last-verdict.txt \
             --repo . \
             --record-at-checkout "${state_dir}/record-sha-at-checkout"
           verdict_status=$?
           set -e
           if [ "$verdict_status" = "3" ]; then
-            echo "::error title=the record names a commit nobody can fetch::the verdict for ${GITHUB_SHA} was written, but the record it joins carries at least one verdict whose sha this clone cannot resolve - the recorder named it above. Anchor that sha with a tag (git tag record-anchor-<sha> <sha> && git push origin record-anchor-<sha>) before the branch that carried it is deleted. A re-pointed record would name a different tree, which is the defect one level up."
+            echo "::error title=the record names a commit nobody can fetch::the verdict for ${JUDGED_SHA} was written, but the record it joins carries at least one verdict whose sha this clone cannot resolve - the recorder named it above. Anchor that sha with a tag (git tag record-anchor-<sha> <sha> && git push origin record-anchor-<sha>) before the branch that carried it is deleted. A re-pointed record would name a different tree, which is the defect one level up."
             exit 1
           fi
           if [ "$verdict_status" = "4" ]; then
-            echo "::error title=the run refused to certify its own tree::the sweep measured and then printed INCOMPLETE - the worktree was not the commit the record would name, or the certificate step refused it - so there is no verdict to carry back for ${GITHUB_SHA}. This is not a red sweep and not a clean one: the run's own last word was that nothing was recorded."
+            echo "::error title=the run refused to certify its own tree::the sweep measured and then printed INCOMPLETE - the worktree was not the commit the record would name, or the certificate step refused it - so there is no verdict to carry back for ${JUDGED_SHA}. This is not a red sweep and not a clean one: the run's own last word was that nothing was recorded."
             exit 1
           fi
           if [ "$verdict_status" = "2" ]; then
-            echo "::error title=no verdict was written::the sweep completed with red chunks and its log named none, so the recorder refused to write 'red: none' under 'verdict: red'. The gate's closing block must print the red chunk names; nothing was carried back for ${GITHUB_SHA}."
+            echo "::error title=no verdict was written::the sweep completed with red chunks and its log named none, so the recorder refused to write 'red: none' under 'verdict: red'. The gate's closing block must print the red chunk names; nothing was carried back for ${JUDGED_SHA}."
             exit 1
           fi
           if [ "$verdict_status" != "0" ]; then
@@ -593,10 +581,10 @@ jobs:
             if failing=$(grep '^FAIL ' "$log" 2>/dev/null | head -3 | paste -sd ';' -); then :; else failing=""; fi
             refusal=""
             if refusal=$(grep -m1 'NOTHING WAS MEASURED BY THIS RUN' "$log" 2>/dev/null); then :; else refusal=""; fi
-            echo "::error title=no verdict was produced::the recorder found no closing verdict line, so NOTHING was carried back for ${GITHUB_SHA}. A sweep that measured and then refused to say so is a failure of the gate, not a no-op. The gate's own log refuses with: ${refusal:-a closing line this step cannot find, and no refusal sentence either}. FAIL lines in that log: ${failing:-none - the gate refused without naming a FAIL line, which is its own defect}."
+            echo "::error title=no verdict was produced::the recorder found no closing verdict line, so NOTHING was carried back for ${JUDGED_SHA}. A sweep that measured and then refused to say so is a failure of the gate, not a no-op. The gate's own log refuses with: ${refusal:-a closing line this step cannot find, and no refusal sentence either}. FAIL lines in that log: ${failing:-none - the gate refused without naming a FAIL line, which is its own defect}."
             exit 1
           fi
-          cp apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${GITHUB_SHA}.txt"
+          cp apps/api/scripts/gate-api-last-verdict.txt "gate-verdicts/${JUDGED_SHA}.txt"
           # THE REF'S TIP IS THE PARENT, for the reason the green step above records at length: a commit on
           # top of this checkout, force-pushed to the ref, deletes every record that was already there. A
           # verdict about a commit cannot be carried by a commit above it either, so the ref is the only
@@ -622,10 +610,10 @@ jobs:
             fi
             parent="$(git rev-parse refs/heads/api-gate-record)"
             verdict_blob="$(git hash-object -w apps/api/scripts/gate-api-last-verdict.txt)"
-            record_blob="$(git hash-object -w "gate-verdicts/${GITHUB_SHA}.txt")"
+            record_blob="$(git hash-object -w "gate-verdicts/${JUDGED_SHA}.txt")"
             git read-tree "$parent"
             git update-index --add --cacheinfo "100644,${verdict_blob},apps/api/scripts/gate-api-last-verdict.txt"
-            git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${GITHUB_SHA}.txt"
+            git update-index --add --cacheinfo "100644,${record_blob},gate-verdicts/${JUDGED_SHA}.txt"
             tree="$(git write-tree)"
             git reset -q
             if [ "$tree" = "$(git rev-parse "${parent}^{tree}")" ]; then
@@ -633,7 +621,7 @@ jobs:
               exit 0
             fi
             commit="$(git -c user.name='api-gate[bot]' -c user.email='api-gate@users.noreply.github.com' \
-              commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate's verdict on ${GITHUB_SHA:0:8}")"
+              commit-tree "$tree" -p "$parent" -m "chore(gates): the API gate's verdict on ${JUDGED_SHA:0:8}")"
             if git push --force-with-lease="refs/heads/api-gate-record:${parent}" origin "${commit}:refs/heads/api-gate-record"; then
               published=1
               break
@@ -642,10 +630,10 @@ jobs:
             sleep 3
           done
           if [ "$published" != 1 ]; then
-            echo "::error title=the verdict was not published::three attempts, each refused because the ref moved under it. The verdict for ${GITHUB_SHA} is NOT on api-gate-record."
+            echo "::error title=the verdict was not published::three attempts, each refused because the ref moved under it. The verdict for ${JUDGED_SHA} is NOT on api-gate-record."
             exit 1
           fi
-          echo "the verdict for ${GITHUB_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME}"
+          echo "the verdict for ${JUDGED_SHA} is on api-gate-record; nothing is written to ${GITHUB_REF_NAME}"
 
       - name: The worker count that ran is the worker count that was asked for
         # A COMPARISON WHOSE ARM SILENTLY RAN AT ONE WORKER IS NOT A COMPARISON. The gate prints

@@ -68,7 +68,13 @@ const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
 // zero findings, so the widening cost a third of a minute and bought coverage of nine screens.
 const PAGES = value(
   '--pages',
-  'home,pos,catalog,settings,design,cashier,returns,inventory,reports,receipt,exchange,compliance,prescriptions,finance,receivables,shortages,purchases,tills,trust,setup',
+  // 'about' IS HERE BECAUSE ITS SIX ROWS WERE MEASURED BY NOTHING. STATES declared the group and PAGES did not
+  // list the page, so six states carried floors of 9 and 10 that no run ever touched - the same shape as a guard
+  // that exists and nothing invokes. Measured before the page was added, on a97cf38: every one of the twelve
+  // rows carries exactly its floor at both widths. That equality is NOT evidence the floor was measured - all
+  // twelve were inherited from the initial import with no derivation - it is the tightest lower bound the row
+  // can have, and therefore also the first thing to red on a harmless content change.
+  'home,pos,catalog,settings,design,cashier,returns,inventory,reports,receipt,exchange,compliance,prescriptions,finance,receivables,shortages,purchases,tills,trust,setup,about',
 ).split(',');
 const PLANT_PAGE = value('--plant-page', 'pos');
 const plant = argv.includes('--plant');
@@ -629,12 +635,48 @@ const STATES = {
     // FLOORS ARE MEASURED, NOT CHOSEN: each is the count this state holds at that width on 9509c231, so a row
     // that stops measuring fails instead of passing on an empty page. They may rise with the content and must
     // never be lowered to make a row pass.
-    { name: 'licensed', suffix: '', min: { 1440: 10, 390: 10 } },
-    { name: 'readonly', suffix: '&query=about-readonly', min: { 1440: 9, 390: 9 } },
-    { name: 'expiring', suffix: '&query=about-expiring', min: { 1440: 10, 390: 10 } },
-    { name: 'grace', suffix: '&query=about-grace', min: { 1440: 10, 390: 10 } },
-    { name: 'mismatch', suffix: '&query=about-mismatch', min: { 1440: 10, 390: 10 } },
-    { name: 'read-failed', suffix: '&fail=/api/v1/license/status', min: { 1440: 9, 390: 9 } },
+    {
+      name: 'licensed',
+      suffix: '',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'readonly',
+      suffix: '&query=about-readonly',
+      min: { 1440: 9, 390: 9 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 9 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'expiring',
+      suffix: '&query=about-expiring',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'grace',
+      suffix: '&query=about-grace',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'mismatch',
+      suffix: '&query=about-mismatch',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'read-failed',
+      suffix: '&fail=/api/v1/license/status',
+      min: { 1440: 9, 390: 9 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 9 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
   ],
 };
 
@@ -1120,12 +1162,6 @@ const INITIAL_IMPORT_FLOORS = new Set([
   'fullscreen',
   'results',
   'alternatives',
-  'licensed',
-  'readonly',
-  'expiring',
-  'grace',
-  'mismatch',
-  'read-failed',
 ]);
 // A ROW THAT OPENS A SHEET NAMES WHAT IT WAITS FOR, unless the sheet it opens arrives with no fetch: the
 // fullscreen state toggles the layout of the cart already on the page, so the driver's handshake is the whole

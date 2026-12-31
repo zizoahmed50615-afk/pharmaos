@@ -1,4 +1,13 @@
 <!-- The launch plan of 25 Dec 2026, recorded here unchanged; later amendments are separate documents. -->
+<!-- WHAT THIS IS: a frozen record of the 25 December plan, kept as the audit trail of what was believed
+     and measured that day. Its numbers are facts about `edc57afa`, not about the current tree: for what
+     the tree is now read `docs/BASELINE.md`, and for precedence and scope read `docs/SCOPE.md`. Nothing in
+     the body below has been edited, and it should not be. -->
+<!-- ONE RULE IN THIS FILE IS NOT ONLY HISTORY: the certificate-exemption rule at the «قرار مسجَّل» line is
+     policy the gate still obeys, and the gate's own document (`docs/gate-image.md`) does not carry it -
+     searching that file for an exemption finds nothing. It is recorded here and nowhere in the gate's
+     documentation, which is a debt: the rule belongs where the gate is described, and until it moves
+     there this line is its only home. -->
 # خطة PharmaOS: من الشجرة إلى الإطلاق (النسخة الثالثة)
 
 ## ٠. أساس هذا المستند، وما لا يسنده

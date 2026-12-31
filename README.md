@@ -95,7 +95,9 @@ Root scripts: `pnpm build`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm fo
 
 **Phase 0 (Foundations) complete** — 12/12 milestones including the walking skeleton.
 **Phase 1 (Core MVP) code-complete** — M1..M11: auth/RBAC/users, branch settings,
-medication catalog (Arabic FTS + GS1), 25k CC0 seed, inventory (FEFO batches +
+medication catalog (Arabic full-text search), a 27,618-row Egyptian catalogue seed whose
+redistribution rights are NOT proven (see docs/catalogue-provenance.md - it is not CC0 and
+the repository does not claim a licence for it), inventory (FEFO batches +
 derived cache + drift self-heal + expiry sweep), full POS (unit switching,
 mouse-free flow), ESC/POS receipt printing + cash drawer, and cash sessions with
 the end-of-day Z-report.

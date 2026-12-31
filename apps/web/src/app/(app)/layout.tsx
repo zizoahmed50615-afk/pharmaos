@@ -261,7 +261,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           line with it. */}
       <div className="flex min-h-0 flex-1 print:overflow-visible">
         <IconRail role={role} />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* THE TOAST GETS A BAND, NOT AN OVERLAY, AT EVERY WIDTH. Measured on the opening screen at 390: a
+            toast covering the stock card's own sentence («قيمة ما على الرفوف في يوم التشغيل بالتكلفة...»)
+            by 223x45 of its 292x48 - a toast hiding the sentence that explains the number it just saved.
+            The toaster publishes --toast-band (its measured height plus its margin); reserving it here
+            shortens the scroll area, so content ends where the toast begins and nothing is ever under it.
+            A fixed overlay that reserves nothing is a toast that always covers the last thing it covered. */}
+        <div
+          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          style={{ paddingBottom: 'var(--toast-band, 0px)' }}
+        >
           <CommandPaletteMount />
           <CartPersistenceBootstrap />
           <TabBar />
@@ -592,10 +601,7 @@ function LicenseRequiredScreen({
       keystoreUnavailable={keystoreUnavailable}
       tamperWithSession={isTamper && canClearTamper}
       canClearTamper={canClearTamper}
-      licenseMessage={localizedErrorMessage(
-        messageCode,
-        t('shell.license_check_failed'),
-      )}
+      licenseMessage={localizedErrorMessage(messageCode, t('shell.license_check_failed'))}
       onRetry={() => {
         void statusQuery.refetch();
         onRetry();

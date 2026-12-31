@@ -42,8 +42,11 @@ saying it did not.
 
 - FR-001 MUST run the dry run against a workbook committed in the repo whose `Items` sheet follows
   `docs/cutover-export-format.md`, not against a workbook built inside the test. "Representative" is a
-  number: 40 data rows - 30 valid, and 10 that each trip one named refusal class - on a sheet with the
-  format's own headers.
+  number, and the number comes from the tree rather than from taste: the committed workbook carries the
+  8 `Items` rows `apps/api/tools/make_cutover_sample.py` produces - 5 that load and 3 that are refused,
+  one per class the generator was written to exercise (an item with no barcode, a pack size that
+  disagrees with the catalogue, a quantity cell reading "12 pcs", a negative stock line). If the
+  importer grows a refusal class, the generator grows a row and this number with it.
 - FR-002 MUST account for every data row exactly once: accepted plus rejected equals rows in the sheet,
   with no row silently dropped.
 - FR-003 MUST name, for each rejected row, its spreadsheet row number and the reason it was refused.
@@ -77,6 +80,14 @@ saying it did not.
   document is the defect and the test records which one won.
 - The importer's report already carries per-row rejections with row numbers; if it does not, FR-003 is a
   product change and this spec's boundaries grow by `cutover_import.py`.
+
+## Amendments
+
+- FR-001, 2026-12-31: the first draft said "40 data rows - 30 valid, 10 refused". That number was
+  invented to satisfy ANALYZE's own rule against unmeasured adjectives, and inventing one is the same
+  defect in a new costume. The committed workbook carries 8 `Items` rows, produced by the generator the
+  tree already defines, and the requirement now names that file's own contents. Reason: a number taken
+  from the artifact can be checked; a number taken from the spec's author cannot.
 
 ## Decisions
 

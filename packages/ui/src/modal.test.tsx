@@ -205,3 +205,107 @@ describe('Modal focus survives a re-render', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('what a modal does to the page behind it', () => {
+  it('marks every background sibling inert while it is open, and unmarks on close', () => {
+    // MEASURED 31 Dec 2026 on 990c966: the scrim was real and nothing behind it was disabled - no inert,
+    // no aria-hidden, and a control in main could take focus while the dialog was open.
+    function Page({ open }: { open: boolean }) {
+      return (
+        <div>
+          <main data-testid="page">
+            <button type="button">اعتماد الرصيد</button>
+          </main>
+          <Modal open={open} onClose={() => {}} title="t">
+            <p>dialog</p>
+          </Modal>
+        </div>
+      );
+    }
+    const { rerender, unmount } = render(<Page open />);
+    expect(screen.getByTestId('page')).toHaveAttribute('inert');
+    rerender(<Page open={false} />);
+    expect(screen.getByTestId('page')).not.toHaveAttribute('inert');
+    unmount();
+  });
+
+  it('does not un-inert the page an outer dialog still covers', () => {
+    function Nested({ inner }: { inner: boolean }) {
+      return (
+        <div>
+          <main data-testid="page">
+            <button type="button">page control</button>
+          </main>
+          <Modal open onClose={() => {}} title="outer">
+            <Modal open={inner} onClose={() => {}} title="inner">
+              <p>inner</p>
+            </Modal>
+          </Modal>
+        </div>
+      );
+    }
+    const { rerender } = render(<Nested inner />);
+    expect(screen.getByTestId('page')).toHaveAttribute('inert');
+    rerender(<Nested inner={false} />);
+    expect(screen.getByTestId('page')).toHaveAttribute('inert');
+  });
+
+  it('pulls focus back into the dialog when it is outside and Tab is pressed', () => {
+    function Page() {
+      return (
+        <div>
+          <main>
+            <button type="button">outside</button>
+          </main>
+          <Modal open onClose={() => {}} title="t">
+            <button type="button">inside</button>
+          </Modal>
+        </div>
+      );
+    }
+    render(<Page />);
+    const outside = screen.getByRole('button', { name: 'outside' });
+    outside.focus();
+    expect(document.activeElement).toBe(outside);
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'inside' }));
+  });
+
+  it('gives focus back to whatever opened it', () => {
+    function Page({ open }: { open: boolean }) {
+      return (
+        <div>
+          <button type="button">فتح</button>
+          <Modal open={open} onClose={() => {}} title="t">
+            <button type="button">داخل</button>
+          </Modal>
+        </div>
+      );
+    }
+    const { rerender } = render(<Page open={false} />);
+    const opener = screen.getByRole('button', { name: 'فتح' });
+    opener.focus();
+    rerender(<Page open />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'داخل' }));
+    rerender(<Page open={false} />);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('a running confirmation cannot be dismissed by Escape', () => {
+    const onClose = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        onClose={onClose}
+        onConfirm={vi.fn()}
+        title="t"
+        message="m"
+        confirmLabel="اعتماد"
+        cancelLabel="إلغاء"
+        pending
+      />,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});

@@ -14,9 +14,17 @@ rule names the file that enforces it rather than restating it.
 4. **Implement small.** One understood change beats two that interact. If a change surfaces a second finding
    you do not understand yet, revert the first and report both.
 5. **Verify** locally, by the command that owns the fact - not by reading the diff and deciding it looks right.
+   A red chunk is localized before it is fixed (`skills/gate-red-diagnosis/SKILL.md`), and a green you did
+   not watch go red is audited before it counts (`skills/instrument-audit/SKILL.md`).
 6. **Review** the result against the request, and against the gates, before it goes anywhere.
 7. **Report** what changed, what was measured, and what was not. A number you did not measure does not go in
    the report.
+8. **Specify** for a plan issue: read `skills/change-spec/SKILL.md` before starting it, and converge against
+   `docs/changes/<TASK-ID>.md` before reporting it done. The spec is the intent and the code is judged against
+   it, never the other way round.
+9. **Be claim-reviewed.** A change is reviewed by a lane that did not write it, against
+   `skills/claim-review/SKILL.md`, before it is reported done. The author's own converge table is the claim
+   under test, not the evidence for it.
 
 ## Definition of Done
 
@@ -52,6 +60,10 @@ subject, watch it go red for the right reason, revert, watch it go green. A gate
 gate nobody has tried to defeat, and it is counted that way rather than as coverage.
 
 ## Standing orders in this repository
+
+**A QUEUE LANDS BY CONTAINMENT.** When more than one open PR touches the same files, measure which is
+inside which and land the superset alone; a subset is closed as superseded with the carrying sha named,
+never merged after it (`skills/merge-containment/SKILL.md`).
 
 - **Commit and push as part of the work.** The template rule that forbids a commit or a push without an
   explicit request does not apply here: the repository owner's standing orders override it. You commit when a

@@ -51,6 +51,7 @@ import { existsSync } from 'node:fs';
 
 import { ledger } from './not-measured.mjs';
 import { emulateForPage } from './print-only.mjs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
@@ -65,10 +66,19 @@ const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
 // so a mixed run on compliance, prescriptions, finance, receivables, shortages, purchases, tills, trust
 // or setup was a red nobody would ever see - the same defect as a gate that is not wired in. Measured
 // on 2026-12-18 when the list was widened: nine rows added, eight measured, three mixed runs checked,
+// ("runs" here and in the other comments below is the word this file used until 31 Dec 2026, when the unit
+// was named for what it counts - a LINE. The comments are history and are left as written; every string
+// this gate PRINTS says lines, and a printed string that says runs is a defect.)
 // zero findings, so the widening cost a third of a minute and bought coverage of nine screens.
 const PAGES = value(
   '--pages',
-  'home,pos,catalog,settings,design,cashier,returns,inventory,reports,receipt,exchange,compliance,prescriptions,finance,receivables,shortages,purchases,tills,trust,setup',
+  // 'about' IS HERE BECAUSE ITS SIX ROWS WERE MEASURED BY NOTHING. STATES declared the group and PAGES did not
+  // list the page, so six states carried floors of 9 and 10 that no run ever touched - the same shape as a guard
+  // that exists and nothing invokes. Measured before the page was added, on a97cf38: every one of the twelve
+  // rows carries exactly its floor at both widths. That equality is NOT evidence the floor was measured - all
+  // twelve were inherited from the initial import with no derivation - it is the tightest lower bound the row
+  // can have, and therefore also the first thing to red on a harmless content change.
+  'home,pos,catalog,settings,design,cashier,returns,inventory,reports,receipt,exchange,compliance,prescriptions,finance,receivables,shortages,purchases,tills,trust,setup,about',
 ).split(',');
 const PLANT_PAGE = value('--plant-page', 'pos');
 const plant = argv.includes('--plant');
@@ -102,7 +112,7 @@ const chrome = spawn(
 let ws;
 for (let i = 0; i < 90; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -115,7 +125,17 @@ for (let i = 0; i < 90; i += 1) {
 }
 if (!ws) {
   chrome.kill();
-  throw new Error('no chrome target');
+  // 78 IS NOT MEASURED, AND THIS LINE USED TO THROW INSTEAD. A browser that did not appear is a
+  // fact about the environment, not a finding about the tree: on 31 Dec 2026 this threw "no chrome
+  // target", exited 1, and the register recorded a red row for a bidirectional run on a sha whose only
+  // problem was that the runner had no DevTools target. check:labels already answers this way, and
+  // the register's own comment knows the vocabulary: "78 is NOT MEASURED: the gate could not attach
+  // to a browser".
+  console.error(
+    `NOT RUN  check:bidi could not attach to a browser after 90 attempts (exit 78: there is` +
+      ` nothing to measure in this environment, and that is not a finding about a bidirectional run).`,
+  );
+  process.exit(78);
 }
 let id = 0;
 const pending = new Map();
@@ -485,6 +505,10 @@ const STATES = {
       min: { 1440: 10, 390: 4 },
       derived: {
         1440: 'derived 28 Dec 2026: the default POS screen measures 10 lines at 1440 on this tree, twice the 5 the floor asked for - the population doubled since the floor was taken, and a floor at 5 would let half the screen leave before the row said anything',
+        // THE WIDTH NOBODY WROTE A NOTE FOR. The rule that every floor carries a derivation found this one on
+        // its first run, which is the point of it: the 1440 half of this row was re-derived on 28 Dec 2026 and
+        // the 390 half was left as it came, so a reader could not tell a measurement from a habit at 390.
+        390: 'derived 31 Dec 2026: the default POS screen measures 5 lines at 390 on a97cf38, one run of this gate with the pinned browser - the floor of 4 came from the initial import and is kept as it stands rather than moved in the pass that starts asking for derivations',
       },
     },
     // THE FLOORS ARE RE-BASELINED, 2026-12-19, AND THIS IS WHY. Until commit 3068b12e the probe collapsed
@@ -514,7 +538,28 @@ const STATES = {
       factsNote:
         'at {width} this state is the same sheet with a search that matches nothing, so the empty-state line is the subject',
       facts: { 1440: ['لا يوجد عميل بهذا الرقم أو الاسم'], 390: ['لا يوجد عميل بهذا الرقم أو الاسم'] } },
-    { name: 'parked', suffix: '&cart=1&open=parked', min: { 1440: 15, 390: 14 } },
+    {
+      // THE ROWS ARRIVE AFTER THE SHEET OPENS, SO THE WAIT IS ON THE ROWS. The parked list is a useQuery the
+      // modal renders, so the fixed 1600ms measured whichever moment that fetch had resolved by. On 31 Dec 2026
+      // quarter a of design run 52958971558 counted 11 lines here on a97cf38 and reported "content left this
+      // state"; three consecutive runs of this gate on the same tree, the same pinned browser, one machine,
+      // counted 19, 19 and 19. The number was the loader, not the screen - and #26, the only difference between
+      // the passing run and the failing one, touches no src and no components. The observable is the line-items
+      // paragraph the component draws inside BOTH the card and the table row (parked-sales.tsx), so it exists
+      // once the rows have rendered at either width and needs no product change. This is the third instance of
+      // one defect in this file: the fixed sleep photographing the wrong tab for the exchange rows, then a row
+      // that got the driver's handshake and not the content's own condition.
+      name: 'parked',
+      suffix: '&cart=1&open=parked',
+      waitFor: '[data-parked-items]',
+      min: { 1440: 15, 390: 14 },
+      derived:
+        // AND IT SAYS WHAT IT MEASURED. This gate does not render the running app: it navigates to the fixture
+        // bundle harness/render.mjs builds, so `&cart=1&open=parked` is that bundle's own state driver and the
+        // live app opens this panel through F7. A reader who takes the number for the shipped screen has been
+        // misled by the sentence - the same defect as calling lines runs.
+        'derived 31 Dec 2026, against the fixture bundle (page.html?theme=light&page=pos&cart=1&open=parked): the parked list measures 19 lines at 1440 and 17 at 390 on a97cf38, three consecutive runs with the pinned browser - the floor came from the initial import at 15/14 and the state carries more than it asks for, so the number stands and now says where it came from',
+    },
     { name: 'fullscreen', suffix: '&cart=1&open=fullscreen', min: { 1440: 15, 390: 14 } },
     // The two states the guards never reached: the scan results panel and the alternatives
     // panel, opened through the general click/type openers rather than a named state.
@@ -594,12 +639,48 @@ const STATES = {
     // FLOORS ARE MEASURED, NOT CHOSEN: each is the count this state holds at that width on 9509c231, so a row
     // that stops measuring fails instead of passing on an empty page. They may rise with the content and must
     // never be lowered to make a row pass.
-    { name: 'licensed', suffix: '', min: { 1440: 10, 390: 10 } },
-    { name: 'readonly', suffix: '&query=about-readonly', min: { 1440: 9, 390: 9 } },
-    { name: 'expiring', suffix: '&query=about-expiring', min: { 1440: 10, 390: 10 } },
-    { name: 'grace', suffix: '&query=about-grace', min: { 1440: 10, 390: 10 } },
-    { name: 'mismatch', suffix: '&query=about-mismatch', min: { 1440: 10, 390: 10 } },
-    { name: 'read-failed', suffix: '&fail=/api/v1/license/status', min: { 1440: 9, 390: 9 } },
+    {
+      name: 'licensed',
+      suffix: '',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'readonly',
+      suffix: '&query=about-readonly',
+      min: { 1440: 9, 390: 9 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 9 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'expiring',
+      suffix: '&query=about-expiring',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'grace',
+      suffix: '&query=about-grace',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'mismatch',
+      suffix: '&query=about-mismatch',
+      min: { 1440: 10, 390: 10 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 10 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
+    {
+      name: 'read-failed',
+      suffix: '&fail=/api/v1/license/status',
+      min: { 1440: 9, 390: 9 },
+      derived:
+        'inherited from the initial import (aa34d5e, 29 Dec 2026) with no derivation; measured 31 Dec 2026 on a97cf38 at both widths, this state carries exactly 9 lines, so the floor is the tightest lower bound it can have and the first thing to red on a harmless content change - the number is kept and now says what it is',
+    },
   ],
 };
 
@@ -980,7 +1061,7 @@ if (plant) {
   // without anything changing on screen. If this is false the gate is measuring nodes again.
   const splitCounted = data.splitCounted === true;
   console.log(
-    `${PLANT_PAGE} at ${WIDTHS[0]}px: ${data.checked} mixed Arabic/Latin runs checked, plant injected`,
+    `${PLANT_PAGE} at ${WIDTHS[0]}px: ${data.checked} mixed Arabic/Latin lines checked, plant injected`,
   );
   printFindings(planted);
   printFindings(wrappedPlanted);
@@ -1072,6 +1153,41 @@ let notMeasuredNeverArrived = 0;
 // A ROW THAT CANNOT REFUSE IS NOT A ROW: no floor, no facts, no declaration. 33 of them passed for
 // months by printing "no floor set", so a new one refuses on the run that adds it.
 let unrefusable = 0;
+// EVERY FLOOR SAYS WHERE IT CAME FROM, AND EVERY SHEET SAYS WHAT IT WAITS FOR. Two rules, one cause: a number
+// with no provenance is how a wrong floor gets in, and a row with no observable is how a right floor gets
+// blamed on the content. On 31 Dec 2026 both were in this file at once - the parked row carried a floor of 15
+// with no note beside it, and nothing in it waited for the list its own fetch draws, so a slow runner counted
+// 11 and the gate said "content left this state" about a screen that was holding 19. Neither rule is a target:
+// a floor listed here as an initial-import floor is a number inherited from aa34d5e (29 Dec 2026) that nobody
+// derived, kept as it stands rather than moved in the same pass that starts asking for derivations. Moving a
+// floor still needs its own reason in its own commit.
+const INITIAL_IMPORT_FLOORS = new Set([
+  'cart',
+  'fullscreen',
+  'results',
+  'alternatives',
+]);
+// A ROW THAT OPENS A SHEET NAMES WHAT IT WAITS FOR, unless the sheet it opens arrives with no fetch: the
+// fullscreen state toggles the layout of the cart already on the page, so the driver's handshake is the whole
+// condition and there is nothing after it to wait for. Every other sheet state names a waitFor selector or its
+// own facts, and a new one that names neither refuses on the run that adds it.
+const OBSERVABLE_EXEMPT = {
+  // The exchange driver waits for its own conditions inside itself - it clicks the exchange tab, waits for
+  // [data-exchange-invoice] to appear, and stops only once the figures are on screen (harness/entry.tsx:5270) -
+  // and it sets data-open-done when it is finished. Nothing arrives from a fetch after that handshake, so the
+  // handshake IS the content condition for these two rows.
+  figures:
+    'the exchange driver waits for [data-exchange-invoice] and stops with the figures on screen, then sets data-open-done - the handshake is the content condition',
+  result:
+    'the exchange driver submits and stops with the result card on screen, then sets data-open-done - the handshake is the content condition',
+  fullscreen:
+    'the fullscreen state toggles the layout of the cart already on the page - nothing arrives from a fetch after the driver, so the handshake is the whole condition',
+};
+const unexplainedFloors = [];
+const sheetsWithoutObservable = [];
+let derivedFloors = 0;
+let initialFloors = 0;
+let sheetsWithObservable = 0;
 let excludedRows = 0;
 const allFindings = [];
 // A COVERAGE SHORTFALL IS NOT A FINDING. Both used to go into `allFindings`, so a page that rendered too
@@ -1205,7 +1321,7 @@ for (const width of WIDTHS) {
             : '';
         console.log(
           `${where}: declared facts ${facts.length - missing.length}/${facts.length} present` +
-            ` (${data.checked} mixed run(s) beside them, not the verdict)${note}`,
+            ` (${data.checked} mixed line(s) beside them, not the verdict)${note}`,
         );
         if (missing.length) {
           console.log(`  MISSING  ${missing.join(' / ')}`);
@@ -1232,8 +1348,17 @@ for (const width of WIDTHS) {
       // THE DERIVATION PRINTS BESIDE THE NUMBER. A floor without one is a number somebody chose; the next
       // reader cannot tell a measurement from a habit, and that is how a floor gets "tidied" down.
       const derivation = typeof state.derived === 'string' ? state.derived : state.derived?.[width];
+      if (floor > 0) {
+        if (derivation) derivedFloors += 1;
+        else if (INITIAL_IMPORT_FLOORS.has(state.name)) initialFloors += 1;
+        else unexplainedFloors.push(`${where} (floor ${floor})`);
+      }
+      if (/(^|&)(open|type|click)=/.test(state.suffix ?? '')) {
+        if (state.waitFor || state.facts || OBSERVABLE_EXEMPT[state.name]) sheetsWithObservable += 1;
+        else sheetsWithoutObservable.push(`${where} - names no waitFor and declares no facts`);
+      }
       console.log(
-        `${where}: ${data.checked} mixed Arabic/Latin runs checked, ${data.findings.length} on the wrong side` +
+        `${where}: ${data.checked} mixed Arabic/Latin lines checked, ${data.findings.length} on the wrong side` +
           (floor > 0
             ? ` (floor ${floor}${thin ? ' - BELOW FLOOR' : ''}${derivation ? ` - ${derivation}` : ''})`
             : state.notCoverage
@@ -1251,9 +1376,16 @@ for (const width of WIDTHS) {
           width,
           measured: data.checked,
           floor,
+          // THE SENTENCE NAMED ONE CAUSE AND THERE ARE TWO. It said "content left this state" for every
+          // shortfall; on 31 Dec 2026 the parked row was below its floor because the probe counted before the
+          // list's own fetch resolved, and three runs of the same tree then counted 19 where CI had counted 11.
+          // A shortfall is a fact about the count; which of the two causes it is has to be found out, and the
+          // next step says so rather than asserting the answer.
           reason:
-            `measured ${data.checked} runs, below the floor of ${floor} for this state: content ` +
-            'left this state. If that was intended, re-choose the floor in the same commit and say why.',
+            `measured ${data.checked} lines, below the floor of ${floor} for this state: too few mixed lines ` +
+            'rendered. Find out which of the two it is - the content left the state, or the row measured before ' +
+            'its content arrived (name the observable it waits for) - and re-choose the floor in the same ' +
+            'commit only if it is the first, saying why.',
         });
       }
       for (const f of data.findings) allFindings.push({ page, state: state.name, width, ...f });
@@ -1272,24 +1404,46 @@ console.log(
   `${rows} page-state-width rows: ${measured} measured and ${rows - measured} measured nothing ` +
     `(${excludedRows} of them declared exclusions, named below; ${rows - measured - excludedRows} undeclared, and an undeclared row that measured nothing refuses this gate); ` +
     `${notMeasured} refusal(s) = ${notMeasuredIdenticalPairs} identical pair(s) among the measured rows + ` +
-    `${notMeasuredNothingToLookAt} row(s) with nothing to look at + ${notMeasuredNeverArrived} state(s) that never arrived; ${checked} runs checked, ` +
+    `${notMeasuredNothingToLookAt} row(s) with nothing to look at + ${notMeasuredNeverArrived} state(s) that never arrived; ${checked} lines checked, ` +
     `${allFindings.length} findings, ${coverageShortfalls.length} coverage shortfall(s), ` +
     `${unrefusable} row(s) with no floor and no declaration`,
 );
 console.log(
   `render timezone: ${PINNED_TZ} (pinned; the page reported it back)`,
 );
+console.log(
+  `  floor provenance: ${derivedFloors + initialFloors + unexplainedFloors.length} floor(s) - ` +
+    `${derivedFloors} carry a derivation, ${initialFloors} are listed as initial-import floors ` +
+    `(aa34d5e, 29 Dec 2026), ${unexplainedFloors.length} unexplained`,
+);
+if (unexplainedFloors.length > 0) {
+  console.log(
+    '  UNEXPLAINED FLOORS - a floor with no note is a floor nobody can defend. Say when and from what it was derived, or list it as an initial-import floor with its date:',
+  );
+  for (const f of unexplainedFloors) console.log(`    ${f}`);
+}
+console.log(
+  `  sheet observables: ${sheetsWithObservable + sheetsWithoutObservable.length} row(s) open a sheet - ` +
+    `${sheetsWithObservable} name an observable (a waitFor selector or their own facts), ` +
+    `${sheetsWithoutObservable.length} do not`,
+);
+if (sheetsWithoutObservable.length > 0) {
+  console.log(
+    '  SHEETS WITH NO OBSERVABLE - a row that opens a sheet and waits only for a duration measures the loader, not the screen:',
+  );
+  for (const f of sheetsWithoutObservable) console.log(`    ${f}`);
+}
 if (coverageShortfalls.length > 0) {
   console.log(
-    '\nCOVERAGE SHORTFALLS - these rows were NOT JUDGED: too few mixed runs rendered to tell a wrong order from a thin page',
+    '\nCOVERAGE SHORTFALLS - these rows were NOT JUDGED: too few mixed lines rendered to tell a wrong order from a thin page',
   );
   for (const c of coverageShortfalls) {
     console.log(
-      `  ${c.page}/${c.state} at ${c.width}px: ${c.measured} runs measured against a floor of ${c.floor} - ${c.reason}`,
+      `  ${c.page}/${c.state} at ${c.width}px: ${c.measured} lines measured against a floor of ${c.floor} - ${c.reason}`,
     );
   }
   console.log(
-    '  a shortfall is not a defect and not a pass: the row refuses, and the next step is to find out why the content left.',
+    '  a shortfall is not a defect and not a pass: the row refuses, and the next step is to find out which of the two it is - the content left the state, or the row measured before its content arrived.',
   );
 }
 console.log(
@@ -1311,5 +1465,12 @@ if (notMeasured > 0) {
   for (const row of notMeasuredRows) console.log(`    ${row}`);
 }
 process.exit(
-  allFindings.length > 0 || coverageShortfalls.length > 0 || notMeasured > 0 || unrefusable > 0 ? 1 : 0,
+  allFindings.length > 0 ||
+  coverageShortfalls.length > 0 ||
+  notMeasured > 0 ||
+  unrefusable > 0 ||
+  unexplainedFloors.length > 0 ||
+  sheetsWithoutObservable.length > 0
+    ? 1
+    : 0,
 );

@@ -37,6 +37,7 @@ import {
 } from './probes.mjs';
 import { captureFrame, describeCapture } from './capture.mjs';
 import { emulateForPage } from './print-only.mjs';
+import { attachFetch } from './net.mjs';
 
 // Timings. A capture that takes two minutes has to say WHERE the two minutes
 // went; without this a report can only suspect a step. Every line prints elapsed
@@ -870,7 +871,7 @@ async function captureViaCdp(size, url, png, label) {
   stamp(`chrome up      ${label}`);
   let page;
   for (let i = 0; i < 40 && !page; i++) {
-    const list = await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)
+    const list = await attachFetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)
       .then((r) => r.json())
       .catch(() => []);
     page = list.find((t) => t.type === 'page');

@@ -113,6 +113,26 @@ def duplicate_files() -> list[str]:
     return sorted(dupes)
 
 
+def chunked_files() -> set[str]:
+    """Every file the manifest's CHUNKS carry, as a path relative to tests/.
+
+    THE POPULATION IS NOT THE QUESTION A GATE NEEDS ANSWERED, AND THIS SCRIPT USED TO STOP THERE.
+    On 31 Dec 2026 the verifier ran the tree's own guard against a branch that added three test
+    files: `test_suite_manifest_matches_the_tree` failed with "in the manifest's files but in no
+    chunk: [test_ops02_mixed_payment_drawer.py, test_ops03_returns_cap_and_condition.py,
+    test_ops09_purchase_to_supplier_ledger.py] - a file no chunk carries is a file the gate never
+    runs", while THIS script printed "OK: the manifest and git name the same 556 test files" on
+    the same tree. Green population over a red partition: the answer was narrower than the
+    question, which is the shape this repository has spent the night hunting.
+
+    The gate is chunk-driven through run-suite-manifest.sh, so a file in "files" and in no chunk
+    is a file nobody runs, however complete the population looks.
+    """
+    raw = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    chunks = raw.get("chunks") or []
+    return {str(name).split("::")[0] for chunk in chunks for name in chunk}
+
+
 def main() -> int:
     if not MANIFEST.exists():
         print(f"FAIL: no manifest at {MANIFEST}", file=sys.stderr)
@@ -131,7 +151,29 @@ def main() -> int:
             print(f"  listed twice: {name}", file=sys.stderr)
         return 1
     if not missing and not stale:
-        print(f"OK: the manifest and git name the same {len(on_disk)} test files")
+        # AND THE CHUNKS HAVE TO CARRY EVERY ONE OF THEM. A manifest whose files are all in git and
+        # half of them in no chunk is a gate that runs half a suite and reports a population.
+        chunked = chunked_files()
+        unchunked = sorted(listed - chunked)
+        if unchunked:
+            print(
+                f"FAIL: {len(unchunked)} test file(s) are in the manifest and in no chunk, so the "
+                "chunk-driven gate never runs them:",
+                file=sys.stderr,
+            )
+            for name in unchunked:
+                print(f"  in no chunk: {name}", file=sys.stderr)
+            print(
+                "Add each one to the chunk that holds files of similar cost, by hand. "
+                "`run-suite-manifest.sh --write` refuses (exit 78) rather than partition from a "
+                "file count.",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"OK: the manifest and git name the same {len(on_disk)} test files, "
+            f"and the chunks carry all {len(chunked & listed)} of them"
+        )
         return 0
     print(
         f"FAIL: {len(on_disk)} test files tracked by git, {len(listed)} in the manifest.",

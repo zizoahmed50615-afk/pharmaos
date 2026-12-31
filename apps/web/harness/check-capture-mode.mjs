@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { assertFreshBundle } from './bundle-fresh.mjs';
 import { captureFrame, captureFrameUnsafe, describeCapture } from './capture.mjs';
+import { attachFetch } from './net.mjs';
 
 assertFreshBundle();
 
@@ -70,7 +71,7 @@ async function attach(width, height) {
   let ws;
   for (let i = 0; i < ATTACH_POLLS; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (target) {
         ws = new WebSocket(target.webSocketDebuggerUrl);

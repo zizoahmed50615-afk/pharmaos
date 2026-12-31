@@ -1,3 +1,7 @@
+> **Superseded:** this plan's goal (a complete ERP before the first sale) is reversed by
+> `docs/ERP-MASTER-ROADMAP-v3-ar.md` V3-1, which ships 1.0 as pharmacy operations and defers the ERP
+> core to 2.0. Read V3 for what is being built. Kept as a record of the 30 December plan.
+
 # خطة PharmaOS: من الشجرة إلى نظام ERP متكامل (النسخة الخامسة)
 
 **هذه النسخة تُلغي النسخة الثالثة (25 ديسمبر) ولا تقف بجانبها. من يقرأ وثيقتين يتبع أيًّا منهما، فلا تُقرأ هذه مع سابقتها.**

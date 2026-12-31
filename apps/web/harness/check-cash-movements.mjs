@@ -25,6 +25,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 import { assertFreshBundle } from './bundle-fresh.mjs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
@@ -49,7 +50,7 @@ const chrome = spawn(
 let ws;
 for (let i = 0; i < 90; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -62,7 +63,17 @@ for (let i = 0; i < 90; i += 1) {
 }
 if (!ws) {
   chrome.kill();
-  throw new Error('no chrome target');
+  // 78 IS NOT MEASURED, AND THIS LINE USED TO THROW INSTEAD. A browser that did not appear is a
+  // fact about the environment, not a finding about the tree: on 31 Dec 2026 this threw "no chrome
+  // target", exited 1, and the register recorded a red row for a cash movement on a sha whose only
+  // problem was that the runner had no DevTools target. check:labels already answers this way, and
+  // the register's own comment knows the vocabulary: "78 is NOT MEASURED: the gate could not attach
+  // to a browser".
+  console.error(
+    `NOT RUN  check:cash-movements could not attach to a browser after 90 attempts (exit 78: there is` +
+      ` nothing to measure in this environment, and that is not a finding about a cash movement).`,
+  );
+  process.exit(78);
 }
 let id = 0;
 const pending = new Map();

@@ -1,0 +1,267 @@
+{
+  "commit": "fixture-pass",
+  "started_at": "2026-12-31T00:00:00Z",
+  "finished_at": "2026-12-31T00:10:00Z",
+  "declared": 91,
+  "bounded": false,
+  "records_populations": true,
+  "steps": [
+    {
+      "step": "check:use-before-define",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:nested-reads",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:token-params",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:token-params-proves",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:api-contract",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "lint",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:no-explicit-any",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:cli-output-reach",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "test",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:calc-spacing",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:x-scroll",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:nested-interactive",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:painted",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:fixture-subjects",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:icons",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:frame-pairs",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:pack-provenance",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:rawkeys",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:contrast-rendered",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:target-size",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:below-fold",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:migration-immutability",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:pack-verifier",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    }
+  ],
+  "not_applicable": [],
+  "excluded": [
+    "check:register"
+  ]
+}

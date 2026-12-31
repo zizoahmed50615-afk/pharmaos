@@ -26,6 +26,7 @@
 // usage: node prod-shot.mjs <cookieHeader> <outDir> <url> <name> <width> <height> [<url> <name> <w> <h> ...]
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { attachFetch } from './net.mjs';
 
 const [cookieHeader, outDir, ...rest] = process.argv.slice(2);
 // THE REPO IS A PARAMETER, NOT A PATH IN SOMEBODY ELSE'S CHECKOUT. REPO defaults to the
@@ -100,7 +101,7 @@ for (const f of frames) {
       if (!wsUrl) reject(new Error('chrome exited ' + code));
     });
   });
-  const targets = await (await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)).json();
+  const targets = await (await attachFetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/list`)).json();
   const page = targets.find((t) => t.type === 'page');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener('open', r, { once: true }));

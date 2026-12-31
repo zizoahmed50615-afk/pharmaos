@@ -31,6 +31,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { measuredOn } from './measured-on.mjs';
+import { attachFetch } from './net.mjs';
 
 let faceChecked = false;
 let faceLine = '';
@@ -292,7 +293,7 @@ const chrome = spawn(CHROME, [
 ]);
 chrome.stderr.on('data', () => {});
 process.on('exit', () => chrome.kill('SIGKILL'));
-const json = async (p) => (await fetch(`http://127.0.0.1:${PORT}${p}`)).json();
+const json = async (p) => (await attachFetch(`http://127.0.0.1:${PORT}${p}`)).json();
 let wsUrl;
 for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {

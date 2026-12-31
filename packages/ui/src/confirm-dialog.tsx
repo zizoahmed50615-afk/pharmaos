@@ -42,7 +42,11 @@ export function ConfirmDialog({
     // Modal's own rule says a dialog with a footer dismiss does not need a second
     // one. Rendered here it also sat at the same x as the x of whatever dialog
     // opened it, so two identical glyphs closed two different things.
-    <Modal open={open} onClose={onClose} title={title} className="max-w-md">
+    // WHILE THE CONFIRMED MUTATION RUNS, THE DIALOG IS NOT DISMISSIBLE BY ANY EXIT. Escape or a backdrop
+    // click during a running approval would close the panel while the answer is still in flight, and the
+    // person would be left with no statement about whether the thing they confirmed happened. That is a
+    // narrower rule than "a destructive dialog cannot be dismissed": it applies only while `pending`.
+    <Modal open={open} onClose={onClose} title={title} className="max-w-md" dismissible={!pending}>
       <div className="space-y-4">
         <div className="text-sm leading-relaxed text-ink">{message}</div>
         {/* THE ACTIONS DECLARE THEMSELVES, ONCE FOR EVERY CONFIRM DIALOG IN THE PRODUCT.

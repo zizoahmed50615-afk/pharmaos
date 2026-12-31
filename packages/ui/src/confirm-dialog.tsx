@@ -24,6 +24,18 @@ export interface ConfirmDialogProps {
    * language) and this primitive renders it above the actions, announced, and stays open.
    */
   error?: React.ReactNode;
+  /**
+   * THE PRIMARY BECOMES THE WAY OUT WHEN THE CONFIRM HAS JUST FAILED.
+   *
+   * A refusal that leaves the same blue primary sitting under it says "press me again" about the one
+   * action that has just been proved wrong, and pressing it again fails the same way - measured on
+   * 990c966, 31 Dec 2026: the dialog showed «بيانات غير صالحة، راجع الحقول» with «اعتماد الرصيد» still
+   * enabled and blue. The fix is not behind the dialog, so the honest primary is one that takes the
+   * person to where the fix is: it closes the dialog, keeping the sentence readable up to that point.
+   * Retrying the identical figure cannot succeed, and a disabled button would say nothing at all.
+   * The caller supplies the words, because this package stays i18n-free.
+   */
+  errorPrimaryLabel?: string;
 }
 
 /**
@@ -44,6 +56,7 @@ export function ConfirmDialog({
   pending,
   danger = true,
   error,
+  errorPrimaryLabel,
 }: ConfirmDialogProps) {
   return (
     // No closeLabel: the footer below already carries the dismiss action, and the
@@ -68,14 +81,21 @@ export function ConfirmDialog({
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             {cancelLabel}
           </Button>
-          <Button
-            type="button"
-            variant={danger ? 'danger' : 'primary'}
-            onClick={onConfirm}
-            disabled={pending}
-          >
-            {confirmLabel}
-          </Button>
+          {error && errorPrimaryLabel ? (
+            // THE CONFIRM HAS FAILED: the primary is the way to the thing that needs fixing.
+            <Button type="button" variant="primary" onClick={onClose}>
+              {errorPrimaryLabel}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant={danger ? 'danger' : 'primary'}
+              onClick={onConfirm}
+              disabled={pending}
+            >
+              {confirmLabel}
+            </Button>
+          )}
         </div>
       </div>
     </Modal>

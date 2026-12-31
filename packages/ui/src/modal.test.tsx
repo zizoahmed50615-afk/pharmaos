@@ -205,3 +205,50 @@ describe('Modal focus survives a re-render', () => {
     expect(second).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ConfirmDialog after a refusal', () => {
+  it('the primary stops offering the action that just failed', () => {
+    // MEASURED ON 990c966, 31 Dec 2026: the dialog showed «بيانات غير صالحة، راجع الحقول» with
+    // «اعتماد الرصيد» still enabled and blue, so the one control on screen said "press me again" about
+    // the action that had just been proved wrong. The fix is behind the dialog, so the primary becomes
+    // the way back to it: it closes, and the sentence stays readable up to that point.
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        onClose={onClose}
+        onConfirm={onConfirm}
+        title="اعتماد الرصيد"
+        message="تأكيد"
+        confirmLabel="اعتماد الرصيد"
+        cancelLabel="إلغاء"
+        error="رقم المخزون لا يطابق الرفوف في 2026-12-30: الرفوف كانت تساوي 3000.00"
+        errorPrimaryLabel="إغلاق وتصحيح الرقم"
+      />,
+    );
+    const primary = screen.getByRole('button', { name: 'إغلاق وتصحيح الرقم' });
+    expect(screen.queryByRole('button', { name: 'اعتماد الرصيد' })).toBeNull();
+    fireEvent.click(primary);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('without a refusal the confirm is still the confirm', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog
+        open
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        title="t"
+        message="m"
+        confirmLabel="اعتماد الرصيد"
+        cancelLabel="إلغاء"
+        errorPrimaryLabel="إغلاق وتصحيح الرقم"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'اعتماد الرصيد' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});

@@ -54,3 +54,16 @@ start plus ~2 s per test.
     /tmp/j3.log  purchases_m1, purchases_po_m2, purchase_receive_guards,
                  purchase_settlement, drawer_one_till_and_close_retry            41 passed, 34.1 s
     /tmp/j4.log  split_payments_w2 (+ 3 report files started, cut at 120 s)      18 passed, 61.8 s
+
+## 6. Two things that fail in a way that looks like a broken test
+
+**The URL must be plain `postgresql://`.** `TEST_DATABASE_URL=postgresql+asyncpg://...` is accepted
+by the API's own session factory and rejected by the suite-lock thread, which reads the URL as a
+plain libpq DSN. What a reader sees is not a URL error: it is `the QA database did not answer within
+20s`, on every test in the file, which reads as a dead database rather than a malformed DSN.
+
+**The cluster must be migrated before the suite runs.** A cluster that was started and never
+migrated is EMPTY, and every test that touches a table errors on the first statement. Run
+`qa-cluster.sh migrate` (262 migrations) after every `qa-cluster.sh start`, and again after any
+sandbox restart - the data directory comes back, the schema does not always. A run that reports
+every test erroring at its first query is this, not the code.

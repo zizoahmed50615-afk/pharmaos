@@ -826,6 +826,21 @@ def self_test() -> int:
             and "WHAT TO DO" in sentence_t
             and "will ever exist" not in sentence_t
         )
+        # A RED VERDICT ON THE RECORD IS A STATED RED AND NOT SILENCE, and it needs no token: this is the
+        # arm that would have caught the hole the verifier found on f3845ae6, where a .txt saying "verdict:
+        # red" was rejected as a certificate and the reader then answered "no verdict found yet".
+        rec_before = git(tmp, "rev-parse", RECORD_REF).strip()
+        head_now = git(tmp, "rev-parse", "HEAD").strip()
+        git(tmp, "checkout", "-q", RECORD_REF)
+        Path(tmp, RECORD_DIR).mkdir(exist_ok=True)
+        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(f"{head_now}\nverdict: red\nred: 2\n")
+        git(tmp, "add", "-A")
+        git(tmp, "commit", "-qm", "a red verdict for a commit no measured path matches")
+        git(tmp, "checkout", "-q", "-")
+        state_rv, sentence_rv = verdict(repo, claim_of=lambda _r, _s: None)
+        arm_rv = state_rv == "red" and "verdict: red" in sentence_rv
+        git(tmp, "update-ref", RECORD_REF, rec_before)
+
         git(tmp, "reset", "-q", "--hard", certified)
         Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 6\n")
         git(tmp, "add", "-A")
@@ -855,6 +870,7 @@ def self_test() -> int:
         ),
         ("no claim at all: RED, and it says both files are absent", arm_n, True),
         ("a certificate beside a stale claim: GREEN, the certificate wins", arm_cert, True),
+        ("a red verdict on the record for a commit no measured path matches: RED, naming its own line", arm_rv, True),
         *body_arms,
         (
             "a commit no measured path matches: NOT TRIGGERED, saying no verdict was FOUND YET",

@@ -43,6 +43,37 @@ function arg(flag, fallback = null) {
   return i === -1 ? fallback : process.argv[i + 1];
 }
 
+// AN UNKNOWN FLAG IS REFUSED, NOT IGNORED. Measured 1 Jan 2027: a verifier typed `--self-test` (the flag its
+// sibling reader has) at this file, the flag did not exist, nothing said so, and the row ran the REAL check
+// against the live ref and answered NOT MEASURED about the tip. The answer happened to be true; the fact that
+// a CLI silently accepts a flag somebody typed is not - it makes the caller believe they exercised one thing
+// while they exercised another, and it is how a --self-test gets quoted as evidence for behaviour it never
+// ran. So: every argument is checked, an unknown one exits 2 with a sentence naming it and the accepted set,
+// and a value-taking flag with no value does the same. --plant and --tip behave exactly as before.
+const VALUE_FLAGS = ['--repo', '--ref', '--tip'];
+const SWITCH_FLAGS = ['--plant'];
+const ACCEPTED = '--plant, --tip <40-hex>, --ref <name>, --repo <dir>';
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i += 1) {
+  const token = argv[i];
+  if (SWITCH_FLAGS.includes(token)) continue;
+  if (VALUE_FLAGS.includes(token)) {
+    const value = argv[i + 1];
+    if (value === undefined || value.startsWith('--')) {
+      console.error(`check-register-fresh: ${token} takes a value and none was given. Accepted flags: ${ACCEPTED}`);
+      process.exit(2);
+    }
+    i += 1;
+    continue;
+  }
+  console.error(
+    `check-register-fresh: unknown argument ${token === undefined ? '(empty)' : JSON.stringify(token)}. ` +
+      `This reader accepts: ${ACCEPTED}. Nothing was measured - an unrecognised flag is refused rather than ` +
+      `ignored, because a run that silently drops a flag reports an answer about a different question.`,
+  );
+  process.exit(2);
+}
+
 const repo = arg('--repo', '.');
 const ref = arg('--ref', 'register-record');
 const explicitTip = arg('--tip');

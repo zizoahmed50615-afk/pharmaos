@@ -338,6 +338,19 @@ and is not a sweep of `6fb63fc`.
 So this file's matrix still describes `c3a1108b`, and the sha to pin next is `6fb63fc` **if and only
 if** its own six runs land green. Nothing in the numbers above is withdrawn by that.
 
+**What happened next, added at 08:51 EET (06:51Z) the same morning.** `6fb63fc`'s six runs did land
+green, and then the queue moved twice more: `9556d1e` (the merge of #13) and `38be623` (the merge of
+#14). By 06:34Z on 31 December `38be623` carried a direct certificate naming itself
+(`api-gate-record:gate-verdicts/38be62356d21e3578716682bb270aaf427a17b9b.green.txt`, whose own line is
+"api gate: COMPLETE - 234 of 234 chunks pass, 15 skipped") and a green Design run in which all four
+quarters passed (52910687802, success 06:28:38Z). That is the first tip this repository has had that
+satisfies all six conditions on its own commit.
+
+This section is a snapshot of 06:40 EET and is left as written, because a snapshot that is silently
+updated is a snapshot a reader cannot date. The rule from the top of the file still governs which sha to
+pin: the last merge in the queue, provided it touches a measured path, and never a docs-only commit,
+which cannot produce a gate-image or Till run at all.
+
 ## BASE-02's closing sentence, quoted by digest
 
 BASE-02 closed on `c3a1108b` with quarter b's job reporting, in its own line at 01:10:07Z (job

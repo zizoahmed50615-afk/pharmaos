@@ -27,4 +27,4 @@ export const ATTACH_FETCH_TIMEOUT_MS = 500;
 
 /** `fetch`, bounded: a stalled DevTools port costs one poll rather than the whole job. */
 export const attachFetch = (url, init = {}) =>
-  fetch(url, { ...init, signal: AbortSignal.timeout(ATTACH_FETCH_TIMEOUT_MS) });
+  fetch(url, { ...init, signal: globalThis.AbortSignal.timeout(ATTACH_FETCH_TIMEOUT_MS) });

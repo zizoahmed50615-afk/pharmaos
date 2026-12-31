@@ -453,11 +453,18 @@ own row.
 **What is pinned, and what is not.** The browser is pinned - `tools/ci/pin-chromium.sh` installs one named
 version and stops the job in one sentence if the binary it got is not the binary it asked for - and every
 job that renders and measures calls it: `ci.yml`, both rendered jobs in `design-gates.yml`,
-`contrast-stability.yml`, `release-record.yml` and `target-size-baseline.yml`. The font set is **not**
-pinned: the record names the families it expects (`Noto Naskh Arabic`, `Arial`, `sans-serif`) and the
-bytes of the bundled face, and a runner that lacks one of them refuses rather than measuring in a face the
-product does not name. That is a second machine dependency, named here rather than removed; installing the
-font set on every measuring runner is the way to remove it, and it is not done.
+`contrast-stability.yml`, `release-record.yml` and `target-size-baseline.yml`. **The font files are not pinned, and the record cannot tell a
+same-named different font from the one it measured.** `installedFamily` is a list of resolved family
+*names* compared by exact equality, and `bundledFonts` hashes only the app's own bytes - so a Noto Naskh
+Arabic update, or a metric-compatible substitute answering to the name Arial, passes the comparison and
+measures different widths, silently, with a green row. The browser mismatch at least refused and printed
+both versions; this one does not refuse at all. A runner that lacks a family outright does refuse (it
+names the missing family and exits 2), but that is the easy case and not the bound.
+
+The row that closes it, not done here: resolve each declared family to its file and hash it -
+`fc-match -f '%{file}'` plus a `sha256` per family - recorded beside the names the way `bundledFonts`
+already records a hash, so a changed font file refuses like a changed browser does. It is not in this
+change because it alters the recorded environment, and a baseline must not move its own baseline.
 
 **A tree without the record is not a baseline.** The check used to write the environment it found whenever
 the record was missing, which made a tree that lost the file accept any browser and bless it as the truth.

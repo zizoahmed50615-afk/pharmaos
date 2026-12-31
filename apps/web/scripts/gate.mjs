@@ -743,11 +743,13 @@ const GATES = [
   // repository and the different judging agent are for, and the register row says so.
   'check:holdout',
   // A SKILL FILE IS AN INSTRUCTION, AND ONE THAT NAMES A FILE IT DOES NOT HAVE IS A DEAD END. skills/ holds
-  // 24 SKILL.md files that tell a lane to run `scripts/x.mjs` or read `references/y.md`, and no row of this
+  // 30 SKILL.md files that tell a lane to run `scripts/x.mjs` or read `references/y.md`, and no row of this
   // register read them until 30 Dec 2026. check-skills reads the frontmatter, the name against its folder,
-  // every literal relative path under scripts|references|assets|evals|examples, and whether each script under
-  // a skill's scripts/ is named anywhere else in that skill. Three plants inside the real subject and a
-  // six-tree self-test. It cannot see whether a script that exists does the right thing.
+  // every literal relative path under scripts|references|assets|evals|examples, whether each script under
+  // a skill's scripts/ is named anywhere else in that skill, and - since 1 Jan 2027 - whether every skill
+  // folder under skills/ has its section in skills/README.md and every section there names a folder that
+  // exists. Five plants inside the real subject and a nine-tree self-test. It cannot see whether a script
+  // that exists does the right thing, and its index arm reads headings rather than the prose under them.
   'check:skills',
 ];
 

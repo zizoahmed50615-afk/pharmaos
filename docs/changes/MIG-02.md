@@ -58,7 +58,8 @@ saying it did not.
 ## Boundaries
 
 - `apps/api/tests/test_cutover_dry_run.py` - new.
-- `apps/api/tests/__fixtures__/cutover-dry-run.xlsx` - new, the representative workbook.
+- `apps/api/tests/__fixtures__/cutover-dry-run.xlsx` - new, the representative workbook, produced by
+  `apps/api/tools/make_cutover_sample.py` and committed as its artifact.
 - `apps/api/tests/suite-manifest.json` - the entry that makes it run.
 - No migration. No API change. No change to `cutover_import.py` unless the test finds a defect, which is
   then its own change with its own spec amendment.
@@ -83,6 +84,10 @@ saying it did not.
   the generator, and the operator's file is the input that matters.
 - 2026-12-31: dryness is measured by row counts on every writable table, not by the report's flag. Reason:
   a flag is what the code says about itself, and the claim under test is what the database holds.
+- 2026-12-31: the committed workbook is an ARTIFACT of `apps/api/tools/make_cutover_sample.py`, and the
+  test asserts the committed bytes match what the generator produces today. Reason: the tree already
+  treats that generator as the definition of the sample, and a test that regenerates its own input
+  cannot notice the generator drifting away from the file an operator would be given.
 
 ## Open questions
 

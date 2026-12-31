@@ -129,8 +129,8 @@ def _pairs(fn: ast.AST):
 #:   3. a COUNT over a whole shared table, which answers a question about somebody else's rows.
 #:
 #: THE RULE IS THE ONE THE OWNER SET: anything that recurs gets a guard rather than another careful
-#: review. Findings that exist today are recorded in a baseline that may only fall, so this check can
-#: land without a mass rewrite and still refuse the fourth version of the mistake.
+#: review. Findings that exist today are recorded in a baseline that may only fall, so this
+#: check can land without a mass rewrite and still refuse the fourth version of the mistake.
 SHARED_STATE_BASELINE = pathlib.Path(__file__).resolve().parents[3] / (
     "tools/design-rules/test-shared-state.baseline.json"
 )
@@ -163,7 +163,8 @@ def scan_shared_state(tests: pathlib.Path) -> tuple[list[tuple[str, str, str, st
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except SyntaxError:
-            continue  # the identifier scan above reports unparsable files; this one does not double it
+            # the identifier scan above reports unparsable files; this one does not double it
+            continue
         for fn in ast.walk(tree):
             if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
@@ -174,10 +175,12 @@ def scan_shared_state(tests: pathlib.Path) -> tuple[list[tuple[str, str, str, st
                 if not statement:
                     continue
                 if _DDL.search(statement):
-                    # A fixture that yields can undo its own DDL; a test function cannot, and neither
-                    # can a fixture that ends where it returns.
+                    # A fixture that yields can undo its own DDL; a test function cannot, and
+                    # neither can a fixture that ends where it returns.
                     if is_test or not yields:
-                        findings.append((str(path), fn.name, "schema-change-without-teardown", statement))
+                        findings.append(
+                            (str(path), fn.name, "schema-change-without-teardown", statement)
+                        )
                     continue
                 for pattern, shape in (
                     (_DELETE, "delete-not-scoped-to-ids"),
@@ -231,16 +234,17 @@ def main() -> int:
         "--write-baseline",
         action="store_true",
         help=(
-            "record today's shared-state findings as the baseline. Run once, deliberately, with the "
-            "reason in the commit: the baseline may only fall, so writing it again to hide a new "
-            "finding is the defect this exists to refuse."
+            "record today's shared-state findings as the baseline. Run once, deliberately, with "
+            "the reason in the commit: the baseline may only fall, so writing it again to hide a "
+            "new finding is the defect this exists to refuse."
         ),
     )
     args = parser.parse_args()
     # A DIRECTORY THAT IS NOT THERE IS NOT A CLEAN DIRECTORY. Run from the repository root with its
     # default `--tests tests`, this check walked nothing, printed "0 identifier literal(s) seen, 0
-    # collision(s)" and exited 0 - a green verdict about a suite it never opened. Measured 30 Dec 2026
-    # on 121be66e. Exit 2 is this repository's "could not measure" code, and it is not a pass.
+    # collision(s)" and exited 0 - a green verdict about a suite it never opened. Measured
+    # 30 Dec 2026 on 121be66e. Exit 2 is this repository's "could not measure" code, and it is not
+    # a pass.
     if not args.tests.is_dir():
         print(f"isolation: nothing measured - {args.tests} is not a directory")
         return 2
@@ -255,10 +259,12 @@ def main() -> int:
         return 2
     if not uses:
         # ZERO IDENTIFIERS ACROSS A REAL SUITE MEANS THE PARSER SAW NOTHING, not that the suite is
-        # isolated. The columns this check pairs are the ones a database can refuse a second time, and
-        # an API suite that creates no customer, invoice, barcode or phone is not the suite this is.
+        # isolated. The columns this check pairs are the ones a database can refuse a second
+        # time, and an API suite that creates no customer, invoice, barcode or phone is not the
+        # suite this is.
         print(
-            f"isolation: nothing measured - {files} test file(s) read and no identifier literal seen; "
+            f"isolation: nothing measured - {files} test file(s) read and no identifier "
+            "literal seen; "
             "the scan cannot tell an isolated suite from a parser that matched nothing"
         )
         return 2
@@ -281,24 +287,27 @@ def main() -> int:
             print(f"    {'COMMITS' if commits else 'no-commit'}  {path}::{name}")
     if collisions:
         print(
-            "\n  A literal whose row is committed has to be unique per run; a literal whose value\n"
-            "  the assertion is about stays a literal, in a transaction that never commits."
+            "   A literal whose row is committed has to be unique per run; a literal whose value   "
+            "the assertion is about stays a literal, in a transaction that never commits."
         )
         return 1
 
     findings, files_scanned = scan_shared_state(args.tests)
     if args.write_baseline:
-        recorded = {_key(path, fn, shape, statement): statement for path, fn, shape, statement in findings}
+        recorded = {
+            _key(path, fn, shape, statement): statement for path, fn, shape, statement in findings
+        }
         SHARED_STATE_BASELINE.parent.mkdir(parents=True, exist_ok=True)
         SHARED_STATE_BASELINE.write_text(
             json.dumps(
                 {
                     "note": (
-                        "The test statements that touch shared state today, recorded on 31 Dec 2026 so "
-                        "the guard could land without a mass rewrite. Each entry is a statement a test "
-                        "makes about rows it does not own: a schema change with no teardown, a DELETE or "
-                        "UPDATE whose WHERE describes rows rather than ids, or a COUNT over a whole "
-                        "table. THIS FILE MAY ONLY SHRINK. Fix an entry and remove it; never add one."
+                        "The test statements that touch shared state today, recorded on 31 Dec 2026"
+                        " so the guard could land without a mass rewrite. Each entry is a statement"
+                        " a test makes about rows it does not own: a schema change with no "
+                        "teardown, a DELETE or UPDATE whose WHERE describes rows rather than ids, "
+                        "or a COUNT over a whole table. THIS FILE MAY ONLY SHRINK. Fix an entry and"
+                        " remove it; never add one."
                     ),
                     "findings": dict(sorted(recorded.items())),
                 },
@@ -329,15 +338,20 @@ def main() -> int:
         print(f"    {statement.splitlines()[0][:160]}")
     if fixed:
         print(
-            "\n  these baseline entries no longer appear - remove them so the baseline keeps falling:"
+            "\n  these baseline entries no longer appear - remove them so the baseline keeps "
+            "falling:"
         )
         for key in fixed:
             print(f"    {key}")
     if new:
         print(
-            "\n  A test may not touch rows it does not own: give the DDL a yielding fixture that drops\n"
-            "  what it added, scope the DELETE or UPDATE to ids the test seeded, and count inside that\n"
-            "  scope. A shared database makes every one of these somebody else's failure tomorrow."
+            "\n"
+            "  A test may not touch rows it does not own: give the DDL a yielding fixture that "
+            "drops\n"
+            "  what it added, scope the DELETE or UPDATE to ids the test seeded, and count inside"
+            " that\n"
+            "  scope. A shared database makes every one of these somebody else's failure "
+            "tomorrow."
         )
         return 1
     return 0

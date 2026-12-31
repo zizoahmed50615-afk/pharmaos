@@ -42,6 +42,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { bucketOf } from './register-rows.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -55,6 +56,13 @@ const sha = arg('--sha');
 const ref = arg('--ref', 'register-record');
 const repo = arg('--repo', '.');
 const checkOnly = process.argv.includes('--check');
+// REPUBLISHING IS A CORRECTION, NOT A RETRY. On 31 Dec 2026 this publisher wrote a record for 1dcde37d
+// that said "2 row(s) did not pass" while the verdict that produced it exited 0 with "0 not PASS" - the
+// publisher had its own copy of the classification and did not consult the environment declaration. The
+// record is the durable half of that run, so it has to be corrected rather than superseded by a later sha:
+// the baseline is declared on that sha. --republish allows exactly one thing the default refuses - rewriting
+// THE SAME SHA'S OWN record when the content differs - and says so in the commit message.
+const republish = process.argv.includes('--republish');
 
 if (!recordPath || !sha) {
   console.error('publish-register-record: --record and --sha are required');
@@ -88,39 +96,22 @@ if (rows.length === 0) {
   process.exit(78);
 }
 
-// THE VERDICT PER ROW, READ THE WAY check-register.mjs READS IT: the exit code is the verdict, and a
-// 69 is a declared abstention only when its own first line says NOT APPLICABLE. Two readers of one
-// fact must not disagree about what a row said.
-function verdictOf(row) {
-  if (row === undefined || row.code === null || row.code === undefined) return 'NOT RUN';
-  switch (row.code) {
-    case 0:
-      return 'PASS';
-    case 1:
-      return 'FAIL';
-    case 124:
-      return 'HUNG';
-    case 78:
-      return 'NOT MEASURED';
-    case 69:
-      return String(row.first_line ?? '')
-        .trim()
-        .startsWith('NOT APPLICABLE')
-        ? 'ABSTAINED'
-        : 'ABSTAINED, undeclared';
-    default:
-      return `exit ${row.code}`;
-  }
-}
-
-const judged = rows.map((row) => ({ row, verdict: verdictOf(row) }));
+// THE VERDICT PER ROW COMES FROM THE SAME MODULE THE AGGREGATE USES. This file had its own copy, and on
+// 31 December 2026 the copy disagreed with the verdict that wrote the record: the aggregate excluded the
+// four rows declared measurable only in `local` and exited 0, while this publisher mapped their 78 and 69
+// to NOT MEASURED and ABSTAINED and wrote "2 row(s) did not pass" into the durable file. The durable one
+// was wrong, and it is the one a reader a month from now fetches. So the rule is imported, not repeated.
+const judged = rows.map((row) => {
+  const bucket = bucketOf(row);
+  return { row, verdict: bucket.label, reason: bucket.reason };
+});
 const green = judged.filter((r) => r.verdict === 'PASS').map((r) => String(r.row.step)).sort();
 const digest = createHash('sha256').update(green.join('\n')).digest('hex');
 const counts = judged.reduce((acc, r) => ({ ...acc, [r.verdict]: (acc[r.verdict] ?? 0) + 1 }), {});
 const countLine = Object.entries(counts)
   .map(([k, v]) => `${v} ${k}`)
   .join(', ');
-const reds = judged.filter((r) => !['PASS', 'ABSTAINED'].includes(r.verdict));
+const reds = judged.filter((r) => !['PASS', 'ABSTAINED', 'NOT MEASURABLE HERE'].includes(r.verdict));
 
 const escapeCell = (text) =>
   String(text ?? '')
@@ -201,7 +192,9 @@ function buildCommit(parent) {
   git(['update-index', '--add', '--cacheinfo', `100644,${blobJson},${jsonRel}`]);
   git(['update-index', '--add', '--cacheinfo', `100644,${blobMd},${mdRel}`]);
   const tree = git(['write-tree']);
-  const message = `chore(gates): the register's row table for ${sha.slice(0, 8)}`;
+  const message = republish && parent
+    ? `chore(gates): correct the register's row table for ${sha.slice(0, 8)} - the publisher classifies with the aggregate's rule now`
+    : `chore(gates): the register's row table for ${sha.slice(0, 8)}`;
   const who = ['-c', 'user.name=register-record[bot]', '-c', 'user.email=register-record@users.noreply.github.com'];
   return parent
     ? git([...who, 'commit-tree', tree, '-p', parent, '-m', message])
@@ -218,8 +211,27 @@ if (parent) {
     published = false;
   }
   if (published) {
-    console.log(`refs/heads/${ref} already carries ${jsonRel} at ${parent.slice(0, 8)}: this sha's record is published, so this run has nothing to add`);
-    process.exit(0);
+    const existing = git(['cat-file', '-p', `${parent}:${jsonRel}`]);
+    if (existing === jsonOut) {
+      console.log(`refs/heads/${ref} already carries ${jsonRel} at ${parent.slice(0, 8)}, and its content is identical to what this run would write: nothing to add`);
+      process.exit(0);
+    }
+    if (!republish) {
+      console.log(`refs/heads/${ref} already carries ${jsonRel} at ${parent.slice(0, 8)}: this sha's record is published, so this run has nothing to add (pass --republish to correct it in place)`);
+      process.exit(0);
+    }
+    let oldRows = '?';
+    let oldPass = '?';
+    try {
+      const oldRecord = JSON.parse(existing);
+      oldRows = (oldRecord.steps ?? []).length;
+      oldPass = (oldRecord.steps ?? []).filter((row) => bucketOf(row).label === 'PASS').length;
+    } catch {
+      // an unparsable published record is exactly the case a correction exists for
+    }
+    console.log(
+      `REPUBLISHING ${jsonRel} on ${ref}: the published record said ${oldRows} rows / ${oldPass} pass; this run writes ${rows.length} rows / ${green.length} pass. Same sha, corrected classification, commit message names why.`,
+    );
   }
 }
 

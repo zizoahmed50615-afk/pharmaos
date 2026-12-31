@@ -12,6 +12,12 @@ measure the question they print, and the lot-trace panel gets a way out", commit
 and is a real measurement of it. That is a record of what was measured, not a declaration that the launch
 is baselined there - and a report that does not name the sha it measured is about a different tree.
 
+## The tests the gate skipped, and the one that matters most
+
+The API gate sweep on `1dcde37d337124f0849d02141f9c58c838bb3e03` (run **52948045159**) skipped **15 tests** and reported `COMPLETE` anyway, because a chunk counts green when it completes and a skipped test does not stop it. All fifteen are named in `docs/skipped-tests.md` with the gate's own reason for each.
+
+One of them is not a detail: **`tests/catalog/test_integration_pipeline.py:130` `test_publish_gate_blocks_pending_permission` is the only database-level control behind DATA-01** - it exercises `ref.assert_publishable` refusing to publish a catalogue whose source still says `permission_pending`. That control is therefore never exercised by a green gate, and a green gate says nothing about it.
+
 ## Why this sha and not the tip
 
 The tip moved while this file was being written, by three commits.

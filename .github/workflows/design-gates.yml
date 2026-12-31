@@ -867,7 +867,32 @@ jobs:
       # refuses to overwrite another run's record: its push is a lease against the parent it read.
       # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
       # publish and it has already said why. This step says so and leaves the red where it belongs.
+      # THE GUARD RUNS WHERE THE PUBLICATION HAPPENS, so a publisher that disagrees with the verdict cannot
+      # write a durable record. On 31 Dec 2026 the aggregate exited 0 with "0 not PASS" and the publisher
+      # wrote "2 row(s) did not pass" for the same four rows - both readers of one fact, disagreeing, with
+      # the durable one wrong. A guard that nobody runs is the defect this file keeps finding.
+      - name: The aggregate and the publisher classify every row the same way
+        # THE ID IS LOAD-BEARING: the publish step below is conditional on this step's OUTCOME, not on
+        # the job's colour. With `if: always()` on both, a failing guard coloured the job red and the row
+        # table was written to the ref anyway - an instrument that reports without preventing, which is
+        # the defect class this whole night has been about.
+        id: readers-agree
+        if: always()
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          record="${REGISTER_RECORD:-}"
+          if [ -z "$record" ] || [ ! -f "$record" ]; then
+            echo "no merged record was written, so there is nothing for the two readers to disagree about; the union proof above says why"
+            exit 0
+          fi
+          node ../../tools/design-rules/check-register-readers-agree.mjs "$record"
       - name: Publish the row table to the register-record ref, keyed by sha
+        # A FAILED GUARD LEAVES THE REF UNTOUCHED. The step above proves the aggregate and the publisher
+        # classify every row the same way; if it did not, the publisher must not write a durable record that
+        # a reader a month from now would treat as the truth.
+        if: always() && steps.readers-agree.outcome == 'success'
         # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
         # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
         # the expression was empty and the step was skipped on every run since #17 split the tip check
@@ -876,7 +901,6 @@ jobs:
         # register-record ref existed after a completed run and the merged-record artifact its own
         # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
         # a silent off switch.
-        if: always()
         shell: bash
         # JUDGED_SHA, NOT GITHUB_SHA, AND FOR THE REASON gate-image.yml ALREADY WRITES DOWN: on a
         # pull_request event GITHUB_SHA is refs/pull/N/merge, an ephemeral commit that no later reader can

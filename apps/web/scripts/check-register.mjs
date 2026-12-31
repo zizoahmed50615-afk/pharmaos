@@ -26,6 +26,14 @@ import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync, unlinkSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ENV_FILE,
+  GATE_ENV,
+  envDeclaration,
+  measurableHere,
+  notMeasurableReason,
+  rowVerdict,
+} from '../../../tools/design-rules/register-rows.mjs';
 
 // THE SLICE NAMES, declared here because --list reads them before the run path does.
 const QUARTERS = ['a', 'b', 'c', 'd'];
@@ -214,29 +222,8 @@ if (process.argv.includes('--list')) {
 // with no pack, and three leaves room for two more before somebody has to think about it.
 const ABSTENTION_BUDGET = 3;
 
-function rowVerdict(row) {
-  if (row === undefined || row.code === null || row.code === undefined) {
-    return { label: 'NOT RUN', red: true };
-  }
-  switch (row.code) {
-    case 0:
-      return { label: 'PASS', red: false };
-    case 1:
-      return { label: 'FAIL', red: true };
-    case 124:
-      return { label: 'HUNG', red: true };
-    case 78:
-      return { label: 'NOT MEASURED', red: true };
-    case 69:
-      return String(row.first_line ?? '')
-        .trim()
-        .startsWith('NOT APPLICABLE')
-        ? { label: 'ABSTAINED', red: false }
-        : { label: 'ABSTAINED, undeclared', red: true };
-    default:
-      return { label: `exit ${row.code}`, red: true };
-  }
-}
+// rowVerdict lives in tools/design-rules/register-rows.mjs, imported above, because the publisher
+// needs the same answer and had its own copy. See that file's header for what the two copies did.
 
 function readVerdictRecords(paths, labels) {
   const out = [];
@@ -268,25 +255,9 @@ function readVerdictRecords(paths, labels) {
 
 // MOVED ABOVE THE VERDICT ON 31 DEC 2026: the aggregate now consults the declaration when it buckets a
 // row, so the declaration has to be initialised before the verdict runs rather than below it.
-const ENV_FILE = resolve(WEB, '..', '..', 'tools', 'design-rules', 'gate-environments.json');
-const GATE_ENV = process.env.PHARMAOS_GATE_ENV || 'ci';
-const envDeclaration = (() => {
-  try {
-    const parsed = JSON.parse(readFileSync(ENV_FILE, 'utf8'));
-    const known = Array.isArray(parsed.environments) ? parsed.environments : ['ci', 'local'];
-    const fallback = Array.isArray(parsed.default) ? parsed.default : known;
-    const gates = parsed.gates ?? {};
-    const nowhere = Object.entries(gates)
-      .filter(([, v]) => !Array.isArray(v?.measurable_in) || v.measurable_in.length === 0)
-      .map(([g]) => g);
-    const unknown = Object.values(gates)
-      .flatMap((v) => (Array.isArray(v?.measurable_in) ? v.measurable_in : []))
-      .filter((e) => !known.includes(e));
-    return { known, fallback, gates, nowhere, unknown, read: true };
-  } catch (error) {
-    return { known: ['ci', 'local'], fallback: ['ci', 'local'], gates: {}, nowhere: [], unknown: [], read: false, error };
-  }
-})();
+// THE DECLARATION AND THE ROW CLASSIFICATION COME FROM ONE MODULE, imported at the top of this file:
+// tools/design-rules/register-rows.mjs. This file used to carry its own copy of both, and the publisher
+// carried another - which is how a run exited 0 and published a record saying two rows did not pass.
 if (envDeclaration.nowhere.length > 0) {
   console.error(
     `\nREFUSING: ${envDeclaration.nowhere.length} row(s) declare they can be measured in NO environment: ` +
@@ -302,9 +273,6 @@ if (envDeclaration.unknown.length > 0) {
   );
   process.exit(1);
 }
-const measurableHere = (gate) => (envDeclaration.gates[gate]?.measurable_in ?? envDeclaration.fallback).includes(GATE_ENV);
-const notMeasurableReason = (gate) =>
-  envDeclaration.gates[gate]?.reason ?? 'the declaration names no reason, which is itself a defect in the declaration';
 
 function judgeVerdictRecords(records) {
   const reds = [];
@@ -587,7 +555,15 @@ function proveVerdictArm() {
 
   // P3, the mutation: remove the refusal, keep the input, and the fixture must now pass.
   const source = readFileSync(process.argv[1], 'utf8');
-  const mutated = source.replace(/[ \t]*\/\/ <verdict-refusal>[\s\S]*?\/\/ <\/verdict-refusal>\n/, '');
+  // THE MUTANT LIVES IN /tmp, SO ITS RELATIVE IMPORTS DO NOT RESOLVE. The row classification moved into
+  // tools/design-rules/register-rows.mjs on 31 Dec 2026 (one copy, two readers), and a copy of this script
+  // in the temp directory would import a path that is not there - which made this plant fail for a reason
+  // that had nothing to do with the refusal it is proving. The specifier is rewritten to the absolute URL
+  // of the real module, so the mutant differs from the original in exactly one thing: the refusal.
+  const sharedModule = new URL('../../../tools/design-rules/register-rows.mjs', import.meta.url).href;
+  const mutated = source
+    .replace(/[ \t]*\/\/ <verdict-refusal>[\s\S]*?\/\/ <\/verdict-refusal>\n/, '')
+    .replace("'../../../tools/design-rules/register-rows.mjs'", JSON.stringify(sharedModule));
   check('the refusal block is where the mutation expects it', mutated !== source);
   const mutant = join(tmpdir(), `check-register-mutant-${process.pid}.mjs`);
   writeFileSync(mutant, mutated);

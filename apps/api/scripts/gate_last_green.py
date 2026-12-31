@@ -25,6 +25,7 @@ verdict that cannot be read must not be mistaken for a passing one.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 import shutil
 import subprocess
@@ -53,7 +54,11 @@ FRESH_HOURS = 24
 # The gate now also writes one record per measured commit on a ref it owns, keyed by the sha the run
 # measured, and these readers consult it. A verdict names a commit; it does not need to be attached to
 # a moving branch to be readable.
-RECORD_REF = "api-gate-record"
+# THE REF IS A PARAMETER SO A PROOF CAN USE A THROWAWAY ONE. The fixture that proves the reader must not
+# write to the ref every other reader reads: on 31 Dec 2026 a proof wrote a fabricated verdict to
+# refs/heads/api-gate-record while a design run was reading it, and nothing corrupted only because that
+# run died in its relevance job. PHARMAOS_RECORD_REF lets the proof point at its own ref instead.
+RECORD_REF = os.environ.get("PHARMAOS_RECORD_REF", "api-gate-record")
 RECORD_DIR = "gate-verdicts"
 
 # THE RECORD PATHS A COMMIT MAY CARRY, AND NOTHING ELSE - FROZEN 28 DEC 2026. This list can now only
@@ -480,6 +485,26 @@ def verdict(
     # record ref and a gate run in progress, and this function returned "not triggered" before it ever
     # looked at the claim. So the row read "no verdict found yet" about a tree that was being measured at
     # that moment, and no fix in the caller could change it: the answer was decided here.
+    # A RED VERDICT ON THE RECORD IS A STATED RED, AND IT OUTRANKS EVERY UNASKED QUESTION. The record keeps
+    # <sha>.txt for a completed run whatever it concluded; this reader rejected a red .txt as a certificate
+    # and then answered "no verdict found yet", which every caller reads as silence - so a tokenless run
+    # called a red tree "waiting". Measured by the verifier on f3845ae6: the .txt says "verdict: red", its
+    # run concluded failure, and the row exited 78. Now the file is read as what it is.
+    verdict_name = f"{head}.txt"
+    if verdict_name in _ref_names(repo):
+        verdict_body = _ref_record(repo, verdict_name)
+        if verdict_body.strip() and not is_green_certificate(verdict_body)[0]:
+            first = next(
+                (ln.strip() for ln in verdict_body.splitlines() if ln.strip().lower().startswith("verdict:")),
+                "no verdict line",
+            )
+            return (
+                "red",
+                f"the record holds {RECORD_DIR}/{verdict_name} for {head[:12]} and its own line says {first!r}: "
+                f"a red verdict on this sha, so this row is RED and not waiting - a stated red outranks any "
+                f"question the runs API could not answer. {why}.",
+            )
+
     early_claim = claim_of(repo, head)
     if early_claim is not None:
         early_expiry = _claim_expiry(early_claim)

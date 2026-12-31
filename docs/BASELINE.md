@@ -395,3 +395,35 @@ different denominators. Where they disagree, the disagreement is the finding, no
 - **What is OBSERVED about the register aggregate is a separate fact from either**: two shas,
 `c3a1108b` and `9556d1e`, each read from the runs' own job conclusions. It is not a window and it needs
 no denominator. It is the same shape twice, which is what makes it a defect rather than an incident.
+
+## Re-baseline, 31 December 2026: the label environment moved from Chromium .58 to .112
+
+`apps/web/scripts/tile-labels-env.json` records the environment `check:labels` measures in, and it refused
+a verdict on 31 December because the CI runner's browser changed under the queue:
+
+- **.58**: CI run **52928062920**, JS job on `1bfe438`, 08:08:19Z - `"chromium":"Google Chrome
+  159.0.8154.58"`, environment matched, "tile-label gate OK".
+- **.112**: CI run **52932407680**, JS job on `09c835c`, 08:41:23Z - `"chromium":"Google Chrome
+  159.0.8154.112"`, and the gate refused: "environment differs in chromium: recorded "Google Chrome
+  159.0.8154.58", now "Google Chrome 159.0.8154.112"".
+
+**No width moved, and that is quoted rather than asserted.** Both runs printed the font advance widths
+they measured, and the two lines are identical to the hundredth of a pixel:
+
+    .58    advance widths {"Noto Naskh Arabic":85.94,"Segoe UI":91.35,"Tahoma":91.35,"Arial":95.38,"sans-serif":95.38}
+    .112   advance widths {"Noto Naskh Arabic":85.94,"Segoe UI":91.35,"Tahoma":91.35,"Arial":95.38,"sans-serif":95.38}
+
+The bundled font hash is identical in both (`9f833bdc7002f8a0`), as are the declared and installed
+families. So this is a **version-string re-baseline**: the only field that changed in the record is
+`chromium`, and the widths the gate measures did not move with it.
+
+**How the new value was obtained, stated so the method matches the claim:** it was **copied from the
+failing run's own printed environment line** (52932407680), not recorded by a run performed for the
+purpose. A record copied from a run that refused and a record written by a run that measured are two
+different claims, and only the first is true here.
+
+**What this does not establish.** The check records font advance widths, not the rendered width of each of
+the 34 labels. "The widths are stable across .112" is therefore a statement about the font metrics the
+gate prints, not about the labels themselves; recording per-label widths is a change to what the
+instrument measures and is its own row. Until then, a re-baseline can say the fonts did not move and
+cannot say the labels did not.

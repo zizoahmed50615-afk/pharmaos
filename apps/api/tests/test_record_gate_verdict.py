@@ -141,6 +141,19 @@ MEASURED_THEN_REFUSED_LOG = (
 
 RESUMED_LOG = MEASURED_THEN_REFUSED_LOG + _SUMMARY + "\n"
 
+# THE be6910fb SHAPE, WHICH MEASURED_THEN_REFUSED_LOG DOES NOT CARRY: the sweep CLOSED with its
+# COMPLETE line and then refused its own tree. That constant starts at the summary and carries no
+# COMPLETE line, so the recorder that looked only for COMPLETE refused it for the older reason and
+# the false green was never exercised - the test failed, but as "assert 1 == 4", which names
+# neither the defect nor the fix.
+_CLOSED_THEN_REFUSED_LOG = (
+    "api gate: COMPLETE - 234 of 234 chunks pass, 15 skipped\n"
+    "api gate: this worktree is not the commit the record would name. "
+    "Not in HEAD: ?? .record-sha-at-checkout\n"
+    "api gate: INCOMPLETE - a certificate is a claim about a commit, and this tree carries "
+    "changes that commit does not have; nothing is recorded\n"
+)
+
 
 def test_a_sweep_that_measured_and_then_refused_its_own_tree_is_not_a_verdict(
     tmp_path: Path,
@@ -155,6 +168,21 @@ def test_a_sweep_that_measured_and_then_refused_its_own_tree_is_not_a_verdict(
     """
     repo, sha = _repo(tmp_path)
     log = _log(tmp_path, MEASURED_THEN_REFUSED_LOG)
+    assert _run(repo, sha, log) == 4
+    assert not (repo / RECORD_REL).exists(), "a run that refused its tree must certify nothing"
+
+
+def test_a_sweep_that_closed_complete_and_then_refused_its_tree_is_not_a_verdict(
+    tmp_path: Path,
+) -> None:
+    """The be6910fb shape, which MEASURED_THEN_REFUSED_LOG does not carry: COMPLETE, then a refusal.
+
+    That log has no COMPLETE line, so the recorder that looked only for COMPLETE refused it for the
+    older reason and the false green was never exercised. Here both lines are present - what run
+    52838765473 printed - and the reverted recorder writes a certificate from it (exit 0).
+    """
+    repo, sha = _repo(tmp_path)
+    log = _log(tmp_path, _CLOSED_THEN_REFUSED_LOG)
     assert _run(repo, sha, log) == 4
     assert not (repo / RECORD_REL).exists(), "a run that refused its tree must certify nothing"
 

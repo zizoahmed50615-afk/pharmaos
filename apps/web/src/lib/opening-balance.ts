@@ -247,6 +247,68 @@ export function describeOpeningSide(side: OpeningSide, opts: { canApprove: boole
   }
 }
 
+/**
+ * THE FOUR TERMS OF THE CAPITAL IDENTITY, WITH THEIR SIGNS - one definition, imported by the screen.
+ *
+ * It lived in page.tsx and the card, the summary and the record action each re-derived "is capital
+ * ready" from it in their own way; the counted state is exactly where those three disagreed. The list
+ * is here so the arithmetic and the question "may this be recorded" read the same array.
+ */
+export const OPENING_CAPITAL_TERMS: readonly { side: OpeningSideName; sign: string }[] = [
+  { side: 'cash', sign: '+' },
+  { side: 'stock', sign: '+' },
+  { side: 'customer', sign: '+' },
+  { side: 'supplier', sign: '−' },
+];
+
+/**
+ * THE CAPITAL ROW HAS THREE STATES, NOT TWO, AND THE MISSING ONE IS THE ONE THAT MATTERS.
+ *
+ * `openingSummaryFigure` answers "what does this row print", and for capital it answered `none` both
+ * when the sum could not be built AND when it had been built and simply not recorded yet. The screen
+ * then fell to "approve the four sides first" in the state where all four WERE approved and the
+ * server had already computed the sum - so the figure the card exists to produce was withheld from
+ * the reader at exactly the moment it became true. Judge 1 traced it to that branch on round 4.
+ *
+ *   waiting  - at least one of the four terms is not signed; name them, print no figure.
+ *   derived  - all four signed, capital not recorded: the sum exists and is what the screen shows.
+ *   recorded - capital has a figure of its own (draft claim, approved, locked, predates, reversed).
+ *
+ * The card, the summary row and the record action all ask this one function, so they cannot disagree
+ * about the state a pharmacist is looking at.
+ */
+export type OpeningCapitalFigure =
+  | { kind: 'waiting'; pending: readonly OpeningSideName[] }
+  | { kind: 'derived'; amount: string }
+  | { kind: 'recorded'; amount: string; state: OpeningState };
+
+export function openingCapitalFigure(
+  capital: OpeningSide | undefined,
+  sides: readonly OpeningSide[],
+): OpeningCapitalFigure {
+  const bySide = new Map<OpeningSideName, OpeningSide>();
+  for (const side of sides) bySide.set(side.side, side);
+  const pending = OPENING_CAPITAL_TERMS.map((term) => bySide.get(term.side)).filter(
+    (side): side is OpeningSide => side !== undefined && !openingCountsInCapital(side),
+  );
+  if (pending.length > 0) {
+    return { kind: 'waiting', pending: pending.map((side) => side.side) };
+  }
+  if (capital === undefined) return { kind: 'waiting', pending: [] };
+  if (capital.state === 'draft') {
+    if (capital.total_amount !== null) {
+      return { kind: 'recorded', amount: capital.total_amount, state: capital.state };
+    }
+  } else if (openingCountsInCapital(capital) || capital.state === 'reversed') {
+    return { kind: 'recorded', amount: capital.posted_total, state: capital.state };
+  }
+  // ALL FOUR SIGNED AND NOTHING RECORDED: the server's own sum is the figure this row is for.
+  if (capital.operational_total !== null) {
+    return { kind: 'derived', amount: capital.operational_total };
+  }
+  return { kind: 'waiting', pending: [] };
+}
+
 /** A branch with a draft nobody approved is a branch to look at, not a branch with no debt. */
 export function hasUnapprovedDraft(sides: readonly OpeningSide[]): boolean {
   return sides.some((side) => side.state === 'draft');

@@ -55,15 +55,18 @@ import { useAuth } from '@/lib/auth-store';
 import { currencySymbol, formatAmount, formatDateTimeAbsolute } from '@/lib/format';
 import { formatApiErrorMessage, t } from '@/lib/i18n';
 import {
+  OPENING_CAPITAL_TERMS,
   OPENING_OPERATIONAL_SIDES,
   OPENING_PARTY_SIDES,
   describeOpeningSide,
   hasUnapprovedDraft,
   isZeroAmount,
-  openingCountsInCapital,
+  openingCapitalFigure,
   openingSideFamily,
   openingSummaryFigure,
+  type OpeningCapitalFigure,
   type OpeningCopy,
+  type OpeningSummaryFigure,
   type OpeningState,
 } from '@/lib/opening-balance';
 import { toast } from '@/lib/toast-store';
@@ -94,13 +97,12 @@ const SIDE_ORDER: readonly OpeningSideName[] = [
   ...OPENING_OPERATIONAL_SIDES,
 ];
 
-/** The four terms of the capital identity, with the sign each one carries. */
-const CAPITAL_TERMS: readonly { side: OpeningSideName; sign: string }[] = [
-  { side: 'cash', sign: '+' },
-  { side: 'stock', sign: '+' },
-  { side: 'customer', sign: '+' },
-  { side: 'supplier', sign: '−' },
-];
+/**
+ * The four terms of the capital identity. THE DEFINITION IS IN lib/opening-balance.ts, beside the
+ * function that decides whether capital may be recorded, so the arithmetic and the permission cannot
+ * drift apart; this is the screen's name for the same array.
+ */
+const CAPITAL_TERMS = OPENING_CAPITAL_TERMS;
 
 /** A figure a person types: digits, at most two decimals, no thousands separator, not zero. */
 const AMOUNT_RE = /^\d{1,12}(\.\d{1,2})?$/;
@@ -151,7 +153,7 @@ export default function OpeningBalancesPage() {
       setApproveFor(null);
       refresh();
     },
-    onError: onErr,
+    // no toast: the dialog renders the refusal, and the dialog is what the person is looking at
   });
 
   const reverseMutation = useMutation({
@@ -205,13 +207,24 @@ export default function OpeningBalancesPage() {
   // still a draft the sum is partial - 161,150.00 instead of 124,600.00 on the owner's own figures -
   // and a partial sum is not a capital figure anybody should sign. The card is told which sides it
   // is waiting for, and shows no number until the list is empty.
-  const capitalPending = CAPITAL_TERMS.filter((term) => {
-    const side = ordered.find((candidate) => candidate.side === term.side);
-    return side === undefined || !openingCountsInCapital(side);
-  }).map((term) => term.side);
+  const capitalState = openingCapitalFigure(
+    ordered.find((candidate) => candidate.side === 'capital'),
+    ordered,
+  );
+  // NOTHING RECORDED: no side has a figure of its own, so the screen's first job is to ask for one.
+  const nothingRecorded = ordered.every(
+    (candidate) => candidate.state === 'none' || candidate.state === 'reversed',
+  );
+  const screenStatus: { tone: 'warning' | 'primary' | 'success' | 'neutral'; label: string } =
+    hasUnapprovedDraft(ordered)
+      ? { tone: 'warning', label: t('opening.draft_badge') }
+      : capitalState.kind === 'derived'
+        ? { tone: 'primary', label: t('opening.status_ready_to_record') }
+        : capitalState.kind === 'recorded'
+          ? { tone: 'success', label: t('opening.status_recorded') }
+          : { tone: 'neutral', label: t('opening.status_not_started') };
   const capitalRule: CapitalRule = {
-    complete: capitalPending.length === 0,
-    pending: capitalPending,
+    state: capitalState,
     switchDate: ordered.find((side) => side.switch_date !== null)?.switch_date ?? null,
     onRecord: (side) => recordCapital.mutate(side),
     recording: recordCapital.isPending,
@@ -232,9 +245,18 @@ export default function OpeningBalancesPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold text-ink">{t('opening.title')}</h1>
-          {hasUnapprovedDraft(sides) && <Badge tone="warning">{t('opening.draft_badge')}</Badge>}
+        <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
+          <h1 className="text-3xl font-bold text-ink">{t('opening.title')}</h1>
+          {/* ONE CHIP, ALWAYS. It said "awaiting approval" only while a draft existed, so the counted
+            state - four sides approved and capital waiting to be recorded - carried no chip at all and
+            a reader could not tell whether that was the next step or a stuck screen. The chip now names
+            the state the screen is in, in all four. */}
+          <span className="whitespace-nowrap">
+            {/* data-opening-status is the pill the surface gate measures against the card it sits on. */}
+            <Badge tone={screenStatus.tone} data-opening-status>
+              {screenStatus.label}
+            </Badge>
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <Label htmlFor="opening-branch" className="text-xs">
@@ -266,7 +288,32 @@ export default function OpeningBalancesPage() {
         <EmptyState title={t('opening.empty')} description={t('opening.empty_desc')} />
       ) : (
         <div className="space-y-8">
-          <OpeningSummary sides={ordered} currencyCode={currencyCode} />
+          {/* ITEM 5, THE OTHER HALF: WHAT IS THERE TO DO COMES FIRST WHEN THERE IS EVERYTHING TO DO.
+            With nothing recorded, the first screen was the summary - five rows of nothing on a phone,
+            with the only two inputs a person can type into a full screen below it. In that state the
+            operational section (cash and stock, the two figures somebody states) goes above the
+            summary; as soon as anything is recorded the overview is back on top, because then the
+            overview is the answer to "where am I". */}
+          {!nothingRecorded && <OpeningSummary sides={ordered} currencyCode={currencyCode} />}
+          {nothingRecorded && (
+            <OpeningSection
+              title={t('opening.section_operational')}
+              description={t('opening.section_operational_desc')}
+              sides={operationalSides}
+              canApprove={canApprove}
+              canAdjust={canAdjust}
+              capital={capitalRule}
+              branchId={branchId}
+              currencyCode={currencyCode}
+              onApprove={setApproveFor}
+              onReverse={(side) => {
+                setReason('');
+                setReverseFor(side);
+              }}
+              onSaved={refresh}
+            />
+          )}
+          {nothingRecorded && <OpeningSummary sides={ordered} currencyCode={currencyCode} />}
           <OpeningSection
             title={t('opening.section_parties')}
             description={t('opening.section_parties_desc')}
@@ -284,22 +331,26 @@ export default function OpeningBalancesPage() {
             }}
             onSaved={refresh}
           />
-          <OpeningSection
-            title={t('opening.section_operational')}
-            description={t('opening.section_operational_desc')}
-            sides={operationalSides}
-            canApprove={canApprove}
-            canAdjust={canAdjust}
-            capital={capitalRule}
-            branchId={branchId}
-            currencyCode={currencyCode}
-            onApprove={setApproveFor}
-            onReverse={(side) => {
-              setReason('');
-              setReverseFor(side);
-            }}
-            onSaved={refresh}
-          />
+          {/* ONE RENDER OF EACH SECTION: the operational one above already took this slot when there
+            is nothing recorded. */}
+          {!nothingRecorded && (
+            <OpeningSection
+              title={t('opening.section_operational')}
+              description={t('opening.section_operational_desc')}
+              sides={operationalSides}
+              canApprove={canApprove}
+              canAdjust={canAdjust}
+              capital={capitalRule}
+              branchId={branchId}
+              currencyCode={currencyCode}
+              onApprove={setApproveFor}
+              onReverse={(side) => {
+                setReason('');
+                setReverseFor(side);
+              }}
+              onSaved={refresh}
+            />
+          )}
         </div>
       )}
 
@@ -314,6 +365,10 @@ export default function OpeningBalancesPage() {
         cancelLabel={t('common.cancel')}
         pending={approveMutation.isPending}
         danger={false}
+        // A REFUSED APPROVAL IS THE DIALOG'S ANSWER, NOT A TOAST'S. The panel stays open with the
+        // server's sentence in it, which is the state the round-4 frame showed as "a dialog that
+        // stays open while a corner says «بيانات غير صالحة»".
+        error={approveMutation.error ? formatApiErrorMessage(approveMutation.error) : null}
       />
 
       <Modal
@@ -392,10 +447,12 @@ function Amount({
 
 /** What the capital rule needs to know, handed to the one card that applies it. */
 type CapitalRule = {
-  /** All four terms have a signed figure, so the sum is a capital figure and not a partial one. */
-  complete: boolean;
-  /** The sides the sum is still waiting for, named on the card. */
-  pending: OpeningSideName[];
+  /**
+   * THE ONE ANSWER TO "WHAT STATE IS CAPITAL IN": waiting on a term, derived and unrecorded, or
+   * recorded. It replaces a `complete` boolean that could not tell the last two apart, which is how
+   * the counted state came to show a "waiting on the four sides" sentence about four approved sides.
+   */
+  state: OpeningCapitalFigure;
   /** The branch's switch day, which a capital row has to carry when it is recorded. */
   switchDate: string | null;
   onRecord: (side: OpeningSideState) => void;
@@ -433,15 +490,20 @@ function OpeningSummary({
     sign: term.sign,
     state: bySide.get(term.side),
   })).filter((term): term is { sign: string; state: OpeningSideState } => term.state !== undefined);
-  const allCounted =
-    terms.length === CAPITAL_TERMS.length &&
-    terms.every((term) => openingCountsInCapital(term.state));
+  // A COLUMN HEADER OVER A COLUMN OF NOTHING IS A PROMISE THE TABLE DOES NOT KEEP. The resting state
+  // printed «الرقم» above five rows that carry no figure; the header is drawn only when some row has
+  // one, which is the same condition the rows already test.
+  const anyFigure = SIDE_ORDER.filter((name) => name !== 'capital').some((name) => {
+    const side = bySide.get(name);
+    return side !== undefined && openingSummaryFigure(side).kind !== 'none';
+  });
   const capital = bySide.get('capital');
-  const capitalFigure = capital === undefined ? null : openingSummaryFigure(capital);
+  const capitalState = openingCapitalFigure(capital, sides);
   const capitalCopy =
     capital === undefined ? null : describeOpeningSide(capital, { canApprove: false });
   return (
-    <Card>
+    // data-opening-card is the surface the surface gate measures against the page ground.
+    <Card data-opening-card>
       <CardContent className="space-y-2">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 className="text-xl font-semibold text-ink">{t('opening.summary_title')}</h2>
@@ -458,74 +520,123 @@ function OpeningSummary({
           {t('opening.summary_identity')}
         </p>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-border pb-1 text-xs text-ink-muted sm:grid-cols-[minmax(0,1fr)_6rem_8rem]">
-          <span className="col-start-1 row-start-1">{t('opening.summary_col_item')}</span>
-          <span className="hidden sm:col-start-2 sm:row-start-1 sm:block sm:text-center">
-            {t('opening.summary_col_state')}
-          </span>
-          <span className="col-start-2 row-start-1 text-end sm:col-start-3">
-            {t('opening.summary_col_amount')}
-          </span>
-        </div>
+        {/* THE COLUMN HEADINGS BELONG TO THE TABLE, so they go with it: a header row over one sentence
+          labels a table that is not there. */}
+        {!(!anyFigure && capitalState.kind === 'waiting') && (
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-border pb-1 text-xs text-ink-muted sm:grid-cols-[minmax(0,1fr)_6rem_8rem]">
+            <span className="col-start-1 row-start-1">{t('opening.summary_col_item')}</span>
+            <span className="hidden sm:col-start-2 sm:row-start-1 sm:block sm:text-center">
+              {t('opening.summary_col_state')}
+            </span>
+            {anyFigure && (
+              <span className="col-start-2 row-start-1 text-end sm:col-start-3">
+                {t('opening.summary_col_amount')}
+              </span>
+            )}
+          </div>
+        )}
 
-        <dl className="divide-y divide-border">
-          {SIDE_ORDER.filter((name) => name !== 'capital').map((name) => {
-            const side = bySide.get(name);
-            if (side === undefined) return null;
-            const copy = describeOpeningSide(side, { canApprove: false });
-            const figure = openingSummaryFigure(side);
-            return (
-              <div
-                key={name}
-                className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[minmax(0,1fr)_6rem_8rem]"
-              >
-                <dt className="col-start-1 row-start-1 min-w-0 text-sm text-ink">
-                  <OpeningSideHeading side={name} />
+        {/* ITEM 5, THE HALF THAT IS A COLLAPSE: five rows of «غير مسجل» is a screen of nothing. When no
+          side carries a figure yet, the table says so once and leaves the first screen to the thing a
+          person came to do. The five rows return the moment one of them has a number. */}
+        {!anyFigure && capitalState.kind === 'waiting' ? (
+          <p className="max-w-prose rounded-[var(--radius-md)] border border-border px-3 py-3 text-sm leading-6 text-ink-muted">
+            {t('opening.empty')}
+          </p>
+        ) : (
+          <dl className="max-w-3xl divide-y divide-border">
+            {SIDE_ORDER.filter((name) => name !== 'capital').map((name) => {
+              const side = bySide.get(name);
+              if (side === undefined) return null;
+              const copy = describeOpeningSide(side, { canApprove: false });
+              const figure = openingSummaryFigure(side);
+              return (
+                <div
+                  key={name}
+                  // ITEM 13, THE 390 ROW: the state chip sat on a SECOND line under the item name, so
+                  // every row was two lines tall and its figure was orphaned on the first one. On a
+                  // phone the row is one line - name, its chip beside it, figure at the end of that
+                  // same line - and from sm up it goes back to the three columns the desktop reads.
+                  className="flex items-center justify-between gap-x-3 py-2 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_8rem] sm:gap-y-1"
+                >
+                  <dt className="flex min-w-0 items-center gap-2 text-sm text-ink sm:col-start-1 sm:row-start-1 sm:block">
+                    <OpeningSideHeading side={name} />
+                    <span className="sm:hidden">
+                      <Badge tone={copy.badgeTone}>{stateBadgeLabel(side.state)}</Badge>
+                    </span>
+                  </dt>
+                  <dd className="hidden sm:col-start-2 sm:row-start-1 sm:block sm:justify-self-center">
+                    <Badge tone={copy.badgeTone}>{stateBadgeLabel(side.state)}</Badge>
+                  </dd>
+                  <dd className="shrink-0 text-end sm:col-start-3 sm:justify-self-end">
+                    {figure.kind === 'amount' && <Amount value={figure.amount} align="end" />}
+                    {figure.kind === 'claim' && (
+                      <Amount value={figure.amount} tone="claim" align="end" />
+                    )}
+                  </dd>
+                </div>
+              );
+            })}
+
+            {capital !== undefined && (
+              // THE TOTAL ROW HAS THE SHAPE THE OTHER ROWS HAVE: name and chip on one line, the
+              // figure at the end of that same line, three columns from sm up. It was the one row that
+              // stacked, and it is the row whose number matters most.
+              <div className="flex items-center justify-between gap-x-3 border-t-2 border-border pt-2 sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_8rem] sm:gap-y-1">
+                <dt className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink sm:col-start-1 sm:row-start-1 sm:block">
+                  <OpeningSideHeading side="capital" />
+                  <span className="sm:hidden">
+                    {capitalCopy !== null && (
+                      <Badge tone={capitalCopy.badgeTone}>{stateBadgeLabel(capital.state)}</Badge>
+                    )}
+                  </span>
                 </dt>
-                <dd className="col-start-1 row-start-2 justify-self-start sm:col-start-2 sm:row-start-1 sm:justify-self-center">
-                  <Badge tone={copy.badgeTone}>{stateBadgeLabel(side.state)}</Badge>
+                <dd className="hidden sm:col-start-2 sm:row-start-1 sm:block sm:justify-self-center">
+                  {capitalCopy !== null && (
+                    <Badge tone={capitalCopy.badgeTone}>{stateBadgeLabel(capital.state)}</Badge>
+                  )}
                 </dd>
-                <dd className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
-                  {figure.kind === 'amount' && <Amount value={figure.amount} />}
-                  {figure.kind === 'claim' && <Amount value={figure.amount} tone="claim" />}
+                <dd className="shrink-0 text-end sm:col-start-3 sm:justify-self-end">
+                  {capitalState.kind === 'recorded' && (
+                    <Amount
+                      value={capitalState.amount}
+                      tone={capitalState.state === 'draft' ? 'claim' : 'ink'}
+                      align="end"
+                    />
+                  )}
+                  {capitalState.kind === 'derived' && (
+                    // THE DERIVED SUM, ON THE SAME LINE AS ITS LABEL AND CHIP. The caption that says
+                    // where the number comes from is printed once, in the identity line under the
+                    // table, rather than twice - and never as a second line inside the row, which made
+                    // the total the only row that was three lines tall.
+                    <Amount value={capitalState.amount} tone="ink" align="end" />
+                  )}
                 </dd>
               </div>
-            );
-          })}
+            )}
+          </dl>
+        )}
 
-          {capital !== undefined && capitalFigure !== null && (
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t-2 border-border pt-2 sm:grid-cols-[minmax(0,1fr)_6rem_8rem]">
-              <dt className="col-start-1 row-start-1 min-w-0 text-sm font-semibold text-ink">
-                <OpeningSideHeading side="capital" />
-              </dt>
-              <dd className="col-start-1 row-start-2 justify-self-start sm:col-start-2 sm:row-start-1 sm:justify-self-center">
-                {capitalCopy !== null && (
-                  <Badge tone={capitalCopy.badgeTone}>{stateBadgeLabel(capital.state)}</Badge>
-                )}
-              </dd>
-              <dd className="col-start-2 row-start-1 justify-self-end sm:col-start-3">
-                {capitalFigure.kind === 'amount' && (
-                  <Amount value={capitalFigure.amount} tone="ink" />
-                )}
-                {capitalFigure.kind === 'claim' && (
-                  <Amount value={capitalFigure.amount} tone="claim" />
-                )}
-              </dd>
-            </div>
-          )}
-        </dl>
-
-        {allCounted && capitalFigure !== null && capitalFigure.kind !== 'none' ? (
+        {capitalState.kind !== 'waiting' ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
             {terms.map((term) => (
               <Ltr key={term.state.side} className="whitespace-nowrap tabular-nums">
                 {term.sign} {formatAmount(openingTermAmount(term.state))}
               </Ltr>
             ))}
-            <span>=</span>
-            <Ltr className="whitespace-nowrap font-medium tabular-nums text-ink">
-              {formatAmount(capitalFigure.amount)}
-            </Ltr>
+            {/* THE SUM AND ITS RESULT WRAP AS ONE RUN. At 390 the line broke between «=» and the
+              number, so the equation began with an equals sign and its answer sat on the next line -
+              a sum separated from its result is not an equation. One inline group, so the break can
+              only happen before it. */}
+            <span className="inline-flex items-baseline gap-x-2 whitespace-nowrap">
+              <span>=</span>
+              <Ltr className="font-medium tabular-nums text-ink">
+                {formatAmount(capitalState.amount)}
+              </Ltr>
+            </span>
+            {capitalState.kind === 'derived' && (
+              <span className="text-ink-muted">{t('opening.capital_computed')}</span>
+            )}
           </p>
         ) : (
           <p className="max-w-prose text-xs leading-6 text-ink-muted">
@@ -663,7 +774,9 @@ function claimLabel(side: OpeningSideState): string {
 
 function postedLabel(side: OpeningSideState): string {
   return t(
-    openingSideFamily(side.side) === 'operational' ? 'opening.recorded_total' : 'opening.posted_total',
+    openingSideFamily(side.side) === 'operational'
+      ? 'opening.recorded_total'
+      : 'opening.posted_total',
   );
 }
 
@@ -708,12 +821,18 @@ function OpeningSideCard({
   onReverse: () => void;
   onSaved: () => void;
 }) {
-  const figure = openingSummaryFigure(side);
+  const figure: OpeningSummaryFigure =
+    side.side === 'capital' && capital.state.kind === 'derived'
+      ? { kind: 'amount', amount: capital.state.amount }
+      : openingSummaryFigure(side);
   // THE COMPARISON, WHERE THE API HAS ONE. Stock compares the recorded figure with the shelves on
   // the switch date; capital with what the four sides add up to, and only once all four are signed.
   const showsComparison =
     side.operational_total !== null &&
-    (side.side === 'stock' || (side.side === 'capital' && capital.complete));
+    (side.side === 'stock' ||
+      // ONLY A RECORDED FIGURE CAN BE COMPARED WITH THE SUM. Comparing nothing with the sum prints a
+      // difference the reader cannot act on, and it is what made the counted state look stuck.
+      (side.side === 'capital' && capital.state.kind === 'recorded'));
   const showsNoComparison = side.side === 'cash' && side.total_amount !== null;
   const differenceIsZero = side.difference !== null && isZeroAmount(side.difference);
   // ENTRY IS FOR THE FIGURES THAT ARE ONE NUMBER AND ARE NOT DERIVED. Cash and stock are stated by a
@@ -726,8 +845,7 @@ function OpeningSideCard({
     (side.state === 'none' || side.state === 'draft' || side.state === 'reversed');
   const canRecordCapital =
     side.side === 'capital' &&
-    capital.complete &&
-    side.state === 'none' &&
+    capital.state.kind === 'derived' &&
     canAdjust &&
     side.operational_total !== null;
   const hasAction = copy.canApprove || copy.canReverse || canRecordCapital;
@@ -735,10 +853,10 @@ function OpeningSideCard({
     <Card>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-semibold text-ink">
+          <h3 className="text-lg font-semibold text-ink">
             <OpeningSideHeading side={side.side} />
           </h3>
-          <Badge tone={copy.badgeTone}>{t(copy.headlineKey)}</Badge>
+          <Badge tone={copy.badgeTone}>{stateBadgeLabel(side.state)}</Badge>
         </div>
 
         {figure.kind !== 'none' && (
@@ -749,14 +867,16 @@ function OpeningSideCard({
             <Amount
               value={figure.amount}
               size="hero"
-              align="start"
+              align="end"
               tone={figure.kind === 'claim' ? 'claim' : 'ink'}
             />
           </div>
         )}
 
         <div className="space-y-2">
-          <p className="max-w-prose text-sm leading-6 text-ink-muted">{sideDetailLabel(side.side)}</p>
+          <p className="max-w-prose text-sm leading-6 text-ink-muted">
+            {sideDetailLabel(side.side)}
+          </p>
           <p className="max-w-prose text-sm leading-6 text-ink-muted">{t(copy.detailKey)}</p>
         </div>
 
@@ -810,14 +930,16 @@ function OpeningSideCard({
           </div>
         )}
 
-        {side.side === 'capital' && !capital.complete && (
+        {side.side === 'capital' && capital.state.kind === 'waiting' && (
           <div className="space-y-1 border-s-4 border-s-border ps-3">
             <p className="max-w-prose text-sm leading-6 text-ink-muted">
               {t('opening.capital_breakdown_pending')}
             </p>
             <p className="max-w-prose text-sm font-medium leading-6 text-ink">
               {t('opening.capital_waiting_on', {
-                sides: capital.pending.map((name) => sideLabel(name)).join(t('common.list_separator')),
+                sides: capital.state.pending
+                  .map((name) => sideLabel(name))
+                  .join(t('common.list_separator')),
               })}
             </p>
           </div>
@@ -880,7 +1002,14 @@ function OpeningSideCard({
             {/* THE DESTRUCTIVE CONTROL IS NOT THE LOUDEST THING ON THE CARD: outline here, danger
               tone where the decision is actually made, in the confirmation it opens. */}
             {copy.canReverse && (
-              <Button type="button" variant="outline" onClick={onReverse}>
+              // data-opening-reverse-open lets the contrast gate reach the dialog whose submit is disabled
+              // until a reason is typed - the only rendered disabled primary on this screen.
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onReverse}
+                data-opening-reverse-open=""
+              >
                 {t('opening.reverse')}
               </Button>
             )}
@@ -963,7 +1092,11 @@ function OpeningEntryForm({
       setProblem(null);
       onSaved();
     },
-    onError: onErr,
+    // THE REFUSAL IS RENDERED WHERE THE FIGURE WAS TYPED. It used to be a toast in the opposite
+    // corner from the form that caused it, naming nothing; the sentence now sits under the field it
+    // is about, stays until the next attempt, and carries the server's own words when it named a
+    // cause («المبلغ أكبر من قيمة الرفوف المسجَّلة» instead of «بيانات غير صالحة، راجع الحقول»).
+    onError: (error) => setProblem(formatApiErrorMessage(error)),
   });
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -1041,7 +1174,11 @@ function OpeningEntryForm({
           />
         </div>
       </div>
-      {problem !== null && <p className="text-xs text-danger">{problem}</p>}
+      {problem !== null && (
+        <p role="alert" className="text-xs text-danger">
+          {problem}
+        </p>
+      )}
       <div className="flex justify-end">
         {/* SAVING A DRAFT IS NOT APPROVING IT. Two filled blue buttons with opposite meanings sat
           in one card; the draft save is the quiet one and approval keeps the primary weight. */}

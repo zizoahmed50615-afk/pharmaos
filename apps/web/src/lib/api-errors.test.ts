@@ -254,6 +254,20 @@ describe('formatApiErrorMessage puts the code and the Arabic screen first', () =
     );
   });
 
+  it("prefers the server sentence to a generic line, in the user's own language", () => {
+    // THE 422 THAT NAMED ITS CAUSE AND WAS ANSWERED WITH A SHRUG. A generic validation sentence is
+    // the same words whatever was wrong; the server's sentence is the only place the cause appears,
+    // so it wins - in Arabic. An English sentence on an Arabic screen still loses, and the
+    // dictionary line is what a person reads then.
+    setI18nLocale('ar');
+    const named = { code: 'E-VAL-001', message: 'المبلغ أكبر من قيمة الرفوف المسجَّلة.' };
+    expect(formatApiErrorMessage(named)).toBe('المبلغ أكبر من قيمة الرفوف المسجَّلة.');
+    expect(
+      formatApiErrorMessage({ code: 'E-VAL-001', message: 'Amount exceeds shelf value.' }),
+    ).toBe(t('errors.E-VAL-001'));
+    expect(formatApiErrorMessage({ code: 'E-VAL-001' })).toBe(t('errors.E-VAL-001'));
+  });
+
   it('never returns a raw code or a literal key for a bare error', () => {
     setI18nLocale('ar');
     const message = formatApiErrorMessage(new Error('boom'));

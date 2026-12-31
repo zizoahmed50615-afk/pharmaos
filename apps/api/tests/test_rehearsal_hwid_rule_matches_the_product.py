@@ -78,9 +78,9 @@ def test_every_reported_source_is_a_source_the_product_knows() -> None:
         "the rehearsal reports a source the product does not collect: "
         f"{sorted(set(reported) - set(_SOURCES))}"
     )
-    assert set(_declared("RequiredHwidSources")) <= set(reported), (
-        "a required source that is never reported cannot be asserted on"
-    )
+    assert set(_declared("RequiredHwidSources")) <= set(
+        reported
+    ), "a required source that is never reported cannot be asserted on"
 
 
 def test_the_product_computes_a_fingerprint_without_the_sources_it_does_not_hash() -> None:

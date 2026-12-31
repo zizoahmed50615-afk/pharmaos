@@ -55,7 +55,10 @@ describe('a DevTools port that never answers', () => {
     expect(settled).toBe('still pending');
   });
 
-  it('is abandoned by attachFetch in about one poll, and says so by rejecting', async () => {
+  // AN EXPLICIT BUDGET, so a slow machine fails on this test's own assertion rather than on
+  // vitest's 5000ms default: a red for the wrong cause is a red nobody can read. The bound that
+  // matters is the elapsed check inside, which is measured against ATTACH_FETCH_TIMEOUT_MS.
+  it('is abandoned by attachFetch in about one poll, and says so by rejecting', { timeout: 20000 }, async () => {
     const startedAt = Date.now();
     await expect(attachFetch(`http://127.0.0.1:${port}/json/list`)).rejects.toThrow();
     const elapsed = Date.now() - startedAt;
@@ -63,7 +66,7 @@ describe('a DevTools port that never answers', () => {
     expect(elapsed).toBeLessThan(ATTACH_FETCH_TIMEOUT_MS + 1000);
   });
 
-  it('lets a gate finish its poll loop instead of hanging it', async () => {
+  it('lets a gate finish its poll loop instead of hanging it', { timeout: 20000 }, async () => {
     // The shape every harness gate uses: poll a few times, sleep between polls, give up and print
     // its own line. Before the timeout this loop never advanced past its first await.
     const POLLS = 5;

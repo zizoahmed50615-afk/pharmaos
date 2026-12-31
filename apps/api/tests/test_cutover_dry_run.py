@@ -9,8 +9,10 @@ The workbook is `tests/__fixtures__/cutover-dry-run.xlsx`, committed and produce
 `tools/make_cutover_sample.py` with `run="mig02"` so its barcodes and trade names are this suite's
 own. The generator appends the run token to every trade name, which is why the names below end in
 it.
-Its `Items` sheet carries eight rows: six load (2, 3, 4, 7, 8, 9) and two are refused - row 5
-`negative_quantity` and row 6 `quantity_unreadable`.
+Its `Items` sheet carries ten rows: six load (2, 3, 4, 7, 8, 9) and four are refused - row 5
+`negative_quantity`, row 6 `quantity_unreadable`, row 10 `pack_size_invalid` and row 11
+`batch_missing`. The last two were added on 31 Dec 2026 after measuring that the importer can reach
+both from an accepted workbook and that no test anywhere named them.
 
 Two of the generator's eight deliberate properties are NOT refusals and this file asserts that
 instead of counting them: a pack size that disagrees with the catalogue becomes a
@@ -199,7 +201,7 @@ async def test_every_row_in_the_sheet_is_accounted_for_once(
     plan = await _plan(db_session, world)
 
     sheet_rows = workbook.sheet_rows["Items"]
-    assert sheet_rows == 8, "the committed artifact's Items sheet is eight data rows"
+    assert sheet_rows == 10, "the committed artifact's Items sheet is ten data rows"
     refused = [row for row in plan.rejected if row.sheet == SHEET_ITEMS]
     accepted = list(plan.rows)
 
@@ -218,12 +220,19 @@ async def test_the_two_refusals_name_their_row_and_their_reason(
     plan = await _plan(db_session, world)
     refused = {(row.row, row.reason): row for row in plan.rejected if row.sheet == SHEET_ITEMS}
 
-    assert set(refused) == {(5, "negative_quantity"), (6, "quantity_unreadable")}
+    assert set(refused) == {
+        (5, "negative_quantity"),
+        (6, "quantity_unreadable"),
+        (10, "pack_size_invalid"),
+        (11, "batch_missing"),
+    }
     assert refused[(5, "negative_quantity")].detail == "-2"
     assert refused[(6, "quantity_unreadable")].detail == "12 pcs"
     # Named, not counted: a refusal a person cannot find in their own file is not a refusal.
     assert refused[(5, "negative_quantity")].name.startswith("Zincovit 30 tab")
     assert refused[(6, "quantity_unreadable")].name.startswith("Brufen 600 30 tab")
+    assert refused[(10, "pack_size_invalid")].name.startswith("Zithromax 250 6 tab")
+    assert refused[(11, "batch_missing")].name.startswith("Flagyl 500 20 tab")
 
 
 async def test_a_pack_size_disagreement_is_a_warning_not_a_refusal(

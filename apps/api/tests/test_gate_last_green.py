@@ -466,6 +466,7 @@ def _assert_ref_free(repo: Path, name: str) -> None:
         capture_output=True,
         text=True,
         check=True,
+        timeout=30,
     ).stdout.strip()
     assert existing == "", f"refusing {name!r}: a ref of that name already exists ({existing})"
 
@@ -484,6 +485,7 @@ def _fixture_git(repo: Path, *args: str) -> str:
         capture_output=True,
         text=True,
         check=True,
+        timeout=30,
     ).stdout.strip()
 
 

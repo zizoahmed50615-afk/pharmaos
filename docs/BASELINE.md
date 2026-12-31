@@ -1,11 +1,16 @@
 # BASELINE, the tree this evidence is about
 
-**Baseline commit: `c3a1108b0c87e976d5f4868598b18c3d285125bd`**
-"BASE-02: the gates measure the question they print, and the lot-trace panel gets a way out",
-committed 2026-12-31 02:49:53 +0200 (read from `git log` on a clone of the repository).
+**NO BASELINE HAS BEEN DECLARED YET.** This line will name the declared commit when there is one, and
+until then it names none, because the file used to assert one and that assertion was wrong in the
+direction that matters: on 31 December at main `1dcde37d` this line still read `c3a1108b`, an ancestor
+**83 commits behind the tip**, so a reader - or a lawyer, or a judge - took a three-day-old tree for the
+baseline the launch is measured on.
 
-Every claim below is about that commit and no other. A later report that does not name this sha is
-about a different tree.
+**What the evidence below IS about: `c3a1108b0c87e976d5f4868598b18c3d285125bd`** ("BASE-02: the gates
+measure the question they print, and the lot-trace panel gets a way out", committed 2026-12-31 02:49:53
++0200, read from `git log` on a clone of the repository). Every number below was measured on that commit
+and is a real measurement of it. That is a record of what was measured, not a declaration that the launch
+is baselined there - and a report that does not name the sha it measured is about a different tree.
 
 ## Why this sha and not the tip
 

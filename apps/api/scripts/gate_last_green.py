@@ -145,8 +145,48 @@ def _ref_written_at(repo: Path, name: str) -> dt.datetime | None:
         return None
 
 
+# WHAT A CERTIFICATE IS, DEFINED ONCE, AND IT IS A NAME AND A BODY.
+#
+# This used to be a filename test: anything ending .green.txt counted. The record keeps BOTH files for a red
+# run, and a .green.txt whose body says "verdict: red" - by a bad write, a renamed file, or a hand - passed
+# every row that reads the ref. The verifier found the hole twice: first in check:api-gate-fresh's
+# certificateFor, and then here, in the reader the row actually uses for this path.
+#
+# The rules are the check's rules, in one place: no "THIS IS NOT A CERTIFICATE", no "verdict: red", no
+# "red: <something>" (but "red: none" is a green certificate's own line), and an empty or unreadable body is
+# not a certificate either - a zero-byte file used to crash this reader with
+# "TypeError: Cannot read properties of undefined (reading 'trim')", and a refusal that arrives as a crash is
+# not a refusal.
+RED_LINE = re.compile(r"^\s*red:\s*(?!none\b)\S", re.IGNORECASE | re.MULTILINE)
+RED_VERDICT = re.compile(r"^\s*verdict:\s*red\b", re.IGNORECASE | re.MULTILINE)
+
+
+def is_green_certificate(text: str | None) -> tuple[bool, str]:
+    """Is this body a green certificate? The second element says why not, in words a reader can act on."""
+    if text is None:
+        return False, "the file could not be read"
+    body = text.strip()
+    if not body:
+        return False, "the file is empty, and an empty certificate says nothing"
+    low = body.lower()
+    if "this is not a certificate" in low:
+        return False, "the file says in its own words that it is not a certificate"
+    if RED_VERDICT.search(body):
+        return False, "the file's own verdict line says red"
+    if RED_LINE.search(body):
+        return False, "the file names red findings"
+    return True, ""
+
+
 def _ref_green_names(repo: Path) -> list[str]:
-    return [n for n in _ref_names(repo) if n.endswith(".green.txt")]
+    names = []
+    for n in _ref_names(repo):
+        if not n.endswith(".green.txt"):
+            continue
+        ok, _why = is_green_certificate(_ref_record(repo, n))
+        if ok:
+            names.append(n)
+    return names
 
 
 def _ref_verdict_names(repo: Path) -> list[str]:
@@ -520,6 +560,19 @@ def verdict(
             "produced a verdict is red, not in flight: a claim that stays pending for ever is worse than "
             f"a red because it looks like work. {why}.{stamp_note}",
         )
+    # A FILE THAT IS NAMED LIKE A CERTIFICATE AND IS NOT ONE IS SAID OUT LOUD, not folded into "absent".
+    # Otherwise a red verdict filed under .green.txt reads exactly like a tree nobody has measured yet, and
+    # the caller cannot apply the rule that a stated red outranks an unasked question.
+    filed = f"{head}.green.txt"
+    if filed in _ref_names(repo):  # present, whatever its body says - _ref_record returns "" for absent
+        filed_body = _ref_record(repo, filed)
+        _ok, _why = is_green_certificate(filed_body)
+        return (
+            "red",
+            f"the ref {RECORD_REF} holds {RECORD_DIR}/{filed} for {head[:12]} and it is NOT A CERTIFICATE: "
+            f"{_why}. A verdict that names this sha and does not say green is a red about this tree, whatever "
+            f"the file is called; {why}.",
+        )
     return (
         "red",
         f"the ref {RECORD_REF} holds no certificate for {head[:12]} ({RECORD_DIR}/{head}.green.txt is "
@@ -707,6 +760,22 @@ def self_test() -> int:
         state_cert, _ = verdict(repo, claim_of=lambda _r, _s: stale)
         arm_cert = state_cert == "green"
 
+        # THE NAME IS NOT THE CERTIFICATE, PROVED IN BOTH DIRECTIONS. Three bodies under the name
+        # .green.txt: one that says red, one that is empty, and one that is a real certificate. The row must
+        # answer red, red and green - and the empty one must answer, not crash.
+        green_ok, _ = is_green_certificate("verdict: green\nred: none\napi gate: COMPLETE - 234 of 234 chunks pass")
+        red_named_green, why_red_named_green = is_green_certificate("verdict: red\nred: 2\n")
+        empty_ok, why_empty = is_green_certificate("")
+        notcert_ok, why_notcert = is_green_certificate("THIS IS NOT A CERTIFICATE\n")
+        unreadable_ok, why_unreadable = is_green_certificate(None)
+        body_arms = (
+            ("a .green.txt whose body says red is not a certificate", not red_named_green, True),
+            ("an empty .green.txt is not a certificate, and it does not crash", not empty_ok, True),
+            ("a .green.txt that says it is not a certificate is not one", not notcert_ok, True),
+            ("an unreadable body is not a certificate", not unreadable_ok, True),
+            ("a real certificate body is one", green_ok, True),
+        )
+
         # THE FOURTH STATE, AND ITS OTHER HALF. A commit that changes nothing the gate measures, on top of an
         # API tree nobody certified, will never get a run of its own: the row must say that rather than "no
         # certificate", which reads as a run that is late. The second arm is the one that proves the state is
@@ -761,6 +830,7 @@ def self_test() -> int:
         ),
         ("no claim at all: RED, and it says both files are absent", arm_n, True),
         ("a certificate beside a stale claim: GREEN, the certificate wins", arm_cert, True),
+        *body_arms,
         (
             "a commit no measured path matches: NOT TRIGGERED, saying no verdict was FOUND YET",
             arm_t,

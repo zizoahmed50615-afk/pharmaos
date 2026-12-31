@@ -135,158 +135,23 @@ const gateRunFor = async (sha) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const minutes = (from) => Math.round((Date.now() - new Date(from).getTime()) / 60000);
 
-let gateState = { asked: false, why: 'not asked' };
-try {
-  gateState = await gateRunFor(HEAD_SHA);
-} catch (error) {
-  gateState = { asked: false, why: error.message };
-}
-
-if (gateState.asked && gateState.run && gateState.run.status !== 'completed') {
-  const started = gateState.run.run_started_at || gateState.run.created_at;
-  const deadline = Date.now() + WAIT_MINUTES * 60000;
-  let current = gateState.run;
-  while (Date.now() < deadline && current.status !== 'completed') {
-    await sleep(15000);
-    try {
-      current = await api(`/repos/${SLUG}/actions/runs/${current.id}`);
-    } catch {
-      break;
-    }
-  }
-  if (current.status === 'completed') {
-    console.log(
-      `WAITED ${minutes(started)} minute(s) for the API gate's own run on this sha (run ${current.id}); it has now concluded ${current.conclusion}`,
-    );
-  } else {
-    console.log(
-      `NOT MEASURED  waited ${WAIT_MINUTES} minute(s) and the API gate had not concluded: run ${current.id} started ` +
-        `${started} and is still ${current.status}. This row is not a red - the certificate is being produced. ` +
-        `The gate's own recent runs took ${API_GATE_MINUTES.join(', ')} minutes, which no register quarter can wait for, ` +
-        `so re-run this register once run ${current.id} has written its certificate.`,
-    );
-    process.exit(78);
-  }
-}
-
-// A CERTIFICATE OUTRANKS A CLAIM, AND THE CLAIM WAS HIDING ONE. Proving the certified state on fa447943
-// returned red: the record holds an EXPIRED CLAIM for that sha written by run 52856126335, and the reader
-// answers the claim before it looks for the certificate - which is on the same ref, as
-// gate-verdicts/fa447943....green.txt. A claim is a note a run leaves while it works; a certificate is the
-// verdict. When the verdict exists, the note cannot make the row red. Read once, by name, from the ref this
-// check already reads: no API call, no token.
-// A CERTIFICATE IS A FILE THAT SAYS THE GATE PASSED, NOT A FILE WITH THE RIGHT SHAPE OF NAME.
+// THE PRECEDENCE, AND IT IS A JUDGEMENT RATHER THAN A FACT, SO IT IS WRITTEN DOWN.
 //
-// The first version of this function tried "<sha>.green.txt" and fell back to "<sha>.txt". The record keeps
-// BOTH for a red run - the .txt carries "verdict: red" and, seven lines down, "THIS IS NOT A CERTIFICATE" -
-// so a red tree was certified by the check that exists to certify trees. It was caught by the verifier on
-// f3845ae6: the check printed PASS on a file whose own words are "verdict: red".
+//   1. a certificate in the record        -> PASS
+//   2. a red verdict in the record        -> RED, even when the runs API could not be asked
+//   3. a claim in flight                  -> NOT MEASURED, naming the run
+//   4. the runs API                       -> in flight: bounded wait, then 3 or 1; no run: RED
+//   5. nothing could be asked             -> NOT MEASURED, saying so
 //
-// Two independent reasons for the same answer, because this is the function that decides whether a release
-// is certified: the NAME must end .green.txt, and the CONTENT must not say red. Either alone would have
-// caught it; both together mean a future renaming cannot bring the defect back.
-const certificateIsGreen = (text) => {
-  const body = (text || '').toLowerCase();
-  if (/this is not a certificate/.test(body)) return false;
-  if (/^\s*verdict:\s*red\b/m.test(body)) return false;
-  // "red: none" is a green certificate's own line; "red: 2" and "red: api gate" are not.
-  if (/^\s*red:\s*(?!none\b)\S/m.test(body)) return false;
-  return true;
-};
-
-// Exported for the self-test and for any reader that wants the decision without the git call.
-export const certificateFromCandidates = (candidates) => {
-  for (const { path, text } of candidates) {
-    if (!path.endsWith('.green.txt')) continue; // the name, first
-    if (!certificateIsGreen(text)) continue; // the content, second
-    return { path, text };
-  }
-  return null;
-};
-
-const readRecordFile = (path) => {
-  try {
-    return execFileSync('git', ['show', `api-gate-record:${path}`], {
-      cwd: REPO,
-      encoding: 'utf8',
-      // GIT'S OWN COMPLAINT IS NOT THIS CHECK'S OUTPUT. The probe for a missing file printed
-      // "fatal: path ... does not exist" to stderr above the PASS line, which reads as a failure
-      // beside a pass. A probe that misses is a normal answer here, so it says nothing.
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    return null;
-  }
-};
-
-const certificateFor = (sha) => {
-  if (!sha) return null;
-  const candidates = [];
-  for (const suffix of ['.green.txt', '.txt']) {
-    const path = `gate-verdicts/${sha}${suffix}`;
-    const text = readRecordFile(path);
-    if (text !== null) candidates.push({ path, text });
-  }
-  return certificateFromCandidates(candidates);
-};
-
-// THE DECISION THAT CERTIFIES A RELEASE GETS ITS OWN CONTROL, AND THE CONTROL IS THE OLD LOGIC.
+// A STATED RED OUTRANKS AN UNASKED QUESTION. A tokenless run used to report a tree whose gate had concluded
+// RED as "waiting", because the API arm answered first and the record was read afterwards; the verifier
+// found it, and the fix is this order. "Cannot ask" is only the answer when the record is silent.
 //
-// certificateFromCandidates() is the one function here whose answer a release depends on, and its first
-// version accepted "<sha>.txt" - which is the file the record keeps for a RED run. The verifier found it on
-// f3845ae6: the check printed PASS over a file whose own lines are "verdict: red" and "THIS IS NOT A
-// CERTIFICATE". So the self-test carries both the new predicate and the old one, and asserts that they
-// disagree on exactly that fixture: a test that only exercised the new code would pass against the defect.
-if (process.argv.includes('--self-test')) {
-  const redTxt = { path: 'gate-verdicts/abc.txt', text: 'abc\nverdict: red\nred: 2\nTHIS IS NOT A CERTIFICATE\n' };
-  const redNamedGreen = { path: 'gate-verdicts/abc.green.txt', text: 'abc\nverdict: red\n' };
-  const green = { path: 'gate-verdicts/abc.green.txt', text: 'abc\nverdict: green\nred: none\n' };
-  const oldLogic = (candidates) => {
-    // bea1488's rule, verbatim in shape: the first candidate whose name looks like a verdict file.
-    for (const c of candidates) if (/\.(green\.)?txt$/.test(c.path)) return c;
-    return null;
-  };
-  const cases = [
-    ['a red verdict file named .txt is not a certificate', [redTxt], null],
-    ['a red verdict file named .green.txt is not a certificate either', [redNamedGreen], null],
-    ['a real green certificate is one', [green], green.path],
-    ['a missing .green.txt with a red .txt beside it is nothing', [redTxt], null],
-  ];
-  let bad = 0;
-  for (const [name, candidates, want] of cases) {
-    const got = certificateFromCandidates(candidates);
-    const ok = (got?.path ?? null) === want;
-    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name} -> ${got?.path ?? 'nothing'}`);
-    if (!ok) bad += 1;
-  }
-  // THE CONTROL: the old rule must return the red file, or this test would have passed against bea1488.
-  const control = oldLogic([redTxt]);
-  const controlOk = control !== null;
-  console.log(
-    `${controlOk ? 'ok  ' : 'FAIL'}  the old rule accepts the red file (${control?.path ?? 'nothing'}) - this is the defect, and the case above is what catches it`,
-  );
-  if (!controlOk) bad += 1;
-  console.log(
-    bad === 0
-      ? `PASS  ${cases.length} certificate case(s) and the control behave: a red verdict is never a certificate`
-      : `FAIL  ${bad} certificate case(s) wrong`,
-  );
-  process.exit(bad === 0 ? 0 : 1);
-}
-
-const certificate = certificateFor(HEAD_SHA);
-if (certificate) {
-  const lines = certificate.text.split('\n').filter((l) => l.trim());
-  const verdict =
-    lines.find((l) => /^verdict:/i.test(l)) ||
-    lines.find((l) => /pass|chunk|COMPLETE/i.test(l)) ||
-    lines[lines.length - 1];
-  console.log(
-    `PASS  the record carries a certificate for this sha: api-gate-record:${certificate.path} - ${verdict.trim()}`,
-  );
-  process.exit(0);
-}
-
+// AND THERE IS ONE DEFINITION OF WHAT A CERTIFICATE IS. It lives in gate_last_green.py (is_green_certificate),
+// because that reader is the one the row actually consults for the record - and it used to certify by
+// FILENAME alone, so a .green.txt whose body says "verdict: red" passed every row that reads the ref. This
+// file no longer re-implements the rules: it reads the python reader's answer and only adds the API arm that
+// python cannot reach (it has no token).
 let run = readOnce();
 
 if (run.error || run.status === null) {
@@ -297,12 +162,6 @@ if (run.error || run.status === null) {
 }
 
 const said = (run.stdout || '').trim();
-
-// NOT RUN IS A STATE, NOT A PASS. The verdict comes from a child process, and a child that prints
-// nothing is either a missing package, a path that moved, or a script that returned without saying
-// anything - and all three would otherwise read as `PASS` with an empty sentence beside it, which is
-// the exact shape of a check that certifies nothing. The register's gate-subjects rule asks for this
-// branch by name; this is it.
 if (said === '') {
   console.log(
     "NOT RUN  the API gate's verdict script printed nothing (exit " +
@@ -311,46 +170,100 @@ if (said === '') {
   process.exit(1);
 }
 
-// WHICH WAY THIS VERDICT CAN LIE, said on the line rather than in a comment: the record names a COMMIT,
-// and a commit is not a tree. A working tree with uncommitted changes still reads as gated, because the
-// certificate was made about the sha and nothing here compares the tree to it. That is the one direction
-// this gate can be wrong in, and a reader who knows it can act on the line.
 let dirty = false;
 try {
   dirty = execFileSync('git', ['status', '--porcelain'], { cwd: REPO, encoding: 'utf8' }).trim() !== '';
 } catch {
   dirty = false; // no git is not a finding here: the verdict below still names its sha
 }
-// A CERTIFICATE BEING PRODUCED IS NOT A RED, AND IT IS NOT A GREEN. The verdict script answers PENDING
-// with exit 78 when the ref carries a claim for this sha and no certificate yet; the register maps 78 to
-// NOT MEASURED and repeats this sentence as the reason. The sentence names the run, so a reader who wants
-// to know whether it is still going has the id rather than a shrug.
-if (/^PENDING\s/.test(said) || run.status === 78) {
-  console.log(`NOT MEASURED  ${said.replace(/^PENDING\s+/, '')}`);
+const dirtyNote = dirty
+  ? '  [the working tree has uncommitted changes: this verdict is about the commit, not the tree]'
+  : '';
+
+// 1 and 3, straight from the reader that owns them.
+if (run.status === 0) {
+  console.log(`PASS  ${said.replace(/^(GREEN|CARRIED)\s+/, '')}${dirtyNote}`);
+  process.exit(0);
+}
+if (run.status === 78 || /^PENDING\s/.test(said)) {
+  console.log(`NOT MEASURED  ${said.replace(/^PENDING\s+/, '')}${dirtyNote}`);
   process.exit(78);
 }
 
-// A RED THAT SAYS WHICH OF THE TWO REDS IT IS. "No certificate" after a run concluded is a different fact
-// from "no run was ever started", and only the second is a push nobody measured.
-let tail = '';
-if (run.status !== 0 && gateState.asked && !gateState.run) {
-  tail = `  [no API gate run exists for ${HEAD_SHA.slice(0, 12)} at all: this push was never measured, which is the finding]`;
-} else if (run.status !== 0 && gateState.asked && gateState.run) {
-  tail = `  [the API gate run for this sha is ${gateState.run.id}, concluded ${gateState.run.conclusion}]`;
-} else if (!gateState.asked) {
-  // "I COULD NOT ASK" IS ITS OWN SENTENCE. It used to fall through to the record arm's "no run exists" shape,
-  // which is the conflation this whole change exists to remove - and in CI the token was absent, so that was
-  // the only path quarter d ever took.
+// THE RECORD IS SILENT ABOUT THIS SHA when the reader says it found no certificate and no claim - as opposed
+// to a verdict it found and did not like. Only the silent case may consult the API; a stated red is a red.
+const recordSilent =
+  /NO VERDICT FOUND YET|holds no certificate for|not triggered/i.test(said) && !/verdict:\s*red/i.test(said);
+
+if (!recordSilent) {
+  // 2. A STATED RED OUTRANKS AN UNASKED QUESTION.
+  console.log(`FAIL  ${said.replace(/^(RED|NOT TRIGGERED)\s+/, '')}${dirtyNote}`);
+  process.exit(1);
+}
+
+// 4 and 5. Ask the runs API, because the record is silent and the question "is a run measuring this sha"
+// cannot be answered from the ref.
+let gateState;
+try {
+  gateState = await gateRunFor(HEAD_SHA);
+} catch (error) {
+  gateState = { asked: false, why: error.message };
+}
+
+if (!gateState.asked) {
   console.log(
     `NOT MEASURED  the runs API could not be asked (${gateState.why}), so this row cannot tell "a gate run is in ` +
-      'flight" from "no gate run was ever started". The record says: ' +
-      said.replace(/^(GREEN|RED|CARRIED|NOT TRIGGERED)\s+/, '').slice(0, 400),
+      `flight" from "no gate run was ever started". The record says: ${said.slice(0, 300)}${dirtyNote}`,
   );
   process.exit(78);
 }
+
+if (!gateState.run) {
+  console.log(
+    `FAIL  no API gate run exists for ${HEAD_SHA.slice(0, 12)} at all: this push was never measured, which is the ` +
+      `finding. The record says: ${said.slice(0, 300)}${dirtyNote}`,
+  );
+  process.exit(1);
+}
+
+let current = gateState.run;
+if (current.status !== 'completed') {
+  const started = current.run_started_at || current.created_at;
+  const deadline = Date.now() + WAIT_MINUTES * 60000;
+  while (Date.now() < deadline && current.status !== 'completed') {
+    await sleep(15000);
+    try {
+      current = await api(`/repos/${SLUG}/actions/runs/${current.id}`);
+    } catch {
+      break;
+    }
+  }
+}
+
+if (current.status !== 'completed') {
+  const waited = Math.round((Date.now() - new Date(current.run_started_at || current.created_at).getTime()) / 60000);
+  console.log(
+    `NOT MEASURED  waited ${WAIT_MINUTES} minute(s) and the API gate had not concluded: run ${current.id} started ` +
+      `${current.run_started_at || current.created_at} and is still ${current.status} (${waited} minutes so far). ` +
+      `This row is not a red - the certificate is being produced. The gate's own recent runs took ` +
+      `${API_GATE_MINUTES.join(', ')} minutes, which no register quarter can wait for, so re-run this register ` +
+      `once run ${current.id} has written its certificate.${dirtyNote}`,
+  );
+  process.exit(78);
+}
+
+// The run concluded while we waited. Re-read the record once: a green certificate may have landed.
+const after = readOnce();
+const afterSaid = (after.stdout || '').trim();
+if (after.status === 0) {
+  console.log(
+    `PASS  the API gate run ${current.id} concluded ${current.conclusion} and the record now carries its certificate: ` +
+      afterSaid.replace(/^(GREEN|CARRIED)\s+/, ''),
+  );
+  process.exit(0);
+}
 console.log(
-  `${run.status === 0 ? 'PASS' : 'FAIL'}  ${said.replace(/^(GREEN|RED|CARRIED|NOT TRIGGERED)\s+/, '')}` +
-    (dirty ? '  [the working tree has uncommitted changes: this verdict is about the commit, not the tree]' : '') +
-    tail,
+  `FAIL  the API gate run ${current.id} for this sha concluded ${current.conclusion}, and the record has no green ` +
+    `certificate for it: ${afterSaid.replace(/^(RED|NOT TRIGGERED)\s+/, '').slice(0, 400)}${dirtyNote}`,
 );
-process.exit(run.status === 0 ? 0 : 1);
+process.exit(1);

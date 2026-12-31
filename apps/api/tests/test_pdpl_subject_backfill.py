@@ -1,4 +1,4 @@
-"""Migration 20261220000400 — the PDPL backfill moves every customer's identifiers to a subject, or refuses.
+"""Migration 20261220000400 — the PDPL backfill moves identifiers to a subject, or refuses.
 
 `supabase/migrations/20261220000400_pdpl_subject_rights.sql` drops `name`, `phone`,
 `national_id_encrypted`, `insurance_number_encrypted` and `notes` from `customers`. Before it
@@ -36,6 +36,18 @@ from pathlib import Path
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+
+def _phone(prefix: str) -> str:
+    """A phone number unique to this run.
+
+    The rows this file seeds are COMMITTED, and a fixed literal left behind in the gate's one
+    database decides the next chunk by batch boundary rather than by the code under test - the
+    rule apps/api/scripts/check-test-isolation.py states. The value is still asserted verbatim;
+    only its uniqueness changes.
+    """
+    return prefix + f"{uuid.uuid4().int % 10**8:08d}"
+
 
 _MIGRATION = (
     Path(__file__).resolve().parents[3]
@@ -103,9 +115,7 @@ def _backfill_statements() -> list[str]:
             # statement's behaviour depend on where the commit lands, which is the thing this test
             # is trying to pin. Nothing else about the statement changes.
             wanted.append(re.sub(r"\s+ON\s+COMMIT\s+DROP", "", statement, flags=re.I))
-        elif head.startswith("INSERT INTO DATA_SUBJECTS"):
-            wanted.append(statement)
-        elif head.startswith("UPDATE CUSTOMERS"):
+        elif head.startswith("INSERT INTO DATA_SUBJECTS") or head.startswith("UPDATE CUSTOMERS"):
             wanted.append(statement)
     assert len(wanted) == 4, (
         "the migration's backfill no longer has the four statements this test proves "
@@ -162,6 +172,7 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
     db_session: AsyncSession, pre_migration_customers: None
 ) -> None:
     nid = bytes(range(16))
+    ordinary_phone = _phone("010")
     async with _connection_scope() as connection:
         transaction = await connection.begin()
         ids = await _seed(
@@ -170,7 +181,7 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
                 {
                     "label": "ordinary",
                     "name": "سارة أحمد",
-                    "phone": "01000000000",
+                    "phone": ordinary_phone,
                     "national_id": nid,
                     "insurance": b"\x01\x02",
                     "notes": "ملاحظة",
@@ -178,13 +189,13 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
                 {
                     "label": "duplicate_national_id",
                     "name": "محمود علي",
-                    "phone": "01111111111",
+                    "phone": _phone("011"),
                     "national_id": nid,  # the same bytes as the ordinary row, on purpose
                 },
                 {
                     "label": "soft_deleted",
                     "name": "عميل محذوف",
-                    "phone": "01222222222",
+                    "phone": _phone("012"),
                     "is_active": False,
                 },
             ],
@@ -206,7 +217,7 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
         assert len(rows) == 1, "the ordinary customer did not get exactly one subject"
         name, phone, national_id, notes = rows[0]
         assert name == "سارة أحمد"
-        assert phone == "01000000000"
+        assert phone == ordinary_phone, "the phone was not copied as the same value"
         assert bytes(national_id) == nid, "the national id was not copied as the same bytes"
         assert notes == "ملاحظة"
 
@@ -245,16 +256,16 @@ async def test_a_blank_name_aborts_the_migration_with_nothing_changed(
     db_session: AsyncSession, pre_migration_customers: None
 ) -> None:
     # THE SEED IS COMMITTED, THE MIGRATION IS NOT. "Nothing has been changed" can only be checked
-    # against rows that exist outside the transaction the migration aborted in - the first version of
-    # this test seeded inside that transaction, rolled it back, and then looked for a customer it had
-    # itself deleted. The rows are committed, the migration's own statements run in their own
-    # transaction, and the check afterwards is a check on the database.
+    # against rows that exist outside the transaction the migration aborted in - the first
+    # version of this test seeded inside that transaction, rolled it back, and then looked for a
+    # customer it had itself deleted. The rows are committed, the migration's own statements run
+    # in their own transaction, and the check afterwards is a check on the database.
     async with _connection_scope() as seed:
         ids = await _seed(
             seed,
             [
-                {"label": "ordinary", "name": "سارة أحمد", "phone": "01000000000"},
-                {"label": "blank", "name": "   ", "phone": "01333333333"},
+                {"label": "ordinary", "name": "سارة أحمد", "phone": _phone("010")},
+                {"label": "blank", "name": "   ", "phone": _phone("013")},
             ],
         )
         await seed.commit()

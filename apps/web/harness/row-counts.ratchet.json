@@ -1,11 +1,77 @@
 {
-  "note": "seeded from run 51943627173 (a3441b67), half a + half b logs",
-  "measured_at_commit": "a3441b67",
+  "note": "SEEDED from run 51943627173 (a3441b67), half a + half b logs. RE-TAKEN 31 Dec 2026 from run 52986512211 on 583a6fe - the design run whose register measured every one of these rows and published them. The re-take names its direction in as many words: EVERY FLOOR HERE MOVED UP, which makes the gate STRICTER, not looser - a gate may only measure the rows it recorded or more, so a population that shrinks by a single row is red from here. Twelve of the twenty-five floors were below what their gate measures, the widest by a factor of five, and the gaps they left open are recorded below rather than smoothed away. The numbers were measured on 583a6fe and are applied to a812a8a, which differs from it by #35 alone - five documentation files - because a documentation change cannot alter a row count; that is a stated exception, and if the two trees ever differ in code the floors are re-taken from the tip's own run.",
+  "measured_at_commit": "583a6fe",
+  "measured_by_run": "52986512211",
+  "re_taken_at_commit": "a812a8a",
+  "seeded_at_commit": "a3441b67",
+  "direction": "up - a floor that rises is a stricter gate; a population that shrinks by one row is red",
+  "gaps_the_old_floor_left_open": {
+    "check:design|1": {
+      "recorded_at_a3441b67": 197,
+      "measured_at_583a6fe": 200,
+      "rows_that_could_have_stopped_being_measured": 3
+    },
+    "check:leading|1": {
+      "recorded_at_a3441b67": 426,
+      "measured_at_583a6fe": 439,
+      "rows_that_could_have_stopped_being_measured": 13
+    },
+    "check:manifest|1": {
+      "recorded_at_a3441b67": 149,
+      "measured_at_583a6fe": 156,
+      "rows_that_could_have_stopped_being_measured": 7
+    },
+    "check:migration-immutability|1": {
+      "recorded_at_a3441b67": 222,
+      "measured_at_583a6fe": 262,
+      "rows_that_could_have_stopped_being_measured": 40
+    },
+    "check:nested-interactive|1": {
+      "recorded_at_a3441b67": 334,
+      "measured_at_583a6fe": 1966,
+      "rows_that_could_have_stopped_being_measured": 1632
+    },
+    "check:nested-interactive|2": {
+      "recorded_at_a3441b67": 68,
+      "measured_at_583a6fe": 76,
+      "rows_that_could_have_stopped_being_measured": 8
+    },
+    "check:painted|1": {
+      "recorded_at_a3441b67": 1550,
+      "measured_at_583a6fe": 1694,
+      "rows_that_could_have_stopped_being_measured": 144
+    },
+    "check:painted|2": {
+      "recorded_at_a3441b67": 68,
+      "measured_at_583a6fe": 76,
+      "rows_that_could_have_stopped_being_measured": 8
+    },
+    "check:state-pages|1": {
+      "recorded_at_a3441b67": 251,
+      "measured_at_583a6fe": 272,
+      "rows_that_could_have_stopped_being_measured": 21
+    },
+    "check:target-size|1": {
+      "recorded_at_a3441b67": 272,
+      "measured_at_583a6fe": 360,
+      "rows_that_could_have_stopped_being_measured": 88
+    },
+    "check:token-params|1": {
+      "recorded_at_a3441b67": 4693,
+      "measured_at_583a6fe": 4980,
+      "rows_that_could_have_stopped_being_measured": 287
+    },
+    "check:x-scroll|1": {
+      "recorded_at_a3441b67": 34,
+      "measured_at_583a6fe": 38,
+      "rows_that_could_have_stopped_being_measured": 4
+    }
+  },
   "rows": {
-    "check:nested-interactive|1": 334,
-    "check:nested-interactive|2": 68,
+    "check:nested-interactive|1": 1966,
+    "check:nested-interactive|2": 76,
     "check:dynamic-keys|1": 97,
-    "check:state-pages|1": 251,
+    "check:state-pages|1": 272,
     "check:icons|1": 157,
     "check:frame-pairs|1": 0,
     "check:pack-provenance|1": 0,
@@ -13,19 +79,19 @@
     "check:pack-verifier|2": 0,
     "check:rawkeys|1": 58,
     "check:contrast-rendered|1": 54,
-    "check:target-size|1": 272,
-    "check:migration-immutability|1": 222,
-    "check:painted|1": 1550,
-    "check:painted|2": 68,
+    "check:target-size|1": 360,
+    "check:migration-immutability|1": 262,
+    "check:painted|1": 1694,
+    "check:painted|2": 76,
     "check:fixture-subjects|1": 10,
-    "check:x-scroll|1": 34,
+    "check:x-scroll|1": 38,
     "check:below-fold|1": 9,
-    "check:design|1": 197,
-    "check:leading|1": 426,
+    "check:design|1": 200,
+    "check:leading|1": 439,
     "check:contrast|1": 15,
-    "check:manifest|1": 149,
+    "check:manifest|1": 156,
     "check:text-guards|1": 5,
-    "check:token-params|1": 4693,
+    "check:token-params|1": 4980,
     "check:token-params-proves|1": 7
   }
 }

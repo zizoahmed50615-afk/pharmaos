@@ -398,6 +398,10 @@ const ROW_COUNTS = join(WEB_DIR, 'harness/row-counts.ratchet.json');
 const compareRowCounts = (recorded, measured) => {
   const problems = [];
   const notes = [];
+  // A RISE IS COUNTED, NOT JUST NOTED. The closing sentence used to assert that every gate measured the rows it
+  // recorded while twelve lines above it said otherwise - one fact, two copies of the rule, and the copy that
+  // could not fail was the one printed last. The sentence is now derived from this number.
+  let rose = 0;
   for (const [gate, numbers] of Object.entries(measured)) {
     numbers.forEach((now, i) => {
       const key = `${gate}|${i + 1}`;
@@ -411,6 +415,7 @@ const compareRowCounts = (recorded, measured) => {
           `${gate} count ${i + 1} fell from ${was} to ${now} (${was - now} row(s) no longer measured) - a gate that measures fewer rows than it recorded has narrowed its population without saying so`,
         );
       } else if (now > was) {
+        rose += 1;
         notes.push(`${gate} count ${i + 1} rose from ${was} to ${now} - re-take the ratchet in the same commit`);
       }
     });
@@ -419,11 +424,12 @@ const compareRowCounts = (recorded, measured) => {
     const gate = key.split('|')[0];
     if (!measured[gate]) notes.push(`${key} recorded ${recorded[key]} and this run measured no number for it`);
   }
-  return { problems, notes };
+  return { problems, notes, rose };
 };
 
 const rowCountProblems = [];
 const rowCountNotes = [];
+let rowCountRises = 0;
 let rowCountsRead = 0;
 {
   const measured = {};
@@ -452,6 +458,7 @@ let rowCountsRead = 0;
     const compared = compareRowCounts(ratchet.rows, measured);
     rowCountProblems.push(...compared.problems);
     rowCountNotes.push(...compared.notes);
+    rowCountRises = compared.rose;
   }
   // THE RULE IS PROVEN ON A SAMPLE, EVERY RUN. One sample it must refuse, one it must only note, one it must
   // pass - and if it stops telling them apart the gate fails rather than reporting on the tree.
@@ -510,7 +517,14 @@ row counts: ${rowCountsRead} number(s) compared against apps/web/harness/row-cou
   );
   process.exit(1);
 }
+// THE SENTENCE IS DERIVED FROM THE NOTES, NOT ASSERTED BESIDE THEM. Twelve rises printed above a line claiming
+// every gate measured the rows it recorded, and the gate exited 0 on both: the reader was told the opposite of
+// what the run had just measured. Whichever way it reads, it now reads from the same number the notes came from.
 console.log(
-  `row counts: ${rowCountsRead} number(s) compared against apps/web/harness/row-counts.ratchet.json, every gate measuring the rows it recorded`,
+  `row counts: ${rowCountsRead} number(s) compared against apps/web/harness/row-counts.ratchet.json; ` +
+    (rowCountRises === 0
+      ? 'every gate measured exactly the rows it recorded'
+      : `${rowCountRises} of them measured MORE rows than the ratchet records, and the floor is older than the ` +
+        'gate - re-take it in the same commit, naming the run that measured'),
 );
 process.exit(0);

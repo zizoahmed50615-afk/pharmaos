@@ -155,15 +155,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          # ON A PULL REQUEST, GITHUB_REF_NAME IS "13/merge" AND THAT IS NOT A REF. Measured 31 Dec 2026:
+          # this step died within three seconds on every pull_request event - `gh api .../git/ref/heads/13/merge`
+          # is a 404, `set -eu` kills the step before `current` is written, and the gate job is skipped by its
+          # own `if:`. So the ONE job that runs the suite inside the image was skipped on every pull request,
+          # and the check that did run was reading an ancestor's certificate rather than this commit's suite.
+          # The branch under test on a pull request is the pull request's own head, which the API names
+          # exactly, fork or not: /pulls/<number> -> head.sha.
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            where="PR #${{ github.event.pull_request.number }}"
+            tip=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
+          else
+            where="${GITHUB_REF_NAME}"
+            tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          fi
           echo "this run would test ${GITHUB_SHA}"
-          echo "the branch tip is  ${tip}"
+          echo "the branch tip is  ${tip} (${where})"
           if [ "$tip" = "${GITHUB_SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
-            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${where}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${where}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
             # A RUN THAT MEASURED NOTHING MUST NOT READ AS GREEN AT THE RUN LEVEL, and until 27 Dec
             # 2026 it did. The gate job is skipped by its `if:`, GitHub reports the JOB as `skipped`
             # - and the RUN as `completed / success`, because every job either succeeded or was
@@ -306,14 +319,24 @@ jobs:
           # measures and turns out to be superseded.
           tip_state="unchecked"
           tip_checked_at="-"
-          if tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha 2>/dev/null); then
+          # THE SAME PR-AWARE READ AS THE RELEVANCE JOB, for the same reason: on a pull request the branch
+          # name is "13/merge" and the ref does not exist, so this read fell into its "could not read"
+          # branch and claimed a tree without ever comparing it with the tip.
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            where="PR #${{ github.event.pull_request.number }}"
+            tip_command=(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq .head.sha)
+          else
+            where="${GITHUB_REF_NAME}"
+            tip_command=(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          fi
+          if tip=$("${tip_command[@]}" 2>/dev/null); then
             tip_checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             if [ "$tip" != "${GITHUB_SHA}" ]; then
-              echo "::error title=superseded-at-claim::SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME} before the gate started; this run produces NO VERDICT and claims nothing, because a claim on a superseded tree is not evidence about the tip"
+              echo "::error title=superseded-at-claim::SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${where} before the gate started; this run produces NO VERDICT and claims nothing, because a claim on a superseded tree is not evidence about the tip"
               exit 1
             fi
             tip_state="$tip"
-            echo "STILL THE TIP  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME} at claim time"
+            echo "STILL THE TIP  ${GITHUB_SHA} is the tip of ${where} at claim time"
           else
             echo "::warning title=tip-unchecked::the branch tip could not be read at claim time, so the claim records tip_at_claim: unchecked and the run proceeds - a gate that refuses to measure because it could not read the tip is worse than one that measures and turns out to be superseded"
           fi

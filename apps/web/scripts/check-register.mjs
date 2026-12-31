@@ -1084,7 +1084,11 @@ function verdictReason(said) {
     .filter(Boolean);
   const failed = lines.find((line) => /^(FAIL|✖)(\s|:|$)/.test(line));
   if (failed) return { verdict: true, fromShortfall: false, reason: failed };
-  const shortfall = lines.filter((line) => /runs measured against a floor of/.test(line));
+  // THE GATE SAYS LINES, AND THE REGISTER READS BOTH. check-bidi counts LINES - its own doctrine is that every
+  // floor in it is a floor for lines - and until 31 Dec 2026 it printed "runs" while the register matched that
+  // word. The gate now says what it counts; this reader accepts the old word too, because the logs already on
+  // disk from earlier runs are evidence about those runs and must keep parsing.
+  const shortfall = lines.filter((line) => /(?:runs|lines) measured against a floor of/.test(line));
   if (shortfall.length > 0) {
     return {
       verdict: true,
@@ -1113,6 +1117,12 @@ function proveReason(wantOutput) {
     ],
     [
       'coverage shortfalls, no FAIL line',
+      'COVERAGE SHORTFALLS - these rows were NOT JUDGED\n  exchange/figures at 1440px: 4 lines measured against a floor of 5 - too few mixed lines rendered.',
+      true,
+      true,
+    ],
+    [
+      'coverage shortfalls in the older word, still read',
       'COVERAGE SHORTFALLS - these rows were NOT JUDGED\n  exchange/figures at 1440px: 4 runs measured against a floor of 5 - content left this state.',
       true,
       true,

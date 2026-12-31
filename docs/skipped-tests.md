@@ -61,3 +61,33 @@ and the assertion read in that file at `c3a1108b`.
     git show api-gate-record:gate-verdicts/c3a1108b0c87e976d5f4868598b18c3d285125bd.green.txt
 
 A red sweep lands as `.txt` without `.green`, and its failing chunks are on their own lines.
+
+<!-- BASE-03:MEASURED -->
+## Measured on the baseline sha, from that sweep's own line
+
+Source: the API gate sweep on `1dcde37d337124f0849d02141f9c58c838bb3e03`, run **52948045159**. Its own line, verbatim:
+
+    api gate: THE TESTS THAT DID NOT RUN: tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY; tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY; tests/catalog/test_integration_pipeline.py:139: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY; tests/test_staff_summary.py:308: the IAM patch is in this tree; the absence case does not apply; tests/test_till_client_certificate_handshake.py:101: set CADDY_BIN to a caddy binary to run the handshake; tests/catalog/test_parse_inventory.py:24: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية; tests/catalog/test_parse_inventory.py:37: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية; tests/catalog/test_parse_inventory.py:43: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية; tests/catalog/test_review_queue.py:127: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:138: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:147: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:187: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:229: يحتاج PHARMAOS_TEST_DSN; tests/test_ddi_service.py:223: the approved DDI dataset is not in this tree: /app/outputs/ddi-free-source-20261113/normalized-v0.3.0/manifest.json does not exist, so this gate cannot measure the loader against the shipped pairs. Build or copy the dataset to run it.; tests/test_duplicate_definitions_check.py:107: this interpreter parses PEP 695 syntax, so it cannot stand in for an old one
+
+**These tests never run in the gate.** The reasons below are the gate's own words, copied from that line, not a summary of them. A chunk counts green when it completes, and a skipped test does not stop a chunk completing - so a green sweep is true and these fifteen were never asked.
+
+| # | test | its own reason, verbatim | what it is the only control for |
+| --- | --- | --- | --- |
+| 1 | `tests/catalog/test_integration_pipeline.py:56` `test_end_to_end_twice_is_idempotent` | يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY |  |
+| 2 | `tests/catalog/test_integration_pipeline.py:130` `test_publish_gate_blocks_pending_permission` | يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY | **the only database-level control behind DATA-01**: `ref.assert_publishable` refusing to publish a catalogue whose source still says `permission_pending`. If this test never runs, the control it exercises is never exercised. |
+| 3 | `tests/catalog/test_integration_pipeline.py:139` `test_stock_columns_never_reach_the_catalogue` | يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY |  |
+| 4 | `tests/test_staff_summary.py:308` `test_the_iam_sections_are_declared_absent_rather_than_faked` | the IAM patch is in this tree; the absence case does not apply |  |
+| 5 | `tests/test_till_client_certificate_handshake.py:101` `test_four_clients_and_a_real_handshake` | set CADDY_BIN to a caddy binary to run the handshake |  |
+| 6 | `tests/catalog/test_parse_inventory.py:24` `test_workbook_counts_match_the_fixture` | يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية |  |
+| 7 | `tests/catalog/test_parse_inventory.py:37` `test_placeholder_gtin_is_never_stored_as_a_barcode` | يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية |  |
+| 8 | `tests/catalog/test_parse_inventory.py:43` `test_missing_required_column_raises` | يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية |  |
+| 9 | `tests/catalog/test_review_queue.py:127` `test_queue_only_contains_drugs_and_is_ordered_by_demand` | يحتاج PHARMAOS_TEST_DSN |  |
+| 10 | `tests/catalog/test_review_queue.py:138` `test_claiming_is_resumable_and_does_not_hand_out_the_same_task_twice` | يحتاج PHARMAOS_TEST_DSN |  |
+| 11 | `tests/catalog/test_review_queue.py:147` `test_decision_writes_the_link_and_moves_coverage` | يحتاج PHARMAOS_TEST_DSN |  |
+| 12 | `tests/catalog/test_review_queue.py:187` `test_decisions_are_append_only_and_keep_who_and_why` | يحتاج PHARMAOS_TEST_DSN |  |
+| 13 | `tests/catalog/test_review_queue.py:229` `test_manual_source_is_registered_and_pending_permission` | يحتاج PHARMAOS_TEST_DSN |  |
+| 14 | `tests/test_ddi_service.py:223` `test_production_dataset_loads_seven_approved_pairs_and_meets_latency` | the approved DDI dataset is not in this tree: /app/outputs/ddi-free-source-20261113/normalized-v0.3.0/manifest.json does not exist, so this gate cannot measure the loader against the shipped pairs. Build or copy the dataset to run it. |  |
+| 15 | `tests/test_duplicate_definitions_check.py:107` `test_the_parse_message_names_the_file_the_interpreter_could_not_read` | this interpreter parses PEP 695 syntax, so it cannot stand in for an old one |  |
+
+Count: **15** entries, matching the sweep's `15 skipped`. The list is taken from the sweep's own line rather than inherited from an earlier certificate, and the sha it was measured on is named above.
+<!-- /BASE-03:MEASURED -->

@@ -309,6 +309,8 @@
     "test_operation_idempotency.py",
     "test_ops01_three_item_sale.py",
     "test_ops04_shift_close_and_z.py",
+    "test_ops07_fefo_quarantine_stocktake.py",
+    "test_ops08_last_unit_race.py",
     "test_order_totality.py",
     "test_oversell_lines_route_redaction.py",
     "test_oversell_reader_rounding.py",
@@ -791,7 +793,8 @@
       "test_scenario_two_cashiers_last_unit.py",
       "test_wave3_arabic_search.py",
       "test_writeoff_never_sellable_m12.py",
-      "test_z_report_vat_m12.py"
+      "test_z_report_vat_m12.py",
+      "test_ops08_last_unit_race.py"
     ],
     [
       "test_cost_snapshot_backfill.py",
@@ -856,7 +859,8 @@
       "test_store_credit_w2.py",
       "test_substitutes_strength_form_w1.py",
       "test_suite_manifest_matches_the_tree.py",
-      "test_suite_population_sources_agree.py"
+      "test_suite_population_sources_agree.py",
+      "test_ops07_fefo_quarantine_stocktake.py"
     ],
     [
       "test_duplicate_definitions_check.py",
@@ -1309,6 +1313,8 @@
       "test_opening_balances_export.py",
       "test_ops01_three_item_sale.py",
       "test_ops04_shift_close_and_z.py",
+      "test_ops07_fefo_quarantine_stocktake.py",
+      "test_ops08_last_unit_race.py",
       "test_packaging_levels_release.py",
       "test_payment_allocation_and_reversal.py",
       "test_payment_methods_wallet_transfer.py",

@@ -767,7 +767,15 @@ jobs:
       # refused there is no merged record, and that red is already reported by the step above; a second red
       # here would be the same defect wearing a different step name.
       - name: Keep the merged record where a reader can fetch it after the run
-        if: always() && steps.relevance.outputs.current == 'true'
+        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
+        # the expression was empty and the step was skipped on every run since #17 split the tip check
+        # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
+        # present: []) and by the run itself, where both steps came back skipped - which is why no
+        # register-record ref existed after a completed run and the merged-record artifact its own
+        # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
+        # a silent off switch.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: register-merged-${{ github.sha }}
@@ -860,7 +868,15 @@ jobs:
       # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
       # publish and it has already said why. This step says so and leaves the red where it belongs.
       - name: Publish the row table to the register-record ref, keyed by sha
-        if: always() && steps.relevance.outputs.current == 'true'
+        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
+        # the expression was empty and the step was skipped on every run since #17 split the tip check
+        # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
+        # present: []) and by the run itself, where both steps came back skipped - which is why no
+        # register-record ref existed after a completed run and the merged-record artifact its own
+        # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
+        # a silent off switch.
+        if: always()
         shell: bash
         # JUDGED_SHA, NOT GITHUB_SHA, AND FOR THE REASON gate-image.yml ALREADY WRITES DOWN: on a
         # pull_request event GITHUB_SHA is refs/pull/N/merge, an ephemeral commit that no later reader can

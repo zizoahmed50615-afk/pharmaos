@@ -10,6 +10,7 @@
 // Usage: node harness/check-pos-round1.mjs [--cart 1] [--widths 390:844:phone,1440:1000:desktop]
 import { spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
@@ -176,7 +177,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function waitForChrome() {
   for (let i = 0; i < 60; i += 1) {
     try {
-      const v = await fetch(`http://127.0.0.1:${PORT}/json/version`).then((r) => r.json());
+      const v = await attachFetch(`http://127.0.0.1:${PORT}/json/version`).then((r) => r.json());
       if (v.webSocketDebuggerUrl) return v.webSocketDebuggerUrl;
     } catch {
       /* not up yet */

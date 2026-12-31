@@ -47,3 +47,82 @@ Source: https://github.com/mattpocock/skills, `skills/productivity/grilling`, MI
 copied: the source's confirm-first ending is replaced by the owner's standing delegation (take the
 decision by the long-term-best rule, record it as a Ruling, ask only what only he can answer).
 `docs/agent-skills-review.md` records what was taken and what was left.
+
+## gate-red-diagnosis/
+
+`gate-red-diagnosis/SKILL.md` - how a red chunk is localized: the chunk's own output before the test,
+the gate's own database instead of a clean one, the fix narrowed to what the test owns, and a proof that
+seeds the failing condition and inverts before the whole chunk is run in its order.
+
+A lane uses it the moment the API gate names a chunk and its first failing test. It does not re-run a red
+under a cause already known, and it does not report a file as fixed on the strength of that file passing.
+
+Source: this repository's own record, 31 December 2026 - the three reds on chunk 140 (#40, heads
+`66cac61`, `90a6812`, `9422662`) and the extension ordered into `apps/api/scripts/check-test-isolation.py`.
+Nothing copied; the doctrine it leans on is already in `apps/api/scripts/gate-api.sh`'s header, and the
+skill points there rather than restating it.
+
+## merge-containment/
+
+`merge-containment/SKILL.md` - the per-file measurement that decides which open PR is inside which, the
+order that follows from it (superset first and alone, subsets closed as superseded with the carrying sha
+named), and the re-measurement after every push, because the verdict has a timestamp.
+
+A lane uses it when more than one open PR touches the same files, before it orders a merge or closes a PR
+as superseded. It never merges a subset after its superset, and it never reports a PR as superseded from a
+title, a size or an older diff.
+
+Source: this repository's own record, 31 December 2026 - #38, #39 and #40 on the night of the queue: the
+diff that decided the order at 19:11, and the re-measurement at 21:25 that changed the sentence from
+identical to carried and amended. The block in the skill was run on those three refs against base 583a6fe,
+and its output is quoted in the skill.
+
+## instrument-audit/
+
+`instrument-audit/SKILL.md` - ten questions asked of a gate, a record, a report row or a check before its
+answer is trusted, each one paid for by an instance from the night of 31 December 2026, and the repair
+that follows: the sentence and the exit made one function, the measured number in the record, the plant,
+the row in `gates-can-fail.json`, and the line saying what the pass does not mean.
+
+A lane uses it before it trusts a green it did not watch go red, when it writes a gate, a record or a
+report row, and when a report's own notes contradict its summary. It is not `claim-review`: that verifies
+another lane's claim about a change, this audits the instrument that produced the answer.
+
+Source: this repository's own record, 31 December 2026 - seven instances in one night, named in the skill.
+Its subjects already have homes in the tree (`check-gate-manifest.mjs`, `check-skills.mjs`,
+`plant-audit.json`, `gates-can-fail.json`), and the skill names them instead of repeating them.
+
+## change-spec/
+
+`change-spec/SKILL.md` - the spec for one plan issue, written before the issue opens. It carries the
+file-at-a-glance skeleton (`docs/changes/<TASK-ID>.md`), three moves - SPECIFY, ANALYZE, CONVERGE -
+and a common-failures table.
+
+A lane must use it before starting a plan issue and again before reporting that issue done: the spec
+is the source of intent, the code is judged against it, and the converge table with one evidence line
+per requirement is what the report carries. It never rewrites the spec to match the code: a gap is a
+follow-up task appended to the same file, and an improvement the spec did not foresee is an amendment
+naming the old text, the new text and the reason.
+
+Source: https://github.com/github/spec-kit at `571736d3`, MIT, adapted rather than copied. Upstream
+stops and waits for a human to approve the spec; that gate is replaced by the owner's standing
+delegation - take the decision, record it under Decisions with its reason, and stop only for money,
+his accounts or identity, or a product rule he owns. The rest of upstream's apparatus is left behind
+deliberately: a second plan beside `docs/erp-plan-v5.md` and the V3 roadmap would be a second
+authority, and this repo's gates, ratchets and V3-11 Gate 1 are already stricter than what the
+toolkit ships. `docs/agent-skills-review.md` records that judgement.
+
+## claim-review/
+
+`claim-review/SKILL.md` - the independent verifier lane: fix the ref, read the artifact rather than the
+summary, take the contract from the spec, prove by experiment (invert a condition, read the state
+before and after, ask about the failure path, run the gate yourself), label every finding by severity,
+and end with what was not checked.
+
+A lane must use it on any change it did not write before that change is reported done. The author's
+own converge table is the claim under test, not the evidence for it.
+
+Source: https://github.com/addyosmani/agent-skills at `abeb209c`, v0.6.22, MIT, adapted rather than
+copied: the two upstream skills it draws from (`code-review-and-quality`, `doubt-driven-development`)
+are merged into one lane with this repo's severity vocabulary and its rule that a report without a
+"what I did not check" line is incomplete.

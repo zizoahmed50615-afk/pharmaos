@@ -10,6 +10,7 @@
 import { spawn } from 'node:child_process';
 
 import { assertFreshBundle } from './bundle-fresh.mjs';
+import { attachFetch } from './net.mjs';
 
 assertFreshBundle();
 
@@ -63,7 +64,7 @@ for (const { theme, width } of CONFIGS) {
     });
   for (let i = 0; i < 80; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       const t = list.find((x) => x.type === 'page' && x.webSocketDebuggerUrl);
       if (t) {
         ws = new WebSocket(t.webSocketDebuggerUrl);

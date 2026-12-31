@@ -1227,18 +1227,44 @@ try {
         -Operation 'hwid' -TimeoutSeconds 60
     $hwidResult = Get-Content -LiteralPath (Join-Path $DataDir 'logs\rehearsal-hwid.stdout.log') -Raw |
         ConvertFrom-Json
+    # WHAT THE PRODUCT REQUIRES, AND WHAT IT ONLY REPORTS. This assertion used to demand all four
+    # sources, and on 31 Dec 2026 that stopped the rehearsal at its second step on a hosted runner
+    # whose disk serial is not readable: 'Assertion failed: HWID sources complete; missing or
+    # unverified: disk'. The product's rule is narrower and says so in its own docstring
+    # (apps/api/src/pharmaos_api/licensing/hwid.py, hwid_from_sources): baseboard and processor are
+    # required, and disk and machine_guid are accepted, logged and NOT hashed - "a disk swap and a
+    # Windows reinstall do not make it a different pharmacy". A rehearsal stricter than the thing it
+    # rehearses refuses a device the product accepts, which is a red about the harness.
+    #
+    # The two lists are declared here, in one place, so a test can parse them:
+    # apps/api/tests/test_rehearsal_hwid_rule_matches_the_product.py derives the product's required
+    # set by calling hwid_from_sources with each source removed, and refuses if these drift apart.
+    $RequiredHwidSources = @('baseboard', 'processor')
+    $ReportedHwidSources = @('baseboard', 'processor', 'disk', 'machine_guid')
     $missingSources = @()
-    foreach ($source in @('baseboard', 'processor', 'disk', 'machine_guid')) {
+    foreach ($source in $ReportedHwidSources) {
         $present = $hwidResult.sources_present.$source
         if ($present -is [bool] -and $present) {
             Write-Host "  HWID source ${source}: present"
         }
         else {
-            Write-Host "  HWID source ${source}: missing or unverified"
+            Write-Host "  HWID source ${source}: missing"
             $missingSources += $source
         }
     }
-    Assert ($missingSources.Count -eq 0) "HWID sources complete; missing or unverified: $($missingSources -join ', ')"
+    $missingRequired = @($missingSources | Where-Object { $RequiredHwidSources -contains $_ })
+    Assert ($missingRequired.Count -eq 0) "HWID sources the product requires are missing: $($missingRequired -join ', ') (the product requires $($RequiredHwidSources -join ' + ') and does not hash disk or machine_guid)"
+    # THE LINE THAT SAYS WHAT WAS NOT REQUIRED. A transcript that prints four present sources reads as
+    # four required sources to anyone who was not there, and that indistinction is exactly what made
+    # the 31 Dec red look like a product rule. This line names the sources the product did not need on
+    # this machine, so a PASS here can never be read as a full four-source fingerprint on a real device.
+    $notRequired = @($ReportedHwidSources | Where-Object { $RequiredHwidSources -notcontains $_ })
+    $notRequiredState = ($notRequired | ForEach-Object {
+            $present = $hwidResult.sources_present.$_
+            if ($present -is [bool] -and $present) { "${_}: present, not hashed" } else { "${_}: missing, not hashed" }
+        }) -join '; '
+    Write-Host "  HWID required by the product: $($RequiredHwidSources -join ' + ') - all present"
+    Write-Host "  HWID reported and NOT required: $notRequiredState"
     $hwid = $hwidResult.hwid
     Assert ($hwid -cmatch '^PHAR-[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$') 'device HWID has the expected format'
     # Printed so the licence can be issued against the value the fixed build

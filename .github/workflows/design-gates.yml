@@ -243,11 +243,9 @@ jobs:
           esac
 
       - uses: actions/checkout@v5
-        if: steps.relevance.outputs.current == 'true'
         with:
           fetch-depth: 0
       - name: The release ref the trust-set gate reads, fetched by name
-        if: steps.relevance.outputs.current == 'true'
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           # AND THE REF THE API GATE WRITES ITS VERDICT TO, fetched to the LOCAL name gate_last_green.py
@@ -263,16 +261,13 @@ jobs:
           # that row would answer NOT RUN about every tree the sweep had measured.
           git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it"
       - uses: pnpm/action-setup@v4
-        if: steps.relevance.outputs.current == 'true'
         with:
           version: 10.34.3
       - uses: actions/setup-node@v4
-        if: steps.relevance.outputs.current == 'true'
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.relevance.outputs.current == 'true'
       # THE PAGE THE RENDERED GATES MEASURE HAS TO EXIST IN THIS JOB TOO. On the first run that got past
       # the recursion (51462537422, 77aa2a84) the register reached step 27 and check:weights refused:
       # "REFUSING a verdict - no bundle at /tmp/harness/dist/page.html". 33 gates in this chain read that
@@ -284,19 +279,34 @@ jobs:
       # chain with zero red rows. A row that could run and does not is the same object as a gate that
       # cannot fail, so the interpreter is installed here rather than the row being declared out.
       - uses: actions/setup-python@v6
-        if: steps.relevance.outputs.current == 'true'
         with:
           python-version: '3.12'
       - name: The interpreter that can import the API, for the contract row
-        if: steps.relevance.outputs.current == 'true'
         run: |
           set -euo pipefail
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e apps/api
           python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
 
-      - name: Render the harness bundle the rendered gates measure
+      # THE BROWSER, RESOLVED ONCE, NAMED, AND LOUD WHEN IT IS NOT THERE. CI has had this block since the
+      # icon-side check needed it (ci.yml: /usr/bin/google-chrome-stable, then /usr/bin/google-chrome, then
+      # a named refusal); this workflow did not, so check:weights spent 18 seconds and then threw
+      # "no chrome target" on 9556d1e - and the register recorded a red row about font weights on a sha
+      # whose only problem was the runner. The resolution happens BEFORE the render step because render.mjs
+      # needs the same binary: one browser per job, named in the log with its version, so a version that
+      # moves is visible in the evidence rather than inferred from a red row later.
+      # PINNED, NOT RESOLVED. This block used to walk a candidate list - CHROME, then the image's
+      # google-chrome-stable, then google-chrome, then chromium - which is how a version nobody recorded
+      # became the browser the widths were measured in: on 31 Dec 2026 the image rolled one runner to
+      # 159.0.8154.112 while the rest of the fleet stayed on .58, and check:labels refused a verdict on the
+      # rolled one. A candidate list answers "is there a browser" when the question is "is there THE
+      # browser", so the version is installed and verified instead, and a job that cannot get it stops.
+      - name: The browser the rendered gates attach to, pinned to a named version
         if: steps.relevance.outputs.current == 'true'
+        shell: bash
+        run: bash tools/ci/pin-chromium.sh
+
+      - name: Render the harness bundle the rendered gates measure
         shell: bash
         working-directory: apps/web
         run: |
@@ -323,7 +333,6 @@ jobs:
       # copy and nothing about data, and a reader who finds one months from now must not have to guess
       # which kind of picture it is. real-route.mjs writes the opposite label into each of its sidecars.
       - name: Label the frames with the instrument that made them
-        if: always() && steps.relevance.outputs.current == 'true'
         run: |
           set -euo pipefail
           shots="${RUNNER_TEMP:-/tmp}/gate-shots"
@@ -343,7 +352,6 @@ jobs:
       # rendered screen and throws the picture away can only ever answer yes or no; the owner asked for the
       # picture, and a picture on a runner's disk is a picture nobody has.
       - name: Keep the captured frames
-        if: always() && steps.relevance.outputs.current == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: rendered-frames-${{ github.sha }}
@@ -352,7 +360,6 @@ jobs:
           retention-days: 7
 
       - name: check:register — quarter ${{ matrix.quarter }}, with its progress file
-        if: steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         # The job's ceiling is the outer bound; this one names the step. Each GATE also has its own ceiling
         # inside the runner (GATE_TIMEOUT_SECONDS, 900 by default), so a hung gate reports as a named HUNG
@@ -375,13 +382,19 @@ jobs:
       # the job still failed on a gate that could not have answered from a half. It lives in the aggregates
       # job, against the merged record.
       - name: Hand the record to the aggregates job
-        if: always() && steps.relevance.outputs.current == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: register-${{ matrix.quarter }}
           path: ${{ runner.temp }}/register-${{ matrix.quarter }}.json
           if-no-files-found: error
-          retention-days: 3
+          # THE RECORD HAS TO OUTLIVE THE DAY IT WAS TAKEN, OR THE CLAIM IT SUPPORTS EXPIRES WITH IT.
+          # This was 3 days. Part 0's done-condition is "the register's four quarters green, no not-measured
+          # rows", and that sentence is checked by reading these four files: at 3 days, the evidence for a
+          # green quarter is gone before the week is out and the only surviving record is a count in a log.
+          # 90 is the maximum this repository's artifact retention allows on a public repo, so it is what
+          # "durable" can mean here without moving the record into git, which is the permanent fix and is
+          # tracked separately rather than smuggled into this branch.
+          retention-days: 90
 
   register-rendered:
     # THE TWO QUESTIONS THE GATE LOOP CANNOT ASK. check:register runs the same steps check:all runs, and
@@ -487,11 +500,9 @@ jobs:
           esac
 
       - uses: actions/checkout@v5
-        if: steps.relevance.outputs.current == 'true'
         with:
           fetch-depth: 0
       - name: The release ref the trust-set gate reads, fetched by name
-        if: steps.relevance.outputs.current == 'true'
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           # AND THE REF THE API GATE WRITES ITS VERDICT TO, fetched to the LOCAL name gate_last_green.py
@@ -507,16 +518,13 @@ jobs:
           # that row would answer NOT RUN about every tree the sweep had measured.
           git fetch --no-tags origin +refs/heads/contrast-record:refs/heads/contrast-record || echo "no contrast-record ref yet: the first sweep after this change creates it"
       - uses: pnpm/action-setup@v4
-        if: steps.relevance.outputs.current == 'true'
         with:
           version: 10.34.3
       - uses: actions/setup-node@v4
-        if: steps.relevance.outputs.current == 'true'
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.relevance.outputs.current == 'true'
       # THE PAGE THE RENDERED GATES MEASURE HAS TO EXIST IN THIS JOB TOO. On the first run that got past
       # the recursion (51462537422, 77aa2a84) the register reached step 27 and check:weights refused:
       # "REFUSING a verdict - no bundle at /tmp/harness/dist/page.html". 33 gates in this chain read that
@@ -528,19 +536,24 @@ jobs:
       # chain with zero red rows. A row that could run and does not is the same object as a gate that
       # cannot fail, so the interpreter is installed here rather than the row being declared out.
       - uses: actions/setup-python@v6
-        if: steps.relevance.outputs.current == 'true'
         with:
           python-version: '3.12'
       - name: The interpreter that can import the API, for the contract row
-        if: steps.relevance.outputs.current == 'true'
         run: |
           set -euo pipefail
           python -m pip install --quiet --upgrade pip
           python -m pip install --quiet -e apps/api
           python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
 
+      # THE SAME PIN, IN THE JOB THAT ACTUALLY RUNS THE FOURTEEN RENDERED GATES. This job had no browser
+      # step at all: it installed the font, rendered the bundle, and ran fourteen gates that attach to a
+      # browser, so the browser was whatever the image shipped - which is how one runner came to measure in
+      # 159.0.8154.112 while five others measured in .58 on 31 Dec 2026. One pin, called from every job that
+      # measures, so there is one place to change it and no second answer to drift from.
+      - name: The browser the rendered gates attach to, pinned to a named version
+        shell: bash
+        run: bash tools/ci/pin-chromium.sh
       - name: Render the harness bundle the rendered gates measure
-        if: steps.relevance.outputs.current == 'true'
         shell: bash
         working-directory: apps/web
         run: |
@@ -579,7 +592,6 @@ jobs:
       # a gate that fails every push gets commented out within a week. It is recorded in docs/backlog.md
       # instead, which is where work that is deliberately not done lives.
       - name: The fourteen rendered gates that nothing invoked
-        if: steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         timeout-minutes: 30
         run: |
@@ -625,8 +637,52 @@ jobs:
       # loop's job also prepares. Its own progress file is what makes a killed run readable, and the step
       # refuses to leave that file in the checkout.
 
+  aggregate-relevance:
+    name: Is this run still the tip, asked again before the aggregate judges it
+    # THE AGGREGATE'S TIP CHECK HAS TO BE A JOB, NOT A STEP, AND 31 DECEMBER 2026 IS WHY. On run
+    # 52873697336 the register started at 00:50 with the run-level relevance job answering RELEVANT, and the
+    # aggregate reached its own tip check at 01:39, by which time main had moved to 016d58a. The step printed
+    # its SKIPPED sentence, the two steps gated on it were skipped, and the JOB concluded success - so the
+    # job named "do the four quarters union to the declared list" was green while two of the four quarters
+    # had failed and no union proof had run at all. A step-level skip cannot change a job's colour; an `if:`
+    # on the job can, and `skipped` is the platform's own word for "this measured nothing".
+    #
+    # The condition below is the aggregate's old one, unchanged: it asks whether the quarters ran at all.
+    if: always() && needs.relevance.outputs.current == 'true' && needs.register.result != 'skipped' && needs.register.result != 'cancelled'
+    needs: [relevance, register, register-rendered]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      current: ${{ steps.relevance.outputs.current }}
+    steps:
+      # THE SAME GUARD THE QUARTERS RUN, ASKED WHERE IT CAN STILL CHANGE THE OUTCOME. A superseded run must
+      # end here as SKIPPED with both shas named, not as two reds about a record that could not exist.
+      - name: Is this run still relevant?
+        id: relevance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+          echo "this run would test ${GITHUB_SHA}"
+          echo "the branch tip is  ${tip}"
+          if [ "$tip" = "${GITHUB_SHA}" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "SKIPPED  this run would have unioned the register for ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped aggregate is a fact about the tree, and the union proof has nothing to read for a run whose quarters never measured" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
   register-aggregates:
-    name: The register's aggregates — do the four quarters union to the declared list
+    name: The register's verdict — the four quarters union, and every row in the union passed
+    # TWO QUESTIONS, AND THE NAME NOW SAYS BOTH. The union proof asks whether the four quarter lists
+    # partition the declared list; the verdict step asks whether every row in that union is a pass. Until
+    # 31 December the name carried only the first, and a reader took a green there for the second.
+    #
+    # THE JOB'S COLOUR IS NOW DECIDED BY aggregate-relevance ABOVE, NOT BY A STEP INSIDE IT: a superseded
+    # run ends here as SKIPPED with both shas named, and never as success.
+    #
     # IT RUNS WHATEVER THE QUARTERS DID, and that is deliberate: check:populations used to sit behind
     # check:register in one chain and therefore never ran at all (24 Dec 2026, four runs, four skips). An
     # aggregate reachable only through a green aggregate is not an aggregate. A quarter that failed, or was
@@ -657,32 +713,20 @@ jobs:
     # "the split is broken" about a run the concurrency group stopped is the misleading verdict this
     # whole file refuses. The aggregate runs when the quarters actually measured; the union proof
     # still refuses a record that is missing for any other reason.
-    if: always() && needs.relevance.outputs.current == 'true' && needs.register.result != 'skipped' && needs.register.result != 'cancelled'
-    needs: [relevance, register, register-rendered]
+    if: always() && needs.aggregate-relevance.outputs.current == 'true'
+    needs: [relevance, register, register-rendered, aggregate-relevance]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # CONTENTS: WRITE ON THIS JOB ALONE, FOR ONE STEP. The register's row table is published to a ref keyed
+    # by sha (register-record), which is how the API gate's certificate, the release record and the contrast
+    # record already survive; without it the evidence for "92 ran, 92 green" is a count in a log plus an
+    # artifact that expires. Every other job in this workflow keeps contents: read.
+    permissions:
+      contents: write
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
-      # THE SAME GUARD THE QUARTERS RUN, ASKED WHERE IT CAN STILL CHANGE THE OUTCOME. A superseded run must
-      # end here as SKIPPED with both shas named, not as two reds about a record that could not exist.
-      - name: Is this run still relevant?
-        id: relevance
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
-          echo "this run would test ${GITHUB_SHA}"
-          echo "the branch tip is  ${tip}"
-          if [ "$tip" = "${GITHUB_SHA}" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-            echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SKIPPED  this run would have unioned the register for ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped aggregate is a fact about the tree, and the union proof has nothing to read for a run whose quarters never measured" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -695,7 +739,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Collect the four quarters
-        if: steps.relevance.outputs.current == 'true'
         uses: actions/download-artifact@v4
         # A MISSING HALF IS NOT THIS STEP'S VERDICT. The union proof is what decides, and it says which half is
         # absent and what that means; a download step that fails first would report a transport error where
@@ -709,7 +752,6 @@ jobs:
       # neither, and a row that is not declared at all; only a clean proof writes the merged record, in
       # declared order, to the path check:populations reads.
       - name: Prove the union, then write the one record the population gate reads
-        if: steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         run: |
           set -euo pipefail
@@ -723,8 +765,29 @@ jobs:
             --merge-out "$record"
           echo "record: $record ($(wc -c < "$record") bytes)"
           echo "REGISTER_RECORD=$record" >> "$GITHUB_ENV"
+      # ONE FILE, NOT FOUR, AND IT OUTLIVES THE RUN THAT WROTE IT. The four quarter files are the evidence,
+      # and a reader who wants to check "no not-measured rows" should not have to download four artifacts and
+      # union them by hand - the union proof above already did that, and its output is the thing the
+      # done-condition is actually about. warn rather than error on a missing file: when the union proof
+      # refused there is no merged record, and that red is already reported by the step above; a second red
+      # here would be the same defect wearing a different step name.
+      - name: Keep the merged record where a reader can fetch it after the run
+        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
+        # the expression was empty and the step was skipped on every run since #17 split the tip check
+        # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
+        # present: []) and by the run itself, where both steps came back skipped - which is why no
+        # register-record ref existed after a completed run and the merged-record artifact its own
+        # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
+        # a silent off switch.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: register-merged-${{ github.sha }}
+          path: /tmp/pharmaos-register/*.json
+          if-no-files-found: warn
+          retention-days: 90
       - name: check:populations — every declared sentence, read from the merged record
-        if: always() && steps.relevance.outputs.current == 'true'
         working-directory: apps/web
         run: |
           set -uo pipefail
@@ -745,6 +808,123 @@ jobs:
             exit 1
           fi
           exit "$rc"
+
+      # MUST 7 OF docs/register-aggregate-rule.md: THE EVIDENCE FOR THIS JOB'S COLOUR, IN ITS OWN LOG. The
+      # four legs of a matrix report ONE result between them (`needs.register.result`), so the matrix's own
+      # answer is printed verbatim and each quarter's record is counted separately. A reader who opens this
+      # job should not have to open four others to find out what it read.
+      - name: The four quarter conclusions this job read
+        if: always()
+        run: |
+          set -eu
+          echo "the register matrix concluded: ${{ needs.register.result }} (one result for all four legs)"
+          for q in a b c d; do
+            f="$RUNNER_TEMP/quarters/register-$q.json"
+            if [ -f "$f" ]; then
+              echo "quarter $q: record present at $f ($(wc -c < "$f") bytes) - its rows are judged by the verdict step below"
+            else
+              echo "quarter $q: NO RECORD at $f - a slice that wrote nothing is not part of a register"
+            fi
+          done
+      # THE PLANT, BEFORE THE VERDICT, ON EVERY RUN. A guard nobody has seen fail is a guard nobody knows
+      # works. This proves three things in seconds: the red fixture exits 1 naming exactly its four non-PASS
+      # rows, the all-pass fixture exits 0, and the same red fixture run against a COPY OF THE SCRIPT WITH THE
+      # REFUSAL REMOVED exits 0 - which is what shows the plant bites the guard rather than the fixture. A
+      # one-direction plant would pass a script that always exits 1.
+      - name: Prove the verdict rule can go red, and green when it should
+        if: always()
+        working-directory: apps/web
+        run: node scripts/check-register.mjs --verdict --self-test
+      # THE VERDICT. Every row in the four records must be a pass, or a NOT APPLICABLE row that says so in
+      # its own first line. 78 stays 78: a record that is missing or unreadable is "this did not measure",
+      # not "this measured a failure", and collapsing the two is how a 78 becomes a red nobody can act on.
+      - name: Every row in the union is a pass
+        if: always()
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          node scripts/check-register.mjs --verdict \
+            "$RUNNER_TEMP/quarters/register-a.json" \
+            "$RUNNER_TEMP/quarters/register-b.json" \
+            "$RUNNER_TEMP/quarters/register-c.json" \
+            "$RUNNER_TEMP/quarters/register-d.json"
+          rc=$?
+          case "$rc" in
+            0) echo "::notice::the aggregate is green: every row in the four records is a pass, or a declared not applicable" ;;
+            1) echo "::error title=register-red::the aggregate is red: a row in the merged record is not a pass - the lines above name it" ;;
+            78) echo "::error title=register-not-measured::the aggregate could not measure: either it could not read its inputs (a missing record is not a pass) or it abstained past its declared budget - the lines above say which" ;;
+            *) echo "::error title=register-error::the verdict exited $rc" ;;
+          esac
+          exit "$rc"
+      # AND THE BELT. The step above reads records; this asks the quarter jobs themselves, so a quarter that
+      # failed and wrote no record at all is a red here rather than a 78 someone might read as "nothing to
+      # measure".
+      - name: A quarter job that did not pass is a red here, record or no record
+        if: always() && needs.register.result != 'success'
+        run: |
+          echo "::error title=quarter-failed::the register matrix concluded '${{ needs.register.result }}'. The aggregate cannot be green over a quarter that did not pass, whatever its record says."
+          exit 1
+
+      # THE EVIDENCE LEAVES THE RUNNER. An artifact expires and a log scrolls; a ref keyed by sha is what a
+      # reader a month from now can check, and it is the shape this repository already uses for the API
+      # gate's certificate, the release record and the contrast record. This writes register/<sha>.json (the
+      # merged record, verbatim) and register/<sha>.md (every row, its verdict, the number it printed when it
+      # printed one, and its first line), and it
+      # refuses to overwrite another run's record: its push is a lease against the parent it read.
+      # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
+      # publish and it has already said why. This step says so and leaves the red where it belongs.
+      # THE GUARD RUNS WHERE THE PUBLICATION HAPPENS, so a publisher that disagrees with the verdict cannot
+      # write a durable record. On 31 Dec 2026 the aggregate exited 0 with "0 not PASS" and the publisher
+      # wrote "2 row(s) did not pass" for the same four rows - both readers of one fact, disagreeing, with
+      # the durable one wrong. A guard that nobody runs is the defect this file keeps finding.
+      - name: The aggregate and the publisher classify every row the same way
+        # THE ID IS LOAD-BEARING: the publish step below is conditional on this step's OUTCOME, not on
+        # the job's colour. With `if: always()` on both, a failing guard coloured the job red and the row
+        # table was written to the ref anyway - an instrument that reports without preventing, which is
+        # the defect class this whole night has been about.
+        id: readers-agree
+        if: always()
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          record="${REGISTER_RECORD:-}"
+          if [ -z "$record" ] || [ ! -f "$record" ]; then
+            echo "no merged record was written, so there is nothing for the two readers to disagree about; the union proof above says why"
+            exit 0
+          fi
+          # BY ITS GATE NAME, so the manifest can see that this CI step runs a gate the tree declares:
+          # "the CI step names a gate the runner does not have" was one of the two findings the manifest
+          # produced on the first run after #26 merged.
+          npm run check:register-readers -- "$record"
+      - name: Publish the row table to the register-record ref, keyed by sha
+        # A FAILED GUARD LEAVES THE REF UNTOUCHED. The step above proves the aggregate and the publisher
+        # classify every row the same way; if it did not, the publisher must not write a durable record that
+        # a reader a month from now would treat as the truth.
+        if: always() && steps.readers-agree.outcome == 'success'
+        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
+        # the expression was empty and the step was skipped on every run since #17 split the tip check
+        # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
+        # present: []) and by the run itself, where both steps came back skipped - which is why no
+        # register-record ref existed after a completed run and the merged-record artifact its own
+        # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
+        # a silent off switch.
+        shell: bash
+        # JUDGED_SHA, NOT GITHUB_SHA, AND FOR THE REASON gate-image.yml ALREADY WRITES DOWN: on a
+        # pull_request event GITHUB_SHA is refs/pull/N/merge, an ephemeral commit that no later reader can
+        # check out. A record keyed by a sha nobody can fetch is not evidence. This is the same expression
+        # gate-image.yml uses for the same variable.
+        env:
+          JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -uo pipefail
+          record="${REGISTER_RECORD:-}"
+          if [ -z "$record" ] || [ ! -f "$record" ]; then
+            echo "no merged record was written, so there is no row table to publish - the union proof above says why"
+            exit 0
+          fi
+          node tools/design-rules/publish-register-record.mjs --record "$record" --sha "$JUDGED_SHA" --ref register-record
 
   # ONE SENTENCE, FOR THE PERSON WHO OPENS THIS RUN AND KNOWS NOTHING ABOUT WHICH JOB TO LOOK AT.
   #
@@ -918,3 +1098,46 @@ jobs:
             } | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+  no-verdict-is-not-a-pass:
+    name: A run whose verdict job did not execute does not pass
+    # A SKIPPED JOB CANNOT FAIL, SO THE RUN'S COLOUR IS DECIDED HERE. Measured 31 Dec 2026 on run
+    # 52966778731: quarters a, b, c and d all green on f01e5d8, the aggregate-relevance job printed
+    # "SKIPPED this run would have unioned the register for f01e5d8..., which 2b17d7b... superseded on
+    # main" and concluded SUCCESS, register-aggregates was skipped with zero steps, and the RUN concluded
+    # success. A reader looking at the runs list saw a green design run on a sha the register never
+    # judged, and there was no line anywhere that said so. gate-image.yml answers this shape with a step
+    # that exits non-zero and prints a SUPERSEDED sentence; this is the same answer at the run level.
+    #
+    # IT FAILS ON PURPOSE, AND THE RED IS A STATEMENT ABOUT COVERAGE, NOT ABOUT THE CODE. A run that was
+    # superseded before its verdict measured nothing, and "measured nothing" must not be spelled the same
+    # way as "measured and passed". The sentence names both shas so the red can be read for what it is.
+    if: always()
+    needs: [aggregate-relevance, register-aggregates]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Say whether this run produced a register verdict
+        run: |
+          set -euo pipefail
+          agg='${{ needs.register-aggregates.result }}'
+          current='${{ needs.aggregate-relevance.outputs.current }}'
+          if [ "$agg" = "success" ]; then
+            echo "VERDICT  register-aggregates ran and concluded success; this run carries a register verdict for ${GITHUB_SHA:-unknown}"
+            echo "### VERDICT: this run judged ${GITHUB_SHA:-unknown}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
+          echo "::error title=no verdict for ${GITHUB_SHA:-unknown}::this run produced NO register verdict - register-aggregates concluded ${agg}"
+          {
+            echo "NO VERDICT. This run produced no register verdict, so it is not a pass."
+            echo ""
+            echo "register-aggregates concluded: ${agg}"
+            echo "the aggregate-relevance job answered current=${current}"
+            echo ""
+            echo "The usual cause is supersession: a run whose sha stopped being the branch tip before its"
+            echo "quarters finished has nothing to union, and the aggregate-relevance job prints SKIPPED with"
+            echo "both shas named. That is a fact about the tree, not a verdict about the code - and it is the"
+            echo "reason this job is red rather than green. A completed verdict comes from a run that starts"
+            echo "while its sha is the tip, or from the nightly at 02:45 Africa/Cairo."
+          } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          exit 1

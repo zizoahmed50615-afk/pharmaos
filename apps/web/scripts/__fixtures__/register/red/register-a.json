@@ -1,0 +1,267 @@
+{
+  "commit": "fixture-red",
+  "started_at": "2026-12-31T00:00:00Z",
+  "finished_at": "2026-12-31T00:10:00Z",
+  "declared": 91,
+  "bounded": false,
+  "records_populations": true,
+  "steps": [
+    {
+      "step": "check:app-serves",
+      "run": "fixture",
+      "code": 1,
+      "ms": 1,
+      "first_line": "FAIL  one money figure is gone",
+      "declares_population": false,
+      "population": null,
+      "tail": "FAIL  one money figure is gone",
+      "crashed": false
+    },
+    {
+      "step": "check:harness-parses",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:states-queue",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:state-pages",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:state-params",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:fixtures-queue",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:fixtures-shadowed",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "typecheck",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:i18n",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:text-guards",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:text",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:dynamic-keys",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:arabic-units",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:design",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:colour",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:direction",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:states",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:format",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:bidi-isolation",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:bidi",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:numeral-system",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:gate-subjects",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
+    {
+      "step": "check:license-status-copy",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    }
+  ],
+  "not_applicable": [],
+  "excluded": [
+    "check:register"
+  ]
+}

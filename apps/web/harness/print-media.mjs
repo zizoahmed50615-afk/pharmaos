@@ -10,6 +10,7 @@
 // a person reads the frame.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
 export const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
@@ -49,7 +50,7 @@ export async function shootPrintMedia({ url, width = 1440, height = 1000, png, s
   try {
     for (let i = 0; i < 60 && !ws; i += 1) {
       try {
-        const list = await (await fetch(`http://127.0.0.1:${mine}/json/list`)).json();
+        const list = await (await attachFetch(`http://127.0.0.1:${mine}/json/list`)).json();
         const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
         if (target) ws = new WebSocket(target.webSocketDebuggerUrl);
       } catch {

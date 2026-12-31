@@ -40,6 +40,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { ICON_ORDER_EXPR } from './probes.mjs';
 import { measuredOn } from './measured-on.mjs';
+import { attachFetch } from './net.mjs';
 
 let faceChecked = false;
 let faceLine = '';
@@ -112,7 +113,7 @@ async function measure(page, W, H, state = { suffix: '', name: 'default' }) {
 
   for (let i = 0; i < 60; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (target) {
         ws = new WebSocket(target.webSocketDebuggerUrl);

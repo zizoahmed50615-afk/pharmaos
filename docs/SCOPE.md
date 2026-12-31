@@ -14,12 +14,27 @@ file edits another document.**
 
 1. **On scope, naming, release order, gates and risk: `docs/ERP-MASTER-ROADMAP-v3-ar.md`, appendix V3.**
    It says so itself, and the product owner sent it as the plan to follow (Telegram, 31 December 2026,
-   "الخطة اللي هتمشي عليها من الان وبدقة" [the plan you will follow from now on, precisely]).
-2. **On how a task is executed, tested and recorded: the same file's V2 sections** (V3 keeps them as a
+   "الخطة اللي هتمشي عليها من الان وبدقة" [the plan you will follow from now on, precisely]). **That
+   owner instruction is the whole ground of this rank** - not the file's age, and not its own header.
+2. **On execution order and task detail: `docs/ERP-MASTER-ROADMAP-v4-ar.md`, wherever it does not
+   contradict V3.** V4's file first appears on the roadmap-v4 branch at `3b4ad26` (31 December 2026,
+   03:56:09 +0200) and reached `main` by the merge of #11 at `85ab4a5e` (09:53:37 +0200) - two events, and
+   `3b4ad26` is not an ancestor of that merge's first parent, so it came in through the branch rather than
+   by a push to `main`. Its header still claimed to be a draft that had never been pushed. **Its authority is delegated, not
+   granted:** nothing in the tree records the owner sending it, so it ranks where a reader can tell
+   "he asked for this" from "we worked this out". Where the two disagree on scope, naming, release order,
+   gates or risk, V3 wins and V4 is corrected. Where V4 is more specific about how a task is executed,
+   tested or recorded, V4 is the better reading and does not need to be reconciled upward.
+   **The 1.0 boundary is not in dispute between them:** V3 line 1555 and V4 line 1561 are the same row,
+   word for word - one pharmacy, POS and stock and purchasing and receivables and expenses and
+   operational reports and users and permissions and import/backup/restore/print and proven compliance,
+   not sold as ERP, with payroll, fixed assets and the general ledger deferred in both. One boundary,
+   stated once, and nothing here rewrites it.
+3. **On how a task is executed, tested and recorded: the same file's V2 sections** (V3 keeps them as a
    catalogue of requirements and acceptance criteria) and `TESTING-STANDARD.md`, `CONTRACT.md`.
-3. **On the code as it actually is: the code, the gate certificates on the record refs, and
+4. **On the code as it actually is: the code, the gate certificates on the record refs, and
    `docs/BASELINE.md`.** No document wins over a measurement.
-4. **`CLAUDE.md` and `README.md` are handbooks, not authorities on scope.** Their own precedence claims
+5. **`CLAUDE.md` and `README.md` are handbooks, not authorities on scope.** Their own precedence claims
    are superseded (below).
 
 ## The three questions that matter most
@@ -73,6 +88,7 @@ Contradicting or stale:
 | document | lines | what it is | disposition |
 | --- | ---: | --- | --- |
 | `docs/ERP-MASTER-ROADMAP-v3-ar.md` | 2,129 | the governing plan: V2 detail plus the V3 appendix | **wins on scope**; its own V3-2 baseline table is stale (see `docs/BASELINE.md`) and is left unedited |
+| `docs/ERP-MASTER-ROADMAP-v4-ar.md` | 2,584 | the execution roadmap: task order and detail, merged at `85ab4a5e` | **governs execution order and task detail** where it does not contradict V3; its authority is delegated, not granted, and its header's "never pushed or merged" line was corrected on 31 Dec 2026 |
 | `README.md` | 140 | entry point for a reader who has just cloned | **keep, add one line** (below); its `CLAUDE.md wins` rule and its "CC0 seed" line are superseded |
 | `CLAUDE.md` | 1,502 | the engineering handbook, versioned July 2026 | **keep as handbook, add one line**; its precedence claim and its Non-Goals list conflict with V3 |
 | `DECISIONS.md` | 532 | the decision log for **mobile R1** (Android, read-only, LAN) | **keep, add one line**; not superseded on its own subject, but its authority claim conflicts with V3-13 |

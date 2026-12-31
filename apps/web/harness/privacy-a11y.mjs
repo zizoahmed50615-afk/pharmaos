@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { STATES } from './states.mjs';
+import { attachFetch } from './net.mjs';
 
 const CHROME = process.env.CHROME ?? '/usr/bin/google-chrome-stable';
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
@@ -63,7 +64,7 @@ async function readTree(state, width = 1440, height = 1000) {
   try {
     for (let i = 0; i < 60 && !ws; i += 1) {
       try {
-        const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+        const list = await (await attachFetch(`http://127.0.0.1:${port}/json/list`)).json();
         const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
         if (target) ws = new WebSocket(target.webSocketDebuggerUrl);
       } catch {

@@ -7,6 +7,7 @@
 // the same: a capture that cannot tell the themes apart is not evidence.
 import { spawn } from 'node:child_process';
 import { assertFreshBundle } from './bundle-fresh.mjs';
+import { attachFetch } from './net.mjs';
 
 assertFreshBundle();
 
@@ -38,7 +39,7 @@ const send = (method, params = {}) =>
 
 for (let i = 0; i < 60; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);

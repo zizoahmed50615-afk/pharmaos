@@ -21,6 +21,7 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
@@ -125,7 +126,7 @@ spawn(
 let wsUrl = null;
 for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${port}/json/list`)).json();
     wsUrl = list.find((t) => t.type === 'page')?.webSocketDebuggerUrl ?? null;
   } catch {
     /* Chrome is not listening yet; the loop polls until it is. */

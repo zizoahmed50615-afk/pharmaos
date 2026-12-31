@@ -19,17 +19,26 @@
  * Usage: node scripts/check-register.mjs [--from <step>] [--list] [--progress <file>]
  * Exit:  0 all steps green, the failing step's code when one fails, 3 when the run was cut.
  */
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ENV_FILE,
+  GATE_ENV,
+  envDeclaration,
+  measurableHere,
+  notMeasurableReason,
+  rowVerdict,
+} from '../../../tools/design-rules/register-rows.mjs';
 
 // THE SLICE NAMES, declared here because --list reads them before the run path does.
 const QUARTERS = ['a', 'b', 'c', 'd'];
 const HERE = dirname(fileURLToPath(import.meta.url));
-const WEB = resolve(HERE, '..');
+const WEB = process.env.PHARMAOS_WEB_ROOT ? resolve(process.env.PHARMAOS_WEB_ROOT) : resolve(HERE, '..');
 const pkg = JSON.parse(readFileSync(join(WEB, 'package.json'), 'utf8'));
 const chain = pkg.scripts?.['check:all'];
 if (!chain) {
@@ -184,6 +193,462 @@ if (process.argv.includes('--list')) {
 // a row that appears twice, refuses a declared row that appears in neither, and refuses a row that is not
 // in the declared list at all. `--merge-out` writes the one record check:populations reads, in declared
 // order, so the population rows of both halves are read the way a single run's would be.
+// ===========================================================================
+// --verdict: THE SECOND QUESTION, AND THE ONE THE AGGREGATE'S NAME ASKS.
+//
+// The union proof answers "do the four quarter lists partition the declared list" - a question about
+// NAMES. On run 52873697336 the union was clean and two of the four quarters had failed, so the job
+// named "do the four quarters union to the declared list" concluded success over a red register.
+// Membership is not a verdict, and this mode reads the verdicts.
+//
+//   node scripts/check-register.mjs --verdict <a.json> <b.json> <c.json> <d.json>
+//   node scripts/check-register.mjs --verdict --self-test
+//
+// Exit: 0 every row is a pass, 1 at least one row is not, 78 nothing could be read. A 78 is not a
+// pass and not a red: it is "this did not measure", the register's own word.
+//
+// ABSTENTION. Exit 69 is this tree's "not applicable", and some gates are right to use it:
+// check:pack-verifier prints "NOT APPLICABLE  no pack found: ..." on every run with no pack. A
+// verdict that called that red would be red on every run and read by nobody - the failure mode this
+// file exists to remove. So a 69 row is a declared abstention only when its own first line says NOT
+// APPLICABLE; a 69 that says nothing is a gate that abstained without declaring it, and a silent
+// abstention is a non-verdict like any other.
+// THE ABSTENTION BUDGET. A declared NOT APPLICABLE row is the one non-PASS state this verdict does not
+// call red, which makes it the one state a whole register could hide in: set all 91 rows to 69 with a
+// first line beginning "NOT APPLICABLE" and the verdict used to print "0 not PASS, 91 declared not
+// applicable" and exit 0 - a run in which nothing was measured, exactly as green as a run where
+// everything passed. So abstentions are bounded, the bound is declared here, and it is printed with every
+// verdict. Three, because today's only legitimate abstention is check:pack-verifier's single row on a run
+// with no pack, and three leaves room for two more before somebody has to think about it.
+const ABSTENTION_BUDGET = 3;
+
+// rowVerdict lives in tools/design-rules/register-rows.mjs, imported above, because the publisher
+// needs the same answer and had its own copy. See that file's header for what the two copies did.
+
+function readVerdictRecords(paths, labels) {
+  const out = [];
+  for (let i = 0; i < paths.length; i += 1) {
+    const at = paths[i];
+    if (!existsSync(at)) {
+      return {
+        code: 78,
+        lines: [
+          `check register: NOT MEASURED - no record at ${at} for ${labels[i]}. A slice that wrote nothing has no verdict, and an absent record is not a pass`,
+        ],
+      };
+    }
+    let rec;
+    try {
+      rec = JSON.parse(readFileSync(at, 'utf8'));
+    } catch (error) {
+      return {
+        code: 78,
+        lines: [
+          `check register: NOT MEASURED - the record at ${at} (${labels[i]}) does not parse: ${error.message}`,
+        ],
+      };
+    }
+    out.push({ label: labels[i], rec });
+  }
+  return { code: 0, records: out };
+}
+
+// MOVED ABOVE THE VERDICT ON 31 DEC 2026: the aggregate now consults the declaration when it buckets a
+// row, so the declaration has to be initialised before the verdict runs rather than below it.
+// THE DECLARATION AND THE ROW CLASSIFICATION COME FROM ONE MODULE, imported at the top of this file:
+// tools/design-rules/register-rows.mjs. This file used to carry its own copy of both, and the publisher
+// carried another - which is how a run exited 0 and published a record saying two rows did not pass.
+if (envDeclaration.nowhere.length > 0) {
+  console.error(
+    `\nREFUSING: ${envDeclaration.nowhere.length} row(s) declare they can be measured in NO environment: ` +
+      `${envDeclaration.nowhere.join(', ')}. A row measurable nowhere is a row nobody will ever measure, and a ` +
+      'register that passes over one is exclusion with extra steps. Name at least one environment, or remove the row.',
+  );
+  process.exit(1);
+}
+if (envDeclaration.unknown.length > 0) {
+  console.error(
+    `\nREFUSING: ${ENV_FILE} names environment(s) this file does not know: ${[...new Set(envDeclaration.unknown)].join(', ')}. ` +
+      `Known: ${envDeclaration.known.join(', ')}. A declaration naming an environment nobody runs is a row measured nowhere wearing a name.`,
+  );
+  process.exit(1);
+}
+
+function judgeVerdictRecords(records) {
+  const reds = [];
+  const abstained = [];
+  const unmeasured = [];
+  const notMeasurableHere = [];
+  let rows = 0;
+  for (const { label, rec } of records) {
+    for (const row of rec.steps || []) {
+      rows += 1;
+      const verdict = rowVerdict(row);
+      if (verdict.label === 'PASS') continue;
+      const said = String(row.first_line ?? '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .slice(0, 110);
+      const line = `${verdict.label.padEnd(22)} ${label.padEnd(9)} ${String(row.step).padEnd(30)} ${said}`;
+      // A ROW THAT COULD NOT BE MEASURED IS NOT A ROW THAT FAILED (31 Dec 2026). Both were collected as
+      // "red" here, so a browser-less runner produced "1 row(s) in the merged record are not a pass ... a
+      // green here would be a green over 1 red row(s)" - the collapse this file's own comment warns
+      // against one function up. They are different answers and they now leave by different exits: 78 for
+      // "this did not measure", 1 for "this measured a failure".
+      // A ROW THE DECLARATION SAYS THIS ENVIRONMENT CANNOT MEASURE IS NOT A ROW THAT COULD NOT BE MEASURED
+      // HERE (31 Dec 2026). check:app-serves is declared measurable_in ["local"]; on run 52931165302 its
+      // quarter recorded it correctly as "1 not measurable in ci" and this aggregate read the merged
+      // record's code 78, called it "could not be measured", and exited 78 over it - so the register
+      // collapsed "I measured this and it was fine" and "this environment cannot measure it" into the same
+      // bucket, which is the same collapse as a 78 read as red, one level up. The declaration is consulted
+      // here for the same reason the quarter consults it: a declared row is not a defect and not a hole.
+      // ONLY A ROW THAT PRODUCED NO VERDICT IS EXCUSED BY THE DECLARATION. A row that FAILED (exit 1) is a
+      // finding about the tree whatever environment it is in: the declaration says this environment cannot
+      // MEASURE the row, not that a failure here does not count.
+      const noVerdict = verdict.label === 'NOT MEASURED' || verdict.label.startsWith('ABSTAINED');
+      if (noVerdict && !measurableHere(row.step)) {
+        notMeasurableHere.push(
+          `NOT MEASURABLE HERE     ${label.padEnd(9)} ${String(row.step).padEnd(30)} ${notMeasurableReason(row.step).slice(0, 110)}`,
+        );
+        continue;
+      }
+      if (verdict.label === 'NOT MEASURED') unmeasured.push(line);
+      else if (verdict.red) reds.push(line);
+      else abstained.push(line);
+    }
+  }
+  return { rows, reds, abstained, unmeasured, notMeasurableHere };
+}
+
+// THE REFUSALS LIVE IN ONE PLACE, AND THEY ARE NOT BESIDE THE PASS. Two reasons, and the second is not
+// style: the register's own audit (tools/design-rules/check-gate-manifest.mjs, "a gate prints a verdict it
+// did not reach and then exits 0") reads fourteen lines back from every `process.exit(0)` and fails when it
+// finds a NOT MEASURED or NO VERDICT sentence there. Inline, the abstention refusal sat fifteen lines above
+// the final exit 0 and the audit was right to stop on it: the scanner cannot see that the sentence is
+// inside a branch that has already left. Moving the refusals into a function makes the code say what the
+// audit has to assume - the sentence and the exit that goes with it are one thing, in one place - and it is
+// the same finding the register exists to make one level up: a sentence and an exit code that disagree are
+// a defect whether a machine or a person reads them.
+function refuseVerdictUnlessEveryRowPassed(judged) {
+  // AN ABSTENTION BUDGET IS PART OF THE REFUSAL, not a note beside it: a run that abstained on more rows
+  // than the budget measured less than the register claims to measure, and "not measured" is the honest
+  // word for it - not a red (nothing failed) and not a pass (nothing passed).
+  if (judged.abstained.length > ABSTENTION_BUDGET) {
+    console.error(
+      `\nNOT MEASURED: ${judged.abstained.length} abstentions exceeds the declared budget of ${ABSTENTION_BUDGET}. A register where most rows abstain has measured almost nothing, and calling that a pass is how a green stops meaning anything.`,
+    );
+    process.exit(78);
+  }
+  // A REGISTER WITH AN UNMEASURED ROW IS NOT A FAILED REGISTER, and it must not be worded as one. This
+  // is checked BEFORE the reds: a run where the browser was missing and a run where a gate failed are
+  // two different facts about two different things, and the exit code is the only thing a reader (or a
+  // script) reads first.
+  if (judged.unmeasured.length > 0) {
+    console.error(
+      `\nNOT MEASURED: ${judged.unmeasured.length} row(s) in the merged record could not be measured here. That is not a failure and it is not a pass: this register has not been measured on this tree, and calling it red would name a defect nobody found. The rows and their own first lines are above.`,
+    );
+    process.exit(78);
+  }
+  if (judged.reds.length > 0) {
+    console.error(
+      `\nREFUSING the aggregate: ${judged.reds.length} row(s) in the merged record are not a pass. The union proof beside this one says the four lists are a partition; it does not say the register passed, and a green here would be a green over ${judged.reds.length} red row(s).`,
+    );
+    process.exit(1);
+  }
+}
+
+// THE PLANT, AND IT HAS TO BE BIDIRECTIONAL. A one-direction plant - "the red fixture must fail" -
+// passes a script that always exits 1, and an instrument that always says the same thing measures
+// nothing. So: the red fixture must exit 1 naming exactly its four non-PASS rows, the all-pass fixture
+// must exit 0, and the same fixture run against a COPY OF THIS SCRIPT WITH THE REFUSAL REMOVED must
+// exit 0 - which is what proves the plant bites the guard rather than the fixture.
+function proveVerdictArm() {
+  const dir = join(WEB, 'scripts', '__fixtures__', 'register');
+  const red = QUARTERS.map((q) => join(dir, 'red', `register-${q}.json`));
+  const pass = QUARTERS.map((q) => join(dir, 'pass', `register-${q}.json`));
+  const run = (args, env, scriptPath = process.argv[1]) => {
+    const r = spawnSync(process.execPath, [scriptPath, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, ...(env || {}) },
+    });
+    return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+  };
+  let bad = 0;
+  // THE TALLY IS COUNTED, NOT TYPED. This printed a literal "13/13" while the function ran a different
+  // number of checks - so the self-test's own summary was the one number in the file that nobody had
+  // measured, in the file whose whole subject is numbers that were not measured. Found 31 Dec 2026 when
+  // four checks were added here and the summary still said 13.
+  let total = 0;
+  const check = (name, ok, detail) => {
+    total += 1;
+    if (ok) return;
+    bad += 1;
+    console.error(`  verdict self-test FAIL: ${name}${detail ? ` - ${detail}` : ''}`);
+  };
+
+  // THE MEASURED COLUMN'S OWN READING, both words it has ever been printed with, and silence.
+  const mRuns = measuredOf('28 page-state-width rows: 28 measured and 0 measured nothing; 1637 runs checked, 0 findings');
+  const mLines = measuredOf('28 page-state-width rows: 28 measured and 0 measured nothing; 1637 lines checked, 0 findings');
+  const mFiles = measuredOf('Migration guard OK - checked 263 forward SQL file(s)');
+  const mSilent = measuredOf('ok');
+  check('measured reads "N runs checked"', mRuns && mRuns.value === 1637, JSON.stringify(mRuns));
+  check('measured reads "N lines checked"', mLines && mLines.value === 1637, JSON.stringify(mLines));
+  check('measured reads a file count', mFiles && mFiles.value === 263, JSON.stringify(mFiles));
+  check('a row that printed no number stores null, not zero', mSilent === null, JSON.stringify(mSilent));
+
+  // P5, the plant's own failure mode: no fixture is not a pass.
+  const missing = run(['--verdict', join(dir, 'red', 'register-no-such-quarter.json')]);
+  check('a missing record exits 78, not 0', missing.code === 78, `exit ${missing.code}`);
+
+  // P1, and it is the check that keeps the fixture honest: the four fixture records must UNION to the
+  // declared list, by the same proof the aggregate runs. A fixture the register could never have produced
+  // would make the plant a test of a record rather than of the rule - and it would drift silently the first
+  // time a gate is added to check:all, which is exactly how a plant stops meaning anything.
+  const merged = join(tmpdir(), `register-fixture-merge-${process.pid}.json`);
+  const union = run(['--prove-union', ...pass, '--merge-out', merged]);
+  check('the fixture unions to the declared list', union.code === 0, `exit ${union.code}`);
+  try {
+    unlinkSync(merged);
+  } catch {
+    // A leftover merge in the temp directory changes no verdict.
+  }
+
+  // P2, red direction: exactly four named rows, and the declared abstention is not one of them.
+  const redRun = run(['--verdict', ...red]);
+  check('the red fixture exits 1', redRun.code === 1, `exit ${redRun.code}`);
+  check(
+    'it names exactly four non-PASS rows and one declared abstention',
+    /91 row\(s\) from 4 record\(s\) - 4 not PASS, 0 could not be measured, 1 declared not applicable/.test(redRun.out),
+    redRun.out.trim().split('\n').slice(-2).join(' | '),
+  );
+  for (const label of ['FAIL', 'NOT RUN', 'HUNG', 'ABSTAINED, undeclared']) {
+    check(`it names the ${label} row`, redRun.out.includes(label));
+  }
+  check(
+    'it does not call a declared NOT APPLICABLE row red',
+    redRun.out.split('\n').filter((l) => l.startsWith('ABSTAINED, undeclared')).length === 1,
+  );
+
+  // P2, green direction.
+  const passRun = run(['--verdict', ...pass]);
+  check('the all-pass fixture exits 0', passRun.code === 0, `exit ${passRun.code}`);
+  check(
+    'it names zero red rows and zero abstentions',
+    /91 row\(s\) from 4 record\(s\) - 0 not PASS, 0 could not be measured, 0 declared not applicable/.test(passRun.out),
+    passRun.out.trim().split('\n').slice(-2).join(' | '),
+  );
+
+  // THE CASES NEITHER OF US TRIED: a register where everything abstains, a register one row over the
+  // budget, and a register with nothing in it. Each is written from the all-pass fixture into its own temp
+  // directory, so the case under test is a real partition of the declared list rather than a hand-made file.
+  const fixtureDir = join(WEB, 'scripts', '__fixtures__', 'register');
+  const writeVariant = (name, mutate) => {
+    const dir = join(tmpdir(), `register-${name}-${process.pid}`);
+    mkdirSync(dir, { recursive: true });
+    return QUARTERS.map((q) => {
+      const rec = JSON.parse(readFileSync(join(fixtureDir, 'pass', `register-${q}.json`), 'utf8'));
+      rec.steps = mutate(rec.steps);
+      const out = join(dir, `register-${q}.json`);
+      writeFileSync(out, JSON.stringify(rec));
+      return out;
+    });
+  };
+  const abstain = (steps) =>
+    steps.map((row) => ({ ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' }));
+
+  const allAbstain = run(['--verdict', ...writeVariant('all-abstain', abstain)]);
+  // THE COUNT IS NOW COMPUTED, NOT 91, AND THAT IS THE POINT OF THE RULE ADDED ABOVE: a row whose gate is
+  // DECLARED not measurable in this environment is counted there and not as an abstention, so a fixture
+  // that abstains on every row produces 91 minus the declared rows. Asserting "91" would have made this
+  // self-test fail the moment a declaration was added - and, worse, would have made the declared rows look
+  // like abstentions again.
+  const abstainMatch = allAbstain.out.match(/NOT MEASURED: (\d+) abstentions exceeds the declared budget of 3/);
+  const declaredCount = Object.keys(envDeclaration.gates).length;
+  check(
+    'a register where every row abstains is NOT MEASURED, not a pass',
+    allAbstain.code === 78 && Boolean(abstainMatch),
+    `exit ${allAbstain.code}`,
+  );
+  check(
+    'and the rows declared not measurable here are not counted as abstentions',
+    Boolean(abstainMatch) && Number(abstainMatch[1]) === 91 - declaredCount,
+    `abstentions ${abstainMatch?.[1]} vs 91 - ${declaredCount} declared`,
+  );
+
+  let seen = 0;
+  const justOverBudget = run([
+    '--verdict',
+    // THE ABSTAINING ROWS MUST BE ROWS THIS ENVIRONMENT CAN MEASURE, or the declaration legitimately
+    // takes them out of the abstention count and the budget is never reached - which is a fixture that
+    // stopped testing the budget without saying so. Measured 31 Dec 2026: with the first four rows
+    // abstaining, one of them declared, this fixture produced 3 abstentions and exit 0.
+    ...writeVariant('over-budget', (steps) =>
+      steps.map((row) => {
+        const measurable = measurableHere(row.step);
+        return measurable && seen++ < ABSTENTION_BUDGET + 1
+          ? { ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' }
+          : row;
+      }),
+    ),
+  ]);
+  check(
+    `a register one row over the budget of ${ABSTENTION_BUDGET} is NOT MEASURED`,
+    justOverBudget.code === 78 && /NOT MEASURED: 4 abstentions exceeds the declared budget of 3/.test(justOverBudget.out),
+    `exit ${justOverBudget.code}`,
+  );
+
+  // A ROW THAT COULD NOT BE MEASURED, BOTH DIRECTIONS (31 Dec 2026). This is the case the verifier found
+  // in the shipped code: one row at 78 made the aggregate exit 1 with a sentence calling it a red row,
+  // which is the collapse the file's own comment warns against. The two directions are asserted together
+  // because a change that made everything 78 would pass the first one alone.
+  const oneUnmeasured = run([
+    '--verdict',
+    ...writeVariant('one-unmeasured', (steps) =>
+      steps.map((row, i) => (i === 0 ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row)),
+    ),
+  ]);
+  check(
+    'a row at 78 makes the aggregate NOT MEASURED (78), not a red',
+    oneUnmeasured.code === 78 && /NOT MEASURED: \d+ row\(s\) in the merged record could not be measured/.test(oneUnmeasured.out),
+    `exit ${oneUnmeasured.code}`,
+  );
+  check(
+    'and its sentence does not call the row a red',
+    !/not a pass .*red row/.test(oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' ')),
+    oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' | '),
+  );
+  // THE CASE THAT BLOCKED A COMPLETED VERDICT ON 31 DEC 2026, both directions. check:app-serves is declared
+  // measurable_in ["local"]; on run 52931165302 its quarter recorded "1 not measurable in ci" and the
+  // aggregate re-read the merged record's code 78 as "could not be measured" and exited 78 over it. The
+  // proof is the verdict LINE moving, not the exit code alone: a row at 78 on a declared gate must leave
+  // "0 could not be measured" and be counted where its declaration says it belongs.
+  const declaredAt78 = run([
+    '--verdict',
+    ...writeVariant('declared-at-78', (steps) =>
+      steps.map((row) => (row.step === 'check:app-serves' ? { ...row, code: 78, first_line: 'NOT RUN (the authenticated arm needs a signing key)' } : row)),
+    ),
+  ]);
+  check(
+    'a row at 78 whose gate is declared not measurable here leaves "0 could not be measured"',
+    /0 could not be measured/.test(declaredAt78.out),
+    declaredAt78.out.split('\n').filter((l) => l.startsWith('verdict:')).join(' | '),
+  );
+  check(
+    'and it is counted as not measurable in ci, by name',
+    /1 not measurable in ci/.test(declaredAt78.out) && /NOT MEASURABLE HERE\s+quarter a\s+check:app-serves/.test(declaredAt78.out),
+    declaredAt78.out.split('\n').filter((l) => l.includes('app-serves')).join(' | '),
+  );
+  check(
+    'and the aggregate is not refused over it',
+    declaredAt78.code === 0,
+    `exit ${declaredAt78.code}`,
+  );
+  // THE OTHER DIRECTION, because a rule that excused every 78 would pass the three checks above: the SAME
+  // code 78 on a gate that IS measurable here must still make the aggregate NOT MEASURED.
+  const undeclaredAt78 = run([
+    '--verdict',
+    ...writeVariant('undeclared-at-78', (steps) =>
+      steps.map((row) => (row.step === 'check:money' ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row)),
+    ),
+  ]);
+  check(
+    'a row at 78 on a gate measurable here still makes the aggregate NOT MEASURED',
+    undeclaredAt78.code === 78 && /1 row\(s\) in the merged record could not be measured/.test(undeclaredAt78.out),
+    `exit ${undeclaredAt78.code}`,
+  );
+  const empty = run(['--verdict', ...writeVariant('empty', () => [])]);
+  check(
+    'a record with no rows is NOT MEASURED, not "0 row(s), 0 not PASS" and a pass',
+    empty.code === 78 && /hold no rows/.test(empty.out),
+    `exit ${empty.code}`,
+  );
+
+  // P3, the mutation: remove the refusal, keep the input, and the fixture must now pass.
+  const source = readFileSync(process.argv[1], 'utf8');
+  // THE MUTANT LIVES IN /tmp, SO ITS RELATIVE IMPORTS DO NOT RESOLVE. The row classification moved into
+  // tools/design-rules/register-rows.mjs on 31 Dec 2026 (one copy, two readers), and a copy of this script
+  // in the temp directory would import a path that is not there - which made this plant fail for a reason
+  // that had nothing to do with the refusal it is proving. The specifier is rewritten to the absolute URL
+  // of the real module, so the mutant differs from the original in exactly one thing: the refusal.
+  const sharedModule = new URL('../../../tools/design-rules/register-rows.mjs', import.meta.url).href;
+  const mutated = source
+    .replace(/[ \t]*\/\/ <verdict-refusal>[\s\S]*?\/\/ <\/verdict-refusal>\n/, '')
+    .replace("'../../../tools/design-rules/register-rows.mjs'", JSON.stringify(sharedModule));
+  check('the refusal block is where the mutation expects it', mutated !== source);
+  const mutant = join(tmpdir(), `check-register-mutant-${process.pid}.mjs`);
+  writeFileSync(mutant, mutated);
+  try {
+    const mutantRun = run(['--verdict', ...red], { PHARMAOS_WEB_ROOT: WEB }, mutant);
+    check(
+      'with the refusal removed the same fixture exits 0: the plant bites the guard, not the input',
+      mutantRun.code === 0,
+      `exit ${mutantRun.code}`,
+    );
+  } finally {
+    try {
+      unlinkSync(mutant);
+    } catch {
+      // A leftover copy in the temp directory changes no verdict.
+    }
+  }
+
+  if (bad === 0) console.log(`verdict self-test: ${total}/${total} checks passed`);
+  return bad === 0 ? 0 : 1;
+}
+
+const verdictIdx = process.argv.indexOf('--verdict');
+if (verdictIdx !== -1) {
+  if (process.argv.includes('--self-test')) {
+    process.exit(proveVerdictArm());
+  }
+  const records = [];
+  for (let i = verdictIdx + 1; i < process.argv.length; i += 1) {
+    const value = process.argv[i];
+    if (!value || value.startsWith('--')) break;
+    records.push(value);
+  }
+  if (records.length === 0) {
+    console.error('check register: --verdict needs at least one record');
+    process.exit(2);
+  }
+  const labels =
+    records.length === 4 ? QUARTERS.map((q) => `quarter ${q}`) : records.map((_, i) => `record ${i + 1}`);
+  const read = readVerdictRecords(records, labels);
+  if (read.code !== 0) {
+    console.log(read.lines[0]);
+    process.exit(78);
+  }
+  const judged = judgeVerdictRecords(read.records);
+  for (const line of judged.notMeasurableHere) console.log(line);
+  for (const line of judged.unmeasured) console.log(line);
+  for (const line of judged.reds) console.log(line);
+  for (const line of judged.abstained) console.log(line);
+  // A VERDICT OVER NOTHING IS NOT A VERDICT. The workflow's union proof refuses an empty record first, but
+  // the verdict must not be right by accident: if it is handed nothing to judge it says so and exits 78.
+  if (judged.rows === 0) {
+    console.log(
+      'check register: NOT MEASURED - the record(s) hold no rows, so there is nothing to judge and a verdict over nothing is not a verdict',
+    );
+    process.exit(78);
+  }
+  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.unmeasured.length} could not be measured, ${judged.abstained.length} declared not applicable, budget ${ABSTENTION_BUDGET}, ${judged.notMeasurableHere.length} not measurable in ${GATE_ENV}`;
+  console.log(verdictLine);
+  // THE ABSTENTION COUNT IS A NUMBER IN THE JOB SUMMARY, NOT ONLY IN THE LOG. A declared NOT APPLICABLE
+  // row is the one non-PASS state this verdict does not call red, so it is the one a reader could mistake
+  // for a pass; printing it beside the pass and fail counts on every run is what keeps the exception from
+  // becoming a hole, and a rising count is then noticed by a person rather than by an argument.
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const summaryLine = `- the register's verdict: ${verdictLine.replace(/^verdict: /, '')}`;
+    writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${summaryLine}\n`, { flag: 'a' });
+  }
+  // <verdict-refusal>
+  // THE REFUSALS ARE ONE CALL, DEFINED ABOVE, FOR THE REASON WRITTEN THERE.
+  refuseVerdictUnlessEveryRowPassed(judged);
+  // </verdict-refusal>
+  console.log('every row in the union is a pass, or a declared not applicable');
+  process.exit(0);
+}
+
 const proveIdx = process.argv.indexOf('--prove-union');
 if (proveIdx !== -1) {
   const argAt = (i, label) => {
@@ -446,43 +911,6 @@ const progress = existsSync(progressPath)
 // measurable in it, and the line prints the count, the names and the reason for everything it did not
 // measure. NOTHING IS COUNTED GREEN WITHOUT HAVING RUN: "not measurable here" is its own outcome with its
 // own word, and the aggregate refuses a row measurable NOWHERE by name, at startup, before anything runs.
-const ENV_FILE = resolve(WEB, '..', '..', 'tools', 'design-rules', 'gate-environments.json');
-const GATE_ENV = process.env.PHARMAOS_GATE_ENV || 'ci';
-const envDeclaration = (() => {
-  try {
-    const parsed = JSON.parse(readFileSync(ENV_FILE, 'utf8'));
-    const known = Array.isArray(parsed.environments) ? parsed.environments : ['ci', 'local'];
-    const fallback = Array.isArray(parsed.default) ? parsed.default : known;
-    const gates = parsed.gates ?? {};
-    const nowhere = Object.entries(gates)
-      .filter(([, v]) => !Array.isArray(v?.measurable_in) || v.measurable_in.length === 0)
-      .map(([g]) => g);
-    const unknown = Object.values(gates)
-      .flatMap((v) => (Array.isArray(v?.measurable_in) ? v.measurable_in : []))
-      .filter((e) => !known.includes(e));
-    return { known, fallback, gates, nowhere, unknown, read: true };
-  } catch (error) {
-    return { known: ['ci', 'local'], fallback: ['ci', 'local'], gates: {}, nowhere: [], unknown: [], read: false, error };
-  }
-})();
-if (envDeclaration.nowhere.length > 0) {
-  console.error(
-    `\nREFUSING: ${envDeclaration.nowhere.length} row(s) declare they can be measured in NO environment: ` +
-      `${envDeclaration.nowhere.join(', ')}. A row measurable nowhere is a row nobody will ever measure, and a ` +
-      'register that passes over one is exclusion with extra steps. Name at least one environment, or remove the row.',
-  );
-  process.exit(1);
-}
-if (envDeclaration.unknown.length > 0) {
-  console.error(
-    `\nREFUSING: ${ENV_FILE} names environment(s) this file does not know: ${[...new Set(envDeclaration.unknown)].join(', ')}. ` +
-      `Known: ${envDeclaration.known.join(', ')}. A declaration naming an environment nobody runs is a row measured nowhere wearing a name.`,
-  );
-  process.exit(1);
-}
-const measurableHere = (gate) => (envDeclaration.gates[gate]?.measurable_in ?? envDeclaration.fallback).includes(GATE_ENV);
-const notMeasurableReason = (gate) =>
-  envDeclaration.gates[gate]?.reason ?? 'the declaration names no reason, which is itself a defect in the declaration';
 
 const SUMMARY_MARK = '### check:register — one row per gate';
 const writeSummary = () => {
@@ -666,7 +1094,11 @@ function verdictReason(said) {
     .filter(Boolean);
   const failed = lines.find((line) => /^(FAIL|✖)(\s|:|$)/.test(line));
   if (failed) return { verdict: true, fromShortfall: false, reason: failed };
-  const shortfall = lines.filter((line) => /runs measured against a floor of/.test(line));
+  // THE GATE SAYS LINES, AND THE REGISTER READS BOTH. check-bidi counts LINES - its own doctrine is that every
+  // floor in it is a floor for lines - and until 31 Dec 2026 it printed "runs" while the register matched that
+  // word. The gate now says what it counts; this reader accepts the old word too, because the logs already on
+  // disk from earlier runs are evidence about those runs and must keep parsing.
+  const shortfall = lines.filter((line) => /(?:runs|lines) measured against a floor of/.test(line));
   if (shortfall.length > 0) {
     return {
       verdict: true,
@@ -695,6 +1127,12 @@ function proveReason(wantOutput) {
     ],
     [
       'coverage shortfalls, no FAIL line',
+      'COVERAGE SHORTFALLS - these rows were NOT JUDGED\n  exchange/figures at 1440px: 4 lines measured against a floor of 5 - too few mixed lines rendered.',
+      true,
+      true,
+    ],
+    [
+      'coverage shortfalls in the older word, still read',
       'COVERAGE SHORTFALLS - these rows were NOT JUDGED\n  exchange/figures at 1440px: 4 runs measured against a floor of 5 - content left this state.',
       true,
       true,
@@ -720,6 +1158,28 @@ if (proveReason(process.argv.includes('--reason-self-test')) > 0) {
 }
 if (process.argv.includes('--reason-self-test')) process.exit(0);
 
+// WHAT A ROW MEASURED, READ FROM WHAT IT PRINTED. Extracted so the self-test can prove the reading rather
+// than trusting it: this is the function that decides what a durable record says a row counted, and the one
+// time it went wrong was a word change - check:bidi printed "N runs checked" until 31 December 2026 and
+// "N lines checked" after it, so a pattern accepting one word would have matched a different number in the
+// same output. Both words are accepted, and the self-test carries a case for each.
+function measuredOf(said) {
+  const lines = String(said).split('\n').map((l) => l.trim()).filter(Boolean);
+  for (const line of lines) {
+    const m =
+      line.match(/(\d[\d,]*)\s+(?:forward\s+)?(?:SQL\s+)?files?\b/i) ??
+      line.match(/(\d[\d,]*)\s+(?:runs?|lines?)\s+checked/i) ??
+      line.match(/(\d[\d,]*)\s+rows?\s+measured/i) ??
+      line.match(/(\d[\d,]*)\s+of\s+(\d[\d,]*)\b/i);
+    if (m) {
+      const value = Number(String(m[1]).replace(/,/g, ''));
+      const of = m[2] === undefined ? null : Number(String(m[2]).replace(/,/g, ''));
+      return { value, of, sentence: line.slice(0, 200) };
+    }
+  }
+  return null;
+}
+
 const record = (step, code, ms, firstLine = '', said = '') => {
   // THE POPULATION SENTENCE IS A FACT THIS RUN ALREADY HAS. Matching it here costs one regex over output that
   // is in memory; re-running the gate to find it costs the gate again. `tail` and `crashed` travel with it so
@@ -727,6 +1187,23 @@ const record = (step, code, ms, firstLine = '', said = '') => {
   // every gate's whole output.
   const pattern = POPULATION_MAP.get(step);
   const sentence = pattern ? (said.match(pattern)?.[0]?.trim() ?? null) : null;
+  // THE NUMBER THE ROW PRINTED TRAVELS WITH THE ROW (31 Dec 2026). The record kept a first line and a tail, so
+  // check:bidi arrived as a code and a duration with no count anywhere: the parked line count lived only in the
+  // quarter's artifact, which is 401 anonymously and expires. The one measurement the afternoon made
+  // deterministic was therefore the one the durable record could not show. This stores what the row itself
+  // printed when it printed a number, and nothing at all when it printed none - absent is not zero, and no
+  // new measurement is added to fill the field.
+  const numeric = measuredOf(said);
+  // A ROW THAT PRINTS PER-STATE COUNTS HAS THEM KEPT TOO. check:bidi prints "pos/parked at 1440px: 19 mixed
+  // Arabic/Latin lines checked, 0 on the wrong side (floor 15)"; the total in the summary line is one number
+  // for twenty pages, and the state a reader is asking about is never the total. Anything matching that shape
+  // is kept, capped so a pathological output cannot bloat the record.
+  const perState = said
+    .split('\n')
+    .map((l) => l.trim().match(/^(\S+) at (\d+)px: (\d+) /))
+    .filter(Boolean)
+    .slice(0, 60)
+    .map((m) => ({ key: m[1], width: Number(m[2]), count: Number(m[3]) }));
   progress.steps.push({
     step,
     run: RUN_ID,
@@ -737,6 +1214,8 @@ const record = (step, code, ms, firstLine = '', said = '') => {
     population: sentence,
     tail: (said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '').slice(0, 300),
     crashed: /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m.test(said),
+    measured: numeric,
+    per_state: perState.length > 0 ? perState : null,
   });
   writeFileSync(progressPath, JSON.stringify(progress, null, 2) + '\n');
   // The summary is rewritten with every step, so the verdict is readable while later steps still run.
@@ -1018,6 +1497,27 @@ if (silentRows.length) {
   console.log(
     `      population sentences NOT emitted by: ${silentRows.join(', ')} - check:populations is the gate that judges this, not this line`,
   );
+}
+
+// THE NAMES ARE THE PART THAT EXPIRES, SO THEY ARE PRINTED BESIDE THE COUNT. The row names do exist -
+// each row is written as {step, code, first_line, population} into the progress record, and --prove-union
+// compares them against the declared list. But that record is uploaded as register-<quarter>.json with
+// retention-days: 3, and the summary sentence carries counts, naming rows only when they failed, were not
+// measured, were not measurable or were population-silent. Three days after a green quarter the only
+// surviving record is a count, and "was row X measured on that sha" has no answer from the repository.
+// A count of 22 is satisfiable by 22 different rows on two different days. So the sorted names, and a
+// sha256 of them, go into the step summary and the log, where they outlive the artifact.
+const greenRowNames = tallyFor(progress.steps, RUN_ID)
+  .filter((s) => s.code === 0)
+  .map((s) => s.step)
+  .sort();
+const greenRowDigest = createHash('sha256').update(greenRowNames.join('\n')).digest('hex');
+const rowsLine =
+  `\nROWS MEASURED GREEN on ${sha}  ${greenRowNames.length} row(s); sha256 of the sorted names ${greenRowDigest}\n` +
+  `${greenRowNames.join(', ')}\n`;
+console.log(rowsLine);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  writeFileSync(process.env.GITHUB_STEP_SUMMARY, rowsLine, { flag: 'a' });
 }
 if (notMeasurableHere.length > 0) {
   // THE COUNT, THE NAMES AND THE REASON, IN THE SAME SHAPE AS THE ARM'S OWN SENTENCE. This line is not a

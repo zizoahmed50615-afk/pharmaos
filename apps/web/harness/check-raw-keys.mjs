@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import { ledger } from './not-measured.mjs';
 import { emulateForPage } from './print-only.mjs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 // A GATE THAT CANNOT SEE WHAT IT JUDGES ABSTAINS, IT DOES NOT THROW. This threw at import, so the
@@ -100,7 +101,7 @@ const chrome = spawn(
 let ws;
 for (let i = 0; i < 90; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);

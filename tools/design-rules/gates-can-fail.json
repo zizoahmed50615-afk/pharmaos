@@ -26,6 +26,7 @@
   "check:dateformat",
   "check:design",
   "check:direction",
+  "check:doc-sections",
   "check:dynamic-keys",
   "check:enum-in-dom",
   "check:error-chrome",
@@ -94,7 +95,7 @@
   "check:use-before-define"
  ],
  "unproven_running_ceiling": 33,
- "proven_running_floor": 89,
+ "proven_running_floor": 90,
  "not_measured": [
   "check:font-legibility"
  ],
@@ -113,6 +114,7 @@
   "check:overflow": "DECLARED AS IT IS, 30 DEC 2026, FROM THE PLANT THAT WAS ALREADY RECORDED AND WAS NOT COUNTED HERE. tools/design-rules/plant-audit.json carries the plant: PROVEN 2026-12-26 on e453e57f, run with the register's own flag - `node harness/check-overflow.mjs --harness --plant` - which prints \"overflow harness plan: 34 page(s) x 2 width(s) = 68 arm(s), on the bundle at /tmp/harness/dist\", then \"plant @390: reachable row -> ok (must not be charged); unreachable row -> clipped (must be charged)\" and \"PLANT PASS both arms classify correctly\", exit 0 read from node directly rather than from the end of a pipeline. Both directions are planted, which is the arm this gate needed: a gate named overflow that charged a reachable row and not a clipped one would be the wrong-sign guard the land.sh header describes. Nothing about the gate changed in this commit - the row was unproven here while its proof sat in the audit beside it, and the two files disagreed about the same gate. The unproven count falls by one because the proof is now counted, not because the gate got better; the run-nowhere side is untouched - ceiling 14 in gates-run-nowhere.json, no gate moved, and the same fourteen names the counter computes - and no gate was reclassified to explain a number.",
   "check:arabic-register": "30 Dec 2026: planted an Egyptian form inside the gate's own subject - about.license_na set to 'مش متاح' in apps/web/src/lib/i18n.ts - and the gate printed 'register: NEW sentences in a non-MSA register (1) / about.license_na / markers: مش' and exited 1; restored, it printed 'register: 30 sentence(s), all recorded' and exited 0. Its --self-test also carries the widening's own proof: audit.subtitle's original sentence must fire on مين, and its MSA rewrite must not fire (21/21 pass).",
   "check:holdout": "planted 30 Dec: with the six cases still in the tree the gate printed \"FAIL holdout paths: 168 holdout path(s) in a tree of 3199\" and exited 1; after the extraction commit and `--plant` it went RED with one path back (exit 1) and GREEN with it removed (exit 0), and `--self-test` ran five trees with 0 failed, including a clean path whose content names a case (exit 0) so the rule is a path rule and not a word rule. The floor rises 82 -> 83 and the unproven ceiling STAYS at 33: the gate arrived proven and running, so the running population and the proven set each grew by one and the number of gates that run and have never said no is unchanged.",
+  "check:doc-sections": "planted 31 Dec 2026 on docs/mig-01-02, both directions, against copies of the guide. As found: `node tools/design-rules/check-doc-sections.mjs docs/user-guide-ar.md \"استيراد الكتالوج\" \"استيراد الافتتاحية\"` exits 0, naming both headings and saying the catalogue section never uses the word for a balance. Plant one - a balance sentence put back into the catalogue section: the same command exits 1, naming the section and the word. Plant two - the cutover heading renamed: the same command exits 1, \"appears as a heading 0 time(s), and must appear once\". The floor rises 89 -> 90 and the unproven ceiling STAYS at 33: the gate arrived proven and running, so the running population and the proven set each grew by one.",
   "check:skills": "planted 30 Dec on ab73375e, three arms inside the subject and each reverted: an orphan script under skills/delegate-setup/scripts/ printed \"nothing in its skill names this script\" and exited 1 (exit 0 once removed); a reference to references/does-not-exist.md appended to skills/design-hillclimb/SKILL.md exited 1 naming the file and line 58 (exit 0 once restored); the same file with its frontmatter name removed exited 1 with \"frontmatter has no name\" (exit 0 once restored). --self-test runs six trees through the gate as a child process, 6 of 6, including the empty tree that must exit 2. The clean run prints 23 skill files, 363 path references, 26 scripts, so the green is a count and not a silence. The floor rises 83 -> 84 and the unproven ceiling STAYS at 33: the gate arrived proven and running, so the running population and the proven set each grew by one."
  }
 }

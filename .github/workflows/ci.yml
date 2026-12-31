@@ -225,7 +225,8 @@ jobs:
                     check:fixture-money
                     check:body-attr check:copy-register check:enum-in-dom
                     check:fixtures-shadowed check:label-parentheticals check:pack-text
-                    check:states-import check:sweep-verdict)
+                    check:states-import check:sweep-verdict
+                    check:doc-sections)
           ran=(); failed=(); timed_out=()
           for gate in "${declared[@]}"; do
             echo "== $gate"

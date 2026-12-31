@@ -82,6 +82,7 @@
     "check:permission-callsites": "node ../../tools/design-rules/check-permission-callsites.mjs",
     "check:packaged-trust": "node ../../tools/check-packaged-trust.mjs",
     "check:copy-register": "node ../../tools/design-rules/check-copy-register.mjs",
+    "check:doc-sections": "node ../../tools/design-rules/check-doc-sections.mjs ../../docs/user-guide-ar.md 'استيراد الكتالوج' 'استيراد الافتتاحية'",
     "check:arabic-register": "node ../../tools/design-rules/check-register.mjs --ratchet tools/design-rules/register.ratchet.json",
     "check:label-parentheticals": "node ../../tools/design-rules/check-label-parentheticals.mjs",
     "check:enum-in-dom": "node ../../tools/design-rules/check-enum-in-dom.mjs",

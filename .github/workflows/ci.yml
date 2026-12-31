@@ -470,6 +470,16 @@ jobs:
       # the declared family is the fix. The gate's environment record is NOT touched:
       # a record re-made on a runner that lacks the font would bake the wrong typeface
       # into every future width check.
+      # THE BROWSER IS PINNED, NOT RESOLVED, AND THAT IS A CORRECTION TO THIS FILE. The comment below the
+      # font step says this job "HAS a browser: the ubuntu-latest image ships /usr/bin/google-chrome-stable"
+      # - which was true and was the defect. On 31 Dec 2026 the image rolled ONE runner to 159.0.8154.112
+      # while five of six JS jobs that night still reported .58, and check:labels refused a verdict on the
+      # rolled one because the label widths had been measured in .58. A required check whose answer depends
+      # on which machine picks up the job is not a check, and a baseline declared on a lucky draw cannot be
+      # re-verified tomorrow. So the version is installed and verified, and a job that cannot get it stops.
+      - name: The browser every rendered gate measures in, pinned to a named version
+        shell: bash
+        run: bash tools/ci/pin-chromium.sh
       - name: The Arabic font the app declares (so label widths are measured in it)
         shell: bash
         run: |

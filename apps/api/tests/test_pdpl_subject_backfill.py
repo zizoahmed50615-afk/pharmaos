@@ -158,6 +158,25 @@ async def pre_migration_customers(db_session: AsyncSession) -> None:
 _SEEDED: list[uuid.UUID] = []
 
 
+@pytest.fixture(autouse=True)
+async def _no_rows_left_behind():
+    """Whatever a test seeded is removed when it ends - PASS OR FAIL.
+
+    The refusal test commits its seed on purpose, and its blank-name row would refuse the next
+    suite's backfill. The first version of that cleanup sat after the assertions, so it ran only
+    when the test passed - which is backwards: the blank row is left behind exactly when the test
+    fails, and the failure then surfaces in a different suite. A teardown runs either way.
+    """
+    yield
+    if _SEEDED:
+        async with _connection_scope() as cleanup:
+            await cleanup.execute(
+                text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(_SEEDED)}
+            )
+            await cleanup.commit()
+        _SEEDED.clear()
+
+
 async def _seed(connection, rows: list[dict]) -> dict[str, uuid.UUID]:
     ids: dict[str, uuid.UUID] = {}
     for row in rows:
@@ -203,6 +222,17 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
         # cannot be to delete that row, because it is not ours (and may be referenced by an
         # invoice). Neutralise the name inside THIS transaction instead: an UPDATE violates no
         # foreign key, the rollback restores the row exactly, and the test measures what it seeded.
+        # WHAT SOMEBODY ELSE'S BLANK-NAME ROWS LOOKED LIKE BEFORE THIS TEST TOUCHED THEM, so the
+        # rollback below can be checked rather than believed. A test that renames a row it does not
+        # own should prove the row came back exactly.
+        foreign_blank = (
+            await connection.execute(
+                text(
+                    "SELECT id, name FROM customers "
+                    "WHERE btrim(coalesce(name, '')) = '' ORDER BY id"
+                )
+            )
+        ).all()
         await connection.execute(
             text(
                 "UPDATE customers SET name = 'neutralised-by-test' "
@@ -285,6 +315,23 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
         assert orphaned == 0, f"{orphaned} customer row(s) still have no subject after the backfill"
         await transaction.rollback()
 
+    # THE ROLLBACK IS CHECKED, NOT ASSUMED. Every row this test renamed is somebody else's, and the
+    # whole transaction has just been undone - so the names must be exactly what they were.
+    async with _connection_scope() as after:
+        restored = (
+            await after.execute(
+                text(
+                    "SELECT id, name FROM customers "
+                    "WHERE btrim(coalesce(name, '')) = '' ORDER BY id"
+                )
+            )
+        ).all()
+    assert [tuple(row) for row in restored] == [tuple(row) for row in foreign_blank], (
+        "the rolled-back transaction did not restore the blank-name rows it renamed: "
+        f"before {len(foreign_blank)} row(s), after {len(restored)} - a test may not leave another "
+        "suite's row renamed"
+    )
+
 
 async def test_a_blank_name_aborts_the_migration_with_nothing_changed(
     db_session: AsyncSession, pre_migration_customers: None
@@ -337,15 +384,3 @@ async def test_a_blank_name_aborts_the_migration_with_nothing_changed(
             )
         ).scalar_one()
         assert blank_still_there == 1, "the refused migration deleted the row it refused over"
-
-    # PUT THE SHARED DATABASE BACK THE WAY IT WAS FOUND. This test commits its seed on purpose (the
-    # "nothing has been changed" claim needs rows that exist outside the aborted transaction), and
-    # the blank-name row it leaves behind would refuse the next suite's backfill. It removes exactly
-    # the rows it created, by id - never a sweep, which would delete somebody else's row the day
-    # another suite seeds a blank name deliberately.
-    async with _connection_scope() as cleanup:
-        await cleanup.execute(
-            text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(ids.values())}
-        )
-        await cleanup.commit()
-        _SEEDED.clear()

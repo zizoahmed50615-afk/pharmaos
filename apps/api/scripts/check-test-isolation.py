@@ -36,7 +36,10 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
+import json
 import pathlib
+import re
 import sys
 from collections import defaultdict
 
@@ -116,6 +119,79 @@ def _pairs(fn: ast.AST):
                         yield name, text
 
 
+#: The three shapes that cost three API-gate cycles on 31 Dec 2026, in one file. Each is a test
+#: touching state it does not own, and each was invisible to the identifier scan above because it is
+#: not about a literal - it is about a statement's reach.
+#:
+#:   1. a schema change with no teardown - `ALTER TABLE ... ADD COLUMN` in a fixture that does not
+#:      yield, so the columns are still there for the next suite in the chunk;
+#:   2. a DELETE or UPDATE whose WHERE clause describes rows rather than ids this test seeded;
+#:   3. a COUNT over a whole shared table, which answers a question about somebody else's rows.
+#:
+#: THE RULE IS THE ONE THE OWNER SET: anything that recurs gets a guard rather than another careful
+#: review. Findings that exist today are recorded in a baseline that may only fall, so this check can
+#: land without a mass rewrite and still refuse the fourth version of the mistake.
+SHARED_STATE_BASELINE = pathlib.Path(__file__).resolve().parents[3] / (
+    "tools/design-rules/test-shared-state.baseline.json"
+)
+
+_DDL = re.compile(r"\bALTER\s+TABLE\s+(\w+)\s+(ADD\s+COLUMN|DROP\s+COLUMN|ALTER\s+COLUMN)", re.I)
+_DELETE = re.compile(r"^\s*DELETE\s+FROM\s+(\w+)", re.I)
+_UPDATE = re.compile(r"^\s*UPDATE\s+(\w+)", re.I)
+_COUNT = re.compile(r"^\s*SELECT\s+COUNT\s*\(\s*\*\s*\)\s+FROM\s+(\w+)", re.I)
+#: A WHERE that is scoped to bound values: `:id`, `= ANY(:ids)`, `IN (:a, :b)`. A WHERE made of
+#: literals or of a predicate over a column is a WHERE about a row, not about this test's rows.
+_SCOPED = re.compile(r"(=\s*ANY\s*\(\s*:\w+|=\s*:\w+|IN\s*\(\s*:\w+)", re.I)
+
+
+def _key(path: str, fn: str, shape: str, statement: str) -> str:
+    """One entry per statement, not per function: two DELETEs in one test are two findings."""
+    digest = hashlib.sha256(" ".join(statement.split()).encode("utf-8")).hexdigest()[:12]
+    return f"{path}::{fn}::{shape}::{digest}"
+
+
+def _yields(fn: ast.AST) -> bool:
+    return any(isinstance(node, (ast.Yield, ast.YieldFrom)) for node in ast.walk(fn))
+
+
+def scan_shared_state(tests: pathlib.Path) -> tuple[list[tuple[str, str, str, str]], int]:
+    """(findings, files read). A finding is (path, function, shape, statement)."""
+    findings: list[tuple[str, str, str, str]] = []
+    files = 0
+    for path in sorted(tests.rglob("test_*.py")):
+        files += 1
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue  # the identifier scan above reports unparsable files; this one does not double it
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            is_test = fn.name.startswith("test_")
+            yields = _yields(fn)
+            for node in ast.walk(fn):
+                statement = _string(node)
+                if not statement:
+                    continue
+                if _DDL.search(statement):
+                    # A fixture that yields can undo its own DDL; a test function cannot, and neither
+                    # can a fixture that ends where it returns.
+                    if is_test or not yields:
+                        findings.append((str(path), fn.name, "schema-change-without-teardown", statement))
+                    continue
+                for pattern, shape in (
+                    (_DELETE, "delete-not-scoped-to-ids"),
+                    (_UPDATE, "update-not-scoped-to-ids"),
+                ):
+                    if pattern.match(statement) and not _SCOPED.search(statement):
+                        findings.append((str(path), fn.name, shape, statement))
+                        break
+                else:
+                    if _COUNT.match(statement) and " WHERE " not in statement.upper():
+                        findings.append((str(path), fn.name, "count-over-a-whole-table", statement))
+    return findings, files
+
+
 def scan(
     tests: pathlib.Path,
 ) -> tuple[dict[tuple[str, str], list[tuple[str, str, bool]]], int, list[str]]:
@@ -151,6 +227,15 @@ def scan(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tests", default="tests", type=pathlib.Path)
+    parser.add_argument(
+        "--write-baseline",
+        action="store_true",
+        help=(
+            "record today's shared-state findings as the baseline. Run once, deliberately, with the "
+            "reason in the commit: the baseline may only fall, so writing it again to hide a new "
+            "finding is the defect this exists to refuse."
+        ),
+    )
     args = parser.parse_args()
     # A DIRECTORY THAT IS NOT THERE IS NOT A CLEAN DIRECTORY. Run from the repository root with its
     # default `--tests tests`, this check walked nothing, printed "0 identifier literal(s) seen, 0
@@ -198,6 +283,61 @@ def main() -> int:
         print(
             "\n  A literal whose row is committed has to be unique per run; a literal whose value\n"
             "  the assertion is about stays a literal, in a transaction that never commits."
+        )
+        return 1
+
+    findings, files_scanned = scan_shared_state(args.tests)
+    if args.write_baseline:
+        recorded = {_key(path, fn, shape, statement): statement for path, fn, shape, statement in findings}
+        SHARED_STATE_BASELINE.parent.mkdir(parents=True, exist_ok=True)
+        SHARED_STATE_BASELINE.write_text(
+            json.dumps(
+                {
+                    "note": (
+                        "The test statements that touch shared state today, recorded on 31 Dec 2026 so "
+                        "the guard could land without a mass rewrite. Each entry is a statement a test "
+                        "makes about rows it does not own: a schema change with no teardown, a DELETE or "
+                        "UPDATE whose WHERE describes rows rather than ids, or a COUNT over a whole "
+                        "table. THIS FILE MAY ONLY SHRINK. Fix an entry and remove it; never add one."
+                    ),
+                    "findings": dict(sorted(recorded.items())),
+                },
+                indent=1,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        print(f"shared state: baseline written with {len(recorded)} finding(s)")
+        return 0
+
+    baseline: dict[str, str] = {}
+    if SHARED_STATE_BASELINE.exists():
+        baseline = json.loads(SHARED_STATE_BASELINE.read_text(encoding="utf-8")).get("findings", {})
+    new = [f for f in findings if _key(f[0], f[1], f[2], f[3]) not in baseline]
+    live = {_key(p_, f_, s_, st) for p_, f_, s_, st in findings}
+    fixed = [key for key in baseline if key not in live]
+    # COUNTED BY ENTRY, NOT BY AST NODE: the same statement written twice in one function is one
+    # finding, and a summary that said 167 over a baseline of 153 would read as fourteen losses.
+    distinct = len({_key(p_, f_, s_, st) for p_, f_, s_, st in findings})
+    print(
+        f"shared state: {distinct} statement(s) touching shared state in {files_scanned} test "
+        f"file(s); {len(new)} not in the baseline, {len(fixed)} baseline entry(s) now gone"
+    )
+    for path, fn, shape, statement in new:
+        print(f"\n  {shape}: {path}::{fn}")
+        print(f"    {statement.splitlines()[0][:160]}")
+    if fixed:
+        print(
+            "\n  these baseline entries no longer appear - remove them so the baseline keeps falling:"
+        )
+        for key in fixed:
+            print(f"    {key}")
+    if new:
+        print(
+            "\n  A test may not touch rows it does not own: give the DDL a yielding fixture that drops\n"
+            "  what it added, scope the DELETE or UPDATE to ids the test seeded, and count inside that\n"
+            "  scope. A shared database makes every one of these somebody else's failure tomorrow."
         )
         return 1
     return 0

@@ -912,7 +912,8 @@
       "test_split_payments_w2.py",
       "test_sql_interpolation_shape.py",
       "test_stock_cache_disagreement.py",
-      "test_stock_rules_agree.py"
+      "test_stock_rules_agree.py",
+      "test_ops02_mixed_payment_drawer.py"
     ],
     [
       "test_health_ready_scope.py",
@@ -1075,7 +1076,8 @@
       "test_purchasing_engine.py",
       "test_purchasing_engine_rules.py",
       "test_supplier_payment_drawer.py",
-      "test_supplier_payments_without_a_drawer.py"
+      "test_supplier_payments_without_a_drawer.py",
+      "test_ops09_purchase_to_supplier_ledger.py"
     ],
     [
       "test_privacy_reaches_the_pharmacist.py"
@@ -1147,7 +1149,8 @@
       "test_restore_role_provisioning.py",
       "test_restore_rollback_error_code.py",
       "test_restore_rollback_reason.py",
-      "test_return_lock.py"
+      "test_return_lock.py",
+      "test_ops03_returns_cap_and_condition.py"
     ],
     [
       "test_returns_audit.py",

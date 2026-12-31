@@ -1,17 +1,17 @@
-38be62356d21e3578716682bb270aaf427a17b9b
+494e5ee360982765086f6850f569a4fbdb83b0e6
 verdict: green
 red: none
 red tests: none named in the log
 skipped: 15
 
-# Written 2026-12-31T06:34:15.784216+00:00 by the run that completed the sweep on this commit: 234 green, 0 red, 234 of 234 chunks with a result.
+# Written 2026-12-31T06:44:05.174779+00:00 by the run that completed the sweep on this commit: 235 green, 0 red, 235 of 235 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question
 # (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
 # sweep can write.
 # 15 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
-# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 206, 215 - a chunk that skipped is a chunk that measured less than its count says
+# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 207, 216 - a chunk that skipped is a chunk that measured less than its count says
 # The tests that did not run, named by the gate itself:
 #   tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
 #   tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY

@@ -105,6 +105,11 @@ fi
 # ships, so PATH is set from the cluster the gate itself starts.
 export PATH="$PGBIN:$PATH"
 PORT="${API_GATE_PORT:-55444}"
+# EXPORTED, NOT ONLY READ. The plant harness refuses to run inside a gate, and it refuses on these names;
+# reading API_GATE_PORT here without exporting it meant the harness could not see the one variable the gate
+# itself uses, and the barrier rested on a "_gate_" substring in the database name that a rename would have
+# removed without a test noticing.
+export API_GATE_PORT="$PORT"
 WORK="$(mktemp -d /tmp/api-gate-XXXXXX)"
 # A run writes down who it is before it touches anything, so the next run can tell a
 # cluster whose owner is still alive from one a killed run left behind. Without this the
@@ -478,6 +483,11 @@ for _ in $(seq 1 40); do "$PGBIN/pg_isready" -h 127.0.0.1 -p "$PORT" >/dev/null 
 
 export PGPASSWORD=pass
 GATEDB="pharmaos_qa_gate_$$"
+# THE MARKER, SAID OUT LOUD. A planted run must never be a chunk of the gate: the red it produces belongs
+# to the plant, not to the tree. The harness refuses on this variable, on API_GATE_PORT and on
+# API_GATE_CHUNK, and the gate now sets all three so the refusal does not depend on how the database is
+# named.
+export PHARMAOS_GATE=1
 printf 'data=%s\ndb=%s\npid=%s\n' "$DATA" "$GATEDB" "$$" > "$STATE_FILE"
 "$PGBIN/createdb" -h 127.0.0.1 -p "$PORT" -U postgres -T template0 -E UTF8 \
   --locale-provider=icu --icu-locale=ar-EG --locale=C.UTF-8 "$GATEDB" >/dev/null 2>&1 || {
@@ -485,6 +495,7 @@ printf 'data=%s\ndb=%s\npid=%s\n' "$DATA" "$GATEDB" "$$" > "$STATE_FILE"
 
 export PYTHONPATH="$REPO/apps/api/src"
 export TEST_DATABASE_URL="postgresql://postgres:pass@127.0.0.1:$PORT/$GATEDB"
+export API_GATE_CHUNK="${API_GATE_CHUNK:-sweep}"
 cd "$REPO/apps/api" || exit 1
 
 # THE SUITE MUST NOT DEPEND ON WHICH CHUNKS SHARE A DATABASE. Every chunk runs against one

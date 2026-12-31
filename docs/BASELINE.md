@@ -23,6 +23,10 @@ The tip moved while this file was being written, by three commits.
   `52876246150` success, CI `52876246156` in progress, Design and quality `52876246245` in progress)
   and **no API gate run**. `c3a1108b` is the newest commit with a full six-workflow set.
 
+One more move, after this file was written: at 04:35 EET on 31 December `main` was `dec1705`, a merge
+of pull request #12 (the README correction, the removal of the two workbook-derived review files, and
+the five governance documents). That tree has its own runs and none of them is in this matrix.
+
 So this matrix is anchored on `c3a1108b`. If you are reading it a week from now and the tip is
 elsewhere, that is expected: re-run the commands in the last section against the new tip and write a
 new file. Do not edit this one to point at a newer sha.
@@ -39,23 +43,51 @@ live.
 ## The six gate runs at `c3a1108b`
 
 Read from `GET /repos/zizoahmed50615-afk/pharmaos/actions/runs?head_sha=c3a1108b…` at 03:09 and
-again at 03:17 EET on 31 December 2026. `status`/`conclusion` are GitHub's own fields, not a
-summary of them.
+again at 03:17 EET, then finally at 04:35 EET on 31 December 2026, when all six had completed.
+`status`/`conclusion` are GitHub's own fields, not a summary of them.
 
-| workflow | run | status at 03:17 EET | conclusion |
+| workflow | run | conclusion | what it measured |
 | --- | --- | --- | --- |
-| API gate (container) | [52873697330](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697330) | in_progress | none yet |
-| CI | [52873697165](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697165) | in_progress | none yet |
-| Queue check | [52873697329](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697329) | completed | success |
-| Till gateway, the acceptance gate on a hosted Windows runner | [52873697433](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697433) | completed | success |
-| Design and quality gates | [52873697336](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697336) | in_progress | none yet |
-| Release record (the five register rows, recorded by the run) | [52873697267](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697267) | completed | success |
+| API gate (container) | [52873697330](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697330) | **success** (01:36:20Z) | `api gate: COMPLETE - 234 of 234 chunks pass, 15 skipped` |
+| Queue check | [52873697329](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697329) | **success** (01:51:08Z) | its own row |
+| Till gateway, the acceptance gate on a hosted Windows runner | [52873697433](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697433) | **success** (01:04:53Z) | its own row |
+| Release record (the five register rows, recorded by the run) | [52873697267](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697267) | **success** (01:51:34Z) | five design-register rows, each exit 0 |
+| CI | [52873697165](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697165) | **failure** (01:36:40Z) | job `JS, format / lint / typecheck / build / i18n / tests`, step 17 `Run pnpm test (UTC, the pharmacy's clock, and one ahead of it)` |
+| Design and quality gates | [52873697336](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697336) | **failure** (01:40:11Z) | job `The register, quarter c` step 14 `check:register, quarter c, with its progress file` **and** job `The register, quarter d` step 14, same step name with `quarter d` |
 
-**Three of the six had no conclusion when this file was written.** No row here is green by
-assumption: an in-progress run is written as `none yet`, and the plan's own rule
-(`docs/ERP-MASTER-ROADMAP-v3-ar.md` V3-9, BASE-02's acceptance line) is that BASE-02 closes only on
-a green re-run of the Design gate at the new sha. Run `52873697336` is that re-run and it is the row
-to read first when it lands.
+**The tree at `c3a1108b` is not green by the six conditions: two of the six are red.** The step and
+job names above come from `GET /repos/…/actions/runs/<id>/jobs`, which is public; the failing
+commands' own output does not, because run logs need a token (see below).
+
+What that means for BASE-02, stated precisely:
+
+- **BASE-02's own row passed.** Quarter b, the row BASE-02 was opened for, is `success` at
+  `c3a1108b`; the same row was the `failure` at `425dc1e3` that opened the issue.
+- **The gate is still red, in the two quarters that were passing before.** Quarters c and d now fail
+  at `check:register`, and CI fails in `pnpm test` in the JS job. Whether that is the BASE-02 fix
+  exposing something, or something else landing in the same tree, **is not established here**: the
+  logs are not readable from outside, and this file does not guess.
+- The register's aggregate job (`The register's aggregates, do the four quarters union to the
+  declared list`) is `success`, which is exactly the kind of green that must not be read as the gate
+  being green. It aggregates four quarters, two of which failed.
+
+**A row is not a gate.** BASE-02's own row is green while BASE-02 does not close: its acceptance line is
+a green Design run at the new sha, and the run is red. The row and the gate must not be reported as the
+same thing anywhere in this document or downstream of it.
+
+## Finding: a green aggregate over two red quarters
+
+The job named `The register's aggregates, do the four quarters union to the declared list` concluded
+**success** on `c3a1108b` while quarters c and d concluded **failure**. Read from the code at `main`:
+each quarter uploads its progress record with `if: always()`, so a failed quarter still hands over a
+record; `check-register.mjs --prove-union` refuses a row in two slices, a declared row in none and a row
+that is not declared, and writes the merged record; nothing in the chain exits non-zero because a row in
+that record says FAIL. The job answers its own name truthfully (the union of the lists is clean) and
+answers a narrower question than a reader takes a green there to mean.
+
+This is the shape worth hunting in every job whose name is a verdict: a green that unions reds. The
+requirement that closes it, and the plant that proves the requirement bites, are written in
+`docs/register-aggregate-rule.md`.
 
 ## What the record refs say about `c3a1108b`
 
@@ -65,7 +97,7 @@ A verdict is not committed to the branch it certifies (the reason is written in
 | ref | file | what it records | source |
 | --- | --- | --- | --- |
 | `api-gate-record` | `gate-claims/c3a1108b….claim.txt` | `run_id: 52873697330`, `written_at: 2026-12-31T00:50:26+00:00`, `ceiling_minutes: 90`, `expires_at: 2026-12-31T02:20:26+00:00` | the file itself, fetched from the ref |
-| `api-gate-record` | `gate-verdicts/c3a1108b….txt` or `.green.txt` | **absent at 03:20 EET.** The sweep had not finished, so no certificate exists | `git ls-tree -r origin/api-gate-record \| grep c3a1108b` returns the claim file only |
+| `api-gate-record` | `gate-verdicts/c3a1108b….green.txt` | a full green sweep: `api gate: COMPLETE - 234 of 234 chunks pass, 15 skipped`, recorded by the run at `2026-12-31T01:36:11Z`; the same directory also holds `c3a1108b….txt`, the completed-verdict record that says `verdict: green`, `red: none`, `skipped: 15` | the files themselves |
 | `release-record` | `gate-verdicts/release-c3a1108b….md` | the five design-register rows, each the exit code of its own command: `check:money` 0, `check:fixture-money` 0, `check:receipt-print` 0, `check:packaged-trust` 0, `check:licence-activation` 0, all PASS; written by run 52873697267 at `2026-12-31T00:51:28Z` | the file itself |
 | `contrast-record` | `contrast-stability/c3a1108b….json` | `{"taken_at":"2026-12-31T01:03:57.834Z","sha":"c3a1108b","runs":5,"verdict":"green"}` | the file itself |
 
@@ -78,19 +110,14 @@ it was written*: CI, Till gateway, Release record, API gate and Design all `in_p
 15 tests skipped in the last completed API-gate sweep. The count and the names come from the gate's
 own certificate, not from a list written by hand:
 
-- certificate: `api-gate-record:gate-verdicts/425dc1e33a076ec9fe3bf13fbcfda8b03a430847.green.txt`
-  (run `52857549019`, claimed 2026-12-30T23:51:41Z)
+- certificate: `api-gate-record:gate-verdicts/c3a1108b0c87e976d5f4868598b18c3d285125bd.green.txt`
+  (run `52873697330`, recorded 2026-12-31T01:36:11Z)
 - its own lines: `api gate: COMPLETE - 234 of 234 chunks pass, 15 skipped` and
   `api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 206, 215`
 
-`425dc1e3` is the parent of `c3a1108b`. The `c3a1108b` sweep is in flight, so its own skipped set is
-not yet written; `docs/skipped-tests.md` carries the 15 names and says the same thing there.
-The diff `425dc1e3..c3a1108b` is the BASE-02 fix and touches 16 files
-(`git diff --name-only 425dc1e3 c3a1108b`: the gate and contrast scripts, `docs/dev/stores-rig.md`,
-three `packages/ui` components, `tools/design-rules/surface-floors.json`, the roadmap, and
-`apps/api/tests/test_record_gate_verdict.py`). **None of the seven files that carry the 15 skipped
-tests is in that list.** That is an argument, not a measurement: the certificate for `c3a1108b` is
-the measurement, and it does not exist yet.
+This is measured at the baseline sha itself. The set is identical to the one the previous sweep
+(`425dc1e3`, run `52857549019`) named: same 15 tests, same six chunks, same reasons, so nothing in the
+BASE-02 fix changed which tests the gate skips. `docs/skipped-tests.md` carries the 15 names.
 ## The tool and runtime versions these runs used
 
 These are read from the files that select the versions, because the runs' own logs cannot be read
@@ -110,9 +137,12 @@ GitHub's hosted Linux runner. That is the one place a log line does appear in a 
 
 ## What could not be measured, and why
 
-1. **The API gate's own conclusion at `c3a1108b`.** In flight at 03:17 EET; the claim's ceiling is
-   02:20:26Z (04:20 EET). Settle it with: `git fetch origin +refs/heads/api-gate-record:refs/heads/api-gate-record && git show api-gate-record:gate-verdicts/c3a1108b….green.txt` (a red verdict lands as `.txt` without `.green`).
-2. **CI and Design and quality at `c3a1108b`.** In flight. Design is the row BASE-02 closes on.
+1. **Why CI and the Design gate failed at `c3a1108b`.** The jobs and steps are named above from the
+   jobs API; their output is not readable without a token, so the first failing assertion is unknown
+   here. Settle it by reading the run logs from a lane that holds the token, or by re-running the two
+   jobs on a tree that is otherwise unchanged.
+2. **Whether the c and d failures are caused by the BASE-02 fix.** Quarters c and d passed at
+   `425dc1e3` and fail at `c3a1108b`; that is a correlation with a one-commit difference, not a cause.
 3. **Run logs.** `GET /repos/…/actions/runs/52873697330/logs` without a token returns
    `403 {"message": "Must have admin rights to Repository."}`. So no step log, no printed tool
    version, no failure line can be read by anyone outside the repository's admin.
@@ -129,6 +159,74 @@ GitHub's hosted Linux runner. That is the one place a log line does appear in a 
    drawer or a real pharmacy file. V3-3's RISK-03 stays open regardless of how green these six runs
    get.
 
+## What a green job does not mean
+
+Three instruments in this tree answered a narrower question than their names ask. None of them is
+broken; each is a green that a reader will take for something it did not measure. They are listed here
+because the next person will otherwise trust a green line again.
+
+### 1. `check-suite-population`: files against the manifest, not tests against a run
+
+`apps/api/scripts/check-suite-population.py` compares `tests/suite-manifest.json` with every
+`test_*.py` under `tests/`, walked recursively, and says so in its own docstring: "It asserts the
+population and NOTHING ELSE. It does not run pytest, it does not need a database, and it does not check
+a count, a threshold or a badge". A green there means **the file sets match**. It says nothing about the
+tests inside those files: at `c3a1108b` the API gate skipped 15 tests in six chunks and still reported
+`234 of 234 chunks pass` (see above). A suite whose files are all listed can have a quarter of its
+assertions never run, and this gate will be green while it happens. It answers a question about files;
+the question a reader hears is about coverage.
+
+### 2. The relevance guard: a ref that cannot exist on a pull request
+
+Both gates guard their expensive jobs with `gh api repos/<repo>/git/ref/heads/${GITHUB_REF_NAME}` under
+`set -eu`. On a pull request `GITHUB_REF_NAME` is `<n>/merge`, no such branch ref exists, the guard exits
+non-zero, and every job that `needs:` it is **skipped rather than failed**. Two workflows, two different
+states of the same defect:
+
+- **Observed, in `gate-image.yml`** (`pull_request:` at line 91). Two windows, two denominators,
+  because a count without its window is a claim:
+  - **This file's window:** the most recent 200 runs (two pages of `GET /repos/…/actions/runs`,
+    read 04:40 EET on 31 December 2026). Of the 19 `gate-image` runs on `pull_request`, **16 concluded
+    `failure`, 3 had no conclusion because they were still in flight when the page was read, and none
+    concluded success**. Across all workflows in the same
+    200 runs, 124 are `pull_request` runs and 68 of those succeeded, so passing on a pull request is
+    possible in this repository and the never-green property belongs to the workflow that carries the
+    guard, not to pull requests.
+  - **The verifier's whole-history window:** 11 `pull_request` failures across 190 runs, alongside 17
+    `push` successes, 4 `workflow_dispatch` successes and 63 `push` failures. I could not reproduce
+    those numbers from the API at 04:40 (my 200-run window gives 47 `pull_request` failures and 42
+    `push` successes), so the two windows are not the same window and neither is written here as the
+    other's correction.
+  - **Opened, not inferred from a colour:** the two fastest failures,
+    [52881391152](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52881391152) (9 s) and
+    [52881829291](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52881829291) (10 s), both
+    failed in the job `Is this run still relevant?` at the step `Compare this sha with the branch tip`,
+    and both left the real job (`Build the gate image, prove it can, then run the gate inside it`)
+    **skipped**. A pull request therefore gets a red check that says nothing about the code, and no
+    gate verdict at all.
+
+- **Latent, in `design-gates.yml`**: its `on:` is `push` to four branches, `workflow_dispatch` and a
+  nightly `schedule`, with no `pull_request` trigger, so the same guard cannot fire there today. It would
+  bite the day a PR trigger is added.
+- **Observed, the other half of the same shape**, in `design-gates.yml`'s own comment for 28 December
+  2026 (run `52365911746`): every work step in the quarters was skipped as superseded and **the job still
+  concluded success, because a job whose steps were skipped has not failed**.
+
+The mechanism is shared and general: **a job that measured nothing reports a colour that a reader takes
+as a verdict about the tree**, green when its steps were skipped, red when its guard could not read a ref
+that never existed. Neither colour is about the code.
+
+### 3. The register aggregate: a union of lists, not of verdicts
+
+Covered in the finding above. A reader who opens the run and sees four green jobs at the top is reading
+a union of row names; two of the four quarters underneath were red.
+
+### The rule this section exists to leave behind
+
+Before a green job is used as a verdict, read what it compares. Three questions, in order: what are its
+two inputs, which one of them is the tree, and what does it print when the other one is missing? A job
+that cannot answer the third with a number or a named refusal is a job whose green is a claim.
+
 ## How to re-check this in a week
 
     git ls-remote https://github.com/zizoahmed50615-afk/pharmaos.git refs/heads/main
@@ -139,3 +237,25 @@ GitHub's hosted Linux runner. That is the one place a log line does appear in a 
 
 If `<sha>` is not `c3a1108b`, you are measuring a different tree and this file's numbers do not
 carry over.
+
+## Reconciliation, 31 December 2026 06:40 EET
+
+Two things moved after the body of this file was written, and neither changes its numbers - it changes
+which sha they should be pinned to next.
+
+**`main` is now `6fb63fc`**, the merge of pull request #15 (`dec1705` + `623c260`). It is the first sha
+in this repository's recent history that can satisfy all six conditions on its own commit, because the
+merge touched `.github/workflows/gate-image.yml` and `apps/api/scripts/check-suite-population.py`, both
+inside the gate's path filter. The earlier limitation stands as a rule rather than an excuse: a
+docs-only sha can never produce a gate-image or Till run, so the baseline sha has to be one that
+touches a measured path.
+
+**What is true of `6fb63fc` right now, at 06:40 EET:** CI, Queue check and Release record are green on
+it (runs 52898934862, 52898934932, 52898935095). Its Design, Till and gate-image runs are still going -
+they were re-dispatched at 04:21Z after an earlier attempt was cancelled on a mistaken reading of the
+clock, and a sweep takes 38 minutes. **No certificate names `6fb63fc` yet**, and the record ref has not
+moved since 04:11Z. Until one does, the reader answers CARRIED at `623c260` for this sha, which is true
+and is not a sweep of `6fb63fc`.
+
+So this file's matrix still describes `c3a1108b`, and the sha to pin next is `6fb63fc` **if and only
+if** its own six runs land green. Nothing in the numbers above is withdrawn by that.

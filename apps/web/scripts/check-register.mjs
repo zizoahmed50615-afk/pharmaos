@@ -204,6 +204,15 @@ if (process.argv.includes('--list')) {
 // file exists to remove. So a 69 row is a declared abstention only when its own first line says NOT
 // APPLICABLE; a 69 that says nothing is a gate that abstained without declaring it, and a silent
 // abstention is a non-verdict like any other.
+// THE ABSTENTION BUDGET. A declared NOT APPLICABLE row is the one non-PASS state this verdict does not
+// call red, which makes it the one state a whole register could hide in: set all 91 rows to 69 with a
+// first line beginning "NOT APPLICABLE" and the verdict used to print "0 not PASS, 91 declared not
+// applicable" and exit 0 - a run in which nothing was measured, exactly as green as a run where
+// everything passed. So abstentions are bounded, the bound is declared here, and it is printed with every
+// verdict. Three, because today's only legitimate abstention is check:pack-verifier's single row on a run
+// with no pack, and three leaves room for two more before somebody has to think about it.
+const ABSTENTION_BUDGET = 3;
+
 function rowVerdict(row) {
   if (row === undefined || row.code === null || row.code === undefined) {
     return { label: 'NOT RUN', red: true };
@@ -342,6 +351,51 @@ function proveVerdictArm() {
     passRun.out.trim().split('\n').slice(-2).join(' | '),
   );
 
+  // THE CASES NEITHER OF US TRIED: a register where everything abstains, a register one row over the
+  // budget, and a register with nothing in it. Each is written from the all-pass fixture into its own temp
+  // directory, so the case under test is a real partition of the declared list rather than a hand-made file.
+  const fixtureDir = join(WEB, 'scripts', '__fixtures__', 'register');
+  const writeVariant = (name, mutate) => {
+    const dir = join(tmpdir(), `register-${name}-${process.pid}`);
+    mkdirSync(dir, { recursive: true });
+    return QUARTERS.map((q) => {
+      const rec = JSON.parse(readFileSync(join(fixtureDir, 'pass', `register-${q}.json`), 'utf8'));
+      rec.steps = mutate(rec.steps);
+      const out = join(dir, `register-${q}.json`);
+      writeFileSync(out, JSON.stringify(rec));
+      return out;
+    });
+  };
+  const abstain = (steps) =>
+    steps.map((row) => ({ ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' }));
+
+  const allAbstain = run(['--verdict', ...writeVariant('all-abstain', abstain)]);
+  check(
+    'a register where every row abstains is NOT MEASURED, not a pass',
+    allAbstain.code === 78 && /NOT MEASURED: 91 abstentions exceeds the declared budget of 3/.test(allAbstain.out),
+    `exit ${allAbstain.code}`,
+  );
+
+  let seen = 0;
+  const justOverBudget = run([
+    '--verdict',
+    ...writeVariant('over-budget', (steps) =>
+      steps.map((row) => (seen++ < ABSTENTION_BUDGET + 1 ? { ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' } : row)),
+    ),
+  ]);
+  check(
+    `a register one row over the budget of ${ABSTENTION_BUDGET} is NOT MEASURED`,
+    justOverBudget.code === 78 && /NOT MEASURED: 4 abstentions exceeds the declared budget of 3/.test(justOverBudget.out),
+    `exit ${justOverBudget.code}`,
+  );
+
+  const empty = run(['--verdict', ...writeVariant('empty', () => [])]);
+  check(
+    'a record with no rows is NOT MEASURED, not "0 row(s), 0 not PASS" and a pass',
+    empty.code === 78 && /hold no rows/.test(empty.out),
+    `exit ${empty.code}`,
+  );
+
   // P3, the mutation: remove the refusal, keep the input, and the fixture must now pass.
   const source = readFileSync(process.argv[1], 'utf8');
   const mutated = source.replace(/[ \t]*\/\/ <verdict-refusal>[\s\S]*?\/\/ <\/verdict-refusal>\n/, '');
@@ -363,7 +417,7 @@ function proveVerdictArm() {
     }
   }
 
-  if (bad === 0) console.log('verdict self-test: 10/10 checks passed');
+  if (bad === 0) console.log('verdict self-test: 13/13 checks passed');
   return bad === 0 ? 0 : 1;
 }
 
@@ -392,7 +446,15 @@ if (verdictIdx !== -1) {
   const judged = judgeVerdictRecords(read.records);
   for (const line of judged.reds) console.log(line);
   for (const line of judged.abstained) console.log(line);
-  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.abstained.length} declared not applicable`;
+  // A VERDICT OVER NOTHING IS NOT A VERDICT. The workflow's union proof refuses an empty record first, but
+  // the verdict must not be right by accident: if it is handed nothing to judge it says so and exits 78.
+  if (judged.rows === 0) {
+    console.log(
+      'check register: NOT MEASURED - the record(s) hold no rows, so there is nothing to judge and a verdict over nothing is not a verdict',
+    );
+    process.exit(78);
+  }
+  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.abstained.length} declared not applicable, budget ${ABSTENTION_BUDGET}`;
   console.log(verdictLine);
   // THE ABSTENTION COUNT IS A NUMBER IN THE JOB SUMMARY, NOT ONLY IN THE LOG. A declared NOT APPLICABLE
   // row is the one non-PASS state this verdict does not call red, so it is the one a reader could mistake
@@ -403,6 +465,15 @@ if (verdictIdx !== -1) {
     writeFileSync(process.env.GITHUB_STEP_SUMMARY, `${summaryLine}\n`, { flag: 'a' });
   }
   // <verdict-refusal>
+  // AN ABSTENTION BUDGET IS PART OF THE REFUSAL, not a note beside it: a run that abstained on more rows
+  // than the budget measured less than the register claims to measure, and "not measured" is the honest
+  // word for it - not a red (nothing failed) and not a pass (nothing passed).
+  if (judged.abstained.length > ABSTENTION_BUDGET) {
+    console.error(
+      `\nNOT MEASURED: ${judged.abstained.length} abstentions exceeds the declared budget of ${ABSTENTION_BUDGET}. A register where most rows abstain has measured almost nothing, and calling that a pass is how a green stops meaning anything.`,
+    );
+    process.exit(78);
+  }
   if (judged.reds.length > 0) {
     console.error(
       `\nREFUSING the aggregate: ${judged.reds.length} row(s) in the merged record are not a pass. The union proof beside this one says the four lists are a partition; it does not say the register passed, and a green here would be a green over ${judged.reds.length} red row(s).`,

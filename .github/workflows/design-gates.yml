@@ -786,7 +786,7 @@ jobs:
           case "$rc" in
             0) echo "::notice::the aggregate is green: every row in the four records is a pass, or a declared not applicable" ;;
             1) echo "::error title=register-red::the aggregate is red: a row in the merged record is not a pass - the lines above name it" ;;
-            78) echo "::error title=register-not-measured::the aggregate could not measure: it could not read its inputs, and a missing record is not a pass" ;;
+            78) echo "::error title=register-not-measured::the aggregate could not measure: either it could not read its inputs (a missing record is not a pass) or it abstained past its declared budget - the lines above say which" ;;
             *) echo "::error title=register-error::the verdict exited $rc" ;;
           esac
           exit "$rc"

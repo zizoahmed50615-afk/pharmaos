@@ -266,10 +266,51 @@ function readVerdictRecords(paths, labels) {
   return { code: 0, records: out };
 }
 
+// MOVED ABOVE THE VERDICT ON 31 DEC 2026: the aggregate now consults the declaration when it buckets a
+// row, so the declaration has to be initialised before the verdict runs rather than below it.
+const ENV_FILE = resolve(WEB, '..', '..', 'tools', 'design-rules', 'gate-environments.json');
+const GATE_ENV = process.env.PHARMAOS_GATE_ENV || 'ci';
+const envDeclaration = (() => {
+  try {
+    const parsed = JSON.parse(readFileSync(ENV_FILE, 'utf8'));
+    const known = Array.isArray(parsed.environments) ? parsed.environments : ['ci', 'local'];
+    const fallback = Array.isArray(parsed.default) ? parsed.default : known;
+    const gates = parsed.gates ?? {};
+    const nowhere = Object.entries(gates)
+      .filter(([, v]) => !Array.isArray(v?.measurable_in) || v.measurable_in.length === 0)
+      .map(([g]) => g);
+    const unknown = Object.values(gates)
+      .flatMap((v) => (Array.isArray(v?.measurable_in) ? v.measurable_in : []))
+      .filter((e) => !known.includes(e));
+    return { known, fallback, gates, nowhere, unknown, read: true };
+  } catch (error) {
+    return { known: ['ci', 'local'], fallback: ['ci', 'local'], gates: {}, nowhere: [], unknown: [], read: false, error };
+  }
+})();
+if (envDeclaration.nowhere.length > 0) {
+  console.error(
+    `\nREFUSING: ${envDeclaration.nowhere.length} row(s) declare they can be measured in NO environment: ` +
+      `${envDeclaration.nowhere.join(', ')}. A row measurable nowhere is a row nobody will ever measure, and a ` +
+      'register that passes over one is exclusion with extra steps. Name at least one environment, or remove the row.',
+  );
+  process.exit(1);
+}
+if (envDeclaration.unknown.length > 0) {
+  console.error(
+    `\nREFUSING: ${ENV_FILE} names environment(s) this file does not know: ${[...new Set(envDeclaration.unknown)].join(', ')}. ` +
+      `Known: ${envDeclaration.known.join(', ')}. A declaration naming an environment nobody runs is a row measured nowhere wearing a name.`,
+  );
+  process.exit(1);
+}
+const measurableHere = (gate) => (envDeclaration.gates[gate]?.measurable_in ?? envDeclaration.fallback).includes(GATE_ENV);
+const notMeasurableReason = (gate) =>
+  envDeclaration.gates[gate]?.reason ?? 'the declaration names no reason, which is itself a defect in the declaration';
+
 function judgeVerdictRecords(records) {
   const reds = [];
   const abstained = [];
   const unmeasured = [];
+  const notMeasurableHere = [];
   let rows = 0;
   for (const { label, rec } of records) {
     for (const row of rec.steps || []) {
@@ -286,12 +327,29 @@ function judgeVerdictRecords(records) {
       // green here would be a green over 1 red row(s)" - the collapse this file's own comment warns
       // against one function up. They are different answers and they now leave by different exits: 78 for
       // "this did not measure", 1 for "this measured a failure".
+      // A ROW THE DECLARATION SAYS THIS ENVIRONMENT CANNOT MEASURE IS NOT A ROW THAT COULD NOT BE MEASURED
+      // HERE (31 Dec 2026). check:app-serves is declared measurable_in ["local"]; on run 52931165302 its
+      // quarter recorded it correctly as "1 not measurable in ci" and this aggregate read the merged
+      // record's code 78, called it "could not be measured", and exited 78 over it - so the register
+      // collapsed "I measured this and it was fine" and "this environment cannot measure it" into the same
+      // bucket, which is the same collapse as a 78 read as red, one level up. The declaration is consulted
+      // here for the same reason the quarter consults it: a declared row is not a defect and not a hole.
+      // ONLY A ROW THAT PRODUCED NO VERDICT IS EXCUSED BY THE DECLARATION. A row that FAILED (exit 1) is a
+      // finding about the tree whatever environment it is in: the declaration says this environment cannot
+      // MEASURE the row, not that a failure here does not count.
+      const noVerdict = verdict.label === 'NOT MEASURED' || verdict.label.startsWith('ABSTAINED');
+      if (noVerdict && !measurableHere(row.step)) {
+        notMeasurableHere.push(
+          `NOT MEASURABLE HERE     ${label.padEnd(9)} ${String(row.step).padEnd(30)} ${notMeasurableReason(row.step).slice(0, 110)}`,
+        );
+        continue;
+      }
       if (verdict.label === 'NOT MEASURED') unmeasured.push(line);
       else if (verdict.red) reds.push(line);
       else abstained.push(line);
     }
   }
-  return { rows, reds, abstained, unmeasured };
+  return { rows, reds, abstained, unmeasured, notMeasurableHere };
 }
 
 // THE REFUSALS LIVE IN ONE PLACE, AND THEY ARE NOT BESIDE THE PASS. Two reasons, and the second is not
@@ -348,7 +406,13 @@ function proveVerdictArm() {
     return { code: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
   };
   let bad = 0;
+  // THE TALLY IS COUNTED, NOT TYPED. This printed a literal "13/13" while the function ran a different
+  // number of checks - so the self-test's own summary was the one number in the file that nobody had
+  // measured, in the file whose whole subject is numbers that were not measured. Found 31 Dec 2026 when
+  // four checks were added here and the summary still said 13.
+  let total = 0;
   const check = (name, ok, detail) => {
+    total += 1;
     if (ok) return;
     bad += 1;
     console.error(`  verdict self-test FAIL: ${name}${detail ? ` - ${detail}` : ''}`);
@@ -415,17 +479,38 @@ function proveVerdictArm() {
     steps.map((row) => ({ ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' }));
 
   const allAbstain = run(['--verdict', ...writeVariant('all-abstain', abstain)]);
+  // THE COUNT IS NOW COMPUTED, NOT 91, AND THAT IS THE POINT OF THE RULE ADDED ABOVE: a row whose gate is
+  // DECLARED not measurable in this environment is counted there and not as an abstention, so a fixture
+  // that abstains on every row produces 91 minus the declared rows. Asserting "91" would have made this
+  // self-test fail the moment a declaration was added - and, worse, would have made the declared rows look
+  // like abstentions again.
+  const abstainMatch = allAbstain.out.match(/NOT MEASURED: (\d+) abstentions exceeds the declared budget of 3/);
+  const declaredCount = Object.keys(envDeclaration.gates).length;
   check(
     'a register where every row abstains is NOT MEASURED, not a pass',
-    allAbstain.code === 78 && /NOT MEASURED: 91 abstentions exceeds the declared budget of 3/.test(allAbstain.out),
+    allAbstain.code === 78 && Boolean(abstainMatch),
     `exit ${allAbstain.code}`,
+  );
+  check(
+    'and the rows declared not measurable here are not counted as abstentions',
+    Boolean(abstainMatch) && Number(abstainMatch[1]) === 91 - declaredCount,
+    `abstentions ${abstainMatch?.[1]} vs 91 - ${declaredCount} declared`,
   );
 
   let seen = 0;
   const justOverBudget = run([
     '--verdict',
+    // THE ABSTAINING ROWS MUST BE ROWS THIS ENVIRONMENT CAN MEASURE, or the declaration legitimately
+    // takes them out of the abstention count and the budget is never reached - which is a fixture that
+    // stopped testing the budget without saying so. Measured 31 Dec 2026: with the first four rows
+    // abstaining, one of them declared, this fixture produced 3 abstentions and exit 0.
     ...writeVariant('over-budget', (steps) =>
-      steps.map((row) => (seen++ < ABSTENTION_BUDGET + 1 ? { ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' } : row)),
+      steps.map((row) => {
+        const measurable = measurableHere(row.step);
+        return measurable && seen++ < ABSTENTION_BUDGET + 1
+          ? { ...row, code: 69, first_line: 'NOT APPLICABLE  no pack found' }
+          : row;
+      }),
     ),
   ]);
   check(
@@ -453,6 +538,45 @@ function proveVerdictArm() {
     'and its sentence does not call the row a red',
     !/not a pass .*red row/.test(oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' ')),
     oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' | '),
+  );
+  // THE CASE THAT BLOCKED A COMPLETED VERDICT ON 31 DEC 2026, both directions. check:app-serves is declared
+  // measurable_in ["local"]; on run 52931165302 its quarter recorded "1 not measurable in ci" and the
+  // aggregate re-read the merged record's code 78 as "could not be measured" and exited 78 over it. The
+  // proof is the verdict LINE moving, not the exit code alone: a row at 78 on a declared gate must leave
+  // "0 could not be measured" and be counted where its declaration says it belongs.
+  const declaredAt78 = run([
+    '--verdict',
+    ...writeVariant('declared-at-78', (steps) =>
+      steps.map((row) => (row.step === 'check:app-serves' ? { ...row, code: 78, first_line: 'NOT RUN (the authenticated arm needs a signing key)' } : row)),
+    ),
+  ]);
+  check(
+    'a row at 78 whose gate is declared not measurable here leaves "0 could not be measured"',
+    /0 could not be measured/.test(declaredAt78.out),
+    declaredAt78.out.split('\n').filter((l) => l.startsWith('verdict:')).join(' | '),
+  );
+  check(
+    'and it is counted as not measurable in ci, by name',
+    /1 not measurable in ci/.test(declaredAt78.out) && /NOT MEASURABLE HERE\s+quarter a\s+check:app-serves/.test(declaredAt78.out),
+    declaredAt78.out.split('\n').filter((l) => l.includes('app-serves')).join(' | '),
+  );
+  check(
+    'and the aggregate is not refused over it',
+    declaredAt78.code === 0,
+    `exit ${declaredAt78.code}`,
+  );
+  // THE OTHER DIRECTION, because a rule that excused every 78 would pass the three checks above: the SAME
+  // code 78 on a gate that IS measurable here must still make the aggregate NOT MEASURED.
+  const undeclaredAt78 = run([
+    '--verdict',
+    ...writeVariant('undeclared-at-78', (steps) =>
+      steps.map((row) => (row.step === 'check:money' ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row)),
+    ),
+  ]);
+  check(
+    'a row at 78 on a gate measurable here still makes the aggregate NOT MEASURED',
+    undeclaredAt78.code === 78 && /1 row\(s\) in the merged record could not be measured/.test(undeclaredAt78.out),
+    `exit ${undeclaredAt78.code}`,
   );
   const empty = run(['--verdict', ...writeVariant('empty', () => [])]);
   check(
@@ -482,7 +606,7 @@ function proveVerdictArm() {
     }
   }
 
-  if (bad === 0) console.log('verdict self-test: 13/13 checks passed');
+  if (bad === 0) console.log(`verdict self-test: ${total}/${total} checks passed`);
   return bad === 0 ? 0 : 1;
 }
 
@@ -509,6 +633,7 @@ if (verdictIdx !== -1) {
     process.exit(78);
   }
   const judged = judgeVerdictRecords(read.records);
+  for (const line of judged.notMeasurableHere) console.log(line);
   for (const line of judged.unmeasured) console.log(line);
   for (const line of judged.reds) console.log(line);
   for (const line of judged.abstained) console.log(line);
@@ -520,7 +645,7 @@ if (verdictIdx !== -1) {
     );
     process.exit(78);
   }
-  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.unmeasured.length} could not be measured, ${judged.abstained.length} declared not applicable, budget ${ABSTENTION_BUDGET}`;
+  const verdictLine = `verdict: ${judged.rows} row(s) from ${records.length} record(s) - ${judged.reds.length} not PASS, ${judged.unmeasured.length} could not be measured, ${judged.abstained.length} declared not applicable, budget ${ABSTENTION_BUDGET}, ${judged.notMeasurableHere.length} not measurable in ${GATE_ENV}`;
   console.log(verdictLine);
   // THE ABSTENTION COUNT IS A NUMBER IN THE JOB SUMMARY, NOT ONLY IN THE LOG. A declared NOT APPLICABLE
   // row is the one non-PASS state this verdict does not call red, so it is the one a reader could mistake
@@ -800,43 +925,6 @@ const progress = existsSync(progressPath)
 // measurable in it, and the line prints the count, the names and the reason for everything it did not
 // measure. NOTHING IS COUNTED GREEN WITHOUT HAVING RUN: "not measurable here" is its own outcome with its
 // own word, and the aggregate refuses a row measurable NOWHERE by name, at startup, before anything runs.
-const ENV_FILE = resolve(WEB, '..', '..', 'tools', 'design-rules', 'gate-environments.json');
-const GATE_ENV = process.env.PHARMAOS_GATE_ENV || 'ci';
-const envDeclaration = (() => {
-  try {
-    const parsed = JSON.parse(readFileSync(ENV_FILE, 'utf8'));
-    const known = Array.isArray(parsed.environments) ? parsed.environments : ['ci', 'local'];
-    const fallback = Array.isArray(parsed.default) ? parsed.default : known;
-    const gates = parsed.gates ?? {};
-    const nowhere = Object.entries(gates)
-      .filter(([, v]) => !Array.isArray(v?.measurable_in) || v.measurable_in.length === 0)
-      .map(([g]) => g);
-    const unknown = Object.values(gates)
-      .flatMap((v) => (Array.isArray(v?.measurable_in) ? v.measurable_in : []))
-      .filter((e) => !known.includes(e));
-    return { known, fallback, gates, nowhere, unknown, read: true };
-  } catch (error) {
-    return { known: ['ci', 'local'], fallback: ['ci', 'local'], gates: {}, nowhere: [], unknown: [], read: false, error };
-  }
-})();
-if (envDeclaration.nowhere.length > 0) {
-  console.error(
-    `\nREFUSING: ${envDeclaration.nowhere.length} row(s) declare they can be measured in NO environment: ` +
-      `${envDeclaration.nowhere.join(', ')}. A row measurable nowhere is a row nobody will ever measure, and a ` +
-      'register that passes over one is exclusion with extra steps. Name at least one environment, or remove the row.',
-  );
-  process.exit(1);
-}
-if (envDeclaration.unknown.length > 0) {
-  console.error(
-    `\nREFUSING: ${ENV_FILE} names environment(s) this file does not know: ${[...new Set(envDeclaration.unknown)].join(', ')}. ` +
-      `Known: ${envDeclaration.known.join(', ')}. A declaration naming an environment nobody runs is a row measured nowhere wearing a name.`,
-  );
-  process.exit(1);
-}
-const measurableHere = (gate) => (envDeclaration.gates[gate]?.measurable_in ?? envDeclaration.fallback).includes(GATE_ENV);
-const notMeasurableReason = (gate) =>
-  envDeclaration.gates[gate]?.reason ?? 'the declaration names no reason, which is itself a defect in the declaration';
 
 const SUMMARY_MARK = '### check:register — one row per gate';
 const writeSummary = () => {

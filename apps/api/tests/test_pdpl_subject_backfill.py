@@ -125,8 +125,16 @@ def _backfill_statements() -> list[str]:
 
 
 @pytest.fixture
-async def pre_migration_customers(db_session: AsyncSession) -> None:
-    """Reconstruct the columns the migration drops, for the length of one test."""
+async def pre_migration_customers(db_session: AsyncSession):
+    """Reconstruct the columns the migration drops, for the length of one test - and take them away.
+
+    THE COLUMNS ARE THE HALF THAT BROKE CHUNK 140 THE SECOND TIME. Adding `name`, `phone` and the
+    rest back to a shared `customers` table and never removing them leaves the schema in a state the
+    migration says it is not in, and the next suite in the same chunk asserts exactly that:
+    test_pdpl_subject_rights.py::test_identifiers_live_on_the_subject_not_the_transaction_row failed
+    with 'customers.name still exists - two homes for a name'. A fixture that changes a schema owes
+    the tree the schema back.
+    """
     for column in _DROPPED:
         await db_session.execute(text(f"ALTER TABLE customers ADD COLUMN IF NOT EXISTS {column}"))
     await db_session.execute(text("ALTER TABLE customers ALTER COLUMN subject_id DROP NOT NULL"))
@@ -150,6 +158,27 @@ async def pre_migration_customers(db_session: AsyncSession) -> None:
             text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(_SEEDED)}
         )
         _SEEDED.clear()
+    await db_session.commit()
+    yield
+    # THE SCHEMA GOES BACK, IN THE ORDER THE MIGRATION WOULD LEAVE IT.
+    await db_session.execute(
+        text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(_SEEDED)}
+    )
+    _SEEDED.clear()
+    for column in _DROPPED:
+        await db_session.execute(
+            text(f"ALTER TABLE customers DROP COLUMN IF EXISTS {column.split()[0]}")
+        )
+    # NOT NULL ONLY IF NOTHING IS NULL. This fixture made the column nullable for one test; putting
+    # it back is the schema's state, but a shared database carries customers created before the
+    # migration ran (another suite's, or a probe), and `SET NOT NULL` over one of those raises
+    # NotNullViolationError and turns a teardown into a red. Restored when the table allows it, and
+    # left as it is when it does not - stated rather than forced.
+    nullable = (
+        await db_session.execute(text("SELECT COUNT(*) FROM customers WHERE subject_id IS NULL"))
+    ).scalar_one()
+    if nullable == 0:
+        await db_session.execute(text("ALTER TABLE customers ALTER COLUMN subject_id SET NOT NULL"))
     await db_session.commit()
 
 
@@ -307,9 +336,16 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
             "dropped with the column"
         )
 
+        # SCOPED TO THE ROWS THIS TEST SEEDED. `WHERE subject_id IS NULL` over the whole table
+        # counts every other suite's customer in the gate's shared database, so it would report
+        # rows this test never created - and a number about somebody else's row is not evidence
+        # about the migration.
         orphaned = (
             await connection.execute(
-                text("SELECT COUNT(*) FROM customers WHERE subject_id IS NULL")
+                text(
+                    "SELECT COUNT(*) FROM customers " "WHERE subject_id IS NULL AND id = ANY(:ids)"
+                ),
+                {"ids": list(ids.values())},
             )
         ).scalar_one()
         assert orphaned == 0, f"{orphaned} customer row(s) still have no subject after the backfill"
@@ -366,9 +402,16 @@ async def test_a_blank_name_aborts_the_migration_with_nothing_changed(
     )
 
     async with _connection_scope() as check:
+        # BY THE ROWS THIS TEST SEEDED, NOT BY A NAME. 'سارة أحمد' is an ordinary Arabic name and
+        # another suite in the same chunk has a subject by it; a count over the whole table answered
+        # a different question from the one being asked, and answered it wrongly in the gate.
         after = (
             await check.execute(
-                text("SELECT COUNT(*) FROM data_subjects WHERE full_name = 'سارة أحمد'")
+                text(
+                    "SELECT COUNT(*) FROM data_subjects s "
+                    "JOIN customers c ON c.subject_id = s.id WHERE c.id = ANY(:ids)"
+                ),
+                {"ids": list(ids.values())},
             )
         ).scalar_one()
         assert after == 0, "the refused migration left a subject behind"

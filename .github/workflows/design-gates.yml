@@ -290,6 +290,28 @@ jobs:
           python -m pip install --quiet -e apps/api
           python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
 
+      # THE BROWSER, RESOLVED ONCE, NAMED, AND LOUD WHEN IT IS NOT THERE. CI has had this block since the
+      # icon-side check needed it (ci.yml: /usr/bin/google-chrome-stable, then /usr/bin/google-chrome, then
+      # a named refusal); this workflow did not, so check:weights spent 18 seconds and then threw
+      # "no chrome target" on 9556d1e - and the register recorded a red row about font weights on a sha
+      # whose only problem was the runner. The resolution happens BEFORE the render step because render.mjs
+      # needs the same binary: one browser per job, named in the log with its version, so a version that
+      # moves is visible in the evidence rather than inferred from a red row later.
+      - name: The browser the rendered gates attach to, resolved once and named
+        if: steps.relevance.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for candidate in "${CHROME:-}" /usr/bin/google-chrome-stable /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              echo "CHROME=$candidate" >> "$GITHUB_ENV"
+              echo "browser: $candidate ($("$candidate" --version 2>&1 | head -1))"
+              exit 0
+            fi
+          done
+          echo "::error title=no browser on this runner::the rendered gates cannot attach to a browser here, so check:weights and check:labels cannot measure anything and the register would record a NOT MEASURED row about font weights. None of ${CHROME:-<unset>}, /usr/bin/google-chrome-stable, /usr/bin/google-chrome, /usr/bin/chromium, /usr/bin/chromium-browser exists on this runner: install a browser or name one in CHROME. This job stops here rather than letting a gate discover it 18 seconds later as a crash."
+          exit 1
+
       - name: Render the harness bundle the rendered gates measure
         if: steps.relevance.outputs.current == 'true'
         shell: bash
@@ -656,6 +678,12 @@ jobs:
     needs: [relevance, register, register-rendered]
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # CONTENTS: WRITE ON THIS JOB ALONE, FOR ONE STEP. The register's row table is published to a ref keyed
+    # by sha (register-record), which is how the API gate's certificate, the release record and the contrast
+    # record already survive; without it the evidence for "92 ran, 92 green" is a count in a log plus an
+    # artifact that expires. Every other job in this workflow keeps contents: read.
+    permissions:
+      contents: write
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       NEXT_TELEMETRY_DISABLED: '1'
@@ -740,6 +768,25 @@ jobs:
             exit 1
           fi
           exit "$rc"
+
+      # THE EVIDENCE LEAVES THE RUNNER. An artifact expires and a log scrolls; a ref keyed by sha is what a
+      # reader a month from now can check, and it is the shape this repository already uses for the API
+      # gate's certificate, the release record and the contrast record. This writes register/<sha>.json (the
+      # merged record, verbatim) and register/<sha>.md (every row, its verdict and its first line), and it
+      # refuses to overwrite another run's record: its push is a lease against the parent it read.
+      # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
+      # publish and it has already said why. This step says so and leaves the red where it belongs.
+      - name: Publish the row table to the register-record ref, keyed by sha
+        if: always() && steps.relevance.outputs.current == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          record="${REGISTER_RECORD:-}"
+          if [ -z "$record" ] || [ ! -f "$record" ]; then
+            echo "no merged record was written, so there is no row table to publish - the union proof above says why"
+            exit 0
+          fi
+          node tools/design-rules/publish-register-record.mjs --record "$record" --sha "$GITHUB_SHA" --ref register-record
 
   # ONE SENTENCE, FOR THE PERSON WHO OPENS THIS RUN AND KNOWS NOTHING ABOUT WHICH JOB TO LOOK AT.
   #

@@ -44,20 +44,51 @@ saying it did not.
   `docs/cutover-export-format.md`, not against a workbook built inside the test. "Representative" is a
   number, and the number comes from the tree rather than from taste: the committed workbook carries the
   8 `Items` rows `apps/api/tools/make_cutover_sample.py` produces - 5 that load and 3 that are refused,
-  one per class the generator was written to exercise (an item with no barcode, a pack size that
-  disagrees with the catalogue, a quantity cell reading "12 pcs", a negative stock line). If the
-  importer grows a refusal class, the generator grows a row and this number with it.
+  one per class the generator was written to exercise. The generator's own docstring, lines 6-24,
+  states the eight properties it deliberately writes - an item with no barcode, a pack size that
+  disagrees with the catalogue's, a negative stock line, a customer carrying a balance, suppliers with
+  outstanding invoices, a quantity cell reading "12 pcs", an item with nothing on the shelf, and a lot
+  that expired before the switch. It does not state how many of those eight load and how many are
+  refused, and neither does this spec: the test records the split it measures on its first run
+  (accepted plus refused equals the sheet's rows), and a class the importer grows later grows a row in
+  the generator and a line in that record.
+  Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET as written. The generator is in the tree -
+  `apps/api/tools/make_cutover_sample.py`, and running it with `--out /tmp/sample.xlsx` writes a
+  workbook whose sheets are `Items`, `Customers`, `Suppliers`, `SupplierInvoices` and `ExportInfo`, with
+  eight `Items` data rows. The committed fixture `apps/api/tests/__fixtures__/cutover-dry-run.xlsx` does
+  not exist, and neither does `apps/api/tests/test_cutover_dry_run.py`.
 - FR-002 MUST account for every data row exactly once: accepted plus rejected equals rows in the sheet,
   with no row silently dropped.
+  Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. Nothing in the tree reads the workbook and
+  accounts for its rows; the only reader is the importer, and no test asserts its totals against the
+  sheet. The importer does report a per-sheet `accepted`/`rejected` pair
+  (`apps/api/src/pharmaos_api/services/cutover_import.py:649-651`), which is the arithmetic the test has
+  to check against the sheet rather than against itself.
 - FR-003 MUST name, for each rejected row, its spreadsheet row number and the reason it was refused.
+  Evidence (measured 2026-12-31 at `bb78e5b`): SUPPORTED in the tree, unasserted. `RejectedRow`
+  (`apps/api/src/pharmaos_api/services/cutover_format.py:152-163`) carries `sheet`, `row`, `reason`,
+  `detail`, `name` and the raw cells, and the CLI prints them as `<sheet> row <row>: <reason>`
+  (`cutover_import.py:1342`). No test asserts that a refused row comes back with its spreadsheet row
+  number, so the property rests on nobody editing the printer.
 - FR-004 MUST leave every table the import can write unchanged in a dry run, proved by a before-and-after
   count per table, not by the report's own `dry_run` flag.
+  Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. The dry run exists as the importer's own flag,
+  and nothing counts a table before and after it. This is the requirement that cannot be satisfied by
+  reading the report: the test has to query the tables.
 - FR-005 MUST produce at least one rejection for each refusal class the importer claims to handle; the
   classes are listed by name in the test, and the test fails if the list and the file's rejections
   disagree in either direction.
+  Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET, and the classes are named in the tree rather
+  than invented here. For `Items` the importer refuses with `no_name`, `quantity_unreadable`, `negative_quantity`, `pack_size_invalid`, `batch_missing`, `expiry_unreadable`, `cost_unreadable`, `negative_cost`
+  (`apps/api/src/pharmaos_api/services/cutover_format.py`, the `RejectedRow(SHEET_ITEMS, ...)` calls),
+  and the other sheets carry their own. The test's class list is those names; it fails when the file
+  produces a class the list does not carry, and when the list carries a class the file does not
+  produce.
 - FR-006 MUST be in `apps/api/tests/suite-manifest.json` so it runs in the API gate, and MUST pass inside
   the gate's shared database as well as on a clean one.
 
+  Evidence (measured 2026-12-31 at `bb78e5b`): NOT MET. `apps/api/tests/suite-manifest.json` carries
+  no entry for a cutover dry-run test, because the file it would name does not exist.
 ## Boundaries
 
 - `apps/api/tests/test_cutover_dry_run.py` - new.
@@ -103,3 +134,21 @@ saying it did not.
 ## Open questions
 
 None.
+
+## Follow-up tasks
+
+Each of these is an FR above the tree does not meet today. The evidence line under the FR says where
+that was measured.
+
+- [ ] FR-001: commit `apps/api/tests/__fixtures__/cutover-dry-run.xlsx`, produced by
+      `apps/api/tools/make_cutover_sample.py`, so the test reads a workbook the repo carries.
+- [ ] FR-002: account for every data row in the sheet - accepted plus refused equals the sheet's own
+      row count - and fail on a row that is in neither list.
+- [ ] FR-003: assert that a refused row comes back with its sheet, its spreadsheet row number and a
+      reason, not only a count.
+- [ ] FR-004: count every table the import can write before and after a dry run and assert the counts
+      are equal. The report's `dry_run` flag is not evidence.
+- [ ] FR-005: enumerate the refusal classes the importer names and require one rejection per class in
+      both directions.
+- [ ] FR-006: add the test to `apps/api/tests/suite-manifest.json` (files, chunk, `meta.hand_added`) so
+      the API gate runs it, and prove it passes on the gate's shared database as well as a clean one.

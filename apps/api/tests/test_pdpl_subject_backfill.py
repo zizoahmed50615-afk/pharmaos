@@ -139,15 +139,17 @@ async def pre_migration_customers(db_session: AsyncSession) -> None:
     # "invoices_customer_id_fkey"` and both tests errored at setup. A test that empties a shared
     # table is a test that cannot run beside the rest of the suite.
     #
-    # So: delete the rows THIS FILE seeded in this process, and any blank-name row an earlier
-    # attempt committed (the refusal test commits its seed, and that row is the one that would
-    # refuse the next run). Nothing else is touched, and every row this file creates is named here.
+    # So: delete the rows THIS FILE seeded in this process, and nothing else. The refusal test
+    # removes its own committed rows when it finishes, and the backfill test neutralises any
+    # blank-name row another suite left behind INSIDE ITS OWN TRANSACTION, which is rolled back -
+    # see the first statement of that test. A `WHERE btrim(name) = ''` sweep here was the second
+    # version of this mistake: correct only while nothing else seeds a blank name, and a delete of
+    # somebody else's row the day something does.
     if _SEEDED:
         await db_session.execute(
             text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(_SEEDED)}
         )
         _SEEDED.clear()
-    await db_session.execute(text("DELETE FROM customers WHERE btrim(coalesce(name, '')) = ''"))
     await db_session.commit()
 
 
@@ -195,6 +197,18 @@ async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verb
     ordinary_phone = _phone("010")
     async with _connection_scope() as connection:
         transaction = await connection.begin()
+        # THE MIGRATION REFUSES ON ANY BLANK NAME IN THE TABLE, INCLUDING ONE ANOTHER SUITE LEFT
+        # BEHIND. This test runs the migration's own DO block, so a single blank-name customer
+        # committed by any other chunk would abort it before it measured anything - and the answer
+        # cannot be to delete that row, because it is not ours (and may be referenced by an
+        # invoice). Neutralise the name inside THIS transaction instead: an UPDATE violates no
+        # foreign key, the rollback restores the row exactly, and the test measures what it seeded.
+        await connection.execute(
+            text(
+                "UPDATE customers SET name = 'neutralised-by-test' "
+                "WHERE btrim(coalesce(name, '')) = ''"
+            )
+        )
         ids = await _seed(
             connection,
             [
@@ -323,3 +337,15 @@ async def test_a_blank_name_aborts_the_migration_with_nothing_changed(
             )
         ).scalar_one()
         assert blank_still_there == 1, "the refused migration deleted the row it refused over"
+
+    # PUT THE SHARED DATABASE BACK THE WAY IT WAS FOUND. This test commits its seed on purpose (the
+    # "nothing has been changed" claim needs rows that exist outside the aborted transaction), and
+    # the blank-name row it leaves behind would refuse the next suite's backfill. It removes exactly
+    # the rows it created, by id - never a sweep, which would delete somebody else's row the day
+    # another suite seeds a blank name deliberately.
+    async with _connection_scope() as cleanup:
+        await cleanup.execute(
+            text("DELETE FROM customers WHERE id = ANY(:ids)"), {"ids": list(ids.values())}
+        )
+        await cleanup.commit()
+        _SEEDED.clear()

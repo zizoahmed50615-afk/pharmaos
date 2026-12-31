@@ -15,6 +15,42 @@ let overlaySeq = 0;
 /** Body scroll-lock refcount — nested modals release only when ALL close. */
 let scrollLocks = 0;
 
+/**
+ * INERT REFCOUNT, FOR THE SAME REASON AS THE SCROLL LOCK. React runs a child's effect before its parent's,
+ * so a dialog stacked inside another marks the page first and the outer one marks it second. The inner
+ * dialog's cleanup then ran first and removed the mark the outer dialog still needed: the page came back
+ * to life underneath a dialog that was still open. The count makes the page behind the LAST dialog to
+ * close the page that gets its interactivity back, and an element that was already inert for somebody
+ * else's reason is never in this map and never unmarked by us.
+ */
+const inertCounts = new Map<Element, number>();
+
+function markInert(elements: Element[]): void {
+  for (const el of elements) {
+    const already = inertCounts.get(el);
+    if (already !== undefined) {
+      inertCounts.set(el, already + 1);
+      continue;
+    }
+    if (el.hasAttribute('inert')) continue;
+    el.setAttribute('inert', '');
+    inertCounts.set(el, 1);
+  }
+}
+
+function unmarkInert(elements: Element[]): void {
+  for (const el of elements) {
+    const already = inertCounts.get(el);
+    if (already === undefined) continue;
+    if (already <= 1) {
+      el.removeAttribute('inert');
+      inertCounts.delete(el);
+    } else {
+      inertCounts.set(el, already - 1);
+    }
+  }
+}
+
 const FIELD_FIRST =
   '[data-autofocus], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])';
 const FOCUSABLE =
@@ -156,6 +192,30 @@ export function Modal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    // THE PAGE BEHIND A MODAL IS INERT, NOT MERELY DARKER. Measured 31 Dec 2026 on 990c966: the scrim
+    // was real (black 40%, page 248,250,252 -> 149,150,151, a uniform 0.601 factor) and NOTHING behind it
+    // was disabled - no aria-hidden on any child of body, no inert on any ancestor, and focusing the first
+    // control in main moved document.activeElement to «اعتماد الرصيد» (focusReachedBehind: true). A dialog
+    // that dims what it does not disable is a suggestion: a keyboard can leave it and a pointer can press
+    // a control it has covered.
+    //
+    // `inert` is the platform's own answer - it takes the subtree out of the tab order, out of hit testing
+    // and out of the accessibility tree, and Chromium (the shell this product ships in) has had it since
+    // 102. Every ancestor's OTHER children are marked, walking up from the panel, so the dialog's own
+    // chain stays live while everything beside it is dead. Each mark records whether the element was
+    // already inert, and the cleanup removes only what this effect added: a nested dialog must not
+    // un-inert the page the outer dialog still covers.
+    const covered: Element[] = [];
+    let walker: Element | null = ref.current;
+    while (walker && walker !== document.body && walker.parentElement) {
+      const parent: Element = walker.parentElement;
+      for (const sibling of Array.from(parent.children)) {
+        if (sibling !== walker) covered.push(sibling);
+      }
+      walker = parent;
+    }
+    markInert(covered);
+
     // WHO HAD FOCUS BEFORE THE DIALOG IS WHO GETS IT BACK. Without this a keyboard user who opens a
     // dialog and closes it lands at the top of the document, having lost their place in a table of
     // fifty rows - and Escape is the only way out for them, so it happens on every cancel. The opener
@@ -216,7 +276,16 @@ export function Modal({
           return;
         }
         const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey && (active === first || !ref.current.contains(active))) {
+        // FOCUS OUTSIDE THE DIALOG COMES BACK IN, IN EITHER DIRECTION. The trap used to wrap only at the
+        // two ends, so a focus that was already outside (a browser without inert, a programmatic focus, a
+        // control the dialog itself just removed) could tab onward through the page behind: the condition
+        // tested `!e.shiftKey && active === last`, which is false when active is a control in main.
+        if (!ref.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+          return;
+        }
+        if (e.shiftKey && active === first) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && active === last) {
@@ -228,6 +297,7 @@ export function Modal({
     document.addEventListener('keydown', onKey);
 
     return () => {
+      unmarkInert(covered);
       if (opener && document.contains(opener)) opener.focus();
       const at = overlayStack.indexOf(id);
       if (at >= 0) overlayStack.splice(at, 1);

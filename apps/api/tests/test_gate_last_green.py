@@ -436,7 +436,6 @@ def test_the_documented_freshness_command_answers_instead_of_crashing() -> None:
     assert "verdict" in printed, printed
 
 
-
 # THE FIXTURE PROOF LIVES IN THE TREE, NOT IN A COMMIT MESSAGE.
 #
 # PHARMAOS_RECORD_REF lets the reader be pointed at a ref other than `api-gate-record`, so the
@@ -458,9 +457,9 @@ def _assert_ref_free(repo: Path, name: str) -> None:
         f"refusing {name!r}: a fixture ref must live under {TEST_REF_PREFIX} "
         "so it can never be a real branch"
     )
-    assert not name.startswith("refs/"), (
-        f"refusing {name!r}: pass a short branch name, not a full ref"
-    )
+    assert not name.startswith(
+        "refs/"
+    ), f"refusing {name!r}: pass a short branch name, not a full ref"
     existing = subprocess.run(  # noqa: S603 - fixed binary, fixed arguments
         ["git", "for-each-ref", "--format=%(refname)", f"refs/heads/{name}"],
         cwd=repo,

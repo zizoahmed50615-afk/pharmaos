@@ -133,7 +133,6 @@ const gateRunFor = async (sha) => {
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const minutes = (from) => Math.round((Date.now() - new Date(from).getTime()) / 60000);
 
 // THE PRECEDENCE, AND IT IS A JUDGEMENT RATHER THAN A FACT, SO IT IS WRITTEN DOWN.
 //
@@ -228,7 +227,6 @@ if (!gateState.run) {
 
 let current = gateState.run;
 if (current.status !== 'completed') {
-  const started = current.run_started_at || current.created_at;
   const deadline = Date.now() + WAIT_MINUTES * 60000;
   while (Date.now() < deadline && current.status !== 'completed') {
     await sleep(15000);

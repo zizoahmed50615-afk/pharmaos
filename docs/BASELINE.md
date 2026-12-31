@@ -449,3 +449,17 @@ absorbing it.
 the 34 labels. "The widths are stable" is therefore a statement about the font metrics the gate prints,
 not about the labels; recording per-label widths is a change to what the instrument measures and is its
 own row.
+
+**What is pinned, and what is not.** The browser is pinned - `tools/ci/pin-chromium.sh` installs one named
+version and stops the job in one sentence if the binary it got is not the binary it asked for - and every
+job that renders and measures calls it: `ci.yml`, both rendered jobs in `design-gates.yml`,
+`contrast-stability.yml`, `release-record.yml` and `target-size-baseline.yml`. The font set is **not**
+pinned: the record names the families it expects (`Noto Naskh Arabic`, `Arial`, `sans-serif`) and the
+bytes of the bundled face, and a runner that lacks one of them refuses rather than measuring in a face the
+product does not name. That is a second machine dependency, named here rather than removed; installing the
+font set on every measuring runner is the way to remove it, and it is not done.
+
+**A tree without the record is not a baseline.** The check used to write the environment it found whenever
+the record was missing, which made a tree that lost the file accept any browser and bless it as the truth.
+Absence is now a refusal with its own sentence - there is nothing to compare against, so there is no
+measurement - and `--record-env` is the one deliberate way to write a baseline.

@@ -430,6 +430,18 @@ const recorded =
       ? JSON.parse(readFileSync(ENV_RECORD, 'utf8'))
       : null
     : null;
+// A MISSING RECORD USED TO BE A SILENT RE-BASELINE, AND THAT IS THE SAME DEFECT AS THE MIXED FLEET.
+// If the record file is absent the check wrote the environment it happened to find and called it the
+// baseline - so a tree that lost the file accepted ANY browser and blessed it as the truth, and the run
+// looked like a pass. Absence is not an environment to record; it is the absence of anything to compare
+// against, which is not a measurement. Found by the verifier on 31 Dec 2026. --record-env stays the one
+// deliberate way to write a baseline.
+if (homeRun && !recorded && !recordEnv) {
+  console.log(
+    '\nREFUSING a verdict: there is no recorded environment on this tree, so there is nothing to compare against and this is not a measurement. Restore the record, or record one deliberately with --record-env and say in the commit why the environment changed.',
+  );
+  process.exit(2);
+}
 if (homeRun && (recordEnv || !recorded)) {
   writeFileSync(ENV_RECORD, `${JSON.stringify(environment, null, 2)}\n`);
   console.log(

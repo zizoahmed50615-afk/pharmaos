@@ -648,12 +648,26 @@ jobs:
     # on the job can, and `skipped` is the platform's own word for "this measured nothing".
     #
     # The condition below is the aggregate's old one, unchanged: it asks whether the quarters ran at all.
+    #
+    # THE ANSWER STOPS BEING A GATE ON THE PUBLISH, 31 DEC 2026. Measured on run 53031742851 (0cc45b3):
+    # contrast and all four quarters green, this job's step printed SKIPPED at 21:00:14Z because main had
+    # moved to 90f3eb6 ninety seconds earlier, register-aggregates was skipped with zero steps, the belt job
+    # "A run whose verdict job did not execute does not pass" went red - and 0cc45b3's four green quarters
+    # left NO record anywhere. That was the third tip in a row to lose its measurement that way. A register
+    # record is keyed by the sha it measured and is true evidence about that sha whether or not the tip has
+    # moved; refusing to publish it destroys a correct verdict rather than protecting anyone from a stale
+    # one. So this job still ANSWERS the question - it is the only job that asks it after the quarters have
+    # spent their time - and the answer is now a FIELD on the record (publication.was_tip_at_publication and
+    # publication.tip_at_publication, stamped by the publish step below at publication time) rather than a
+    # reason to skip the job that writes it. Measurement and certification are two decisions: this job
+    # measures and says what it measured, and a reader that wants to certify the current tip reads the field.
     if: always() && needs.relevance.outputs.current == 'true' && needs.register.result != 'skipped' && needs.register.result != 'cancelled'
     needs: [relevance, register, register-rendered]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       current: ${{ steps.relevance.outputs.current }}
+      tip: ${{ steps.relevance.outputs.tip }}
     steps:
       # THE SAME GUARD THE QUARTERS RUN, ASKED WHERE IT CAN STILL CHANGE THE OUTCOME. A superseded run must
       # end here as SKIPPED with both shas named, not as two reds about a record that could not exist.
@@ -666,12 +680,13 @@ jobs:
           tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
           echo "this run would test ${GITHUB_SHA}"
           echo "the branch tip is  ${tip}"
+          echo "tip=${tip}" >> "$GITHUB_OUTPUT"
           if [ "$tip" = "${GITHUB_SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SKIPPED  this run would have unioned the register for ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped aggregate is a fact about the tree, and the union proof has nothing to read for a run whose quarters never measured" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED AT PUBLICATION  this run would have unioned the register for ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}. The register still aggregates and publishes the record it measured, stamped publication.was_tip_at_publication=false and publication.tip_at_publication=${tip}, because a record keyed by the sha it measured is true evidence about that sha whether or not the tip has moved. What this run does NOT do is certify the tip: that question is answered by a reader of that field, not by refusing to write the record" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
   register-aggregates:
@@ -680,8 +695,11 @@ jobs:
     # partition the declared list; the verdict step asks whether every row in that union is a pass. Until
     # 31 December the name carried only the first, and a reader took a green there for the second.
     #
-    # THE JOB'S COLOUR IS NOW DECIDED BY aggregate-relevance ABOVE, NOT BY A STEP INSIDE IT: a superseded
-    # run ends here as SKIPPED with both shas named, and never as success.
+    # THE JOB'S COLOUR IS NOW DECIDED BY aggregate-relevance ABOVE, AND SINCE 31 DEC 2026 THAT JOB ANSWERS
+    # A QUESTION RATHER THAN CLOSING A DOOR: a superseded run aggregates and publishes exactly as a tip run
+    # does, and the record carries whether it was the tip when it was published. What still skips this job
+    # is a run in which NOTHING was measured - a matrix that never started - because then there is no
+    # measurement to publish and the union proof has nothing to read.
     #
     # IT RUNS WHATEVER THE QUARTERS DID, and that is deliberate: check:populations used to sit behind
     # check:register in one chain and therefore never ran at all (24 Dec 2026, four runs, four skips). An
@@ -705,15 +723,20 @@ jobs:
     # file already treats as a fact about the tree rather than a verdict.
     #
     # So the aggregate asks the tip itself, the same way every other job here does. The condition above
-    # stays - it is right about a cancelled or skipped matrix - and the guard below is what makes a
-    # superseded run end as SKIPPED in this job too.
+    # stays - it is right about a cancelled or skipped matrix - and its ANSWER now travels onto the record
+    # instead of deciding whether the record exists at all (31 Dec 2026, above).
     # CANCELLED IS NO VERDICT TOO, and on 27 Dec 2026 the first run of the quarters proved it the
     # expensive way: a newer push cancelled quarters c and d mid-flight, the aggregate ran because
     # "cancelled" is not "skipped", and it went red on records nobody had written. A red that says
     # "the split is broken" about a run the concurrency group stopped is the misleading verdict this
     # whole file refuses. The aggregate runs when the quarters actually measured; the union proof
     # still refuses a record that is missing for any other reason.
-    if: always() && needs.aggregate-relevance.outputs.current == 'true'
+    #
+    # THE CONDITION READS THE ANSWER, NOT THE ANSWER'S COLOUR. `needs.aggregate-relevance.result == 'success'`
+    # is true whether that job answered "the tip" or "superseded": it is false only when the job never ran,
+    # which is the one case with nothing to aggregate. Reading `.outputs.current` here is what destroyed
+    # 0cc45b3's four green quarters on 31 Dec 2026.
+    if: always() && needs.aggregate-relevance.result == 'success'
     needs: [relevance, register, register-rendered, aggregate-relevance]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -772,7 +795,8 @@ jobs:
       # refused there is no merged record, and that red is already reported by the step above; a second red
       # here would be the same defect wearing a different step name.
       - name: Keep the merged record where a reader can fetch it after the run
-        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # THE JOB-LEVEL if: IS WHAT GATES THIS (needs.aggregate-relevance.result == 'success'), and since
+        # 31 Dec 2026 that includes a run whose sha was superseded before the aggregate published. This step
         # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
         # the expression was empty and the step was skipped on every run since #17 split the tip check
         # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
@@ -902,7 +926,8 @@ jobs:
         # classify every row the same way; if it did not, the publisher must not write a durable record that
         # a reader a month from now would treat as the truth.
         if: always() && steps.readers-agree.outcome == 'success'
-        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # THE JOB-LEVEL if: IS WHAT GATES THIS (needs.aggregate-relevance.result == 'success'), AND SINCE
+        # 31 DEC 2026 IT NO LONGER MEANS "THE TIP": a superseded run publishes too. This step
         # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
         # the expression was empty and the step was skipped on every run since #17 split the tip check
         # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
@@ -917,6 +942,10 @@ jobs:
         # gate-image.yml uses for the same variable.
         env:
           JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # THE TIP IS ASKED OF GITHUB BY THIS STEP, so it needs the job's own read-only token. Without it
+          # `gh api` refuses before it asks and every record would say was_tip_at_publication: unchecked -
+          # the field would exist and never mean anything, which is the shape this repository keeps finding.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -uo pipefail
           record="${REGISTER_RECORD:-}"
@@ -924,6 +953,44 @@ jobs:
             echo "no merged record was written, so there is no row table to publish - the union proof above says why"
             exit 0
           fi
+          # THE RECORD SAYS WHETHER IT WAS THE TIP WHEN IT WAS PUBLISHED, AND THE ANSWER STOPS BEING A GATE.
+          #
+          # Measured 31 Dec 2026 (run 53031742851, 0cc45b3): four green quarters, this job skipped because
+          # main had moved ninety seconds earlier, and no record of the measurement survived anywhere. A
+          # record is evidence about the sha it names whether or not the tip has moved; the question "may
+          # this record certify the CURRENT tip" is a different question, and it belongs to a reader of this
+          # field rather than to a job that refuses to write. So the tip is read HERE, as close to the
+          # publish as the workflow can get, and stamped onto the record: was_tip_at_publication is true,
+          # false, or unchecked, and tip_at_publication names the sha that was the tip at that moment.
+          #
+          # IT CANNOT FAIL THE PUBLISH. A tip read that does not answer (a rate limit, a network blip) is
+          # stamped `unchecked` with a warning, for the same reason gate-image.yml's claim records
+          # tip_at_claim: unchecked - a measurement that is worth more than this field must not be thrown
+          # away because the field could not be filled.
+          tip_state="unchecked"
+          tip_sha="-"
+          tip_asked_at="-"
+          if tip=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha 2>/tmp/tip-at-publication.err); then
+            tip_sha="$tip"
+            tip_asked_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            if [ "$tip" = "${JUDGED_SHA}" ]; then tip_state="true"; else tip_state="false"; fi
+          else
+            echo "::warning title=tip-unchecked::the branch tip could not be read at publication time, so the record says was_tip_at_publication: unchecked rather than guessing. $(tail -1 /tmp/tip-at-publication.err 2>/dev/null)"
+          fi
+          node - "$record" "$JUDGED_SHA" "$tip_state" "$tip_sha" "$tip_asked_at" "${GITHUB_RUN_ID:-unknown}" <<'JS'
+          const fs = require('fs');
+          const [file, measured, wasTip, tip, askedAt, runId] = process.argv.slice(2);
+          const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+          record.publication = {
+            measured_sha: measured,
+            was_tip_at_publication: wasTip,
+            tip_at_publication: tip,
+            tip_asked_at: askedAt,
+            run_id: runId,
+          };
+          fs.writeFileSync(file, JSON.stringify(record, null, 1) + '\n');
+          JS
+          echo "TIP AT PUBLICATION  measured ${JUDGED_SHA}; tip ${tip_sha}; was_tip_at_publication=${tip_state}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
           node tools/design-rules/publish-register-record.mjs --record "$record" --sha "$JUDGED_SHA" --ref register-record
 
   # ONE SENTENCE, FOR THE PERSON WHO OPENS THIS RUN AND KNOWS NOTHING ABOUT WHICH JOB TO LOOK AT.
@@ -1109,9 +1176,14 @@ jobs:
     # judged, and there was no line anywhere that said so. gate-image.yml answers this shape with a step
     # that exits non-zero and prints a SUPERSEDED sentence; this is the same answer at the run level.
     #
-    # IT FAILS ON PURPOSE, AND THE RED IS A STATEMENT ABOUT COVERAGE, NOT ABOUT THE CODE. A run that was
-    # superseded before its verdict measured nothing, and "measured nothing" must not be spelled the same
+    # IT FAILS ON PURPOSE, AND THE RED IS A STATEMENT ABOUT COVERAGE, NOT ABOUT THE CODE. A run in which
+    # nothing was measured has no verdict, and "measured nothing" must not be spelled the same
     # way as "measured and passed". The sentence names both shas so the red can be read for what it is.
+    #
+    # SUPERSESSION STOPPED BEING A CAUSE OF THIS RED ON 31 DEC 2026 (see aggregate-relevance): a superseded
+    # run now aggregates and publishes the record it measured, stamped with whether it was the tip. So this
+    # job is red only when nothing was measured at all - a matrix that never started, or an aggregate that
+    # could not run - which is the case the red is for.
     if: always()
     needs: [aggregate-relevance, register-aggregates]
     runs-on: ubuntu-latest
@@ -1122,8 +1194,9 @@ jobs:
           set -euo pipefail
           agg='${{ needs.register-aggregates.result }}'
           current='${{ needs.aggregate-relevance.outputs.current }}'
+          tip='${{ needs.aggregate-relevance.outputs.tip }}'
           if [ "$agg" = "success" ]; then
-            echo "VERDICT  register-aggregates ran and concluded success; this run carries a register verdict for ${GITHUB_SHA:-unknown}"
+            echo "VERDICT  register-aggregates ran and concluded success; this run carries a register verdict for ${GITHUB_SHA:-unknown} (the tip question answered current=${current}, tip=${tip})"
             echo "### VERDICT: this run judged ${GITHUB_SHA:-unknown}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
             exit 0
           fi
@@ -1132,12 +1205,13 @@ jobs:
             echo "NO VERDICT. This run produced no register verdict, so it is not a pass."
             echo ""
             echo "register-aggregates concluded: ${agg}"
-            echo "the aggregate-relevance job answered current=${current}"
+            echo "the aggregate-relevance job answered current=${current}, tip=${tip}"
             echo ""
-            echo "The usual cause is supersession: a run whose sha stopped being the branch tip before its"
-            echo "quarters finished has nothing to union, and the aggregate-relevance job prints SKIPPED with"
-            echo "both shas named. That is a fact about the tree, not a verdict about the code - and it is the"
-            echo "reason this job is red rather than green. A completed verdict comes from a run that starts"
-            echo "while its sha is the tip, or from the nightly at 02:45 Africa/Cairo."
+            echo "SUPERSESSION IS NO LONGER A CAUSE HERE (31 Dec 2026): a run whose sha stopped being the tip"
+            echo "still aggregates and publishes the record it measured, and the record carries"
+            echo "publication.was_tip_at_publication and publication.tip_at_publication. So this red means"
+            echo "nothing was measured at all - a register matrix that never started (skipped or cancelled), or"
+            echo "an aggregate-relevance job that could not run. A completed verdict comes from a run whose"
+            echo "quarters ran, or from the nightly at 02:45 Africa/Cairo."
           } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
           exit 1

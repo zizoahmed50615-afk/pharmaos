@@ -324,13 +324,14 @@ def _nearest_same_api(repo: Path, head: str, limit: int = 400) -> tuple[str | No
     # stopping there would answer "no record at all" while the gate's last word on that exact code is three
     # commits back. The walk keeps going while the tree matches and the record does not.
     same_tree = 0
+    greens = {name.removesuffix(".green.txt") for name in _ref_green_names(repo)}
     for sha in (line.strip() for line in listed.splitlines()):
         if not sha:
             continue
         if _subtree_id(repo, sha) != want:
             continue
         same_tree += 1
-        if certified_on_the_record_ref(repo, sha):
+        if sha in greens:
             return sha, "a CERTIFICATE, so this code has passed the gate"
         verdict_text = _ref_record(repo, f"{sha}.txt")
         if verdict_text:
@@ -370,9 +371,19 @@ def certified_ancestor_with_same_api(repo: Path, head: str) -> tuple[str | None,
     if head_trees is None:
         return None, f"the measured trees could not be resolved at {head[:12]}"
     listing = _git(repo, "rev-list", "--max-count=400", head) or ""
+    # THE REF IS LISTED ONCE FOR THE WHOLE WALK, AND IT WAS LISTED ONCE PER ANCESTOR UNTIL 31 DEC 2026.
+    # Measured on 29d780c: one _ref_green_names() costs ~315 ms on this repository (one `ls-tree -r` plus a
+    # `git show` per .green.txt), certified_on_the_record_ref() calls it every time, and this loop runs to
+    # 400 ancestors - about two minutes to answer one question. Both callers bound this process at 60
+    # seconds (check-api-gate-fresh.mjs's spawnSync, and the verdict job's poll), so on exactly the tree the
+    # row exists to judge - apps/api changed, no certificate yet - the reader was killed and the row printed
+    # `FAIL the API gate's verdict could not be read (spawnSync python3 ETIMEDOUT)`: a sentence about the
+    # instrument, in the register, about a tree nothing had said anything wrong about. The set is built once
+    # here; the answer is the same and the cost is one listing instead of four hundred.
+    greens = {name.removesuffix(".green.txt") for name in _ref_green_names(repo)}
     skipped = 0
     for sha in listing.split():
-        if sha == head or not certified_on_the_record_ref(repo, sha):
+        if sha == head or sha not in greens:
             continue
         if _measured_tree_ids(repo, sha) == head_trees:
             return sha, str(skipped)

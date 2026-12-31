@@ -30,7 +30,7 @@ const REPO = resolve(HERE, '..', '..');
 const selfTest = spawnSync(
   process.env.PYTHON || 'python3',
   [join(REPO, 'apps', 'api', 'scripts', 'gate_last_green.py'), '--self-test'],
-  { cwd: REPO, encoding: 'utf8', timeout: 60000 },
+  { cwd: REPO, encoding: 'utf8', timeout: 180000 },
 );
 if (selfTest.status !== 0) {
   console.log(
@@ -44,7 +44,13 @@ const readOnce = () =>
   spawnSync(process.env.PYTHON || 'python3', [join(REPO, 'apps', 'api', 'scripts', 'gate_last_green.py')], {
     cwd: REPO,
     encoding: 'utf8',
-    timeout: 60000,
+    // THREE MINUTES, NOT ONE, AND THE REASON IS MEASURED. The reader walks up to 400 ancestors to find a
+    // certified one with the same apps/api tree, and on 29d780c that walk took over two minutes: the child
+    // was killed at 60 s and this row printed `FAIL the API gate's verdict could not be read (spawnSync
+    // python3 ETIMEDOUT)` - a red about the instrument on a tree nothing had judged. The walk lists the ref
+    // once now instead of once per ancestor, which is the fix; this bound is the second belt, so a slower
+    // runner cannot turn "not answered yet" into "the tree is not gated".
+    timeout: 180000,
   });
 
 // THE RECORD, READ ONCE. This reader used to wait - bounded, up to ten minutes - for a gate-image run on

@@ -33,6 +33,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { attachFetch } from '../harness/net.mjs';
 
 
 /**
@@ -236,7 +237,7 @@ const send = (method, params = {}) =>
 try {
   for (let i = 0; i < 80; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
       const tab = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (tab) {
         ws = new WebSocket(tab.webSocketDebuggerUrl);

@@ -33,6 +33,7 @@ const PAGES = value(
 ).split(',');
 import { ledger } from './not-measured.mjs';
 import { emulateForPage } from './print-only.mjs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 
@@ -68,7 +69,7 @@ let ws;
 // long it waits before it says it could not measure.
 for (let i = 0; i < 300; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);

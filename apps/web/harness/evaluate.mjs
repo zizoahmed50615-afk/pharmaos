@@ -10,6 +10,7 @@
 import { spawn } from 'node:child_process';
 import { DEFAULT_WIDTHS } from './pack-arms.mjs';
 import { writeFileSync, existsSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
@@ -304,7 +305,7 @@ chrome.stderr.on('data', () => {});
 async function waitForChrome() {
   for (let i = 0; i < 60; i += 1) {
     try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/json/version`);
+      const res = await attachFetch(`http://127.0.0.1:${PORT}/json/version`);
       const v = await res.json();
       if (v.webSocketDebuggerUrl) return v.webSocketDebuggerUrl;
     } catch {

@@ -43,6 +43,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { measuredOn } from './measured-on.mjs';
 import { printSections, requestedSection, sectionOfPage } from './sections.mjs';
 import { requireProductFace } from './font-guard.mjs';
+import { attachFetch } from './net.mjs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -358,7 +359,7 @@ const chrome = spawn(CHROME, [
 chrome.stderr.on('data', () => {});
 process.on('exit', () => chrome.kill('SIGKILL'));
 
-const json = async (p) => (await fetch(`http://127.0.0.1:${PORT}${p}`)).json();
+const json = async (p) => (await attachFetch(`http://127.0.0.1:${PORT}${p}`)).json();
 let wsUrl;
 for (let i = 0; i < 80 && !wsUrl; i += 1) {
   try {

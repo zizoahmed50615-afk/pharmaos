@@ -37,6 +37,7 @@ assertFreshBundle();
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { URL } from 'node:url';
+import { attachFetch } from '../harness/net.mjs';
 
 const APP = new URL('..', import.meta.url).pathname;
 const PORT = 9931;
@@ -173,7 +174,7 @@ async function attach(port) {
   for (let i = 0; i < ATTACH_POLLS && !target; i += 1) {
     let list = [];
     try {
-      list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      list = await (await attachFetch(`http://127.0.0.1:${port}/json/list`)).json();
     } catch {
       // Chrome is still starting; the loop retries.
     }

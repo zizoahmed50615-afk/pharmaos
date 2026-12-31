@@ -20,6 +20,7 @@
 
 import { execSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const argv = process.argv.slice(2);
 const value = (flag, fallback) => {
@@ -129,7 +130,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 80; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const page = list.find((t) => t.type === 'page');
     if (page) {
       ws = new WebSocket(page.webSocketDebuggerUrl);

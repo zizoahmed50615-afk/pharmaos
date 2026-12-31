@@ -887,7 +887,10 @@ jobs:
             echo "no merged record was written, so there is nothing for the two readers to disagree about; the union proof above says why"
             exit 0
           fi
-          node ../../tools/design-rules/check-register-readers-agree.mjs "$record"
+          # BY ITS GATE NAME, so the manifest can see that this CI step runs a gate the tree declares:
+          # "the CI step names a gate the runner does not have" was one of the two findings the manifest
+          # produced on the first run after #26 merged.
+          npm run check:register-readers -- "$record"
       - name: Publish the row table to the register-record ref, keyed by sha
         # A FAILED GUARD LEAVES THE REF UNTOUCHED. The step above proves the aggregate and the publisher
         # classify every row the same way; if it did not, the publisher must not write a durable record that

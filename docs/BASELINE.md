@@ -9,15 +9,16 @@ about a different tree.
 
 ## Why this sha and not the tip
 
-The tip moved twice while this file was being written.
+The tip moved while this file was being written, by three commits.
 
 - At 03:06 EET `git ls-remote origin refs/heads/main` returned `c3a1108b…`, the same sha the
   task that asked for this file named.
 - At 03:09 EET the GitHub API (`/repos/zizoahmed50615-afk/pharmaos/branches/main`) returned
   `016d58a1a4e99141d40397b0e9ff5d04bda41baa`, `protected: true`, committer date
-  `2026-12-31T01:09:00Z`. The two commits above `c3a1108b` are `f2a484a` and `6379c2f`
-  ("PROOF: the merge path exists") and `016d58a` ("PROOF: a direct push to main must be refused") , 
-  branch-protection probes, not product changes.
+  `2026-12-31T01:09:00Z`. The three commits above `c3a1108b` are `f2a484a` ("PROOF: the merge path
+  exists", an empty commit deleted after the test), `6379c2f` ("PROOF: the merge path exists") and
+  `016d58a` ("PROOF: a direct push to main must be refused"), branch-protection probes, not product
+  changes.
 - The API for `016d58a` returns four runs (Queue check `52876246196` success, Release record
   `52876246150` success, CI `52876246156` in progress, Design and quality `52876246245` in progress)
   and **no API gate run**. `c3a1108b` is the newest commit with a full six-workflow set.

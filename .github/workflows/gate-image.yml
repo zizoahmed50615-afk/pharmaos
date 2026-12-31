@@ -163,17 +163,23 @@ jobs:
           set -eu
           if [ -n "${PR_NUMBER:-}" ]; then
             tip=$(gh api "repos/${{ github.repository }}/pulls/${PR_NUMBER}" --jq .head.sha)
+            # THE SENTENCE NAMES WHAT WAS COMPARED, NOT THE MERGE REF. Measured on the first real
+            # pull_request run of this fix (52884774337, 31 Dec 2026): the comparison was right and the
+            # line read "RELEVANT 854e625b... is the tip of 15/merge" - GITHUB_REF_NAME on a pull request
+            # is the merge ref, so the sentence named a ref that is not the branch and not the commit.
+            where="PR #${PR_NUMBER}"
           else
             tip=$(gh api "repos/${{ github.repository }}/git/ref/heads/${GITHUB_REF_NAME}" --jq .object.sha)
+            where="${GITHUB_REF_NAME}"
           fi
           echo "this run would test ${JUDGED_SHA}"
           echo "the tip is         ${tip}"
           if [ "$tip" = "${JUDGED_SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
-            echo "RELEVANT  ${JUDGED_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "RELEVANT  ${JUDGED_SHA} is the tip of ${where}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SUPERSEDED  this run would have tested ${JUDGED_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${JUDGED_SHA}, which ${tip} superseded on ${where}; this run produces NO VERDICT, and the nightly scheduled run is the floor that guarantees a completed one" | tee -a "$GITHUB_STEP_SUMMARY"
             # A RUN THAT MEASURED NOTHING MUST NOT READ AS GREEN AT THE RUN LEVEL, and until 27 Dec
             # 2026 it did. The gate job is skipped by its `if:`, GitHub reports the JOB as `skipped`
             # - and the RUN as `completed / success`, because every job either succeeded or was

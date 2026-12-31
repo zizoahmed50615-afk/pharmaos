@@ -146,6 +146,7 @@
   "test_customer_timeline.py",
   "test_customers_m5.py",
   "test_cutover_cell_refusals.py",
+  "test_cutover_dry_run.py",
   "test_cutover_import.py",
   "test_cutover_part7.py",
   "test_day_report_ereceipt_state.py",
@@ -1279,6 +1280,9 @@
   ],
   [
    "test_cutover_part7.py"
+  ],
+  [
+   "test_cutover_dry_run.py"
   ]
  ],
  "meta": {
@@ -1304,6 +1308,7 @@
    "test_check_never_green.py",
    "test_collection_across_branches.py",
    "test_cutover_cell_refusals.py",
+   "test_cutover_dry_run.py",
    "test_cutover_part7.py",
    "test_debt_ageing.py",
    "test_device_timezone_refusal.py",

@@ -863,7 +863,8 @@ jobs:
       # THE EVIDENCE LEAVES THE RUNNER. An artifact expires and a log scrolls; a ref keyed by sha is what a
       # reader a month from now can check, and it is the shape this repository already uses for the API
       # gate's certificate, the release record and the contrast record. This writes register/<sha>.json (the
-      # merged record, verbatim) and register/<sha>.md (every row, its verdict and its first line), and it
+      # merged record, verbatim) and register/<sha>.md (every row, its verdict, the number it printed when it
+      # printed one, and its first line), and it
       # refuses to overwrite another run's record: its push is a lease against the parent it read.
       # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
       # publish and it has already said why. This step says so and leaves the red where it belongs.

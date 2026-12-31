@@ -66,6 +66,28 @@ prevents a disagreeing publisher from writing a durable record (`steps.readers-a
 register's verdict job) is proved by the workflow's own condition, not by a forced failure: no run has yet
 been made with that guard deliberately failing. A forced-failure rehearsal is owed.
 
+**Executed on 31 December 2026, run `52972638246` on `2b17d7b`.** The guard ran in CI for the first time,
+against a real merged record, and its own line was:
+
+```
+OK  the two readers agree, and the rule holds in both directions
+```
+
+Its two neighbours in that job said `merged record written to /tmp/pharmaos-register/progress-2b17d7b.json:
+91 row(s) in declared order` and `every row in the union is a pass, or a declared not applicable`, and the
+run's own sentence was `the register measured 2b17d7b1bef198f53d12408b783cfb381130461e and reported 174
+green, 0 failed, 2 not measured, 6 not applicable, over 182 step(s) from 5 quarter record(s).` So the guard
+is no longer "proved by wiring, execution owed": it is executed, on a record this tree wrote. What stays
+owed is the other half - a run with the guard **deliberately failing**, which is what proves the publish
+step actually refuses rather than merely being conditioned.
+
+**The digest did not move, and that is the strongest thing in this record.** The record published for
+`2b17d7b` carries digest `fb0a86d6`, character for character the same as `1dcde37d`'s. The green set is
+identical between the declared baseline and this tip: four merges later, nothing that was green became red
+and nothing that was red became green. The union proof explains the count in its own words too - `92
+declared, 1 excluded as aggregates (check:register), 91 required` - so the 92 against 91 is the register not
+measuring itself, not a row that went missing.
+
 ### The register's population, and why it did not change on 31 December
 
 The register declares **92 steps** on the baseline sha, and the declaration above quotes **91 rows** of

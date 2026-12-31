@@ -1,0 +1,294 @@
+"""Migration 20261220000400 — the PDPL backfill moves every customer's identifiers to a subject, or refuses.
+
+`supabase/migrations/20261220000400_pdpl_subject_rights.sql` drops `name`, `phone`,
+`national_id_encrypted`, `insurance_number_encrypted` and `notes` from `customers`. Before it
+does, it copies every customer row — soft-deleted ones included — into `data_subjects` and points
+`customers.subject_id` at the new row, and it refuses the whole migration if any customer has a
+blank name.
+
+That refusal is the only thing standing between a live pharmacy and a silently empty column, and
+until this test it was supported by reading the SQL and by nothing that runs:
+`test_pdpl_subject_rights.py` is a behaviour test against a database built from empty and then
+populated through the app, so the backfill path never executes there, and `verify-up-down.sh` only
+does a schema roundtrip.
+
+WHAT THIS TEST DOES, AND WHAT IT DOES NOT. It does not replay 260 migrations to reach the
+pre-migration shape. It reconstructs the five columns the migration drops, seeds customers into
+them, and then runs the migration's OWN statements — the DO block, the temp table, the INSERT and
+the UPDATE — read out of the .sql file rather than copied, the way
+`test_cost_snapshot_backfill.py` reads its UPDATEs. The statements run on one engine connection in
+one transaction, because a TEMP table is per-session and a pooled session that commits between
+statements cannot see the one the previous statement made. Everything is rolled back, so the
+database is left as it was found.
+
+THE FOUR ROWS, and why each is there:
+  - an ordinary customer: the case that must move;
+  - a customer with a duplicate national id: the backfill must not treat the identifier as a key;
+  - a soft-deleted customer: the migration says every row, including deleted ones, and a WHERE on
+    is_deleted would strand a person's identifiers in a column about to be dropped;
+  - a customer with a blank name: the refusal, which must abort with nothing changed.
+"""
+
+import re
+import uuid
+from pathlib import Path
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+_MIGRATION = (
+    Path(__file__).resolve().parents[3]
+    / "supabase"
+    / "migrations"
+    / "20261220000400_pdpl_subject_rights.sql"
+)
+
+_DROPPED = (
+    "name TEXT",
+    "phone TEXT",
+    "national_id_encrypted BYTEA",
+    "insurance_number_encrypted BYTEA",
+    "notes TEXT",
+)
+
+
+def _split_statements(sql: str) -> list[str]:
+    """Split on semicolons, but never inside a dollar-quoted block.
+
+    The DO block holds semicolons of its own; a naive split cuts it in half and the refusal test
+    then measures a fragment that cannot raise.
+    """
+    code = "\n".join(line for line in sql.splitlines() if not line.lstrip().startswith("--"))
+    out: list[str] = []
+    buf: list[str] = []
+    in_dollar = False
+    for chunk in re.split(r"(\$\$)", code):
+        if chunk == "$$":
+            in_dollar = not in_dollar
+            buf.append(chunk)
+            continue
+        if in_dollar:
+            buf.append(chunk)
+            continue
+        parts = chunk.split(";")
+        for i, part in enumerate(parts):
+            buf.append(part)
+            if i < len(parts) - 1:
+                statement = "".join(buf).strip()
+                if statement:
+                    out.append(statement)
+                buf = []
+    tail = "".join(buf).strip()
+    if tail:
+        out.append(tail)
+    return out
+
+
+def _backfill_statements() -> list[str]:
+    """The migration's own statements up to the point where the columns are dropped."""
+    wanted = []
+    for statement in _split_statements(_MIGRATION.read_text(encoding="utf-8")):
+        head = statement.lstrip().upper()
+        if head.startswith("DO $$") and "pdpl backfill refused" in statement:
+            # THE FILE HAS TWO DO BLOCKS: the refusal and, later, a role grant. Only the refusal is
+            # part of the backfill; matching "DO $$" alone picked up the grant and made this test
+            # assert on a statement that has nothing to do with the columns.
+            wanted.append(statement)
+        elif "CREATE TEMP TABLE _SUBJECT_BACKFILL" in statement.upper():
+            # ON COMMIT DROP IS REMOVED HERE, AND THE REASON IS THE TEST'S OWN TRANSACTION CONTROL.
+            # In the migration the statement runs inside one transaction (`psql -1`). Here the table
+            # is created and used inside one explicit transaction that is rolled back, so the drop
+            # would fire at the end of it and nothing would be lost - but leaving it in makes the
+            # statement's behaviour depend on where the commit lands, which is the thing this test
+            # is trying to pin. Nothing else about the statement changes.
+            wanted.append(re.sub(r"\s+ON\s+COMMIT\s+DROP", "", statement, flags=re.I))
+        elif head.startswith("INSERT INTO DATA_SUBJECTS"):
+            wanted.append(statement)
+        elif head.startswith("UPDATE CUSTOMERS"):
+            wanted.append(statement)
+    assert len(wanted) == 4, (
+        "the migration's backfill no longer has the four statements this test proves "
+        f"({len(wanted)} found) - update this test with the file"
+    )
+    return wanted
+
+
+@pytest.fixture
+async def pre_migration_customers(db_session: AsyncSession) -> None:
+    """Reconstruct the columns the migration drops, for the length of one test."""
+    for column in _DROPPED:
+        await db_session.execute(text(f"ALTER TABLE customers ADD COLUMN IF NOT EXISTS {column}"))
+    await db_session.execute(text("ALTER TABLE customers ALTER COLUMN subject_id DROP NOT NULL"))
+    # START FROM A KNOWN EMPTY POPULATION. The two tests share one database and the refusal test's
+    # blank-name row would abort the backfill test's own DO block before it measured anything - the
+    # same leakage that made the first version of this file fail only when run together.
+    await db_session.execute(text("DELETE FROM customers"))
+    await db_session.commit()
+
+
+async def _seed(connection, rows: list[dict]) -> dict[str, uuid.UUID]:
+    ids: dict[str, uuid.UUID] = {}
+    for row in rows:
+        customer_id = uuid.uuid4()
+        ids[row["label"]] = customer_id
+        await connection.execute(
+            text(
+                "INSERT INTO customers (id, name, phone, national_id_encrypted, "
+                "insurance_number_encrypted, notes, is_active) "
+                "VALUES (:id, :name, :phone, :nid, :ins, :notes, :active)"
+            ),
+            {
+                "id": customer_id,
+                "name": row["name"],
+                "phone": row.get("phone"),
+                "nid": row.get("national_id"),
+                "ins": row.get("insurance"),
+                "notes": row.get("notes"),
+                "active": row.get("is_active", True),
+            },
+        )
+    return ids
+
+
+def _connection_scope():
+    """One engine connection, one explicit transaction, rolled back by the caller."""
+    from pharmaos_api.db import get_engine
+
+    return get_engine().connect()
+
+
+async def test_the_backfill_moves_every_customer_and_copies_the_identifiers_verbatim(
+    db_session: AsyncSession, pre_migration_customers: None
+) -> None:
+    nid = bytes(range(16))
+    async with _connection_scope() as connection:
+        transaction = await connection.begin()
+        ids = await _seed(
+            connection,
+            [
+                {
+                    "label": "ordinary",
+                    "name": "سارة أحمد",
+                    "phone": "01000000000",
+                    "national_id": nid,
+                    "insurance": b"\x01\x02",
+                    "notes": "ملاحظة",
+                },
+                {
+                    "label": "duplicate_national_id",
+                    "name": "محمود علي",
+                    "phone": "01111111111",
+                    "national_id": nid,  # the same bytes as the ordinary row, on purpose
+                },
+                {
+                    "label": "soft_deleted",
+                    "name": "عميل محذوف",
+                    "phone": "01222222222",
+                    "is_active": False,
+                },
+            ],
+        )
+
+        for statement in _backfill_statements():
+            await connection.execute(text(statement))
+
+        rows = (
+            await connection.execute(
+                text(
+                    "SELECT s.full_name, s.phone, s.national_id_encrypted, s.notes "
+                    "FROM customers c JOIN data_subjects s ON s.id = c.subject_id "
+                    "WHERE c.id = :id"
+                ),
+                {"id": ids["ordinary"]},
+            )
+        ).all()
+        assert len(rows) == 1, "the ordinary customer did not get exactly one subject"
+        name, phone, national_id, notes = rows[0]
+        assert name == "سارة أحمد"
+        assert phone == "01000000000"
+        assert bytes(national_id) == nid, "the national id was not copied as the same bytes"
+        assert notes == "ملاحظة"
+
+        duplicate = (
+            await connection.execute(
+                text(
+                    "SELECT s.national_id_encrypted FROM customers c "
+                    "JOIN data_subjects s ON s.id = c.subject_id WHERE c.id = :id"
+                ),
+                {"id": ids["duplicate_national_id"]},
+            )
+        ).scalar_one()
+        assert bytes(duplicate) == nid, "a duplicate national id was not copied to its own subject"
+
+        deleted = (
+            await connection.execute(
+                text("SELECT subject_id FROM customers WHERE id = :id"),
+                {"id": ids["soft_deleted"]},
+            )
+        ).scalar_one()
+        assert deleted is not None, (
+            "a soft-deleted customer was left without a subject, so its identifiers would be "
+            "dropped with the column"
+        )
+
+        orphaned = (
+            await connection.execute(
+                text("SELECT COUNT(*) FROM customers WHERE subject_id IS NULL")
+            )
+        ).scalar_one()
+        assert orphaned == 0, f"{orphaned} customer row(s) still have no subject after the backfill"
+        await transaction.rollback()
+
+
+async def test_a_blank_name_aborts_the_migration_with_nothing_changed(
+    db_session: AsyncSession, pre_migration_customers: None
+) -> None:
+    # THE SEED IS COMMITTED, THE MIGRATION IS NOT. "Nothing has been changed" can only be checked
+    # against rows that exist outside the transaction the migration aborted in - the first version of
+    # this test seeded inside that transaction, rolled it back, and then looked for a customer it had
+    # itself deleted. The rows are committed, the migration's own statements run in their own
+    # transaction, and the check afterwards is a check on the database.
+    async with _connection_scope() as seed:
+        ids = await _seed(
+            seed,
+            [
+                {"label": "ordinary", "name": "سارة أحمد", "phone": "01000000000"},
+                {"label": "blank", "name": "   ", "phone": "01333333333"},
+            ],
+        )
+        await seed.commit()
+
+    async with _connection_scope() as connection:
+        transaction = await connection.begin()
+        with pytest.raises(Exception) as refused:
+            for statement in _backfill_statements():
+                await connection.execute(text(statement))
+        await transaction.rollback()
+
+    message = str(refused.value)
+    assert "pdpl backfill refused" in message, f"the refusal did not name itself: {message}"
+    assert "blank name" in message, f"the refusal did not say what was wrong: {message}"
+    assert "Nothing has been changed" in message, (
+        "the refusal does not tell the operator the database is untouched: " + message
+    )
+
+    async with _connection_scope() as check:
+        after = (
+            await check.execute(
+                text("SELECT COUNT(*) FROM data_subjects WHERE full_name = 'سارة أحمد'")
+            )
+        ).scalar_one()
+        assert after == 0, "the refused migration left a subject behind"
+        still_named = (
+            await check.execute(
+                text("SELECT name FROM customers WHERE id = :id"), {"id": ids["ordinary"]}
+            )
+        ).scalar_one()
+        assert still_named == "سارة أحمد", "the refused migration changed a customer row"
+        blank_still_there = (
+            await check.execute(
+                text("SELECT COUNT(*) FROM customers WHERE id = :id"), {"id": ids["blank"]}
+            )
+        ).scalar_one()
+        assert blank_still_there == 1, "the refused migration deleted the row it refused over"

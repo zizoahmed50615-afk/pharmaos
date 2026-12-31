@@ -72,11 +72,11 @@ Everything below this section was measured on `c3a1108b0c87e976d5f4868598b18c3d2
 is kept as the record of those measurements. It is not the baseline. Where a number below disagrees with the
 numbers above, the numbers above are the declared baseline's.
 
-## The tests the gate skipped, and the one that matters most
+## The tests the gate skipped
 
-The API gate sweep on `1dcde37d337124f0849d02141f9c58c838bb3e03` (run **52948045159**) skipped **15 tests** and reported `COMPLETE` anyway, because a chunk counts green when it completes and a skipped test does not stop it. All fifteen are named in `docs/skipped-tests.md` with the gate's own reason for each.
-
-One of them is not a detail: **`tests/catalog/test_integration_pipeline.py:130` `test_publish_gate_blocks_pending_permission` is the only database-level control behind DATA-01** - it exercises `ref.assert_publishable` refusing to publish a catalogue whose source still says `permission_pending`. That control is therefore never exercised by a green gate, and a green gate says nothing about it.
+Named once, in the declaration at the top of this file, and listed with the gate's own reason for each in
+`docs/skipped-tests.md`, measured on the baseline sha. This heading used to carry a second copy of the same
+claim in a different voice; two voices for one fact is how a document starts disagreeing with itself.
 
 ## Why `c3a1108b` was measured and not the tip that existed on 31 December
 
@@ -99,9 +99,12 @@ One more move, after this file was written: at 04:35 EET on 31 December `main` w
 of pull request #12 (the README correction, the removal of the two workbook-derived review files, and
 the five governance documents). That tree has its own runs and none of them is in this matrix.
 
-So this matrix is anchored on `c3a1108b`. If you are reading it a week from now and the tip is
-elsewhere, that is expected: re-run the commands in the last section against the new tip and write a
-new file. Do not edit this one to point at a newer sha.
+So **this matrix** - the `c3a1108b` measurements below - is anchored on `c3a1108b`. If you are reading it
+a week from now and the tip is elsewhere, that is expected: re-run the commands in the last section
+against the new tip and **write a new section**, not a new file and not an edit to this one. Do not edit
+this matrix to point at a newer sha - and do not read that instruction as being about the declaration at
+the top of this file, which is the baseline and will be superseded by a later declaration in a later
+section, never by rewriting history here.
 
 ## The roadmap's own baseline table is stale
 

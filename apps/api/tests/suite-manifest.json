@@ -367,6 +367,7 @@
   "test_privacy_reaches_the_pharmacist.py",
   "test_product_create_and_never_received.py",
   "test_profit_documents_m12.py",
+  "test_property_day.py",
   "test_purchase_plan.py",
   "test_purchase_price_precision.py",
   "test_purchase_receipt_document.py",
@@ -766,6 +767,7 @@
    "test_catalog_coverage_plans.py",
    "test_catalog_identity_pipeline.py",
    "test_qa_shim_is_qa_only.py",
+   "test_property_day.py",
    "test_ops04_shift_close_and_z.py"
   ],
   [
@@ -1330,6 +1332,7 @@
    "test_per_person_read_indexes.py",
    "test_permission_resolution_is_cached.py",
    "test_prescriptions_search.py",
+   "test_property_day.py",
    "test_purchase_plan.py",
    "test_purchase_receipt_document.py",
    "test_purchase_receive_guards.py",

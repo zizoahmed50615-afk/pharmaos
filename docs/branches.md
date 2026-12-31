@@ -1,5 +1,13 @@
 # The branches: what each one holds, and what should happen to it
 
+> **Landing note, 31 December 2026, 09:34 EET.** This file is the snapshot it says it is: measured at
+> 03:26-03:28 EET against `main` = `016d58a1a4e99141d40397b0e9ff5d04bda41baa`. `main` has moved six times
+> since (#15, #13, #14, #18, #19 and the merges ahead of this one), so the counts and the "ahead of main"
+> column below are stale by construction and the file says so itself: "a snapshot with a timestamp, not a
+> standing truth". The dispositions are the record this file exists to keep; the numbers are re-measured
+> by the four commands in the method block. A reader who needs today's counts should run those commands
+> rather than quote these.
+
 **Measured 31 December 2026 at 03:26-03:28 EET.** Method, so this can be repeated:
 
     git fetch origin '+refs/heads/*:refs/remotes/origin/*'

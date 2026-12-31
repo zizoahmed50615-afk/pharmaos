@@ -89,6 +89,35 @@ This is the shape worth hunting in every job whose name is a verdict: a green th
 requirement that closes it, and the plant that proves the requirement bites, are written in
 `docs/register-aggregate-rule.md`.
 
+**Reproduced on `9556d1e`, the tree the fix is landing on.** Design run
+[52904158311](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52904158311), the merge of
+pull request #13, read from `GET /repos/…/actions/runs/52904158311/jobs` on 31 December 2026. Every
+time below is that job's own `completed_at`, all in UTC:
+
+| job | conclusion | completed_at (UTC) |
+| --- | --- | --- |
+| The register, quarter a | success | 05:12:31 |
+| The register, quarter d | success | 05:12:46 |
+| The register, quarter b | **failure** | 05:11:15 |
+| The register, quarter c | success | 05:34:04 |
+| The register's aggregates, do the four quarters union to the declared list | **success** | 05:34:36 |
+
+The aggregate concluded success 32 seconds after quarter c, and 23 minutes after quarter b had failed.
+This is not a historical anecdote from two hours earlier: it is on a sha that carries a direct API-gate
+certificate, produced by the code that is on `main` now.
+
+Which colour is the lie, stated once so it is not read as either a blanket red or a blanket green: **the
+workflow's overall colour is correct**, because quarter b's job is red and the run is red. **The aggregate
+job's colour is the one that misleads**, because its name reads as the register's verdict and it answered
+green over a quarter it was aggregating. The step that closes it, in the aggregate arm's own words: **a
+quarter job that did not pass is a red here, record or no record.**
+
+Quarter b's red on this sha is not a product defect and not a regression. The row is `check:weights`,
+which threw `Error: no chrome target` at `apps/web/harness/check-font-weights.mjs:77` and exited 1. On
+the same sha, CI's JS job measured "14 icon+label pairs measured, 0 clipped" on Chromium 159.0.8154.58,
+while the Design runner had .112 and refused. That is example 5 in the last section.
+
+
 ## What the record refs say about `c3a1108b`
 
 A verdict is not committed to the branch it certifies (the reason is written in
@@ -161,7 +190,7 @@ GitHub's hosted Linux runner. That is the one place a log line does appear in a 
 
 ## What a green job does not mean
 
-Three instruments in this tree answered a narrower question than their names ask. None of them is
+Six instruments in this tree answered a narrower question than their names ask. None of them is
 broken; each is a green that a reader will take for something it did not measure. They are listed here
 because the next person will otherwise trust a green line again.
 
@@ -218,8 +247,57 @@ that never existed. Neither colour is about the code.
 
 ### 3. The register aggregate: a union of lists, not of verdicts
 
-Covered in the finding above. A reader who opens the run and sees four green jobs at the top is reading
-a union of row names; two of the four quarters underneath were red.
+Covered in the finding above, and reproduced on `9556d1e` there with each job's own `completed_at`. A
+reader who opens the run and sees four green jobs at the top is reading a union of row names; the
+quarter underneath was red.
+
+**The names expire, the count does not.** A green quarter is checkable by name only while its artifact
+lives. The progress record is uploaded as `register-<quarter>.json` with `retention-days: 3`, and the
+summary sentence names rows only when they failed, were not measured, were not measurable or were
+population-silent. Three days after a green quarter the only surviving record is a count, and "was row
+X measured on that sha" has no answer from the repository. That is why #17 prints the sorted row names
+and a sha256 of them into the step summary and the log, where they outlive the artifact.
+
+### 4. A register where every row abstains reads as green
+
+Reproduced by the verifier on 31 December 2026, before the fix: it set all 91 rows of a synthetic record
+to exit 69 with a first line beginning "NOT APPLICABLE". The union proof exited 0. The verdict exited 0,
+printing "every row in the union is a pass, or a declared not applicable" and "0 not PASS, 91 declared
+not applicable". A run in which nothing was measured was exactly as green as a run in which everything
+passed, and the only difference was a count in a log. The predicate was `startsWith('NOT APPLICABLE')`,
+so "NOT APPLICABLE: I gave up" abstained too.
+
+Two things close it, both now in the script: an abstention is declared only when the row's own first line
+begins NOT APPLICABLE, and a 69 that says nothing is red like any other non-verdict; and abstentions are
+bounded by a declared budget of 3, printed on the verdict line of every run, over which the verdict is
+NOT MEASURED (exit 78) rather than a pass. `docs/register-aggregate-rule.md` records both as amendments
+with their reasons.
+
+### 5. A missing browser, reported as a font-weight failure
+
+Design run 52904158311 on `9556d1e`, quarter b: the row `check:weights` threw `Error: no chrome target`
+at `apps/web/harness/check-font-weights.mjs:77` and exited 1, so the register recorded a red row about
+font weights. `check:labels`, in the same situation on the same runner, exits 78 and is recorded NOT
+MEASURED. Two instruments were asked the same question and gave two different kinds of answer, and the
+refusing one was the better instrument: "I could not attach to a browser" is not a fact about font
+weights.
+
+It was not the tree. On the same sha, CI's JS job measured "14 icon+label pairs measured, 0 clipped" on
+Chromium 159.0.8154.58, while the Design runner had .112 and refused. Three harness gates carried the
+same throw (`check-font-weights.mjs:77`, `check-bidi.mjs:118`, `check-cash-movements.mjs:65`); all three
+now exit 78 with a named NOT RUN sentence instead. A red that names a product property, caused by an
+instrument that could not reach its browser, is the same defect as a green that measured nothing: the
+colour is about the instrument, not about the tree.
+
+### 6. Coverage that looks complete: `tools/tests` sits outside every ruff target
+
+Found by the preflight lane on 31 December 2026, and kept here because it is the same shape without a
+colour. The lint gate runs `python -m ruff check src tests ../../tools/catalog-egypt` from `apps/api`,
+and the ratchet runs the same three targets (`tools/lint-rules/check_ruff.py:45`, `TARGETS = ["src",
+"tests", "../../tools/catalog-egypt"]`). `tools/tests` is in none of them. A file there with an unused
+import was invisible to the ratchet, not because it passed but because nothing asked it. The import is
+fixed; the gap is written here rather than closed with a `noqa`, because a `noqa` in an unmeasured file
+says the file was considered when it was not.
 
 ### The rule this section exists to leave behind
 
@@ -259,3 +337,48 @@ and is not a sweep of `6fb63fc`.
 
 So this file's matrix still describes `c3a1108b`, and the sha to pin next is `6fb63fc` **if and only
 if** its own six runs land green. Nothing in the numbers above is withdrawn by that.
+
+## BASE-02's closing sentence, quoted by digest
+
+BASE-02 closed on `c3a1108b` with quarter b's job reporting, in its own line at 01:10:07Z (job
+163691349758, step `check:register, quarter b, with its progress file`):
+
+    REGISTER (quarter b of 4 - row(s) 24-46 of 92 declared)  92 declared, 22 ran, 22 green, 0 failed, 0 not measured, 0 not measurable in ci, 0 not applicable, 1 excluded as aggregates; population sentences 2 of 22 declared row(s) in this chain emitted
+
+That count is not a name. A count of 22 is satisfiable by 22 different rows on two different days, and
+the record that carried the names was uploaded with `retention-days: 3`. So when BASE-02's evidence is
+quoted anywhere in these documents, quote the digest:
+
+    sha256 of the sorted green row names = c9c6f3078bc039ed95c00870b2d05884938e687a4a20de76ffa507940119ab14
+
+Computed from the declaration at `c3a1108b`, not from the run: `apps/web/package.json`'s `check:all`
+parses to 92 steps, `ceil(92/4) = 23`, so quarter b is rows 24 to 46, which the job's own header states;
+the 23 rows less `check:register` (the job's "1 excluded as aggregates") are the 22 green rows, sorted,
+joined with newlines, hashed. The print that produces this digest inside a run landed in #17, after that
+run, so this is the digest those 22 names hash to rather than a digest a log printed. A later quarter b
+that measured the same 22 rows prints the same digest; one that measured a different 22 prints a
+different one, which is the whole reason to quote it.
+
+## The LATENT and OBSERVED labels, reconciled
+
+The relevance guard in the last section carries two different labels for one mechanism, and a reader has
+to know which is which before quoting either. Re-read on 31 December 2026 at `38be623`, the `main` of
+the time:
+
+- **OBSERVED in `gate-image.yml`**, and still reachable: the file carries `pull_request:` at line 91 with
+a paths filter, so the guard fires on every pull request that touches a measured path. The observed
+window stands as written: of 19 `gate-image` pull-request runs in my 200-run window, 16 concluded
+failure, 3 were in flight and none concluded success, and two named runs
+([52881391152](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52881391152),
+[52881829291](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52881829291)) failed in `Is
+this run still relevant?` at `Compare this sha with the branch tip`, leaving the real job skipped.
+- **LATENT in `design-gates.yml`**, and still latent: its `on:` is `push` to four branches (line 19),
+`workflow_dispatch` (line 23) and a nightly `schedule` at 02:45 Africa/Cairo (lines 29-30), with no
+`pull_request:` trigger. LATENT is a statement about triggers, not about behaviour. The guard would
+bite the day a pull request trigger is added, and nothing here claims it has bitten.
+- **The two windows in that section are different windows** and neither is written as the other's
+correction: my 200-run window and the verifier's whole-history window are different populations with
+different denominators. Where they disagree, the disagreement is the finding, not a tie to break.
+- **What is OBSERVED about the register aggregate is a separate fact from either**: two shas,
+`c3a1108b` and `9556d1e`, each read from the runs' own job conclusions. It is not a window and it needs
+no denominator. It is the same shape twice, which is what makes it a defect rather than an incident.

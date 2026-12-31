@@ -542,6 +542,12 @@ jobs:
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         run: |
           set -euo pipefail
+          # THE SHA IS AN ENVIRONMENT VARIABLE HERE AND AN ENVIRONMENT IN THE TEST. The in-tree test that
+          # runs this block with a fixed environment does not set JUDGED_SHA, so under `set -u` the step died
+          # at its first use of it - "bash: line 11: JUDGED_SHA: unbound variable" - before it ever reached
+          # the recorder, and chunk 104 went red inside the image on run 52887111950. Same shape as the
+          # RUNNER_TEMP defect two lines below, and the same fix: default it, and keep the sentence it prints.
+          JUDGED_SHA="${JUDGED_SHA:-${GITHUB_SHA:-unknown}}"
           # THE SAME FALLBACK AS THE FETCH AND CERTIFICATE STEPS: RUNNER_TEMP when the runner sets it,
           # a fresh directory outside the worktree when it does not. Never the checkout.
           state_dir="${RUNNER_TEMP:-$(mktemp -d)}"

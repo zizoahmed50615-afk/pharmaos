@@ -51,6 +51,7 @@ import { existsSync } from 'node:fs';
 
 import { ledger } from './not-measured.mjs';
 import { emulateForPage } from './print-only.mjs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
@@ -65,6 +66,9 @@ const WIDTHS = value('--widths', '1440,390').split(',').map(Number);
 // so a mixed run on compliance, prescriptions, finance, receivables, shortages, purchases, tills, trust
 // or setup was a red nobody would ever see - the same defect as a gate that is not wired in. Measured
 // on 2026-12-18 when the list was widened: nine rows added, eight measured, three mixed runs checked,
+// ("runs" here and in the other comments below is the word this file used until 31 Dec 2026, when the unit
+// was named for what it counts - a LINE. The comments are history and are left as written; every string
+// this gate PRINTS says lines, and a printed string that says runs is a defect.)
 // zero findings, so the widening cost a third of a minute and bought coverage of nine screens.
 const PAGES = value(
   '--pages',
@@ -108,7 +112,7 @@ const chrome = spawn(
 let ws;
 for (let i = 0; i < 90; i += 1) {
   try {
-    const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
     if (target) {
       ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -1317,7 +1321,7 @@ for (const width of WIDTHS) {
             : '';
         console.log(
           `${where}: declared facts ${facts.length - missing.length}/${facts.length} present` +
-            ` (${data.checked} mixed run(s) beside them, not the verdict)${note}`,
+            ` (${data.checked} mixed line(s) beside them, not the verdict)${note}`,
         );
         if (missing.length) {
           console.log(`  MISSING  ${missing.join(' / ')}`);
@@ -1400,7 +1404,7 @@ console.log(
   `${rows} page-state-width rows: ${measured} measured and ${rows - measured} measured nothing ` +
     `(${excludedRows} of them declared exclusions, named below; ${rows - measured - excludedRows} undeclared, and an undeclared row that measured nothing refuses this gate); ` +
     `${notMeasured} refusal(s) = ${notMeasuredIdenticalPairs} identical pair(s) among the measured rows + ` +
-    `${notMeasuredNothingToLookAt} row(s) with nothing to look at + ${notMeasuredNeverArrived} state(s) that never arrived; ${checked} runs checked, ` +
+    `${notMeasuredNothingToLookAt} row(s) with nothing to look at + ${notMeasuredNeverArrived} state(s) that never arrived; ${checked} lines checked, ` +
     `${allFindings.length} findings, ${coverageShortfalls.length} coverage shortfall(s), ` +
     `${unrefusable} row(s) with no floor and no declaration`,
 );

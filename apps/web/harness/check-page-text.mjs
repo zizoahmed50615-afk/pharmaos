@@ -19,6 +19,7 @@
 // the failing arm; the clean run is the passing one.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const argv = process.argv.slice(2);
 const widthArg = argv.indexOf('--widths');
@@ -195,7 +196,7 @@ async function measure(page, W, H) {
     });
   for (let i = 0; i < 60; i += 1) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const list = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
       const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
       if (target) {
         ws = new WebSocket(target.webSocketDebuggerUrl);

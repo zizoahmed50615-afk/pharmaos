@@ -15,6 +15,7 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 const argv = process.argv.slice(2);
 const opt = (n, d) => {
   const i = argv.indexOf(`--${n}`);
@@ -56,7 +57,7 @@ const send = (m, p = {}) =>
 let target;
 for (let i = 0; i < 120; i++) {
   try {
-    const l = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+    const l = await (await attachFetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     target = l.find((t) => t.type === 'page');
     if (target) break;
   } catch {

@@ -7,6 +7,7 @@
 // the page. Same bundle as render.mjs (run render.mjs first).
 import { spawn } from 'node:child_process';
 import { writeFileSync, existsSync } from 'node:fs';
+import { attachFetch } from './net.mjs';
 
 const OUT = process.env.HARNESS_OUT ?? '/tmp/harness/dist';
 if (!existsSync(`${OUT}/page.html`)) throw new Error('run render.mjs first to build the bundle');
@@ -53,7 +54,7 @@ const chrome = spawn(CHROME, [
 chrome.stderr.on('data', () => {});
 
 async function cdp(urlPath) {
-  const res = await fetch(`http://127.0.0.1:${PORT}${urlPath}`);
+  const res = await attachFetch(`http://127.0.0.1:${PORT}${urlPath}`);
   return res.json();
 }
 async function waitForChrome() {

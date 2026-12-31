@@ -290,20 +290,16 @@ jobs:
       # whose only problem was the runner. The resolution happens BEFORE the render step because render.mjs
       # needs the same binary: one browser per job, named in the log with its version, so a version that
       # moves is visible in the evidence rather than inferred from a red row later.
-      - name: The browser the rendered gates attach to, resolved once and named
+      # PINNED, NOT RESOLVED. This block used to walk a candidate list - CHROME, then the image's
+      # google-chrome-stable, then google-chrome, then chromium - which is how a version nobody recorded
+      # became the browser the widths were measured in: on 31 Dec 2026 the image rolled one runner to
+      # 159.0.8154.112 while the rest of the fleet stayed on .58, and check:labels refused a verdict on the
+      # rolled one. A candidate list answers "is there a browser" when the question is "is there THE
+      # browser", so the version is installed and verified instead, and a job that cannot get it stops.
+      - name: The browser the rendered gates attach to, pinned to a named version
         if: steps.relevance.outputs.current == 'true'
         shell: bash
-        run: |
-          set -euo pipefail
-          for candidate in "${CHROME:-}" /usr/bin/google-chrome-stable /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do
-            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
-              echo "CHROME=$candidate" >> "$GITHUB_ENV"
-              echo "browser: $candidate ($("$candidate" --version 2>&1 | head -1))"
-              exit 0
-            fi
-          done
-          echo "::error title=no browser on this runner::the rendered gates cannot attach to a browser here, so the font-weight row and the label-width row cannot measure anything and the register would record a NOT MEASURED row about font weights. None of ${CHROME:-<unset>}, /usr/bin/google-chrome-stable, /usr/bin/google-chrome, /usr/bin/chromium, /usr/bin/chromium-browser exists on this runner: install a browser or name one in CHROME. This job stops here rather than letting a gate discover it 18 seconds later as a crash."
-          exit 1
+        run: bash tools/ci/pin-chromium.sh
 
       - name: Render the harness bundle the rendered gates measure
         shell: bash
@@ -544,6 +540,14 @@ jobs:
           python -m pip install --quiet -e apps/api
           python -c "import sys; sys.path.insert(0, 'apps/api/src'); import pharmaos_api.main; print('api importable:', pharmaos_api.main.__name__)"
 
+      # THE SAME PIN, IN THE JOB THAT ACTUALLY RUNS THE FOURTEEN RENDERED GATES. This job had no browser
+      # step at all: it installed the font, rendered the bundle, and ran fourteen gates that attach to a
+      # browser, so the browser was whatever the image shipped - which is how one runner came to measure in
+      # 159.0.8154.112 while five others measured in .58 on 31 Dec 2026. One pin, called from every job that
+      # measures, so there is one place to change it and no second answer to drift from.
+      - name: The browser the rendered gates attach to, pinned to a named version
+        shell: bash
+        run: bash tools/ci/pin-chromium.sh
       - name: Render the harness bundle the rendered gates measure
         shell: bash
         working-directory: apps/web
@@ -763,7 +767,15 @@ jobs:
       # refused there is no merged record, and that red is already reported by the step above; a second red
       # here would be the same defect wearing a different step name.
       - name: Keep the merged record where a reader can fetch it after the run
-        if: always() && steps.relevance.outputs.current == 'true'
+        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
+        # the expression was empty and the step was skipped on every run since #17 split the tip check
+        # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
+        # present: []) and by the run itself, where both steps came back skipped - which is why no
+        # register-record ref existed after a completed run and the merged-record artifact its own
+        # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
+        # a silent off switch.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: register-merged-${{ github.sha }}
@@ -856,7 +868,15 @@ jobs:
       # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
       # publish and it has already said why. This step says so and leaves the red where it belongs.
       - name: Publish the row table to the register-record ref, keyed by sha
-        if: always() && steps.relevance.outputs.current == 'true'
+        # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
+        # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so
+        # the expression was empty and the step was skipped on every run since #17 split the tip check
+        # into the aggregate-relevance job. Measured twice on 31 Dec 2026: parsed at e042071d (step ids
+        # present: []) and by the run itself, where both steps came back skipped - which is why no
+        # register-record ref existed after a completed run and the merged-record artifact its own
+        # comment promises was never uploaded. An expression naming a missing step is not a guard; it is
+        # a silent off switch.
+        if: always()
         shell: bash
         # JUDGED_SHA, NOT GITHUB_SHA, AND FOR THE REASON gate-image.yml ALREADY WRITES DOWN: on a
         # pull_request event GITHUB_SHA is refs/pull/N/merge, an ephemeral commit that no later reader can

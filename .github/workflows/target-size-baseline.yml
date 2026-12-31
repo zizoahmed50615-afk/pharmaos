@@ -67,6 +67,13 @@ jobs:
       # THE BUNDLE THE SWEEP READS. The gate measures a rendered bundle, not the dev server, and the register
       # builds this exact artifact before running the same gate - so this step is the register's step, not a
       # shortcut of it.
+      # THE SAME PIN, IN THE WORKFLOW THAT PRODUCES THE RECORD THE REGISTER READS. This job rendered the
+      # harness and measured in whatever /usr/bin/google-chrome-stable the image shipped, so its verdict
+      # could be taken in a different browser from the one the register's rows were measured in - the
+      # mixed fleet of 31 Dec 2026 in a different costume. One pin, called from every job that measures.
+      - name: The browser every rendered gate measures in, pinned to a named version
+        shell: bash
+        run: bash tools/ci/pin-chromium.sh
       - name: Render the harness bundle the gate measures
         working-directory: apps/web
         env:

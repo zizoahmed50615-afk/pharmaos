@@ -1418,8 +1418,13 @@ for (let i = start; i < end; i += 1) {
       );
       continue;
     }
+    // AND WHEN THE GATE DID EXPLAIN ITSELF, THE ROW SAYS SO IN THE GATE'S OWN WORDS. The red row is the
+    // only thing most readers see of a gate, so a row that says "exited 1" and stops has thrown away the
+    // one sentence that named the file - which is what the WITHOUT A REASON branch above exists to avoid,
+    // arriving from the other side.
+    const because = fromShortfall ? ` - it ${reason}` : reason ? ` - it printed: ${reason}` : '';
     console.error(
-      `\nFAILED  "${step}" exited ${code} after ${ms}ms${fromShortfall ? ` - it ${reason}` : ''} - carrying on: the register runs to the end and reports every red at once, because a register that stops at the first one never measures the other ${notRun.length}`,
+      `\nFAILED  "${step}" exited ${code} after ${ms}ms${because} - carrying on: the register runs to the end and reports every red at once, because a register that stops at the first one never measures the other ${notRun.length}`,
     );
     continue;
   }

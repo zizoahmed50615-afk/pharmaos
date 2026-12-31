@@ -59,7 +59,14 @@ const chrome = spawn(
   { stdio: 'ignore' },
 );
 let ws;
-for (let i = 0; i < 90; i += 1) {
+// THE WINDOW IS A MEASUREMENT, NOT A HABIT. 90 attempts at 200ms is 18 seconds, and on 9556d1e the
+// runner missed it: check:weights gave up after 18.3 s at 05:06:54Z while check:labels, in the same
+// quarter of the same run, HAD a browser and refused on its version - so the binary was there and this
+// gate's window was too short for a loaded runner. 300 attempts is 60 seconds, longer than a cold Chrome
+// takes to open a DevTools port and short enough that a runner with no browser at all still says so
+// inside the quarter's ceiling. Nothing about what this gate measures changes with the window; only how
+// long it waits before it says it could not measure.
+for (let i = 0; i < 300; i += 1) {
   try {
     const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
     const target = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
@@ -74,7 +81,17 @@ for (let i = 0; i < 90; i += 1) {
 }
 if (!ws) {
   chrome.kill();
-  throw new Error('no chrome target');
+  // 78 IS NOT MEASURED, AND THIS LINE USED TO THROW INSTEAD. A browser that did not appear is a
+  // fact about the environment, not a finding about the tree: on 31 Dec 2026 this threw "no chrome
+  // target", exited 1, and the register recorded a red row for a font weight on a sha whose only
+  // problem was that the runner had no DevTools target. check:labels already answers this way, and
+  // the register's own comment knows the vocabulary: "78 is NOT MEASURED: the gate could not attach
+  // to a browser".
+  console.error(
+    `NOT RUN  check:weights could not attach to a browser after 300 attempts in 60 seconds (exit 78:` +
+      ` there is nothing to measure in this environment, and that is not a finding about a font weight).`,
+  );
+  process.exit(78);
 }
 let id = 0;
 const pending = new Map();

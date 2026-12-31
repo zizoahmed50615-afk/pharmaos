@@ -19,6 +19,7 @@
  * Usage: node scripts/check-register.mjs [--from <step>] [--list] [--progress <file>]
  * Exit:  0 all steps green, the failing step's code when one fails, 3 when the run was cut.
  */
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, writeSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
@@ -1319,6 +1320,27 @@ if (silentRows.length) {
   console.log(
     `      population sentences NOT emitted by: ${silentRows.join(', ')} - check:populations is the gate that judges this, not this line`,
   );
+}
+
+// THE NAMES ARE THE PART THAT EXPIRES, SO THEY ARE PRINTED BESIDE THE COUNT. The row names do exist -
+// each row is written as {step, code, first_line, population} into the progress record, and --prove-union
+// compares them against the declared list. But that record is uploaded as register-<quarter>.json with
+// retention-days: 3, and the summary sentence carries counts, naming rows only when they failed, were not
+// measured, were not measurable or were population-silent. Three days after a green quarter the only
+// surviving record is a count, and "was row X measured on that sha" has no answer from the repository.
+// A count of 22 is satisfiable by 22 different rows on two different days. So the sorted names, and a
+// sha256 of them, go into the step summary and the log, where they outlive the artifact.
+const greenRowNames = tallyFor(progress.steps, RUN_ID)
+  .filter((s) => s.code === 0)
+  .map((s) => s.step)
+  .sort();
+const greenRowDigest = createHash('sha256').update(greenRowNames.join('\n')).digest('hex');
+const rowsLine =
+  `\nROWS MEASURED GREEN on ${sha}  ${greenRowNames.length} row(s); sha256 of the sorted names ${greenRowDigest}\n` +
+  `${greenRowNames.join(', ')}\n`;
+console.log(rowsLine);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  writeFileSync(process.env.GITHUB_STEP_SUMMARY, rowsLine, { flag: 'a' });
 }
 if (notMeasurableHere.length > 0) {
   // THE COUNT, THE NAMES AND THE REASON, IN THE SAME SHAPE AS THE ARM'S OWN SENTENCE. This line is not a

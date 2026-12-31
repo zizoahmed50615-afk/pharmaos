@@ -706,7 +706,10 @@ function main() {
 
   const dirs = packs();
   if (!dirs.length) {
-    console.error(
+    // STDOUT, AND FIRST, BECAUSE THIS IS THE ROW'S FIRST LINE IN THE REGISTER. It was console.error, so a
+    // reader that takes the first line of stdout saw the self-test's "PASS a valid pack passes" under an
+    // exit code of 69 - a sentence and a code that disagree, in the evidence, about the same row.
+    console.log(
       'NOT APPLICABLE  no pack found: no manifest.json under /downloads/runs and no --pack named, so "every pack is checkable" would mean nothing.',
     );
     // THE POPULATION SENTENCE ON THE N/A PATH: zero packs verified is what this machine measured, and

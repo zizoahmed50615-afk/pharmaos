@@ -867,6 +867,22 @@ jobs:
       # refuses to overwrite another run's record: its push is a lease against the parent it read.
       # A MISSING RECORD IS NOT THIS STEP'S RED: when the union proof above refused there is nothing to
       # publish and it has already said why. This step says so and leaves the red where it belongs.
+      # THE GUARD RUNS WHERE THE PUBLICATION HAPPENS, so a publisher that disagrees with the verdict cannot
+      # write a durable record. On 31 Dec 2026 the aggregate exited 0 with "0 not PASS" and the publisher
+      # wrote "2 row(s) did not pass" for the same four rows - both readers of one fact, disagreeing, with
+      # the durable one wrong. A guard that nobody runs is the defect this file keeps finding.
+      - name: The aggregate and the publisher classify every row the same way
+        if: always()
+        shell: bash
+        working-directory: apps/web
+        run: |
+          set -uo pipefail
+          record="${REGISTER_RECORD:-}"
+          if [ -z "$record" ] || [ ! -f "$record" ]; then
+            echo "no merged record was written, so there is nothing for the two readers to disagree about; the union proof above says why"
+            exit 0
+          fi
+          node ../../tools/design-rules/check-register-readers-agree.mjs "$record"
       - name: Publish the row table to the register-record ref, keyed by sha
         # THE JOB-LEVEL if: ALREADY GATES THIS (needs.aggregate-relevance.outputs.current). This step
         # used to test steps.relevance.outputs.current - and THIS JOB HAS NO STEP WITH id relevance, so

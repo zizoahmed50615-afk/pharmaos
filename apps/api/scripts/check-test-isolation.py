@@ -131,9 +131,8 @@ def _pairs(fn: ast.AST):
 #: THE RULE IS THE ONE THE OWNER SET: anything that recurs gets a guard rather than another careful
 #: review. Findings that exist today are recorded in a baseline that may only fall, so this
 #: check can land without a mass rewrite and still refuse the fourth version of the mistake.
-SHARED_STATE_BASELINE = pathlib.Path(__file__).resolve().parents[3] / (
-    "tools/design-rules/test-shared-state.baseline.json"
-)
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
+SHARED_STATE_BASELINE = REPO_ROOT / ("tools/design-rules/test-shared-state.baseline.json")
 
 _DDL = re.compile(r"\bALTER\s+TABLE\s+(\w+)\s+(ADD\s+COLUMN|DROP\s+COLUMN|ALTER\s+COLUMN)", re.I)
 _DELETE = re.compile(r"^\s*DELETE\s+FROM\s+(\w+)", re.I)
@@ -144,10 +143,29 @@ _COUNT = re.compile(r"^\s*SELECT\s+COUNT\s*\(\s*\*\s*\)\s+FROM\s+(\w+)", re.I)
 _SCOPED = re.compile(r"(=\s*ANY\s*\(\s*:\w+|=\s*:\w+|IN\s*\(\s*:\w+)", re.I)
 
 
+def _repo_relative(path: str) -> str:
+    """The path as the repository sees it, not as this invocation spelled it.
+
+    The same file arrives as `apps/api/tests/x.py` when CI runs
+    `--tests apps/api/tests` from the repository root and as `tests/x.py` when a developer runs
+    `--tests tests` from `apps/api`. A key built from the argument makes those two runs disagree
+    about every entry: measured 31 Dec 2026 on bb78e5b, the CI sweep read all 153 baseline entries
+    as gone and the same 153 statements as new, and exited 1. Keys are therefore stored relative to
+    the repository root, so how the checker is invoked cannot change what it recognises.
+    """
+    candidate = pathlib.Path(path)
+    if not candidate.is_absolute():
+        candidate = pathlib.Path.cwd() / candidate
+    try:
+        return candidate.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path
+
+
 def _key(path: str, fn: str, shape: str, statement: str) -> str:
     """One entry per statement, not per function: two DELETEs in one test are two findings."""
     digest = hashlib.sha256(" ".join(statement.split()).encode("utf-8")).hexdigest()[:12]
-    return f"{path}::{fn}::{shape}::{digest}"
+    return f"{_repo_relative(path)}::{fn}::{shape}::{digest}"
 
 
 def _yields(fn: ast.AST) -> bool:
@@ -246,7 +264,14 @@ def main() -> int:
     # 30 Dec 2026 on 121be66e. Exit 2 is this repository's "could not measure" code, and it is not
     # a pass.
     if not args.tests.is_dir():
-        print(f"isolation: nothing measured - {args.tests} is not a directory")
+        # THE PATH AS IT WAS GIVEN AND THE PATH IT RESOLVED TO, because "tests is not a directory"
+        # says nothing about which directory was asked for. Exit 2 is this repository's "could not
+        # measure" code, and it is a red, not a pass - measured 31 Dec 2026 from the repository
+        # root, from /tmp and against a path that does not exist: 2 in each case.
+        print(
+            f"isolation: nothing measured - {args.tests} "
+            f"(resolved {args.tests.resolve()}) is not a directory"
+        )
         return 2
     uses, files, unparsed = scan(args.tests)
     for line in unparsed:
@@ -293,6 +318,16 @@ def main() -> int:
         return 1
 
     findings, files_scanned = scan_shared_state(args.tests)
+    if files_scanned == 0:
+        # The identifier pass read files and this one read none: the two passes disagree about what
+        # the suite is, and a shared-state verdict over nothing is the shape this file exists to
+        # refuse. Measured on 563 files in this tree on 31 Dec 2026, so zero is never the truth
+        # here.
+        print(
+            "isolation: nothing measured - the shared-state pass read no test file under "
+            f"{args.tests}"
+        )
+        return 2
     if args.write_baseline:
         recorded = {
             _key(path, fn, shape, statement): statement for path, fn, shape, statement in findings

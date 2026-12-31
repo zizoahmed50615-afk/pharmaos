@@ -93,7 +93,18 @@ from pharmaos_api.timeutil import pharmacy_today
 
 PASSWORD = "T3st@user!"
 PRICE = Decimal("30.00")
-SEEDS = tuple(int(s) for s in os.environ.get("PHARMAOS_PROPERTY_SEEDS", "1,2,3").split(","))
+# TWELVE DAYS, NOT THREE, AND THE NUMBER IS A MEASUREMENT RATHER THAN A LEFTOVER. Three days is a
+# property test with almost no chance of hitting a regression: the gate would report it green for
+# the rest of its life. Measured on a qa-cluster PostgreSQL 17.12 on 31 Dec 2026: 3 days 3.15s,
+# 12 days 10.01s, 20 days 16.44s - about 0.8s a day, so twelve costs the chunk roughly 7s more than
+# three and stays well inside the gate's per-chunk ceiling. Raise it with PHARMAOS_PROPERTY_SEEDS
+# when a bigger sweep is wanted; the default is what the gate can afford on every run.
+SEEDS = tuple(
+    int(s)
+    for s in os.environ.get(
+        "PHARMAOS_PROPERTY_SEEDS", ",".join(str(n) for n in range(1, 13))
+    ).split(",")
+)
 DAY_LENGTH = int(os.environ.get("PHARMAOS_PROPERTY_LENGTH", "10"))
 
 
@@ -140,8 +151,6 @@ def plan(seed: int, length: int = DAY_LENGTH) -> list[Op]:
         "receive",
         "purchase",
         "pay",
-        "loyalty",
-        "below_cost",
     )
     for _ in range(length):
         kind = rng.choice(kinds)
@@ -194,6 +203,11 @@ class Day:
         self.invoices: list[uuid.UUID] = []
         self.pre_close_invoices: list[uuid.UUID] = []
         self.customer_id: uuid.UUID | None = None
+        # What the day's own operations should have moved in points, and which invoices could
+        # have had points reversed by a later return.
+        self.points_expected = 0
+        self.loyalty_invoices: set[uuid.UUID] = set()
+        self.loyalty_touched_by_return = False
         self.po: Any = None
         self.po_items: list[Any] = []
         self.last_error = ""
@@ -296,6 +310,35 @@ class Day:
         await db.commit()
         self.customer_id = customer.id
 
+        # A branch that allows a 10% cashier discount and permits a below-cost sale WITH the
+        # cashier's acknowledgement. Both are branch policy, and a day that cannot configure them
+        # would never exercise the two paths this test exists to reach.
+        await db.execute(
+            text(
+                "INSERT INTO settings (branch_id, pharmacy_name, max_discount_percent, "
+                "refuse_sales_below_cost) VALUES (:b, 'صيدلية مولّدة', 10, FALSE) "
+                "ON CONFLICT (branch_id) DO UPDATE "
+                "SET max_discount_percent = 10, refuse_sales_below_cost = FALSE"
+            ).bindparams(b=branch_id)
+        )
+        await db.commit()
+
+        # Both products start with stock: a sale of the second product before any delivery is
+        # refused ("not been received into this branch yet"), which is right and would otherwise
+        # leave the day's later operations with nothing to sell.
+        for product_id in (med.id, med2.id):
+            await inventory_service.receive_stock(
+                db,
+                actor=self.cashier,
+                branch_id=branch_id,
+                medication_id=product_id,
+                batch_number=f"P-{uuid.uuid4().hex[:8]}",
+                expiry_date=pharmacy_today() + dt.timedelta(days=90),
+                quantity=Decimal(8),
+                purchase_price=Decimal("18.00"),
+            )
+        await db.commit()
+
         session = await cashier_service.open_session(
             db, actor=self.cashier, branch_id=branch_id, opening_float=self.opening_float
         )
@@ -324,8 +367,11 @@ class Day:
 
         if op.kind == "sale":
             method = ("cash", "card", "split")[op.b]
+            # The discounted sale stays on the first product: the second carries the below-cost
+            # lot, and a discount on it would be refused for cost rather than exercised for its
+            # own reason.
             med_id, strip_id = (
-                (self.med_id, self.strip_id) if op.c == 0 else (self.med2_id, self.strip2_id)
+                (self.med_id, self.strip_id) if op.c in (0, 2) else (self.med2_id, self.strip2_id)
             )
             line = SaleLine(quantity=Decimal(op.a), medication_id=med_id, packaging_id=strip_id)
             kwargs: dict[str, Any] = {}
@@ -406,6 +452,11 @@ class Day:
                 await db.rollback()
                 self.last_error = f"return refused: {exc!r}"
                 return
+            if invoice_id in self.loyalty_invoices:
+                # A return reverses the points the sale earned, and the day does not model that
+                # reversal: the balance/ledger cross-check below still runs, the expectation check
+                # stands down rather than reporting a difference it cannot account for.
+                self.loyalty_touched_by_return = True
             await db.commit()
             self.exercised["return"] = True
             return
@@ -415,7 +466,7 @@ class Day:
             live = await db.get(cashier_service.CashSession, self.session_id)
             await db.refresh(live)
             summary = await cashier_service.session_summary(db, live)
-            affordable = Decimal(str(summary["expected_cash"])) - Decimal("50.00")
+            affordable = Decimal(str(summary["expected_cash"])) - Decimal("20.00")
             amount = min(Decimal(op.a), affordable)
             if amount <= 0:
                 return
@@ -537,6 +588,8 @@ class Day:
                 self.last_error = f"loyalty accrual sale refused: {exc!r}"
                 return
             self.invoices.append(accrual.id)
+            self.loyalty_invoices.add(accrual.id)
+            self.points_expected += int(accrual.total)  # 1 point per EGP, floored
             await db.commit()
             self.exercised["loyalty_accrual"] = True
             try:
@@ -560,6 +613,11 @@ class Day:
                 self.last_error = f"loyalty redemption refused: {exc!r}"
                 return
             self.invoices.append(redeemed.id)
+            self.loyalty_invoices.add(redeemed.id)
+            # A redeemed sale EARNS on its own total as well as burning the points it spent:
+            # the first version of this identity forgot the earn and reported 49 against 20, which
+            # was the test's arithmetic, not the product's.
+            self.points_expected += int(redeemed.total) - 10
             await db.commit()
             self.exercised["loyalty_redemption"] = True
             return
@@ -574,7 +632,7 @@ class Day:
                 branch_id=branch_id,
                 medication_id=self.med2_id,
                 batch_number=f"BC-{uuid.uuid4().hex[:8]}",
-                expiry_date=pharmacy_today() + dt.timedelta(days=120),
+                expiry_date=pharmacy_today() + dt.timedelta(days=30),
                 quantity=Decimal(2),
                 purchase_price=Decimal("50.00"),
             )
@@ -826,7 +884,42 @@ class Day:
                     f"reads {product_balance}"
                 )
 
-        # 4. INVOICE. Every invoice's total equals the money recorded against it.
+        # 4. LOYALTY. Loyalty is money the pharmacy owes, so it gets an identity like the rest:
+        # the balance the customer record carries against the append-only ledger that is supposed
+        # to be its truth, and - when no return has reversed points - against what this day's own
+        # earn and burn should have moved. All-earn-no-burn and all-burn-no-earn both fail.
+        if self.customer_id is not None:
+            balance = int(
+                (
+                    await db.execute(
+                        text("SELECT loyalty_points FROM customers WHERE id = :c").bindparams(
+                            c=self.customer_id
+                        )
+                    )
+                ).scalar_one()
+            )
+            ledger = int(
+                (
+                    await db.execute(
+                        text(
+                            "SELECT COALESCE(SUM(points_delta), 0) FROM loyalty_transactions "
+                            "WHERE customer_id = :c AND NOT is_deleted"
+                        ).bindparams(c=self.customer_id)
+                    )
+                ).scalar_one()
+            )
+            if balance != ledger:
+                out.append(
+                    f"loyalty identity: the customer balance reads {balance} while the ledger "
+                    f"sums to {ledger}"
+                )
+            if not self.loyalty_touched_by_return and balance != self.points_expected:
+                out.append(
+                    f"loyalty identity: the balance reads {balance} while the day's earn and burn "
+                    f"should have moved {self.points_expected}"
+                )
+
+        # 5. INVOICE. Every invoice's total equals the money recorded against it.
         rows = (
             await db.execute(
                 text(
@@ -847,7 +940,7 @@ class Day:
 async def _run(
     db_session: AsyncSession, ops: list[Op]
 ) -> tuple[list[str], list[Op], dict[str, bool], str]:
-    """Apply the day and return the first failure, the ops up to it, and what the day exercised."""
+    """Apply the day: the first failure, the ops up to it, what it exercised, the last refusal."""
     day = Day(db_session)
     await day.setup()
     applied: list[Op] = []
@@ -865,17 +958,6 @@ async def _run(
 async def test_a_generated_day_keeps_its_identities(db_session: AsyncSession, seed: int) -> None:
     ops = plan(seed)
     problems, applied, exercised, day_error = await _run(db_session, ops)
-
-    # AN IDENTITY THAT NEVER RAN IS NOT AN IDENTITY THAT HELD. A day that happens to contain no
-    # purchase leaves the supplier check inert and the run green - the same defect as a gate whose
-    # step was skipped. Unless the caller says otherwise, an unexercised identity fails the run.
-    if os.environ.get("PHARMAOS_PROPERTY_ALLOW_UNEXERCISED") != "1":
-        missing = [name for name, ran in exercised.items() if not ran]
-        assert not missing, (
-            f"seed {seed}: the day never exercised {missing}, so those identities proved nothing. "
-            f"Last refusal seen: {day_error!r}. "
-            f"Day: {' '.join(str(op) for op in ops)}"
-        )
 
     if problems:
         # SHRINK: halve the prefix until the failure stops reproducing.
@@ -896,4 +978,15 @@ async def test_a_generated_day_keeps_its_identities(db_session: AsyncSession, se
             + best_problems[0]
             + "\n  full day: "
             + " ".join(str(op) for op in ops)
+        )
+
+    # AN IDENTITY THAT NEVER RAN IS NOT AN IDENTITY THAT HELD. A day that happens to contain no
+    # purchase leaves the supplier check inert and the run green - the same defect as a gate whose
+    # step was skipped. Unless the caller says otherwise, an unexercised operation fails the run.
+    if os.environ.get("PHARMAOS_PROPERTY_ALLOW_UNEXERCISED") != "1":
+        missing = [name for name, ran in exercised.items() if not ran]
+        assert not missing, (
+            f"seed {seed}: the day never exercised {missing}, so those identities proved nothing. "
+            f"Last refusal seen: {day_error!r}. "
+            f"Day: {' '.join(str(op) for op in ops)}"
         )

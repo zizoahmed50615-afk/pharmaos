@@ -17,6 +17,7 @@ Nothing on disk changes, so a crash leaves no planted tree behind.
 from __future__ import annotations
 
 import os
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -32,10 +33,21 @@ def _refuse_if_a_gate_is_running() -> None:
     # on the rig the certificate is measured with, and a chunk that ran it would report a red that
     # belongs to the plant rather than to the tree.
     dsn = os.environ.get("TEST_DATABASE_URL", "")
-    if "_gate_" in dsn:
+    # A PROPERTY OF THE CONNECTION, NOT A SUBSTRING OF THE STRING. `"_gate_" in dsn` held only while
+    # the gate happened to name its database pharmaos_qa_gate_<pid>: rename that variable and the
+    # barrier disappeared with no test to notice. What matters is which DATABASE the connection
+    # would open, so the database name is read out of the URL and matched against the gate's naming,
+    # whatever the host, the user or the query string look like.
+    database = ""
+    if dsn:
+        try:
+            database = urlsplit(dsn).path.lstrip("/").split("?")[0]
+        except ValueError:
+            database = dsn.rsplit("/", 1)[-1]
+    if database.startswith("pharmaos_qa_gate_") or "_gate_" in database:
         raise pytest.UsageError(
-            "REFUSING TO PLANT: TEST_DATABASE_URL names the API gate's own database "
-            f"({dsn.rsplit('/', 1)[-1]}). A planted run must never be a chunk of the gate; point "
+            "REFUSING TO PLANT: TEST_DATABASE_URL opens the API gate's own database "
+            f"({database or 'unknown'}). A planted run must never be a chunk of the gate; point "
             "TEST_DATABASE_URL at a scratch QA database and run the proof by hand."
         )
     for name in _GATE_ENV:

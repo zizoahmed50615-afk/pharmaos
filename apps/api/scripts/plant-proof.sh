@@ -181,6 +181,48 @@ if [ "$MODE" = "--self-check" ]; then
         failures=$((failures + 1))
     fi
 
+    # A SELF-CHECK THAT CANNOT SEE ITS OWN GUARD BEING DELETED IS NOT A SELF-CHECK. The verifier deleted the
+    # _refuse_if_a_gate_is_running() call from a copy of the plugin and --self-check still printed PASS 3/3,
+    # identical to the real one: its three checks never exercised the refusal at all.
+    #
+    # So the refusal is now proved BOTH WAYS, and both halves are needed. The real plugin, run under CI with
+    # a plant id, must refuse. A copy with the call removed, run identically, must NOT refuse. If the first
+    # half is missing then deleting the guard leaves this check passing - which is exactly what happened -
+    # and if the second half is missing then something other than the guard is doing the refusing.
+    log="$(mktemp)"
+    CI=1 PHARMAOS_PLANT_ID="noop" "$PY" -m pytest "$TARGET" -q -p no:cacheprovider -p "$PLUGIN" \
+        ${TIMEOUT_ARG:+$TIMEOUT_ARG} >"$log" 2>&1
+    rc=$?
+    if [ "$rc" != "0" ] && grep -q "REFUSING TO PLANT: CI is set" "$log"; then
+        printf '  PASS  the guard refuses a CI run, by its own sentence\n'
+    else
+        printf '  FAIL  the guard did not refuse a CI run (exit %s) - so the check below could pass with no\n' "$rc"
+        printf '        guard at all, which is the defect this check exists for\n'
+        failures=$((failures + 1))
+    fi
+
+    mutant="tests/_plant_plugin_mutant_$$.py"
+    sed 's/^    _refuse_if_a_gate_is_running()$/    pass  # the refusal, removed/' \
+        tests/plant_plugin.py >"$mutant"
+    if grep -q '^    _refuse_if_a_gate_is_running()$' "$mutant"; then
+        printf '  FAIL  the mutation did not remove the refusal from the copy, so this check proves nothing\n'
+        failures=$((failures + 1))
+    else
+        log="$(mktemp)"
+        CI=1 PHARMAOS_PLANT_ID="noop" "$PY" -m pytest "$TARGET" -q -p no:cacheprovider \
+            -p "tests.$(basename "$mutant" .py)" ${TIMEOUT_ARG:+$TIMEOUT_ARG} >"$log" 2>&1
+        rc=$?
+        if [ "$rc" = "0" ]; then
+            printf '  PASS  with the refusal removed the same run is no longer refused: the guard is what refuses\n'
+        else
+            printf '  FAIL  a copy with the refusal removed was still refused (exit %s), so this self-check\n' "$rc"
+            printf '        cannot see its own guard disappear\n'
+            tail -4 "$log" | sed 's/^/        /'
+            failures=$((failures + 1))
+        fi
+    fi
+    rm -f "$mutant"
+
     # And the harness's own judgement of a plant that did not plant must be FAIL. This is the
     # check that matters most: a green planted run must never be reported as a proof.
     log="$(mktemp)"
@@ -196,10 +238,10 @@ if [ "$MODE" = "--self-check" ]; then
 
     echo
     if [ "$failures" = "0" ]; then
-        echo "SELF-CHECK PASS: the harness refuses a missing plant and does not credit one that did not plant"
+        echo "SELF-CHECK PASS: the harness refuses a missing plant, does not credit one that did not plant, and can see its own guard removed"
         exit 0
     fi
-    echo "SELF-CHECK FAIL: $failures of 3 checks did not hold"
+    echo "SELF-CHECK FAIL: $failures of 5 checks did not hold"
     exit 1
 fi
 

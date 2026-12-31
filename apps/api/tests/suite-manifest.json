@@ -760,7 +760,8 @@
       "test_catalog.py",
       "test_catalog_coverage_plans.py",
       "test_catalog_identity_pipeline.py",
-      "test_qa_shim_is_qa_only.py"
+      "test_qa_shim_is_qa_only.py",
+      "test_ops04_shift_close_and_z.py"
     ],
     [
       "test_cashier_sees_only_his_count.py"
@@ -1038,7 +1039,8 @@
       "test_pool_hygiene.py",
       "test_pos_api.py",
       "test_pos_discount_vat.py",
-      "test_till_client_certificate_handshake.py"
+      "test_till_client_certificate_handshake.py",
+      "test_ops01_three_item_sale.py"
     ],
     [
       "test_pos_draft_api.py",

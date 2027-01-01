@@ -55,7 +55,7 @@ dev = [
     "pytest-timeout==2.4.0",
     "pytest-asyncio==1.4.0",
     "ruff==0.15.21",
-    "black==26.5.1",
+    "black==26.10.1",
     "mypy==2.2.0",
     # Type stubs for the driver the catalogue package uses. Without them mypy
     # reports "Library stubs not installed" and the three files that import
@@ -134,7 +134,7 @@ ignore = ["B008"]
 [tool.black]
 # BLACK IS THE STANDARD. `ruff format` is not run anywhere and disagrees with black on 153 files
 # (measured 22 Dec 2026), so a tree formatted with it would be clean by a standard nobody checks.
-# The gate is `python -m black --check src tests` in queue-check.yml, pinned to black 26.5.1.
+# The gate is `python -m black --check src tests` in queue-check.yml, pinned to black 26.10.1.
 target-version = ["py312"]
 line-length = 100
 

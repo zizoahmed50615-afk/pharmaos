@@ -50,11 +50,11 @@ PLACEHOLDER = re.compile(
 )
 
 
-def stale_entries(entries: list[tuple[str, str]]) -> list[str]:
+def stale_entries(entries: list[tuple[str, str, str | None]]) -> list[str]:
     """An entry whose file is gone must fail: a permission list that outlives its files is a
     permission list nobody reads."""
     stale: list[str] = []
-    for match, _reason in entries:
+    for match, _reason, _value in entries:
         if match.startswith("^"):
             pattern = match.lstrip("^").replace("\\", "")
             # the LITERAL prefix: everything before the first regex metacharacter
@@ -65,31 +65,46 @@ def stale_entries(entries: list[tuple[str, str]]) -> list[str]:
     return stale
 
 
-def allowlist() -> list[tuple[str, str]]:
+def allowlist() -> list[tuple[str, str, str | None]]:
     if not ALLOW.exists():
         return []
     data = json.loads(ALLOW.read_text(encoding="utf-8"))
-    entries: list[tuple[str, str]] = []
+    entries: list[tuple[str, str, str | None]] = []
     for entry in data.get("allow", []):
         path, reason = entry.get("match", ""), entry.get("reason", "").strip()
+        value_pattern = entry.get("value")
         if not path or len(reason) < 10:
             print(f"secret-scan: allowlist entry without a real reason: {entry!r}", file=sys.stderr)
             raise SystemExit(2)
-        entries.append((path, reason))
+        if value_pattern is not None:
+            try:
+                re.compile(value_pattern)
+            except re.error as exc:
+                print(f"secret-scan: allowlist entry has an invalid value pattern: {entry!r}: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+        entries.append((path, reason, value_pattern))
     return entries
 
 
-def allowed(path: str, value: str, allow: list[tuple[str, str]]) -> str | None:
-    for match, reason in allow:
-        if re.search(match, path) and (not value or re.search(re.escape(value[:8]), value)):
-            return reason
-    for match, reason in allow:
-        if re.search(match, path):
+USED_ENTRIES: set[int] = set()
+
+
+def allowed(path: str, value: str, allow: list[tuple[str, str, str | None]]) -> str | None:
+    """An entry matches a path, and optionally the exact VALUE it was written for.
+
+    A path-only entry is a directory-sized permission: it excuses every secret anyone ever writes
+    under that path, which is how five real harness passwords sat behind the `apps/web/harness/`
+    entry and the guard reported zero. An entry with `value` excuses only a value matching that
+    pattern, so a new credential in the same file is still a finding.
+    """
+    for index, (match, reason, value_pattern) in enumerate(allow):
+        if re.search(match, path) and (value_pattern is None or re.search(value_pattern, value)):
+            USED_ENTRIES.add(index)
             return reason
     return None
 
 
-def scan_text(path: str, text: str, allow: list[tuple[str, str]], hits: list[dict[str, str]]) -> None:
+def scan_text(path: str, text: str, allow: list[tuple[str, str, str | None]], hits: list[dict[str, str]]) -> None:
     for lineno, line in enumerate(text.splitlines(), start=1):
         for name, pattern in PATTERNS:
             for m in pattern.finditer(line):
@@ -101,7 +116,7 @@ def scan_text(path: str, text: str, allow: list[tuple[str, str]], hits: list[dic
                 hits.append({"kind": name, "path": path, "line": str(lineno), "match": m.group(0)[:120]})
 
 
-def scan_tree(allow: list[tuple[str, str]], hits: list[dict[str, str]]) -> int:
+def scan_tree(allow: list[tuple[str, str, str | None]], hits: list[dict[str, str]]) -> int:
     files = subprocess.run(
         ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.splitlines()
@@ -119,7 +134,7 @@ def scan_tree(allow: list[tuple[str, str]], hits: list[dict[str, str]]) -> int:
     return scanned
 
 
-def scan_history(allow: list[tuple[str, str]], hits: list[dict[str, str]]) -> int:
+def scan_history(allow: list[tuple[str, str, str | None]], hits: list[dict[str, str]]) -> int:
     """Every added line of every commit reachable from any ref, with the commit named."""
     diff = subprocess.run(
         ["git", "log", "--all", "-p", "--no-color", "--unified=0", "--pretty=format:%H"],
@@ -193,9 +208,26 @@ def plant() -> int:
         kinds = {hit["kind"] for hit in found}
         paths = {hit["path"] for hit in found}
         ok = {"github_token", "private_key_block"} <= kinds and {"leak.txt", "key.txt"} <= paths
+        # THE EXEMPTED PATH IS PLANTED TOO. The five harness role passwords sat behind a
+        # directory-wide allowlist entry and the guard reported zero; a plant under that same
+        # path, scanned against the real allowlist, is what proves the directory permission is
+        # gone. It must be caught even though the file is under apps/web/harness/.
+        harness_name = "apps/web/harness/plant-leak.txt"
+        (root / harness_name).parent.mkdir(parents=True, exist_ok=True)
+        (root / harness_name).write_text('pass' + 'word = "' + fake_token + '"\n', encoding="utf-8")
+        harness_found: list[dict[str, str]] = []
+        scan_text(
+            harness_name,
+            (root / harness_name).read_text(encoding="utf-8"),
+            allowlist(),
+            harness_found,
+        )
+        harness_caught = any(hit["path"] == harness_name for hit in harness_found)
+        ok = ok and harness_caught
         print(
             f"secret-scan --plant: {'caught' if ok else 'MISSED'} both planted secrets "
-            f"({', '.join(sorted(kinds)) or 'nothing'}) in {', '.join(sorted(paths)) or 'no file'}"
+            f"({', '.join(sorted(kinds)) or 'nothing'}) in {', '.join(sorted(paths)) or 'no file'}; "
+            f"exempted-path plant {'caught' if harness_caught else 'MISSED'}"
         )
         if not ok:
             print("secret-scan --plant: the scanner did not catch what it exists to catch", file=sys.stderr)
@@ -212,6 +244,20 @@ def main() -> int:
     hits: list[dict[str, str]] = []
     scanned = scan_tree(allow, hits)
     commits = scan_history(allow, hits)
+    # AN ENTRY THAT EXCUSES NOTHING IS A PERMISSION NOBODY NEEDS. The capture-seed entry stayed
+    # after the rig began generating its own per-run password, because the only staleness rule was
+    # "the file disappeared". This one asks the other question: did this entry excuse a finding in
+    # this run? An entry kept for a value that is gone is the same defect as a permission list for
+    # files that are gone, and it is the shape a temporary entry takes when its reason is met.
+    unused = [entry for index, entry in enumerate(allow) if index not in USED_ENTRIES]
+    if unused:
+        for match, reason, value_pattern in unused:
+            print(
+                f"secret-scan: allowlist entry excused nothing and is stale: {match!r} "
+                f"(value={value_pattern!r}): {reason[:120]}",
+                file=sys.stderr,
+            )
+        return 2
     tree_hits = [h for h in hits if h["line"] != "history"]
     hist_hits = [h for h in hits if h["line"] == "history"]
     print(

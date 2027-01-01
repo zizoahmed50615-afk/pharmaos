@@ -60,22 +60,20 @@ echo "== 4/4 ruff format --check on the files this branch touches"
 # is the defect this file exists to remove. So it falls back to the head commit's
 # own files, which every clone can produce, and it prints which arm it used.
 base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
+measured=1
 if [ -n "$base" ]; then
   echo "-- base: merge-base with origin/main ($(git rev-parse --short "$base"))"
   mapfile -t touched < <(git diff --name-only --diff-filter=ACMR "$base" -- src tests \
     | grep -E '\.py$' | sed 's#^apps/api/##' || true)
-elif git rev-parse -q --verify HEAD^1 >/dev/null 2>&1 && [ "$(git rev-list --parents -n1 HEAD | wc -w)" -ge 3 ]; then
-  # A PR MERGE COMMIT WITH NO MERGE BASE: the first parent is the base it was merged into,
-  # so the diff against it is the branch's own change. This arm exists because the shallow
-  # checkout in CI produced a merge commit whose own file list was every file in the tree,
-  # and the gate then failed on 243 files nobody had touched.
-  echo "-- base: HEAD^1 of the merge commit (no merge base with origin/main in this checkout)"
-  mapfile -t touched < <(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- src tests \
-    | grep -E '\.py$' | sed 's#^apps/api/##' || true)
-elif git rev-parse -q --verify HEAD^ >/dev/null 2>&1; then
-  echo "-- base: HEAD^ (no merge base with origin/main in this checkout)"
-  mapfile -t touched < <(git diff --name-only --diff-filter=ACMR HEAD^ HEAD -- src tests \
-    | grep -E '\.py$' | sed 's#^apps/api/##' || true)
+# NO OTHER ARM, AND THE MEASUREMENT IS WHY. Two fallbacks were written here - `git diff
+# HEAD^1 HEAD` on a merge commit, then `git diff HEAD^ HEAD` - and neither can fire in the
+# case it was written for. Measured in a throwaway repository (/tmp/armproof: two commits
+# and a --no-ff merge, then `git clone --depth 1`): in the depth-1 clone `git rev-list
+# --parents -n1 HEAD` prints ONE word, so HEAD has no parents and HEAD^1 does not exist;
+# `git show --name-only HEAD` there lists every file in the tree, which is the bug that
+# started this. In a full clone the merge base exists, so the arm above wins and the
+# fallback never runs. An arm that cannot run is a gate nothing exercises, so it is gone.
+# What remains is a base that can be proven and a refusal that names what is missing.
 else
   echo "-- NOT MEASURED: this checkout has no merge base with origin/main and no parent commit,"
   echo "   so the touched-file set cannot be derived. Fetch history (fetch-depth: 0) rather than"
@@ -84,8 +82,11 @@ else
   failed+=("4/4 ruff format --check on touched files")
   status=1
   touched=()
+  measured=0
 fi
-if [ "${#touched[@]}" -eq 0 ]; then
+if [ "$measured" -eq 0 ]; then
+  : # already failed above, and it must not also print a PASS for a set it could not derive
+elif [ "${#touched[@]}" -eq 0 ]; then
   echo "-- PASS: no python file under src/ or tests/ differs from the base"
 elif "$PY" -m ruff format --check "${touched[@]}"; then
   echo "-- PASS: ${#touched[@]} touched python file(s) are ruff-format clean"

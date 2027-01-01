@@ -44,8 +44,13 @@ from typing import Any
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 API = REPO / "apps" / "api"
-TARGETS = ["src", "tests", "../../tools/catalog-egypt"]
-COMMAND = "python -m ruff check src tests ../../tools/catalog-egypt"
+# SCRIPTS IS IN THE POPULATION SINCE 1 JAN 2027, AND IT WAS NOT BEFORE. apps/api/scripts holds the
+# generators that produce the artefacts a release ships - the SBOM among them - and nothing linted it,
+# so a change there could add findings no gate would ever count. Measured the day it was added: 407
+# findings in that directory that had never been in anybody's number. The ratchet was re-taken upward by
+# exactly that population, and the reason is in the same commit.
+TARGETS = ["src", "tests", "scripts", "../../tools/catalog-egypt"]
+COMMAND = "python -m ruff check src tests scripts ../../tools/catalog-egypt"
 
 
 def collect() -> list[dict[str, Any]]:

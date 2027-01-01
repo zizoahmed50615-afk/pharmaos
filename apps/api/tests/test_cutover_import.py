@@ -302,13 +302,18 @@ def test_a_rejected_balance_carries_the_value_the_person_typed(tmp_path: Path) -
 async def test_the_awkward_rows_are_reported_with_their_line_numbers(
     db_session: Any, cutover: dict[str, Any]
 ) -> None:
-    """Two lines the pharmacy has to fix, named by the row Excel shows."""
+    """Four lines the pharmacy has to fix, named by the row Excel shows."""
     report = await _run_import(db_session, cutover)
     rejected = {(row["sheet"], row["row"]): row["reason"] for row in report.rejected}
     # Row 1 is the header, so the fourth data row is spreadsheet row 5.
     assert rejected[("Items", 5)] == "negative_quantity"
     assert rejected[("Items", 6)] == "quantity_unreadable"
-    assert report.items["rejected"] == 2
+    # The sample's last two rows carry a refusal class each: a pack size of zero, and a quantity
+    # with no batch number. They were added on 31 Dec 2026 so that every class the importer claims
+    # has a row an operator could actually produce.
+    assert rejected[("Items", 10)] == "pack_size_invalid"
+    assert rejected[("Items", 11)] == "batch_missing"
+    assert report.items["rejected"] == 4
     assert report.items["accepted"] == 6
     detail = next(row for row in report.rejected if row["row"] == 6)
     assert detail["detail"] == "12 pcs", "the report shows what the cell actually held"
@@ -670,7 +675,13 @@ async def test_a_corrected_file_does_not_receive_the_same_lot_twice(
 
     env = {**cutover, "path": corrected}
     report = await _run_import(db_session, env)
-    assert report.items["rejected"] == 1, "only the malformed row is still bad"
+    # THREE ROWS ARE STILL BAD AFTER THIS CORRECTION, and two of them are the sample's own later
+    # additions: the "12 pcs" row this file does not touch, and the two rows that carry a refusal
+    # class of their own (A-1009 with a pack size of zero, A-1010 with a quantity and no batch). The
+    # corrected file fixes A-1004 only, so those three remain.
+    assert (
+        report.items["rejected"] == 3
+    ), "the row this file does not fix and the two class rows remain"
     assert (
         len(report.lot_already_on_shelf) == 5
     ), "the five lots that already landed are recognised, not received again"
@@ -775,7 +786,10 @@ async def test_a_corrected_re_upload_does_not_post_the_balances_twice(
 
     report = await _run_import(db_session, {**cutover, "path": corrected})
 
-    assert report.items["rejected"] == 0, "both bad lines are now good"
+    # Both quantity rows are fixed here; the two rows that carry their own refusal class - a pack
+    # size of zero and a quantity with no batch - are not touched by this correction and stay
+    # refused.
+    assert report.items["rejected"] == 2, "both bad lines are good; the two class rows remain"
     after = await _ledger_totals(db_session, cutover["branch_id"])
     assert after == before, "the balances were posted once, not twice"
     assert report.customers["skipped_existing_opening_balances"] == 3

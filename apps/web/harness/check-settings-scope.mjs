@@ -27,9 +27,23 @@ const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 
 const WEB = process.env.SETTINGS_SCOPE_WEB ?? 'http://127.0.0.1:3100';
+
+/** A harness password comes from the environment and nowhere else. No default: a fallback that happens
+ *  to work is a credential in the source tree, and a run with the variable missing must stop loudly
+ *  instead of quietly using one. */
+function requiredPassword(name) {
+  const value = process.env[name];
+  if (!value || !value.trim()) {
+    throw new Error(
+      `check-settings-scope: ${name} is not set. Export the harness role password before running this gate; there is no default.`,
+    );
+  }
+  return value;
+}
+
 const OWNER = {
   username: process.env.SETTINGS_SCOPE_OWNER ?? 'admin',
-  password: process.env.SETTINGS_SCOPE_OWNER_PW ?? 'Rehearsal-2026-strong',
+  password: requiredPassword('PHARMAOS_HARNESS_OWNER_PASSWORD'),
 };
 const PLANT = process.argv.includes('--plant');
 const OUT = process.env.SETTINGS_SCOPE_OUT ?? '/tmp/harness/settings-scope';
@@ -39,11 +53,31 @@ const WIDTH =
 /** The role list, in the repo rather than in the operator's head. */
 const ROLES = [
   { role: 'super_admin', username: 'admin', password: OWNER.password, owner: true },
-  { role: 'branch_manager', username: 'scope_manager', password: 'Scope-Manager-2026' },
-  { role: 'pharmacist', username: 'scope_pharmacist', password: 'Scope-Pharmacist-2026' },
-  { role: 'cashier', username: 'scope_cashier', password: 'Scope-Cashier-2026' },
-  { role: 'viewer', username: 'scope_viewer', password: 'Scope-Viewer-2026' },
-  { role: 'data_entry', username: 'scope_data_entry', password: 'Scope-DataEntry-2026' },
+  {
+    role: 'branch_manager',
+    username: 'scope_manager',
+    password: requiredPassword('PHARMAOS_HARNESS_BRANCH_MANAGER_PASSWORD'),
+  },
+  {
+    role: 'pharmacist',
+    username: 'scope_pharmacist',
+    password: requiredPassword('PHARMAOS_HARNESS_PHARMACIST_PASSWORD'),
+  },
+  {
+    role: 'cashier',
+    username: 'scope_cashier',
+    password: requiredPassword('PHARMAOS_HARNESS_CASHIER_PASSWORD'),
+  },
+  {
+    role: 'viewer',
+    username: 'scope_viewer',
+    password: requiredPassword('PHARMAOS_HARNESS_VIEWER_PASSWORD'),
+  },
+  {
+    role: 'data_entry',
+    username: 'scope_data_entry',
+    password: requiredPassword('PHARMAOS_HARNESS_DATA_ENTRY_PASSWORD'),
+  },
 ];
 
 /** The strings that must and must not be on each screen. Arabic, because that is what the reader sees. */

@@ -643,8 +643,6 @@ fi
 # land.sh records 78 as NOT RUN and carries on to step 12; it records 1 as a red and stops. Without the
 # distinction a chain could never reach its last step on a worktree that has not built the app, which is the
 # same defect as every other one tonight: two states, one exit code.
-if [ "$hard" -ne 0 ]; then exit 1; fi
-
 # THE STAGES THIS INVOCATION COVERED, AND ONLY THOSE. The block above sets fail for an --stage all run, which
 # is what land.sh runs. A SINGLE-STAGE RUN WAS STILL EXITING 0 WHILE PRINTING ITS OWN NOT-CERTIFIED SENTENCE:
 # `pre-push.sh --stage db` with no cluster printed "NOT RUN for a missing dependency: db ... the tree is NOT
@@ -655,10 +653,17 @@ if [ "$hard" -ne 0 ]; then exit 1; fi
 # the one-stage-per-call workflow this file prescribes.
 if [ "$STAGE" = "all" ]; then covered="tree gates db lint web"; else covered="$STAGE"; fi
 for st in $covered; do
+  # A RECORDED RED IS RED, NOT UNMEASURED, so `hard` is set here as well as `fail`: 78 says "nobody looked",
+  # and a stage with a recorded red is one where somebody looked and found a failure. No path is known to
+  # reach this today - an --stage all run sets hard above when a check goes red in the same run, and a
+  # single-stage run re-records its own stage - so this is set for the case a later change makes reachable,
+  # and the comment says that instead of describing a state the code cannot enter. The hard check therefore
+  # sits BELOW the loop, after the only place the loop can set it.
   if ! stage_fresh "$st"; then fail=1
-  elif stage_red "$st"; then fail=1
+  elif stage_red "$st"; then fail=1; hard=1
   elif stage_notrun "$st"; then fail=1
   elif [ "$(stage_checks "$st")" -lt 1 ]; then fail=1; fi
 done
+if [ "$hard" -ne 0 ]; then exit 1; fi
 if [ "$fail" -ne 0 ]; then exit 78; fi
 exit 0

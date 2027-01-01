@@ -24,6 +24,29 @@ stats = _queue.stats
 DSN = os.environ.get("PHARMAOS_TEST_DSN")
 pytestmark = pytest.mark.skipif(not DSN, reason="يحتاج PHARMAOS_TEST_DSN")
 
+# المصدر الذي تُنسب إليه الأصناف الاصطناعية في هذا الملف. صفّه غير موجود في
+# الهجرات ولا في البذور، و catalog_import_item.source_id مفتاح خارجي إلى
+# ref.source(source_id) - فبدون إنشائه هنا يفشل الإدراج بمخالفة مفتاح خارجي.
+TEST_SOURCE_ID = "pharmacy_inventory_pass5"
+
+
+def _seed_source(conn) -> None:
+    """ينشئ صفّ المصدر الاصطناعي مرة واحدة، بالحد الأدنى الذي تفرضه الأعمدة."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO ref.source (
+                source_id, title, publisher, retrieved_at, document_sha256,
+                licence, rights_basis, dataset_version, review_status, evidence_kind
+            ) VALUES (%s, 'TEST SOURCE', 'test', NULL, NULL,
+                      'test', 'permission_pending', 'test', 'proposed',
+                      'human_verification')
+            ON CONFLICT (source_id) DO NOTHING
+        """,
+            (TEST_SOURCE_ID,),
+        )
+    conn.commit()
+
 
 def _ensure_schema(dsn: str) -> None:
     """يطبّق الهجرات فقط إذا كان المخطط غائبًا (المستودع يطبّقها قبل الاختبارات)."""
@@ -47,6 +70,7 @@ def _ensure_schema(dsn: str) -> None:
 def conn():
     _ensure_schema(DSN)
     c = psycopg2.connect(DSN)
+    _seed_source(c)
     # عزل الاختبار: يحذف أصنافه الاصطناعية (900000-900999) وحدها
     with c.cursor() as cur:
         cur.execute("""
@@ -77,6 +101,9 @@ def conn():
         """)
     c.commit()
     yield c
+    # لا اتصال يخرج من الاختبار داخل معاملة مفتوحة: الاتصال المتروك في
+    # معاملة يُفشل فحص العزل في الحزمة ويُبقي أقفالًا على الصفوف.
+    c.rollback()
     c.close()
 
 

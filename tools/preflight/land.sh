@@ -371,4 +371,7 @@ GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
   git push -q https://github.com/zizoahmed50615-afk/pharmaos "HEAD:refs/heads/${BRANCH}"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
   git ls-remote https://github.com/zizoahmed50615-afk/pharmaos "refs/heads/${BRANCH}"
-echo "landed $SHA on $BRANCH - $((12 - ${#NOT_RUN[@]} - ${#SKIPPED[@]})) of 12 passed, ${#NOT_RUN[@]} not run, ${#SKIPPED[@]} skipped"
+# THE CLOSING LINE DOES NOT DO ARITHMETIC. It carried its own copy of "12 - not run - skipped", which is the
+# same count the summary had to be fixed for: entries are not steps, and a step the chain never reached is not
+# a step that passed. The summary above already says what ran; this line says where the commit went.
+echo "landed $SHA on $BRANCH"

@@ -30,21 +30,28 @@ BEGIN
   -- in the function rather than in the migration so that every caller gets the same behaviour and so the test
   -- can prove the suspension returns: a migration that disables a financial guard and does not prove it comes
   -- back is how a guard disappears.
-  ALTER TABLE stock_movements DISABLE TRIGGER trg_stock_movements_no_update;
-  UPDATE stock_movements m
+  -- EVERY NAME IS SCHEMA-QUALIFIED, and the gate that asks for it is right: a function that resolves
+  -- `stock_movements` through whatever search_path the caller happened to have is a function that
+  -- cannot be called under an empty one. Measured on run 53160668933, chunk 101: "1 of 25 callable
+  -- functions do not resolve their dependencies with an empty search_path:
+  -- backfill_stock_movement_unit_cost(): 42P01 undefined_table: relation "stock_movements" does not
+  -- exist". The qualification is the fix; SET search_path would be a second answer to the same
+  -- question.
+  ALTER TABLE public.stock_movements DISABLE TRIGGER trg_stock_movements_no_update;
+  UPDATE public.stock_movements m
   SET unit_cost = b.purchase_price
-  FROM medication_batches b
+  FROM public.medication_batches b
   WHERE m.batch_id = b.id
     AND m.unit_cost IS NULL
     AND m.movement_type = 'purchase_in'
     AND m.reference_type = 'purchase_order'
     AND b.purchase_price IS NOT NULL
     AND (
-      SELECT count(*) FROM stock_movements m2
+      SELECT count(*) FROM public.stock_movements m2
       WHERE m2.batch_id = m.batch_id AND m2.movement_type = 'purchase_in' AND NOT m2.is_deleted
     ) = 1;
   GET DIAGNOSTICS written = ROW_COUNT;
-  ALTER TABLE stock_movements ENABLE TRIGGER trg_stock_movements_no_update;
+  ALTER TABLE public.stock_movements ENABLE TRIGGER trg_stock_movements_no_update;
   RETURN written;
 END;
 $$;

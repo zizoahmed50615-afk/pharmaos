@@ -2449,11 +2449,9 @@ async def list_inventory(
                        ) AS selling_price,
                        -- THE BATCH CODE, IN THE ROW, ALWAYS. «في المخزون المفروض كود التشغيلة يكون
                        -- ظاهر دائما»: until now the only place a batch code was drawn was the
-                       -- batches modal, which is exactly the "behind a panel" state he was
-                       objecting
+                       -- batches modal, which is exactly the "behind a panel" state he was objecting
                        -- to. This is the batch the till would dispense first - the same restriction
-                       -- the availability subquery above uses (active, not deleted, something left
-                       to
+                       -- the availability subquery above uses (active, not deleted, something left to
                        -- give) - ordered by expiry, because the first box off the shelf is the one
                        -- with the shortest life. NULL means no batch is recorded, which the screen
                        -- must say out loud rather than leaving a cell blank: a blank cell reads as

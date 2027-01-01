@@ -87,4 +87,6 @@ Re-read against the code on 1 January 2027, after the fixes below landed. What f
 
 Two further things this audit asserted are now fixed in the chain rather than in this document: step 6 no longer aborts the land at its 78 (it records the abstention and carries on), and the chain's summary now names every step that did not run and refuses to call the run an all-clear, with an exit code that agrees with the sentence.
 
-The verifier's reading named five unsupported verdicts. Three are reproduced and corrected here from the code. The other two are not in this section because this reader could not reproduce them, and a correction written without checking is the defect this document is about - they are named in the pull request that carries this section so they can be added with their evidence rather than guessed at.
+- **Steps 8 and 9, verdicts.** Both were called "correct". Both were narrower than their name until the rename fix: `land.sh` built its two populations with `awk '{print $2}'` over `git status --porcelain`, and a rename prints as `R  old -> new`, so `$2` was the OLD path - which no longer exists, so the `[ -f "$f" ]` filter dropped it. A renamed Python test file and a renamed UI test file were touched and skipped. Fixed by taking the path after the arrow (PR #49, commit `b341134`); from that commit both verdicts are correct, and before it neither was.
+
+The verifier's reading named five unsupported verdicts and all five are above, each with the code that shows it.

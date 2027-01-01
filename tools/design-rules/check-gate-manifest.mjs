@@ -46,6 +46,17 @@ const GATE = join(ROOT, 'apps/web/scripts/gate.mjs');
  * decision that the check does not matter.
  */
 const NOT_IN_RUNNER = {
+  // THE ABSTENTION CENSUS, 1 JAN 2027. It is outside the runner because the population it audits - every
+  // workflow step and shell script that names a tools/ script which documents an exit-78 abstention -
+  // includes the runner's own callers, and a gate about a caller read from inside the caller is the shape
+  // this repository keeps finding. It runs as a step of ci.yml's database-free job.
+  'check:abstention-consumers':
+    'node tools/design-rules/check-abstention-consumers.mjs [--list|--plant] - ' +
+    'reads tools/design-rules/abstention-consumers.json and refuses an undeclared abstaining script, an ' +
+    'undeclared call site, a stale row or a verdict with no reason. Amendment 4 to ' +
+    "docs/register-aggregate-rule.md, written after check-register-fresh.mjs's 78 killed all four quarter " +
+    "jobs of run 53072036417 and lane-handoff.sh's 78 stopped land.sh at step 6. Declared outside the " +
+    'runner because the callers it audits include the runner itself; invoked by name in ci.yml.',
   // THE READERS-AGREE GUARD IS OUTSIDE THE RUNNER FOR THE SAME STRUCTURAL REASON check:populations IS: it
   // reads the merged record the register produces. A row of check:all would run beside the register with
   // nothing to read and pass over an empty comparison, which is the exact shape of defect this file exists
@@ -256,6 +267,17 @@ if (process.argv.includes('--self-test')) {
 // live; leaving a directory out of it is the same defect as walking a missing one.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules', 'tools'];
 const declaredManual = {
+  // DECLARED OUTSIDE THE RUNNER, 1 JAN 2027. It runs as a step of ci.yml's database-free job because its
+  // subject is the whole tree's wiring - every script under tools/ that documents an abstention, and every
+  // workflow step and shell script that names one - and a row inside the runner would be a gate about the
+  // runner's own callers, read from inside the runner. It is fast (0.3s) and needs nothing but node.
+  'tools/design-rules/check-abstention-consumers.mjs':
+    'node tools/design-rules/check-abstention-consumers.mjs [--list|--plant] - ' +
+    'reads tools/design-rules/abstention-consumers.json and refuses an undeclared abstaining script, an ' +
+    'undeclared call site, a stale row, or a verdict with no reason. Amendment 4 to ' +
+    'docs/register-aggregate-rule.md, after two instruments in one night documented four answers and had ' +
+    'a caller that read two. Runs as a ci.yml step; declared here rather than as a runner row because the ' +
+    'callers it audits include the runner itself.',
   // THE REGISTER'S FRESHNESS ROW, DECLARED OUTSIDE THE RUNNER BY FILE FOR THE SAME REASON check:populations IS:
   // it reads the register-record ref and asks GitHub for the branch tip. In the runner (no fetched ref, no
   // token) it could only answer "the ref is not in this clone" on every push. It runs as a step of
@@ -267,7 +289,7 @@ const declaredManual = {
     'reads register/<tip>.json on register-record and refuses to certify the tip when the record says ' +
     'was_tip_at_publication=false, when its measured_sha is not the tip, or when it holds no rows; abstains ' +
     '78 when there is no record for the tip yet or the tip could not be read at publication time. Runs in ' +
-    'design-gates.yml\'s register job, which fetches the ref; it cannot be a row of check:all because the ' +
+    "design-gates.yml's register job, which fetches the ref; it cannot be a row of check:all because the " +
     'runner has neither the ref nor a token.',
   // DECLARED OUTSIDE THE RUNNER, BY FILE, FOR THE SAME REASON ITS GATE NAME IS: it reads the register's
   // merged record. Added 31 Dec 2026, the first run after #26 merged, when the manifest reported this file
@@ -1421,7 +1443,12 @@ const RECORD_FILES = [RECORD_FILE, VERDICT_FILE];
             'filter must be one list with a ! negation',
         );
       const negations = pushBlock.match(/^\s*-\s*'?!([^\n]*)$/gm) ?? [];
-      const negated = negations.map((line) => line.replace(/^\s*-\s*'?!/, '').replace(/'\s*$/, '').trim());
+      const negated = negations.map((line) =>
+        line
+          .replace(/^\s*-\s*'?!/, '')
+          .replace(/'\s*$/, '')
+          .trim(),
+      );
       const unexpected = negated.filter((file) => !RECORD_FILES.includes(file));
       if (unexpected.length)
         problems.push(
@@ -1492,7 +1519,9 @@ if (!gateParses) failed = 1;
   const said = `${counterArm.stdout ?? ''}${counterArm.stderr ?? ''}`.trim();
   if (counterArm.status !== 0) {
     failed = 1;
-    console.log(`\nThe wired-gate counter is not proven to ignore comments: exit ${counterArm.status}`);
+    console.log(
+      `\nThe wired-gate counter is not proven to ignore comments: exit ${counterArm.status}`,
+    );
     if (said) console.log(said);
   } else if (said) {
     console.log(said);

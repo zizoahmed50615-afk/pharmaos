@@ -521,6 +521,7 @@
   "test_temporary_password.py",
   "test_the_accent_is_one_of_ten.py",
   "test_the_audit_window_is_the_pharmacy_day.py",
+  "test_the_authority_register_matches_the_tree.py",
   "test_the_bundle_reads_the_business_day.py",
   "test_the_financial_guard_keeps_every_allowance.py",
   "test_the_formatter_is_one_formatter.py",
@@ -747,7 +748,8 @@
    "test_hardening_m8.py",
    "test_harness_contract.py",
    "test_health_ready.py",
-   "test_target_size_states_match_bidi.py"
+   "test_target_size_states_match_bidi.py",
+   "test_the_authority_register_matches_the_tree.py"
   ],
   [
    "test_api_host_must_be_loopback.py",
@@ -1388,7 +1390,8 @@
    "test_till_client_certificate_handshake.py",
    "test_transfer_acts_for_its_own_branch.py",
    "test_users_list_filters.py",
-   "test_catalog_predicate_allowlist.py"
+   "test_catalog_predicate_allowlist.py",
+   "test_the_authority_register_matches_the_tree.py"
   ],
   "hand_added_note": "These files were placed by file count, not by measurement: run-suite-manifest.sh --write refuses to partition without timings, which is correct, and the chunks above were packed from measurements.json. A real repack has to time each of these and re-pack to the budget; until then the manifest is complete but its chunk balance is not measured for these entries."
  }

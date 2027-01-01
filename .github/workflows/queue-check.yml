@@ -147,9 +147,17 @@ jobs:
       - name: The manifest and the tree name the same test files
         working-directory: apps/api
         run: python scripts/check-suite-population.py
-      - name: black, the pinned formatter over the API
+      # ONE DEFINITION OF A LINT PASS, AND THIS IS IT. The step here used to run
+      # `python -m black --check src tests` and nothing else, so a local check that ran
+      # ruff format instead was narrower than this job and the two disagreed on one
+      # construct - which cost a red on a required check (run 53105350642, job
+      # 164447192969: "would reformat apps/api/tests/catalog/test_source_evidence_kind.py").
+      # The tools now live in apps/api/scripts/lint-api.sh and both workflows call it, so
+      # there is nothing to disagree with: ruff check (F821), the ruff ratchet, black, and
+      # ruff format on the files the branch touches, in that order.
+      - name: the API lint pass, in one place
         working-directory: apps/api
-        run: python -m black --check src tests
+        run: ./scripts/lint-api.sh
       # THE OLD NAME WAS FALSE. This step said "black, the same command ci.yml runs" and ci.yml has
       # no black step at all (`grep -in black .github/workflows/ci.yml` finds nothing). A name that
       # asserts a provenance that does not exist is how a step nobody maintains survives: this one

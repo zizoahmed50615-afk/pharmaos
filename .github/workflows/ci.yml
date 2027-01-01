@@ -687,6 +687,16 @@ jobs:
           fi
           exit $status
 
+      - name: the API lint pass, in one place
+        # THE SAME SCRIPT THE QUEUE CHECK RUNS. This job's steps named the tools one at a time, so
+        # a local "I ran the lint" could read fewer tools than the job - and did, twice. The second
+        # cost a red on a required check (run 53105350642, job 164447192969). apps/api/scripts/
+        # lint-api.sh is now the only definition: ruff check (F821), the ruff ratchet, black, and
+        # ruff format on the files the branch touches, in that order.
+        run: |
+          cd apps/api
+          PY=python ./scripts/lint-api.sh
+
       # THE API'S OWN TYPING RATCHET, WHICH NOTHING IN CI RAN. mypy strict has been configured in
       # apps/api/pyproject.toml for months and invoked by hand; check-api-types.mjs is the ratchet that
       # turns it into a gate, with a recorded debt and a budget, and until 28 Dec 2026 it was named in no

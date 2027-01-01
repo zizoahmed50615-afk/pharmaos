@@ -1,10 +1,10 @@
-b196dfe01aa19bdfff940aa6a4afca6f80ad75ab
-# Recorded by the CI run that certified this commit, at 2027-01-01T05:41:56Z.
-# The gate's own closing line, verbatim: api gate: COMPLETE - 235 of 235 chunks pass, 15 skipped
+076d199b16756148023f955d2d326c5e76ad854e
+# Recorded by the CI run that certified this commit, at 2027-01-01T05:45:33Z.
+# The gate's own closing line, verbatim: api gate: COMPLETE - 237 of 237 chunks pass, 15 skipped
 # The first line is the commit and nothing else. The notes below it are not part of the
 # sha; a reader that takes the whole file as a sha is reading prose as a commit.
 # 15 test(s) skipped at runtime in this sweep - counted green by chunk and not run by test.
-# The chunks that skipped: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 207, 216 - a chunk that skipped is a chunk that measured less than its count says
+# The chunks that skipped: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 74, 78, 209, 218 - a chunk that skipped is a chunk that measured less than its count says
 # The tests that did not run, named by the gate itself:
 #   tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
 #   tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY

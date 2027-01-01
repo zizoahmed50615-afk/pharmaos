@@ -21,7 +21,7 @@ from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import AccountingPeriod, User
 from pharmaos_api.security.csrf import enforce_csrf
 from pharmaos_api.services import expense_service as svc
-from pharmaos_api.services import idempotency, period_service
+from pharmaos_api.services import gl_service, idempotency, period_service
 from pharmaos_api.timeutil import pharmacy_today
 
 router = APIRouter(prefix="/api/v1", tags=["finance"])
@@ -558,5 +558,88 @@ async def reopen_period(
             "period_id": period.id,
             "closed_at": period.closed_at,
             "closed_by": period.closed_by,
+        }
+    )
+
+
+# --------------------------------- general ledger ---------------------------------
+
+
+class GlTrialBalanceRow(BaseModel):
+    """One account's four figures. Money travels as a string, like every other amount here."""
+
+    code: str
+    name_ar: str
+    normal_balance: str
+    opening: str
+    opening_signed: str
+    debit: str
+    credit: str
+    closing: str
+    closing_signed: str
+
+
+class GlTrialBalanceData(BaseModel):
+    start: dt.date | None
+    end: dt.date | None
+    branch_id: str | None
+    rows: list[GlTrialBalanceRow]
+    total_debit: str
+    total_credit: str
+    #: Whether the period's total debit and total credit match. A trial balance that does not close
+    #: is a ledger that does not add up, and the report says so rather than letting the reader add
+    #: the column up and wonder.
+    closes: bool
+
+
+class GlTrialBalanceOut(BaseModel):
+    success: Literal[True]
+    data: GlTrialBalanceData
+
+
+def _money(value: Decimal) -> str:
+    return f"{value:.4f}"
+
+
+@router.get("/finance/gl/trial-balance", response_model=GlTrialBalanceOut)
+async def gl_trial_balance(
+    start: dt.date | None = Query(default=None),
+    end: dt.date | None = Query(default=None),
+    branch_id: uuid.UUID | None = Query(default=None),
+    session: AsyncSession = Depends(get_session, scope="function"),
+    user: User = Depends(get_current_user),
+    _: None = _finance,
+) -> dict[str, object]:
+    """FIN-D02: opening / debit movement / credit movement / closing, for one period and scope.
+
+    THE ROUTE ADDS NO ARITHMETIC. It formats what ``gl_service.trial_balance`` returns and states
+    whether the totals match; a second implementation here is how a screen and a report end up
+    disagreeing about the same ledger.
+    """
+    rows = await gl_service.trial_balance(session, branch_id=branch_id, start=start, end=end)
+    total_debit = sum((row["debit"] for row in rows), Decimal("0"))
+    total_credit = sum((row["credit"] for row in rows), Decimal("0"))
+    return success_envelope(
+        {
+            "start": start,
+            "end": end,
+            "branch_id": str(branch_id) if branch_id is not None else None,
+            "rows": [
+                {
+                    "code": row["code"],
+                    "name_ar": row["name_ar"],
+                    "normal_balance": row["normal_balance"],
+                    "opening": _money(row["opening"]),
+                    "opening_signed": _money(row["opening_signed"]),
+                    "debit": _money(row["debit"]),
+                    "credit": _money(row["credit"]),
+                    "closing": _money(row["closing"]),
+                    "closing_signed": _money(row["closing_signed"]),
+                }
+                for row in rows
+            ],
+            "total_debit": _money(total_debit),
+            "total_credit": _money(total_credit),
+            "closes": total_debit == total_credit,
         }
     )

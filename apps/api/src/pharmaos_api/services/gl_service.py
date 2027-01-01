@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, select, text
+from sqlalchemy import Numeric, and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.errors import ApiError, ErrorCode
@@ -353,56 +353,119 @@ async def chart(session: AsyncSession) -> list[dict[str, Any]]:
 
 
 async def trial_balance(
-    session: AsyncSession, *, branch_id: uuid.UUID | None = None
+    session: AsyncSession,
+    *,
+    branch_id: uuid.UUID | None = None,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
 ) -> list[dict[str, Any]]:
-    """Every postable account with its movement and its balance (the figure FIN-D02 prints).
+    """Every postable account with its opening, its movement and its closing (FIN-D02).
 
     A trial balance that sums to something other than zero is not a report with a rounding problem;
     it is a ledger that does not add up, so this returns the rows and lets its caller check the sum
     rather than hiding the check inside a formatting decision.
+
+    THE PERIOD IS THE PLAN'S FOUR COLUMNS. FIN-D02 asks for an opening figure, a debit movement, a
+    credit movement and a closing figure, and the opening is the part a single-sum query gets wrong:
+    an account that was debited 500 in a month it carried 200 into must show 200 opening, 500
+    movement and 700 closing, and a report that shows only the movement is a report an accountant
+    cannot reconcile. So the same query sums the period and everything before it, and closing is
+    opening plus movement by construction rather than by a second query that could disagree.
+
+    `start` and `end` are inclusive dates. With neither, the whole ledger is the period and every
+    opening is zero, which is what the earlier single-period callers already meant.
     """
-    conditions = [GlJournalEntry.status.in_(("posted", "reversed"))]
+    if start is not None and end is not None and start > end:
+        raise _refuse(f"the period starts {start} and ends {end}, which is before it starts")
+
+    # EVERY POSTABLE ACCOUNT IS A LINE OF A TRIAL BALANCE, zeros included. The first version joined
+    # the lines and returned only the accounts that had any, so a chart account nobody had posted
+    # to was a MISSING row rather than a zero one - and a report a reader has to reconcile against
+    # the chart of accounts is not a trial balance. The joins are therefore OUTER, and every
+    # predicate on a line or an entry lives in the join's ON clause: a predicate in WHERE would turn
+    # the outer join back into an inner one and drop the zeros it was added for.
+    entry_on = GlJournalEntry.id == GlJournalLine.entry_id
+    entry_on = and_(entry_on, GlJournalEntry.status.in_(("posted", "reversed")))
     if branch_id is not None:
-        conditions.append(
-            (GlJournalEntry.branch_id == branch_id) | (GlJournalLine.branch_id == branch_id)
+        entry_on = and_(
+            entry_on,
+            or_(GlJournalEntry.branch_id == branch_id, GlJournalLine.branch_id == branch_id),
         )
+    # THE OPENING IS A FILTER ON THE SAME SUM, not a second pass: `SUM(...) FILTER (WHERE ...)` is
+    # one scan of the same rows, so the opening and the movement cannot disagree about which entries
+    # they counted.
+    if start is None:
+        opening_debit = func.cast(0, Numeric).label("opening_debit")
+        opening_credit = func.cast(0, Numeric).label("opening_credit")
+    else:
+        opening_debit = func.coalesce(
+            func.sum(GlJournalLine.debit).filter(GlJournalEntry.entry_date < start), 0
+        ).label("opening_debit")
+        opening_credit = func.coalesce(
+            func.sum(GlJournalLine.credit).filter(GlJournalEntry.entry_date < start), 0
+        ).label("opening_credit")
+    period: list[Any] = []
+    if start is not None:
+        period.append(GlJournalEntry.entry_date >= start)
+    if end is not None:
+        period.append(GlJournalEntry.entry_date <= end)
+    if period:
+        debit_column = func.coalesce(func.sum(GlJournalLine.debit).filter(*period), 0).label(
+            "debit"
+        )
+        credit_column = func.coalesce(func.sum(GlJournalLine.credit).filter(*period), 0).label(
+            "credit"
+        )
+    else:
+        debit_column = func.coalesce(func.sum(GlJournalLine.debit), 0).label("debit")
+        credit_column = func.coalesce(func.sum(GlJournalLine.credit), 0).label("credit")
     rows = (
         await session.execute(
             select(
                 GlAccount.code,
                 GlAccount.name_ar,
                 GlAccount.normal_balance,
-                func.coalesce(func.sum(GlJournalLine.debit), 0).label("debit"),
-                func.coalesce(func.sum(GlJournalLine.credit), 0).label("credit"),
+                opening_debit,
+                opening_credit,
+                debit_column,
+                credit_column,
             )
-            .join(GlJournalLine, GlJournalLine.account_id == GlAccount.id)
-            .join(GlJournalEntry, GlJournalEntry.id == GlJournalLine.entry_id)
-            .where(
-                *conditions, GlJournalLine.is_deleted.is_(False), GlAccount.is_postable.is_(True)
+            .select_from(GlAccount)
+            .outerjoin(
+                GlJournalLine,
+                and_(GlJournalLine.account_id == GlAccount.id, GlJournalLine.is_deleted.is_(False)),
             )
+            .outerjoin(GlJournalEntry, entry_on)
+            .where(GlAccount.is_postable.is_(True))
             .group_by(GlAccount.code, GlAccount.name_ar, GlAccount.normal_balance)
             .order_by(GlAccount.code)
         )
     ).all()
-    return [
-        {
-            "code": row.code,
-            "name_ar": row.name_ar,
-            "normal_balance": row.normal_balance,
-            "debit": Decimal(row.debit),
-            "credit": Decimal(row.credit),
-            # THE BALANCE IS ON THE ACCOUNT'S OWN SIDE, which is the figure an accountant reads -
-            # and `signed_balance` is debit minus credit whatever the side, because a trial balance
-            # closes when the signed column sums to zero. The first version returned only the
-            # natural
-            # side, and its test "did not close" on a perfectly balanced ledger: two accounts each
-            # showing +225.50 sum to 451, not 0.
-            "balance": (
-                Decimal(row.debit) - Decimal(row.credit)
-                if row.normal_balance == "debit"
-                else Decimal(row.credit) - Decimal(row.debit)
-            ),
-            "signed_balance": Decimal(row.debit) - Decimal(row.credit),
-        }
-        for row in rows
-    ]
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        opening_signed = Decimal(row.opening_debit) - Decimal(row.opening_credit)
+        movement_signed = Decimal(row.debit) - Decimal(row.credit)
+        closing_signed = opening_signed + movement_signed
+        out.append(
+            {
+                "code": row.code,
+                "name_ar": row.name_ar,
+                "normal_balance": row.normal_balance,
+                # THE BALANCE IS ON THE ACCOUNT'S OWN SIDE, which is the figure an accountant reads
+                # - and the signed columns are debit minus credit whatever the side, because a trial
+                # balance closes when the signed column sums to zero. The first version returned
+                # only the natural side, and its test "did not close" on a perfectly balanced
+                # ledger: two accounts each showing +225.50 sum to 451, not 0.
+                "opening": (opening_signed if row.normal_balance == "debit" else -opening_signed),
+                "opening_signed": opening_signed,
+                "debit": Decimal(row.debit),
+                "credit": Decimal(row.credit),
+                "closing": closing_signed if row.normal_balance == "debit" else -closing_signed,
+                "closing_signed": closing_signed,
+                # THE OLD NAMES ARE THE CLOSING FIGURES, because with no period the closing IS the
+                # movement: nothing in this ledger had an opening before the first entry.
+                "balance": closing_signed if row.normal_balance == "debit" else -closing_signed,
+                "signed_balance": closing_signed,
+            }
+        )
+    return out

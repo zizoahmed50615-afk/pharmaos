@@ -20,6 +20,7 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
+import httpx
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
@@ -29,6 +30,7 @@ from pharmaos_api.errors import ApiError
 from pharmaos_api.models import GlAccount, GlJournalEntry
 from pharmaos_api.services import gl_service
 from pharmaos_api.services.gl_service import GlLine
+from tests.test_till_printers import _admin_login
 
 CASH = "1101"
 BANK = "1102"
@@ -276,6 +278,124 @@ async def test_the_database_holds_the_key_the_foreign_key_and_the_line_checks(
         )
     assert "chk_gl_lines_non_negative" in str(negative.value), str(negative.value)
     await db_session.rollback()
+
+
+async def test_the_trial_balance_carries_an_opening_a_movement_and_a_closing(
+    db_session: AsyncSession,
+):
+    """FIN-D02: the four columns, and the totals that must match in every scope.
+
+    THE FIGURES ARE WHAT THIS TEST ADDED, not the ledger's totals: the QA database is reused, so
+    each claim is a difference between a reading taken before the postings and a reading after them.
+    An absolute figure would pass once and then fail for the next person.
+    """
+    start, end = dt.date(2027, 1, 1), dt.date(2027, 1, 31)
+    before = {
+        row["code"]: row for row in await gl_service.trial_balance(db_session, start=start, end=end)
+    }
+
+    # ONE ENTRY BEFORE THE PERIOD AND ONE INSIDE IT. The first is the opening; only the second is a
+    # movement, and that distinction is the whole reason this report is not a single sum.
+    await gl_service.post_entry(
+        db_session,
+        journal_code="SALES",
+        entry_date=dt.date(2026, 12, 20),
+        lines=[GlLine(CASH, debit=Decimal("200")), GlLine(SALES, credit=Decimal("200"))],
+        memo="before the period",
+    )
+    await gl_service.post_entry(
+        db_session,
+        journal_code="SALES",
+        entry_date=dt.date(2027, 1, 5),
+        lines=[GlLine(CASH, debit=Decimal("500")), GlLine(SALES, credit=Decimal("500"))],
+        memo="inside the period",
+    )
+    await db_session.flush()
+
+    after = {
+        row["code"]: row for row in await gl_service.trial_balance(db_session, start=start, end=end)
+    }
+    assert after[CASH]["opening"] - before[CASH]["opening"] == Decimal("200")
+    assert after[CASH]["debit"] - before[CASH]["debit"] == Decimal("500")
+    assert after[CASH]["closing"] - before[CASH]["closing"] == Decimal("700")
+    # A credit-normal account reads on its own side: the sale is a credit balance, not a negative
+    # debit balance.
+    assert after[SALES]["opening"] - before[SALES]["opening"] == Decimal("200")
+    assert after[SALES]["credit"] - before[SALES]["credit"] == Decimal("500")
+    assert after[SALES]["closing"] - before[SALES]["closing"] == Decimal("700")
+
+    # EVERY POSTABLE ACCOUNT IS A LINE, zeros included: a report the reader has to reconcile against
+    # the chart of accounts is not a trial balance.
+    postable = (
+        await db_session.execute(text("SELECT count(*) FROM gl_accounts WHERE is_postable"))
+    ).scalar_one()
+    assert len(after) == postable, f"{len(after)} rows for {postable} postable accounts"
+
+    # THE ACCEPTANCE: total debit equals total credit, for the period, in this scope.
+    assert sum(row["debit"] for row in after.values()) == sum(
+        row["credit"] for row in after.values()
+    ), "the period's total debit and total credit do not match"
+    # AND EVERY ROW CLOSES THE WAY A READER WOULD CHECK IT BY HAND.
+    for row in after.values():
+        assert row["closing_signed"] == row["opening_signed"] + row["debit"] - row["credit"]
+
+    # A PERIOD THAT ENDS BEFORE IT STARTS IS REFUSED, not silently swapped.
+    with pytest.raises(ApiError) as backwards:
+        await gl_service.trial_balance(
+            db_session, start=dt.date(2027, 2, 1), end=dt.date(2027, 1, 1)
+        )
+    assert "before it starts" in str(backwards.value), str(backwards.value)
+    await db_session.rollback()
+
+
+async def test_the_trial_balance_route_prints_the_same_figures_the_service_returns(
+    client: httpx.AsyncClient, seeded_user: dict[str, str], db_session: AsyncSession
+):
+    """FIN-D02 through the API: the report is readable, and it is the service's own arithmetic.
+
+    THE FIGURES ARE COMPARED, NOT GUESSED. This test commits an entry so the route's own session can
+    see it, and a committed entry stays on a reused database - so it asserts that the route prints
+    exactly what the service computes, and that this test's own posting moved the account by its
+    amount. An absolute figure here would pass once and then fail for the next person, which is the
+    defect this repository fixed twice today.
+    """
+    start, end = dt.date(2027, 3, 1), dt.date(2027, 3, 31)
+    before = {
+        row["code"]: row for row in await gl_service.trial_balance(db_session, start=start, end=end)
+    }
+
+    await gl_service.post_entry(
+        db_session,
+        journal_code="SALES",
+        entry_date=dt.date(2027, 3, 10),
+        lines=[GlLine(CASH, debit=Decimal("120")), GlLine(SALES, credit=Decimal("120"))],
+        memo="the route's own entry",
+    )
+    await db_session.commit()
+
+    service_rows = {
+        row["code"]: row for row in await gl_service.trial_balance(db_session, start=start, end=end)
+    }
+    await _admin_login(client, seeded_user)
+    response = await client.get(
+        "/api/v1/finance/gl/trial-balance",
+        params={"start": "2027-03-01", "end": "2027-03-31"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    rows = {row["code"]: row for row in data["rows"]}
+
+    # THE ROUTE PRINTS THE SERVICE'S OWN FIGURES, to the digit.
+    assert rows[CASH]["debit"] == f"{service_rows[CASH]['debit']:.4f}"
+    assert rows[CASH]["closing"] == f"{service_rows[CASH]['closing']:.4f}"
+    assert rows[SALES]["credit"] == f"{service_rows[SALES]['credit']:.4f}"
+    assert rows[SALES]["closing"] == f"{service_rows[SALES]['closing']:.4f}"
+    # AND THIS TEST'S POSTING IS IN THEM.
+    before_debit = before[CASH]["debit"] if CASH in before else Decimal("0")
+    assert service_rows[CASH]["debit"] - before_debit == Decimal("120")
+    # THE TOTALS ARE THE ROUTE'S OWN, and they agree with the rows it printed.
+    assert data["total_debit"] == data["total_credit"]
+    assert data["closes"] is True
 
 
 async def test_one_document_posts_once(db_session: AsyncSession):

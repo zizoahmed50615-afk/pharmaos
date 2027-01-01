@@ -185,6 +185,11 @@ const baseline = existsSync(BASELINE)
   : { recorded_on: null, note: 'written by check-rescued-guards.mjs --update', suites: {} };
 
 let newFindings = 0;
+// THE ROWS THAT WENT NEW, KEPT FOR THE ONE LINE THAT SAYS SO. check:register runs each step as
+// `npm run -s <step>` and treats a non-zero exit with no line beginning FAIL as a failure WITHOUT A
+// REASON - it printed one on 31 Dec 2026 for a gate whose own summary named the file and the ceiling.
+// A wrapper can only quote what the gate prints, so the gate prints a FAIL line before it exits.
+const freshBySuite = [];
 let knownFindings = 0;
 let retiredFindings = 0;
 let seenTotal = 0;
@@ -228,6 +233,10 @@ for (const { suite, status, keys, count, notRun } of results) {
   knownFindings += ceilingTotal;
   if (freshTotal > 0) {
     newFindings += freshTotal;
+    freshBySuite.push({
+      id: suite.id,
+      rows: fresh.map((f) => `${f.file} holds ${f.now}, ceiling ${f.was}`),
+    });
     lines.push(`  NEW   ${suite.id.padEnd(20)} ${freshTotal} finding(s) above the ceiling`);
     for (const f of fresh.slice(0, 10))
       lines.push(`          ${f.file} holds ${f.now}, ceiling ${f.was}`);
@@ -301,6 +310,12 @@ if (notRunSuites.length > 0) {
   process.exit(1);
 }
 if (newFindings > 0) {
+  // THE VERDICT LINE COMES FIRST, IN THE WORD THE REGISTER READS. It names the suite, the count and the
+  // files, so the row a reader sees in CI is this sentence rather than a paraphrase of it.
+  const detail = freshBySuite.map((s2) => `${s2.id}: ${s2.rows.join('; ')}`).join(' | ');
+  console.error(
+    `FAIL  rescued guards: ${newFindings} finding(s) above the ceiling in ${freshBySuite.length} suite(s) - ${detail}`,
+  );
   console.error(
     '\nA finding not in tools/design-rules/rescued-guards.baseline.json is a rule broken for the first time.',
   );

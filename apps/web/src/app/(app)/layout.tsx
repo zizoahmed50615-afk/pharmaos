@@ -264,13 +264,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {/* THE TOAST GETS A BAND, NOT AN OVERLAY, AT EVERY WIDTH. Measured on the opening screen at 390: a
             toast covering the stock card's own sentence («قيمة ما على الرفوف في يوم التشغيل بالتكلفة...»)
             by 223x45 of its 292x48 - a toast hiding the sentence that explains the number it just saved.
-            The toaster publishes --toast-band (its measured height plus its margin); reserving it here
-            shortens the scroll area, so content ends where the toast begins and nothing is ever under it.
+            The toaster publishes --toast-band (its measured height plus its margin); the .toast-band class
+            in globals.css reserves it here, so content ends where the toast begins and nothing is under it.
+            It is a class rather than an inline style because the spacing suite refuses an inline one, and
+            the value has to be read at run time, so no Tailwind step can carry it.
             A fixed overlay that reserves nothing is a toast that always covers the last thing it covered. */}
-        <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
-          style={{ paddingBottom: 'var(--toast-band, 0px)' }}
-        >
+        <div className="toast-band flex min-h-0 min-w-0 flex-1 flex-col">
           <CommandPaletteMount />
           <CartPersistenceBootstrap />
           <TabBar />

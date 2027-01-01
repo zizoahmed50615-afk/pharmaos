@@ -30,7 +30,7 @@ PREFERENCES_URL = "/api/v1/me/preferences"
 # not something to do from a coroutine, where a blocking read is a blocking read.
 _STYLESHEET = (
     pathlib.Path(__file__).resolve().parents[3] / "apps/web/src/app/globals.css"
-).read_text()
+).read_text(encoding="utf-8")
 
 
 def _declared() -> list[str]:

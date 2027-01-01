@@ -86,6 +86,16 @@ jobs:
   # a run still PENDING when the next push lands is cancelled by GitHub and never reaches this job, so what
   # fails here is only a run that started and was then superseded. Its title is SUPERSEDED and its summary
   # says NO VERDICT: the red is a statement about coverage, not about the code.
+  # AND THE NIGHTLY IS EXEMPT, ON THE TRIGGER AND NOT ON THE JOB. A push run exists to certify the tip that
+  # push produced; if the tip moved before it got a runner, it has nothing left to certify and NO VERDICT is
+  # the truth. A scheduled run exists for the opposite reason - to guarantee that some tree is measured at
+  # least once a day when nothing else is getting a runner - so its sha being older than the tip is not a
+  # defect in it, it is the condition it was created for, and failing it would turn the floor into noise on
+  # exactly the busy nights when the floor is the only thing measuring. So for a scheduled event the tip
+  # comparison is NOT RUN AT ALL (not run and forgiven - not run), the summary still names the sha measured
+  # and the tip at that moment, and the record it publishes carries publication.was_tip_at_publication and
+  # publication.tip_at_publication, which is the field a reader uses to tell "measured, and was not the tip"
+  # from "certified the tip".
   relevance:
     name: Is this run still the tip?
     runs-on: ubuntu-latest
@@ -104,7 +114,14 @@ jobs:
           echo "this run would test ${GITHUB_SHA}"
           echo "the branch tip is  ${tip}"
           echo "tip=${tip}" >> "$GITHUB_OUTPUT"
-          if [ "$tip" = "${GITHUB_SHA}" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
+            # THE FLOOR MEASURES WHATEVER THE TIP SAYS. The comparison above still ran, because its answer is
+            # part of the sentence, and it is not a verdict here: the nightly's job is to make sure some tree
+            # is measured, and the record's own was_tip_at_publication field says whether that tree was the
+            # tip when it published.
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "SCHEDULED  measuring ${GITHUB_SHA} regardless of supersession; the tip at this moment is ${tip}. This run does not certify the tip: the record it publishes carries publication.was_tip_at_publication and publication.tip_at_publication, and that field is how a reader tells a measured sha from a certified tip." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$tip" = "${GITHUB_SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else

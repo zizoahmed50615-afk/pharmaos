@@ -179,6 +179,23 @@ async def recompute_cached_quantity(
             """).bindparams(b=branch_id, m=medication_id))
 
 
+def movement_unit_cost(batch: MedicationBatch) -> Decimal | None:
+    """What one of this batch's units cost when the value moved, or None if nobody recorded it.
+
+    NULL IS THE ANSWER FOR 'unknown', NOT THE PRICE. A batch whose cost_source is unknown may
+    carry a real 0.00 or a placeholder somebody typed to get the lot onto the shelf, and the
+    tree cannot tell them apart - so the movement records "no cost" rather than a figure that
+    would be read as one. A batch priced from an invoice or by a person carries its price,
+    including a genuine zero, because then somebody said so.
+
+    The movement is append-only, so what is written here is the cost for good: this is the one place
+    a price can be frozen for the reports that read it later.
+    """
+    if batch.cost_source == "unknown":
+        return None
+    return batch.purchase_price
+
+
 async def receive_batch(
     session: AsyncSession,
     *,
@@ -201,6 +218,14 @@ async def receive_batch(
     # came from another branch of the same pharmacy (20261222140000), so the movement report can
     # tell a transfer from a purchase instead of counting both as stock that appeared.
     movement_type: str = "purchase_in",
+    # WHERE THE PRICE CAME FROM (20270101030000). The default is 'unknown', and it is not a
+    # placeholder for an answer: a caller that does not say where the price came from has not
+    # recorded it, which is exactly what 'unknown' means. Every production caller states its own -
+    # receive_stock and the two imports say 'manual', the purchase-order receipt says 'invoice',
+    # a branch transfer passes the sending batch's answer through - so the default only catches a
+    # call site that genuinely has nothing to say, and the reports treat it as unpriced rather than
+    # trusting the figure.
+    cost_source: str = "unknown",
 ) -> MedicationBatch:
     """Core receiving primitive: batch row + purchase_in movement + cache delta
     in the CALLER's transaction (NO commit — the caller commits).
@@ -296,6 +321,7 @@ async def receive_batch(
         expiry_date=expiry_date,
         quantity=quantity,
         purchase_price=purchase_price,
+        cost_source=cost_source,
         supplier_id=supplier_id,
         created_by=actor.id,
         idempotency_key=idempotency_key,
@@ -308,6 +334,7 @@ async def receive_batch(
             branch_id=branch_id,
             batch_id=batch.id,
             movement_type=movement_type,
+            unit_cost=movement_unit_cost(batch),
             quantity_delta=quantity,
             reference_type=reference_type,
             reference_id=reference_id,
@@ -545,6 +572,9 @@ async def receive_stock(
         expiry_date=expiry_date,
         quantity=quantity,
         purchase_price=purchase_price,
+        # A PERSON TYPED THIS ONE. receive_stock is the receive screen and the direct API receipt:
+        # whatever the figure is, a human put it there, and that is what the column says.
+        cost_source="manual",
         supplier_id=supplier_id,
         reference_type=reference_type,
         reference_id=reference_id,
@@ -612,6 +642,12 @@ async def update_batch_purchase_price(
             PURCHASE_PRICE_QUANT, rounding=ROUND_HALF_UP
         )
     _require_stored_precision(purchase_price, PURCHASE_PRICE_QUANT, "Purchase price")
+    # A CORRECTION IS A PERSON SAYING THE PRICE, so it is 'manual' even when the number does not
+    # move: a lot whose cost nobody had recorded, confirmed at 0.00 by the pharmacist who knows it
+    # was free, is no longer 'unknown' - somebody answered. The early return below still returns
+    # without an audit row, because nothing changed in the money.
+    cost_source_before = batch.cost_source
+    batch.cost_source = "manual"
     if purchase_price == batch.purchase_price:
         return batch
     old_price = batch.purchase_price
@@ -628,6 +664,8 @@ async def update_batch_purchase_price(
             "scope": "batch_purchase_price",
             "old_purchase_price": str(old_price),
             "new_purchase_price": str(purchase_price),
+            "old_cost_source": cost_source_before,
+            "new_cost_source": "manual",
             "reason": reason,
         },
     )
@@ -688,6 +726,7 @@ async def _apply_batch_adjustment(
         branch_id=batch.branch_id,
         batch_id=batch.id,
         movement_type="adjustment",
+        unit_cost=movement_unit_cost(batch),
         quantity_delta=quantity_delta,
         reference_type=reference_type,
         reference_id=reference_id,
@@ -794,6 +833,9 @@ async def set_batch_status(
                 branch_id=batch.branch_id,
                 batch_id=batch.id,
                 movement_type="quarantine",
+                # NO VALUE MOVES ON A QUARANTINE: the shelf keeps the box and only its sellability
+                # changes, so there is nothing to price. NULL here is the truth, not a gap.
+                unit_cost=None,
                 quantity_delta=Decimal(0),  # physical qty unchanged; sellable stock changed
                 reference_type="manual",
                 reason=reason.strip() or status,
@@ -925,6 +967,7 @@ async def write_off_damaged(
             branch_id=batch.branch_id,
             batch_id=batch.id,
             movement_type="expiry_writeoff",
+            unit_cost=movement_unit_cost(batch),
             quantity_delta=-q,
             reference_type="manual",
             # The cause is a field, not a prefix: a report groups by it and nobody can
@@ -1080,6 +1123,7 @@ async def write_off_expired(
             branch_id=batch.branch_id,
             batch_id=batch.id,
             movement_type="expiry_writeoff",
+            unit_cost=movement_unit_cost(batch),
             quantity_delta=-q,
             reference_type="manual",
             # The other cause of destruction, in the field a report groups by. The
@@ -1167,6 +1211,9 @@ async def release_hold(
             branch_id=batch.branch_id,
             batch_id=batch.id,
             movement_type="adjustment",
+            # A RELEASE MOVES NO VALUE: the units were held, not gone, and the shelf total never
+            # changed. NULL is what that is.
+            unit_cost=None,
             quantity_delta=Decimal(0),  # physical qty unchanged; sellable stock changed
             reference_type="manual",
             reason=f"hold_released: {reason.strip()}",
@@ -3842,6 +3889,9 @@ async def expiry_sweep(
                 branch_id=batch.branch_id,
                 batch_id=batch.id,
                 movement_type="expiry_writeoff",
+                # THE SWEEP MARKS, IT DOES NOT REMOVE: the delta is zero, no value leaves the
+                # ledger, and pricing this row would put a number on a movement that moved nothing.
+                unit_cost=None,
                 quantity_delta=Decimal(0),  # physical qty unchanged; sellable stock changed
                 reference_type="system",
                 # The other cause: expired, not damaged. A report can now tell them

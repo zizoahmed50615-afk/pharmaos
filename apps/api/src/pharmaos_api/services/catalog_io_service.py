@@ -1221,6 +1221,9 @@ async def import_catalog(
                 expiry_date=p["batch"]["expiry_date"],
                 quantity=p["batch"]["quantity"],
                 purchase_price=p["batch"]["purchase_price"],
+                # AN IMPORT FILE IS A PERSON'S FIGURE. Whatever the file says, a human compiled it
+                # and there is no supplier document behind the number the tree can point at.
+                cost_source="manual",
                 reference_type="catalog_import",
                 # THE MOVEMENT NAMES THE IMPORT THAT WROTE IT. Without this the row says "some
                 # catalogue import did this" and nothing more, so "reverse import N" cannot find

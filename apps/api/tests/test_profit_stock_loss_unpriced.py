@@ -105,6 +105,14 @@ async def test_a_writeoff_on_a_lot_with_no_cost_is_named_not_silent(
     actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
     ids = await _make_pos_med(db_session)
     batch_id = await _receive(db_session, actor, branch.id, ids, "0.00")
+    # THE COST'S PROVENANCE IS THE FACT UNDER TEST. A lot whose price nobody recorded is
+    # 'unknown' (20270101030000), and its write-off movement carries NULL - not the 0.00 the batch
+    # holds. A 0.00 that a person DID assert is a different thing and is covered by arm two.
+    await db_session.execute(
+        text("UPDATE medication_batches SET cost_source = 'unknown' WHERE id = :id"),
+        {"id": batch_id},
+    )
+    await db_session.commit()
 
     before = await _report(db_session, branch.id)
     assert before["summary"]["stock_loss"] == "0.00"
@@ -151,6 +159,26 @@ async def test_a_priced_writeoff_is_counted_and_not_named(
         "30.00"
     )
     # And nothing about it is unnamed: a write-off with a cost is fully in the number.
+    assert "stock_loss_unpriced_writeoffs" not in after["summary"]
+    assert "stock_loss_note" not in after["summary"]
+
+
+async def test_a_genuine_zero_a_person_asserted_is_not_an_alarm(
+    db_session: AsyncSession, seeded_user: dict, branch: Branch
+) -> None:
+    """Arm two's other half, and the reason the predicate is NULL rather than zero.
+
+    A lot that really did cost nothing - a donation, a bonus line - is priced 0.00 by a person who
+    knows it, so its cost_source is 'manual' and its write-off carries 0.00. Naming that as "value
+    not in the books" would be a false alarm about a number somebody did record.
+    """
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    ids = await _make_pos_med(db_session)
+    batch_id = await _receive(db_session, actor, branch.id, ids, "0.00")
+    await _write_off(db_session, actor, batch_id, "4")
+    after = await _report(db_session, branch.id)
+
+    assert after["summary"]["stock_loss"] == "0.00"
     assert "stock_loss_unpriced_writeoffs" not in after["summary"]
     assert "stock_loss_note" not in after["summary"]
 

@@ -935,6 +935,8 @@ async def create_return(
                 branch_id=invoice.branch_id,
                 batch_id=origin.id,
                 movement_type="return_in",
+                # The unit returns at the cost it left at, which is the batch's own cost.
+                unit_cost=inventory_service.movement_unit_cost(origin),
                 quantity_delta=c.qty_smallest,
                 reference_type="return",
                 reference_id=credit_note.id,
@@ -951,6 +953,8 @@ async def create_return(
                     branch_id=invoice.branch_id,
                     batch_id=origin.id,
                     movement_type="quarantine",
+                    # A hold moves no value: the box is on the shelf, only its sellability changed.
+                    unit_cost=None,
                     quantity_delta=Decimal(0),
                     reference_type="return",
                     reference_id=credit_note.id,

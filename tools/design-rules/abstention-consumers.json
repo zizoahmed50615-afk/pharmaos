@@ -185,6 +185,30 @@
       "abstains": true,
       "why": "its own words: NOT RUN (exit 78): no LICENCE_FILE. Issue one for this device's HWID first -\" >&2",
       "callers": []
+    },
+    {
+      "path": "tools/preflight/run-invariant-guards.sh",
+      "abstains": true,
+      "why": "its own words: exits 78 when a guard declared 'requires: db' cannot measure on a tree with no database - 'NOT AN ALL-CLEAR: a guard that did not run has not passed.'",
+      "callers": [
+        {
+          "file": "tools/preflight/land.sh",
+          "consumes": "records-and-continues",
+          "why": "land.sh captures the code, records '7 the cross-file invariant guards - one of them needs a database and abstained' as not run, and continues to steps 8 to 12; only a non-zero other than 78 stops the chain"
+        }
+      ]
+    },
+    {
+      "path": "tools/preflight/pre-push.sh",
+      "abstains": true,
+      "why": "its own words: exits 78 when nothing it ran is red but a stage never reported, abstained, or measured nothing - 'the tree is NOT certified'",
+      "callers": [
+        {
+          "file": "tools/preflight/land.sh",
+          "consumes": "records-and-continues",
+          "why": "land.sh captures the code at step 11, records '11 the cheap gate set - pre-push reported the tree NOT certified and named the stages' as not run, and continues to step 12, where the summary names it and the chain exits 78"
+        }
+      ]
     }
   ]
 }

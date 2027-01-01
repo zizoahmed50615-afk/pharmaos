@@ -629,7 +629,7 @@ async def probe_index_predicates(
                     table,
                 )
             ]
-            known_columns = {r["attname"] for r in columns}
+            known_columns = {name for name, _type in columns}
             source_pred = _checked_predicate(source_pred, known_columns, index_key)
             restored_pred = _checked_predicate(restored_pred, known_columns, index_key)
             named = set(re.findall(r"[a-z_][a-z0-9_]*", source_pred))

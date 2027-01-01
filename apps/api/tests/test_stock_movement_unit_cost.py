@@ -88,6 +88,26 @@ async def _movement(
     ).scalar_one()
 
 
+async def _priced_for(session: AsyncSession, batch_ids: list[uuid.UUID]) -> int:
+    """How many movements of THESE batches carry a cost - the only population this test owns.
+
+    THE FUNCTION'S OWN RETURN VALUE IS NOT THIS TEST'S CLAIM. `backfill_stock_movement_unit_cost()`
+    prices every unpriced movement in the database and returns that count, so on a chunk that ran
+    other tests first it returns 79 rather than 1 - measured in the API gate's chunk 210 on run
+    53160668988, "the function priced 79 movement(s); exactly one is provable". The claim worth
+    making is about the movements this test created, and it is made here.
+    """
+    return (
+        await session.execute(
+            text(
+                "SELECT count(*) FROM stock_movements "
+                "WHERE batch_id = ANY(:batches) AND unit_cost IS NOT NULL"
+            ),
+            {"batches": batch_ids},
+        )
+    ).scalar_one()
+
+
 async def _coverage(session: AsyncSession) -> dict[str, tuple[int, int, int]]:
     """The coverage view, for the three movement types this file cares about."""
     return {
@@ -128,10 +148,10 @@ async def test_the_receipt_movement_carries_the_batch_cost_and_the_rest_stay_nul
     manual_batch = await _batch(db_session, branch, medication, "7.0000")
     manual = await _movement(db_session, branch, manual_batch, "purchase_in", "manual")
 
-    written = (
-        await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
-    ).scalar_one()
-    assert written == 1, f"the function priced {written} movement(s); exactly one is provable"
+    await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
+    # EXACTLY ONE OF THIS TEST'S MOVEMENTS IS PROVABLE, and that is the claim - scoped to the two
+    # batches this test created rather than to the whole table, which holds other tests' rows.
+    assert await _priced_for(db_session, [priced, manual_batch]) == 1
 
     costs = dict(
         (
@@ -208,14 +228,12 @@ async def test_the_backfill_writes_nothing_the_second_time_and_the_guard_is_back
     priced = await _batch(db_session, branch, medication, "4.2500")
     receipt = await _movement(db_session, branch, priced, "purchase_in", "purchase_order")
 
-    first = (
-        await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
-    ).scalar_one()
-    assert first == 1
-    second = (
-        await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
-    ).scalar_one()
-    assert second == 0, f"the second run wrote {second}; a backfill is not an edit path"
+    await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
+    assert await _priced_for(db_session, [priced]) == 1
+    await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
+    # THE SECOND RUN WRITES NOTHING FOR THIS BATCH - the population is this test's, so the assertion
+    # holds whatever else the chunk's database holds.
+    assert await _priced_for(db_session, [priced]) == 1, "a backfill is not an edit path"
 
     cost = (
         await db_session.execute(

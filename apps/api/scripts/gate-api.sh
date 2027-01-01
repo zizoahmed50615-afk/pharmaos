@@ -64,6 +64,44 @@
 # tests/test_route_query_budget.py failed with "GET /api/v1/pos/search: 8 -> 9 queries (67 -> 10450
 # bytes)" on the gate's database and passed on a fresh one at the same commit, with the route and
 # its response model byte-identical to the last green tree: pos/search returns one row per catalog
+# A CHUNK THAT ERRORED AT SETUP IS NOT A CHUNK THAT FAILED, AND THE GATE HAD NO WORD FOR IT.
+#
+# Measured on #40 chunk 140: a fixture's DELETE FROM customers hit invoices_customer_id_fkey in the
+# gate's shared database, pytest printed "ERROR at setup of ..." and counted "errored 2" in its own
+# summary, and this gate reported "chunk exited 1 with no FAILED line" - a sentence that reads like a
+# verdict and names neither the cause nor the test. A reader had to open the chunk's own output to
+# learn the failure was a fixture rather than an assertion. Same class as everything else: an
+# instrument whose answer is narrower than its question.
+#
+# THE ASSERTION ARM IS THE ONE THAT MUST NOT MOVE. A chunk with a FAILED line is a failure whatever
+# else is in its output, so the setup-error branch is only reached when there is no FAILED line at
+# all; a classifier that swallowed real failures into a new bucket would be worse than the sentence
+# it replaced.
+chunk_fallback() { # chunk_fallback <exit-code> <output-file>
+  local rc="$1" out_file="$2" setup
+  case "$rc" in
+    124) echo "chunk hit its time cap (exit 124)"; return 0 ;;
+    137|143) echo "chunk was KILLED by a signal (exit $rc) - not evidence about the code"; return 0 ;;
+  esac
+  if grep -q '^FAILED' "$out_file"; then
+    echo "chunk exited $rc with a FAILED line"
+    return 0
+  fi
+  setup=$(grep -m1 -o 'ERROR at setup of [^ ]*' "$out_file" | sed 's/^ERROR at setup of //')
+  if [ -n "$setup" ]; then
+    echo "chunk exited $rc with a SETUP ERROR at $setup (a fixture, not an assertion) - no test FAILED"
+  else
+    echo "chunk exited $rc with no FAILED line"
+  fi
+}
+
+# THE PROBE THAT PROVES THE FUNCTION, so the classifier can be run against two captured logs
+# without a chunk run: gate-api.sh --classify <exit-code> <log-file>.
+if [ "${1:-}" = "--classify" ]; then
+  chunk_fallback "${2:?usage: gate-api.sh --classify <exit-code> <log-file>}" "${3:?usage: gate-api.sh --classify <exit-code> <log-file>}"
+  exit 0
+fi
+
 # match, the baseline's 67 bytes was an empty catalog, and by chunk 118 a hundred chunks had left
 # rows in the table. The red was real and it was about the database, not the code.
 # Two rules follow. A test whose answer depends on how much data is present seeds that data itself
@@ -1067,10 +1105,11 @@ PYEOF
       echo "api gate: chunk $index, the failing test and its own lines:"
       echo "$out" | grep -n -A 12 '^FAILED' | head -20 | sed 's/^/    /'
     fi
+    # THE WORD COMES FROM ONE FUNCTION, so the probe and the run cannot disagree.
+    fallback=$(chunk_fallback "$rc" <(printf '%s\n' "$out"))
     case "$rc" in
       124) fallback="chunk hit the ${chunk_cap}s cap (exit 124)" ;;
       137|143) fallback="chunk was KILLED by a signal (exit $rc) - not evidence about the code" ;;
-      *) fallback="chunk exited $rc with no FAILED line" ;;
     esac
     first=$(echo "$out" | grep -m1 '^FAILED' || echo "$fallback")
     # A chunk that exits non-zero without a FAILED line used to print one generic sentence and
@@ -1343,7 +1382,23 @@ passed_total = _total("passed")
 skipped_total = _total("skipped")
 xfailed_total = _total("xfailed")
 line += f", {passed_total} passed, {skipped_total} skipped, {xfailed_total} xfailed"
+# A SETUP ERROR IS COUNTED SEPARATELY FROM A FAILURE, because they are different facts about the tree:
+# an assertion that failed is a defect the chunk found, a fixture that raised is a chunk that measured
+# nothing. Before this the two arrived as one sentence - "chunk exited 1 with no FAILED line" - and a
+# reader had to open the chunk's output to learn which one it was.
+setup_chunks = sorted(
+    int(i) for i, c in chunks.items() if "SETUP ERROR" in str(c.get("first_failure") or "")
+)
+if setup_chunks:
+    line += f", {len(setup_chunks)} setup error(s)"
 print(line)
+if setup_chunks:
+    print(
+        "api gate: SETUP ERRORS, NOT FAILURES: chunk(s) "
+        + ", ".join(str(i) for i in setup_chunks)
+        + " - a fixture raised before any test ran, so the chunk measured nothing; the chunk's own "
+        "output names the test and the exception"
+    )
 # A CHUNK THAT SKIPPED IS A CHUNK THAT MEASURED LESS THAN ITS COUNT SAYS, and it is named rather than
 # folded into a number: the reader of a certificate has to be able to see it without the state file.
 skipped_chunks = sorted(int(i) for i, c in chunks.items() if int(c.get("skipped") or 0) > 0)

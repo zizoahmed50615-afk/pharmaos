@@ -114,15 +114,15 @@ async def test_an_approved_balance_cannot_be_rewritten(
         with pytest.raises(DBAPIError) as refused:
             async with db_session.begin_nested():
                 await db_session.execute(text(statement), {"i": balance_id})
-        assert "append-only" in str(refused.value), (
-            f"opening_balances accepted an UPDATE of {column}: {refused.value}"
-        )
+        assert "append-only" in str(
+            refused.value
+        ), f"opening_balances accepted an UPDATE of {column}: {refused.value}"
 
     row = await _row(db_session, balance_id)
     assert row["status"] == "approved", f"the approved row was moved to {row['status']}"
-    assert Decimal(str(row["total_amount"])) == Decimal("120.00"), (
-        f"the approved total moved to {row['total_amount']}"
-    )
+    assert Decimal(str(row["total_amount"])) == Decimal(
+        "120.00"
+    ), f"the approved total moved to {row['total_amount']}"
 
 
 async def test_an_approved_balance_cannot_be_deleted(
@@ -135,9 +135,9 @@ async def test_an_approved_balance_cannot_be_deleted(
             await db_session.execute(
                 text("DELETE FROM opening_balances WHERE id = :i"), {"i": balance_id}
             )
-    assert "append-only" in str(refused.value), (
-        f"opening_balances accepted a DELETE: {refused.value}"
-    )
+    assert "append-only" in str(
+        refused.value
+    ), f"opening_balances accepted a DELETE: {refused.value}"
 
     row = await _row(db_session, balance_id)
     assert row["status"] == "approved", "the approved row is gone or moved"
@@ -196,8 +196,8 @@ async def test_the_product_workflows_still_move(
     reversed_state = await svc.reverse(
         db_session, actor=actor, balance_id=uuid.UUID(first["id"]), reason="wrong figure"
     )
-    assert reversed_state["state"] == "reversed", (
-        f"after a reversal the side should read as reversed, and it reads {reversed_state}"
-    )
+    assert (
+        reversed_state["state"] == "reversed"
+    ), f"after a reversal the side should read as reversed, and it reads {reversed_state}"
     row = await _row(db_session, uuid.UUID(first["id"]))
     assert row["status"] == "superseded" and row["reversed_at"] is not None

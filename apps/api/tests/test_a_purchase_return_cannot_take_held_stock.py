@@ -230,21 +230,22 @@ async def test_a_purchase_return_cannot_take_units_held_for_inspection(
         await svc.post(db_session, actor=actor, return_id=uuid.UUID(draft["id"]))
     await db_session.rollback()
 
-    assert refused.value.code == ErrorCode.STOCK_INSUFFICIENT, (
-        f"a return of 9 took a lot of 10 that holds 2 for inspection: {refused.value.code}"
-    )
+    assert (
+        refused.value.code == ErrorCode.STOCK_INSUFFICIENT
+    ), f"a return of 9 took a lot of 10 that holds 2 for inspection: {refused.value.code}"
     assert "2" in refused.value.message and "8" in refused.value.message, (
         "the refusal must name the held units and what the lot can actually give, "
         f"and it said: {refused.value.message}"
     )
 
     quantity, held = await _lot_state(db_session, batch_id)
-    assert (quantity, held) == (Decimal("10.000"), Decimal("2.000")), (
-        f"the refused return moved the lot: quantity {quantity}, held {held}"
-    )
-    assert await _payable(db_session, supplier_id) == Decimal("50.00"), (
-        "the refused return moved the payable"
-    )
+    assert (quantity, held) == (
+        Decimal("10.000"),
+        Decimal("2.000"),
+    ), f"the refused return moved the lot: quantity {quantity}, held {held}"
+    assert await _payable(db_session, supplier_id) == Decimal(
+        "50.00"
+    ), "the refused return moved the payable"
     movements = (
         await db_session.execute(
             text(
@@ -276,6 +277,7 @@ async def test_a_purchase_return_may_take_exactly_the_sellable_units(
 
     assert posted["status"] == "posted"
     quantity, held = await _lot_state(db_session, batch_id)
-    assert (quantity, held) == (Decimal("2.000"), Decimal("2.000")), (
-        f"a return of the sellable 8 should leave the held 2 alone, and left {quantity} / {held}"
-    )
+    assert (quantity, held) == (
+        Decimal("2.000"),
+        Decimal("2.000"),
+    ), f"a return of the sellable 8 should leave the held 2 alone, and left {quantity} / {held}"

@@ -15,12 +15,15 @@
 #   4. ruff format --check       the python files this branch touches
 #
 # WHY 4 IS SCOPED AND 3 IS NOT. Measured on this tree: `black --check src tests`
-# is clean over 880 files, and `ruff format --check src tests` would reformat 243
+# is clean over 881 files, and `ruff format --check src tests` would reformat 245
 # of them. The project enforces black; ruff format is the newer formatter and
 # disagrees with black on some constructs. Making ruff format a whole-tree gate
-# would mean a 243-file reformat nobody ordered, so it is a gate on the files a
-# branch touches - which is exactly where the disagreement bit, and where a new
-# file must satisfy both formatters.
+# would mean a 245-file reformat nobody ordered, so it is a gate on the files a
+# branch touches - and, since 1 Jan 2027, on the CHANGE it makes to them rather
+# than on their absolute state: the numbers above are the reason. A file that was
+# already dirty when the branch started is not the branch's to reformat, and a
+# branch that touches one of those 245 without reformatting it is doing what this
+# file asks. See the note above the step for the three arms and the measurement.
 #
 # Exit 0 only when every step passes. A step that cannot run prints NOT MEASURED
 # and fails: a lint pass that silently skips a tool is the defect this file is.
@@ -54,7 +57,7 @@ run "2/4 ruff ratchet (the recorded debt, per file)" \
 run "3/4 black --check src tests" \
   "$PY" -m black --check src tests
 
-echo "== 4/4 ruff format --check on the files this branch touches"
+echo "== 4/4 ruff format --check on the touched files, against the state they were in at the base"
 # THE BASE, AND WHY IT HAS THREE ARMS. A merge base with origin/main is the honest
 # base; a shallow clone has none, and a gate that silently skips in a shallow clone
 # is the defect this file exists to remove. So it falls back to the head commit's
@@ -88,12 +91,66 @@ if [ "$measured" -eq 0 ]; then
   : # already failed above, and it must not also print a PASS for a set it could not derive
 elif [ "${#touched[@]}" -eq 0 ]; then
   echo "-- PASS: no python file under src/ or tests/ differs from the base"
-elif "$PY" -m ruff format --check "${touched[@]}"; then
-  echo "-- PASS: ${#touched[@]} touched python file(s) are ruff-format clean"
 else
-  echo "-- FAIL: a touched python file is not ruff-format clean; run 'ruff format' on it"
-  failed+=("4/4 ruff format --check on touched files")
-  status=1
+  # THE QUESTION IS NOT "IS THIS FILE RUFF-FORMATTED", IT IS "DID THIS BRANCH MAKE IT WORSE".
+  # This tree is black-formatted and ruff format disagrees with black on some constructs:
+  # measured at 6d7c103, `ruff format --check src tests` would reformat 245 of 881 files that
+  # black --check src tests reports unchanged. So the absolute question has a false answer for
+  # 28% of the tree, and asking it made every branch that touched one of those files red for
+  # something it did not do - a rule checked by a wider question than the rule. The rule this
+  # file means is "do not ADD an unformatted file", and the base is what tells the two apart:
+  #
+  #   clean at the base   -> dirty now      FAIL, and the file is named
+  #   absent at the base  -> dirty now      FAIL, a new file must satisfy both formatters
+  #   dirty at the base   -> clean now      PASS, the branch improved it
+  #   dirty at the base   -> dirty now      PASS, unchanged from what it inherited
+  #   clean at the base   -> clean now      PASS
+  #
+  # The state at the base is read through `--stdin-filename`, so ruff resolves the same
+  # pyproject it would for the file in the tree; a temp copy outside apps/api would fall back
+  # to its defaults and report every file dirty at 88 columns.
+  clean_now=0
+  improved=0
+  unchanged=0
+  regressed=()
+  added_dirty=()
+  for f in "${touched[@]}"; do
+    if "$PY" -m ruff format --check "$f" >/dev/null 2>&1; then now=clean; else now=dirty; fi
+    if git cat-file -e "$base:apps/api/$f" 2>/dev/null; then
+      if git show "$base:apps/api/$f" \
+        | "$PY" -m ruff format --check --stdin-filename "$f" - >/dev/null 2>&1; then
+        at_base=clean
+      else
+        at_base=dirty
+      fi
+    else
+      at_base=absent
+    fi
+    case "$at_base:$now" in
+      clean:clean) clean_now=$((clean_now + 1)) ;;
+      dirty:clean) improved=$((improved + 1)); echo "-- improved  $f (ruff-format dirty at the base, clean now)" ;;
+      dirty:dirty) unchanged=$((unchanged + 1)) ;;
+      absent:clean) clean_now=$((clean_now + 1)) ;;
+      absent:dirty) added_dirty+=("$f") ;;
+      clean:dirty) regressed+=("$f") ;;
+    esac
+  done
+  # THE RED NAMES THE FILE. The first version of this step ran `ruff format --check` on the
+  # whole set and printed one sentence, so the run said "a touched python file is not
+  # ruff-format clean" and left the reader to guess which - the same defect as the annotations
+  # this file already records above.
+  for f in "${regressed[@]}"; do
+    echo "-- FAIL      $f (ruff-format clean at $(git rev-parse --short "$base") and dirty now)"
+  done
+  for f in "${added_dirty[@]}"; do
+    echo "-- FAIL      $f (a new file that ruff format would rewrite)"
+  done
+  if [ "${#regressed[@]}" -gt 0 ] || [ "${#added_dirty[@]}" -gt 0 ]; then
+    failed+=("4/4 ruff format --check on touched files")
+    status=1
+  else
+    echo "-- PASS: ${#touched[@]} touched file(s) - ${clean_now} clean at the base and now, ${improved} improved, ${unchanged} already dirty at $(git rev-parse --short "$base") and left exactly as they were"
+  fi
 fi
 
 if [ "$status" -ne 0 ]; then

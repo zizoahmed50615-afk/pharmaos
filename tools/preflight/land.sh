@@ -82,18 +82,30 @@ SKIPPED=()
 # one level up: the report has to survive the failure it is reporting.
 print_land_summary() {
   local rc=$?
-  local not_run_count="${#NOT_RUN[@]}"
-  local skipped_count="${#SKIPPED[@]}"
-  local passed_count=$((12 - not_run_count - skipped_count))
-  echo "== land summary (exit $rc)"
-  echo "   passed:  $passed_count of 12"
-  echo "   not run: $not_run_count"
+  # COUNT STEPS, NOT ENTRIES. Step 7 has two halves and both can abstain, so a count over the entries said
+  # "4 not run" about three steps and then subtracted four from twelve. The leading number of each entry is
+  # the step; dedupe it.
+  local not_run_steps
+  not_run_steps=$(printf '%s\n' "${NOT_RUN[@]:-}" | sed -n 's/^\([0-9][0-9]*\).*/\1/p' | sort -u | wc -l | tr -d ' ')
+  local skipped_steps
+  skipped_steps=$(printf '%s\n' "${SKIPPED[@]:-}" | sed -n 's/^\([0-9][0-9]*\).*/\1/p' | sort -u | wc -l | tr -d ' ')
   local entry
+  echo "== land summary (exit $rc)"
+  # A PASSED COUNT IS A CLAIM ABOUT THE WHOLE CHAIN, SO IT IS ONLY PRINTED WHEN THE WHOLE CHAIN RAN. When a
+  # step goes red the shell stops there, and "passed: 7 of 12" would be twelve minus the abstentions - a
+  # number that counts steps the run never reached as passing. Measured on this tree: step 11 red, and the
+  # summary claimed 7 passed when 6 had.
+  if [ "$rc" -eq 0 ]; then
+    echo "   passed:  $((12 - not_run_steps - skipped_steps)) of 12"
+  else
+    echo "   passed:  not counted - the chain stopped at exit $rc, so the steps after it did not run"
+  fi
+  echo "   not run: $not_run_steps step(s), ${#NOT_RUN[@]} entr(y|ies)"
   for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
-  echo "   skipped: $skipped_count"
+  echo "   skipped: $skipped_steps step(s), ${#SKIPPED[@]} entr(y|ies)"
   for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
-  if [ "$not_run_count" -gt 0 ]; then
-    echo "   NOT AN ALL-CLEAR: $not_run_count step(s) did not run, and a step that did not run has not passed."
+  if [ "$not_run_steps" -gt 0 ]; then
+    echo "   NOT AN ALL-CLEAR: $not_run_steps step(s) did not run, and a step that did not run has not passed."
   fi
   if [ "$rc" -ne 0 ]; then
     echo "   THE CHAIN STOPPED EARLY (exit $rc): the counts above are what it reached, not a verdict about the tree."

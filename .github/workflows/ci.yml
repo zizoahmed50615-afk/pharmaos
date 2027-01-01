@@ -699,7 +699,23 @@ jobs:
         # cost a red on a required check (run 53105350642, job 164447192969). apps/api/scripts/
         # lint-api.sh is now the only definition: ruff check (F821), the ruff ratchet, black, and
         # ruff format on the files the branch touches, in that order.
+        #
+        # AND THE JOB INSTALLS BOTH TOOLS THE DEFINITION USES. It installed ruff only, so the first
+        # run of this step went red on the third of the four tools, not on a finding: "No module
+        # named black" (run 164456384672 on 8ec839b, this step). One definition and half an
+        # environment is the same defect one layer down - the pass reads three tools here and four
+        # at home, which is exactly what the script was written to end. BOTH PINS ARE THE TREE'S:
+        # ruff 0.15.21 as the ratchet step above installs it, black 26.10.1 as apps/api/
+        # requirements-dev.lock resolves it. Measured with those two installed and nothing else,
+        # lint-api.sh exits 0 and black reports "880 files would be left unchanged"; with ruff
+        # alone it exits 1 at 3/4.
+        #
+        # NAMED, NOT CHANGED HERE: queue-check.yml installs black==26.5.1 while the lock resolves
+        # 26.10.1. Both agree on this tree today (880 files unchanged either way), and two pins for
+        # one tool is the class this row is about, so it is written down rather than fixed in a
+        # branch that is not about it.
         run: |
+          python -m pip install --quiet "ruff==0.15.21" "black==26.10.1"
           cd apps/api
           PY=python ./scripts/lint-api.sh
 

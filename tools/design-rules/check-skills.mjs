@@ -45,7 +45,7 @@
  * three siblings, which is why rule 4 reads the whole skill and not only the prose.
  *
  * PLANT: `--plant` appends a synthetic finding; the gate must exit 1 on it.
- * SELF-TEST: `--self-test` builds nine throwaway trees with known answers and requires every one.
+ * SELF-TEST: `--self-test` builds eleven throwaway trees with known answers and requires every one.
  * POPULATION: no SKILL.md anywhere is exit 2, not a pass - an empty tree is not a clean tree.
  *
  * Usage: node tools/design-rules/check-skills.mjs [--plant] [--self-test] [--root <dir>]
@@ -323,6 +323,19 @@ if (argv.includes('--self-test')) {
     'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: has a section\n---\n\nNothing.\n',
     'skills/beta/SKILL.md': '---\nname: beta\ndescription: no section in the index\n---\n\nNothing.\n',
   });
+  // THE TWO TREES THE WIDENING IS JUDGED BY. A rule that reads a section at level 3 has to be shown to still
+  // fail on a skill that has no section anywhere - otherwise "it reads one level deeper" is indistinguishable
+  // from "it stopped reading". The first tree proves a level-3 section counts; the second proves a level-3
+  // section does not excuse the skill beside it that has none.
+  const nested = make('nested', {
+    'skills/README.md': '# skills/\n\n## family\n\n### alpha/\n\nA skill named at level three.\n',
+    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
+  });
+  const nestedUnnamed = make('nested-unnamed', {
+    'skills/README.md': '# skills/\n\n## family\n\n### alpha/\n\nA skill named at level three.\n',
+    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
+    'skills/beta/SKILL.md': '---\nname: beta\ndescription: no section anywhere\n---\n\nNothing.\n',
+  });
   const phantom = make('phantom', {
     'skills/README.md':
       '# skills/\n\n## alpha/\n\nA skill with a section.\n\n## ghost/\n\nA skill that is not here.\n',
@@ -339,6 +352,8 @@ if (argv.includes('--self-test')) {
     ['index names every skill', indexed, 0],
     ['skill with no section', unindexed, 1],
     ['section with no skill', phantom, 1],
+    ['a skill named at level three', nested, 0],
+    ['level three beside an unnamed skill', nestedUnnamed, 1],
   ];
   let failed = 0;
   for (const [label, dir, want] of cases) {

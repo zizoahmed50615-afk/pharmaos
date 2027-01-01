@@ -1,6 +1,5 @@
 """Medications catalog (P1-M5).
-
-Search (CLAUDE.md Arabic-search rules):
+ Search (CLAUDE.md Arabic-search rules):
 - The user's query passes through the SAME normalize_arabic as the index —
   we call the DB function so the rules can never drift.
 - Layered fallbacks live in services/catalog_search.py: FTS, then prefix,
@@ -136,8 +135,7 @@ async def sale_facts_map(
     """Default sale price and primary barcode for one page of medications.
 
     Two statements for the whole page, not two per row: the list already runs one
-    query for the rows, one for branch stock and these two, whatever the page
-    size.
+    query for the rows, one for branch stock and these two, whatever the page size.
 
     The price is the level the POS would sell: the default-sale level first, then
     the shallowest sellable one - the same ORDER BY as
@@ -242,8 +240,7 @@ def with_sale_facts(
     have here" has an answer and the answer is none. A price nobody recorded
     stays None, because 0.00 is a claim about money and this is not one.
 
-    Pure on purpose - it is the half of the overlay that can be checked without a
-    database.
+    Pure on purpose - it is the half of the overlay that can be checked without a database.
     """
     out: list[dict[str, object]] = []
     for row in rows:
@@ -311,8 +308,7 @@ def _apply_sort(
 
     Every key falls back to the name key, so two rows with the same maker or the
     same price still have one stable order instead of the database's whim - which
-    is what makes paging through a catalogue consistent rather than re-shuffling
-    at every boundary.
+    is what makes paging through a catalogue consistent rather than re-shuffling at every boundary.
 
     Stock and price are joins, not post-sorts in the page: a post-sort can only
     order the 51 rows that arrived, so "cheapest" would mean "cheapest of this

@@ -1116,8 +1116,7 @@ def create_app(license_scheduler: bool = True) -> FastAPI:
         set.
         A restart that drops DATABASE_URL comes up on another database and answers every screen with
         plausible data, and nothing in a frame would say so. The name only - never the URL, the
-        host,
-        the user or the password.
+        host, the user or the password.
         """
 
         database: str | None = None

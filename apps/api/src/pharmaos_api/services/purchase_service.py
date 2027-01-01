@@ -15,8 +15,7 @@ catalog_service.smallest_unit_factor (qty x factor into the batch,
 unit_cost / factor as the per-smallest purchase price). The PO lifecycle is
 audited (purchase_order.created/submitted/approved/received/cancelled): a
 status column alone cannot say who did what, and receiving writes stock value. Permissions (router):
-create/submit/cancel = purchases.create, approve = purchases.approve,
-receive = purchases.receive.
+create/submit/cancel = purchases.create, approve = purchases.approve, receive = purchases.receive.
 """
 
 import datetime as dt
@@ -447,8 +446,7 @@ async def attach_settlement(
     The billed figure is the sum of this order's `purchase_invoice` entries; the
     paid figure is the part of the supplier's recorded `supplier_payment` entries
     that this order carries after allocation. The ledger stays the only truth, so
-    correcting the ledger corrects the row — there is no second version of it to
-    fall out of step.
+    correcting the ledger corrects the row — there is no second version of it to fall out of step.
 
     HOW A PAYMENT LANDS ON AN ORDER. A supplier payment is recorded against the
     SUPPLIER, not against an invoice: the payment screen has no order field, and
@@ -1071,8 +1069,7 @@ async def receive(
     reaches qty_received and never reaches the payable: it is recorded on the receipt with the
     reason the driver gave, and qty_ordered is left alone, because the pharmacy still wants those
     units and closing the order short stays the pharmacist's decision (cancel exists for it).
-
-    Four guards on the write:
+ Four guards on the write:
 
     - The CUMULATIVE received quantity is capped at qty_ordered. Without it a PO
       for 20 could be received 15 + 15: the first receipt sets

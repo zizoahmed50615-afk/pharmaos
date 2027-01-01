@@ -6,8 +6,7 @@ transaction. A worker (drain, triggered on demand / CLI / the scheduled task)
 builds the document, signs + submits it through the ETA port/adapter (local
 simulator by default), and records the returned UUID + QR. Submission is audited
 (`ereceipt.submitted` on success; `ereceipt.failed` independently on failure).
-
-Two document types share this queue:
+ Two document types share this queue:
   * `receipt`     — a sale. One row per invoice.
   * `credit_note` — a return, against the ORIGINAL invoice, carrying that
                     receipt's ETA UUID when it has one. One row per return.
@@ -530,8 +529,7 @@ async def enqueue_for_return(
     The row repeats the original invoice id (the credit is against that sale) and
     is keyed by `return_id`, so a second partial return gets its own document.
     `original_eta_uuid` is the original receipt's ETA UUID when it has been
-    accepted, and None when it has not: the payload then says so instead of
-    inventing a reference.
+    accepted, and None when it has not: the payload then says so instead of inventing a reference.
     """
     # THREE ARMS, AND THE MIDDLE ONE IS THE DEFECT THIS CLOSES (20261229000700). This used to be
     # `if einvoice_system != ETA_SYSTEM: return` with that value read from the branch's profile at
@@ -606,7 +604,8 @@ async def enqueue_for_return(
                 None
                 if valid
                 else (
-                    "the receipt this return refers to has not been judged valid by the authority yet "
+                    "the receipt this return refers to has not been judged valid by the authority "
+                    "yet "
                     "(accepted is not valid); the credit note is held and submits once it is"
                 )
             ),
@@ -784,8 +783,10 @@ async def assert_chain_link(session: AsyncSession, row: EReceiptQueue) -> None:
         missing = "device" if not row.device_id else "chain position"
         if row.document_json or row.eta_uuid:
             raise eta_adapter.EtaAdapterError(
-                f"this document has no {missing} but already carries a document, whose previousUUID "
-                "is inside the bytes that were hashed: it cannot be given a place in the chain now, "
+                f"this document has no {missing} but already carries a document, whose "
+                f"previousUUID "
+                "is inside the bytes that were hashed: it cannot be given a place in the chain "
+                "now, "
                 "and retrying will refuse it for ever. Nothing was sent; this one needs a re-issue."
             )
         raise eta_adapter.EtaAdapterError(
@@ -1642,8 +1643,7 @@ async def receipt_state(session: AsyncSession, invoice_id: uuid.UUID) -> dict[st
     """What the printed receipt needs to know about the sale's e-receipt.
 
     Returns None when the branch is not on the ETA e-receipt system (nothing to
-    say on paper), otherwise the status plus the authority UUID/QR once the
-    document is accepted.
+    say on paper), otherwise the status plus the authority UUID/QR once the document is accepted.
     """
     # The NEWEST receipt row, not "the" row: a receipt the authority marked Invalid is replaced by
     # a re-issue, which is a second row for the same invoice. scalar_one_or_none() on that invoice

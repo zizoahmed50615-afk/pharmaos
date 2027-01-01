@@ -710,8 +710,7 @@ async def apply_import(
 async def _spelling_key(arabic_name: object, trade_name: object) -> tuple[str, str] | None:
     """The key a row is grouped by, or None when it must not be grouped at all.
 
-    Three guards, and every one of them has to hold before two rows are called
-    one medicine:
+    Three guards, and every one of them has to hold before two rows are called one medicine:
 
     * a row with no Arabic name has no key. An empty string is not a fold that
       matches every other product with no Arabic name - it is the absence of a
@@ -724,8 +723,7 @@ async def _spelling_key(arabic_name: object, trade_name: object) -> tuple[str, s
     * the digits must agree. The Arabic name often carries no strength and no
       pack ("فنتولين بخاخ" is every Ventolin), so the fold alone would merge a
       100mcg box with a 200 dose inhaler. The digit runs of the trade name are
-      part of the key, which is the same rule the search screen uses so that 500
-      never matches 1500.
+      part of the key, which is the same rule the search screen uses so that 500 never matches 1500.
 
     The fold is ``arabic_search_squash``'s Python twin (fold, then drop the
     spaces), so the file's two spellings of one medicine land on one key.
@@ -760,8 +758,7 @@ async def _queue_duplicate_candidate(
     merged with a medicine another row of the same file placed. The price of that
     rule is silence, and a duplicate a pharmacist cannot see is the thing this
     product exists to prevent. So the pair goes into the review queue the trust
-    screen already reads; nothing is attached, merged or blocked, and the import
-    carries on.
+    screen already reads; nothing is attached, merged or blocked, and the import carries on.
 
     The condition is the SAME KEY the merge uses - the fold plus the digit runs -
     not the fold alone. Two rows with one key and no merge are a spelling
@@ -849,8 +846,7 @@ async def _record_alias(
     """Keep the spelling the file used, so the next import recognises it.
 
     Insert-or-ignore on (medication_id, alias_squash): importing the same file
-    twice must not accumulate the same alias twice, and the fold is what decides
-    "the same alias".
+    twice must not accumulate the same alias twice, and the fold is what decides "the same alias".
     """
     from sqlalchemy import text as _sql_text
 
@@ -921,8 +917,7 @@ class ReconcileLine:
     zero. "They told us nothing" and "they told us nothing is owed" are different
     facts, and rendering them the same makes the difference column lie: our
     50,000 minus their absent 0 reads as a 50,000 gap when the truth is that
-    nobody knows. A check that substitutes zero for the other side's answer is
-    not a check.
+    nobody knows. A check that substitutes zero for the other side's answer is not a check.
     """
 
     key: str
@@ -981,8 +976,7 @@ def reconcile(
     """Compare what the import produced with the pharmacy's own figures.
 
     Both sides are the numbers the same computation produced on the dry run, so a
-    dry run that reconciles and a live import that reconciles mean the same
-    thing.
+    dry run that reconciles and a live import that reconciles mean the same thing.
 
     A figure either side did not supply stays None - it is not zero and not
     skipped. Zero on their side would read as "they told us nothing is owed"
@@ -1401,8 +1395,7 @@ async def apply_supplier_opening_balances(
 
       * a supplier with rows in the invoice sheet is posted ONE ENTRY PER INVOICE,
         with the distributor's own invoice number in `reference`. That is the
-        debt a pharmacy can pay and dispute line by line, and it is why the
-        reference column exists;
+        debt a pharmacy can pay and dispute line by line, and it is why the reference column exists;
       * a supplier with only a balance is posted as one opening_balance entry.
 
     Either way the supplier's balance stays SUM(amount) for ever and every later
@@ -1411,8 +1404,7 @@ async def apply_supplier_opening_balances(
 
     Where the file gives both, the invoices are what is posted and a disagreement
     with the declared balance is reported rather than averaged away: the two
-    numbers came from the same system, so one of them is wrong and the operator
-    can say which.
+    numbers came from the same system, so one of them is wrong and the operator can say which.
     """
 
     from sqlalchemy import text

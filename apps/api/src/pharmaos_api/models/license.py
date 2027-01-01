@@ -6,8 +6,7 @@ UNIQUE) — a second row is impossible, not just discouraged.
 
 `license_clock_events` deliberately has NO model class: it is append-only and
 is touched exclusively through the raw-SQL append/verify protocol in
-pharmaos_api.licensing.chain (an ORM would invite updates the DB triggers
-forbid).
+pharmaos_api.licensing.chain (an ORM would invite updates the DB triggers forbid).
 """
 
 import uuid

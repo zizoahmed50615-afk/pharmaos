@@ -6,8 +6,7 @@ guarantees that matter and keeps them here unchanged — it is called as-is:
 * idempotent: the same accepted rows hash to the same source checksum, and a
   second run reports "already imported" instead of writing anything;
 * resumable: an attempt that died mid-pipeline left a parked batch, and the next
-  run abandons that twin before importing (so quarantine rows are not counted
-  twice);
+  run abandons that twin before importing (so quarantine rows are not counted twice);
 * quarantine rather than silent acceptance: a row with no nameable licence
   holder never enters the active catalog, and the counts say how many.
 

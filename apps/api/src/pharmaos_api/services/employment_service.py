@@ -1,6 +1,5 @@
 """The employment record: hire date, job title, employment status — and the history of it.
-
-Three rules shape this module:
+ Three rules shape this module:
 
 * THE RECORD AND THE ACCOUNT ARE TWO THINGS. Employment changes here; access changes in
   `users_admin_service`. The one place they meet is termination, and that meeting is explicit:

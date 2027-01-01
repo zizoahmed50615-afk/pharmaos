@@ -201,8 +201,7 @@ async def _next_return_number(session: AsyncSession, branch_id: uuid.UUID) -> st
     """RET-YYYYMMDD-NNNN, allocated from the same branch-day counter as a sale.
 
     One numbering rule for every document (services/numbering.py): the credit note
-    does not get its own count, its own lock key or its own idea of what "next"
-    means.
+    does not get its own count, its own lock key or its own idea of what "next" means.
     """
     return await numbering.next_number(session, branch_id=branch_id, doc_type=numbering.RETURN)
 

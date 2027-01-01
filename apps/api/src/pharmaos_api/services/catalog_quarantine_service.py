@@ -4,8 +4,7 @@ says who and when.
 The import (catalog_workbook_import) holds a row when it cannot name the licence
 holder, because without one nobody can claim an Egyptian registration for the
 product. Holding it is not a verdict: the row is real, and the pharmacist is the
-only one who can say whether it belongs on his shelf. This module is that
-conversation.
+only one who can say whether it belongs on his shelf. This module is that conversation.
 
 Four decisions, and each one is a different act:
 
@@ -36,8 +35,7 @@ never opened, from a row he only said was real. So the acceptance stops and says
 which product already holds the name; the reviewer then either recognizes the row
 as that product (nothing written) or rejects it. A second product with the same
 identity is never created, and an existing one is never changed behind his back.
-
-What "who and when" rests on:
+ What "who and when" rests on:
   catalog_quarantine.decided_by / decided_at   the row itself, NOT NULL on release
   catalog_batch_events                          the acceptance batch, stage by stage
   audit_logs                                    append-only, one entry per decision

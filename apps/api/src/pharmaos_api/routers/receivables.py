@@ -237,8 +237,7 @@ class DebtAgeingData(BaseModel):
     `unapplied_credit` equals it: the documents are the balance, split by document,
     and `unapplied_credit` is money the pharmacy holds that no document can claim
     (a customer who is in credit before they buy anything). `allocation` names the rule
-    used to put a customer-level collection against a document, so a reader never has
-    to guess it.
+    used to put a customer-level collection against a document, so a reader never has to guess it.
     """
 
     customer_id: str

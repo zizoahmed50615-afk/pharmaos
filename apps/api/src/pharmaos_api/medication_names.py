@@ -5,8 +5,7 @@ seed, the manual create and the PATCH rename — writes ``medications.name_key``
 through :func:`medication_name_key`, and the migration that backfills the column
 uses the same normalisation. Keeping one definition is what makes the partial
 unique index guard exactly what the application checks.
-
-The rule has two parts.
+ The rule has two parts.
 
 1. WHITESPACE. Every run of whitespace collapses to one space and the ends are
    stripped. Until migration 20261217000100 the key was strip-then-casefold with
@@ -49,8 +48,7 @@ What the rule deliberately does NOT touch, written down here so it cannot drift:
   pharmacist can see are spelled differently.
 * HARAKAT (U+064B-U+0652 and U+0670) are kept. They are combining marks, not
   whitespace, so "كُونكُور" and "كونكور" are two keys. Folding them would merge a
-  vocalised name with its plain spelling and change which medicine an import
-  links to.
+  vocalised name with its plain spelling and change which medicine an import links to.
 * ARABIC-INDIC DIGITS (U+0660-U+0669) and the extended block (U+06F0-U+06F9) are
   kept as they are: no transliteration to ASCII. The digits carry no case, and
   rewriting "٥" to "5" would collide a product that prints its strength in

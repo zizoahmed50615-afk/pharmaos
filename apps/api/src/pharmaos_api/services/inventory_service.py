@@ -1,13 +1,11 @@
 """Inventory (P1-M7): receiving by batch, adjustments, and the derived cache.
-
-CLAUDE.md rules enforced here:
+ CLAUDE.md rules enforced here:
 - Batches are the ONLY quantity truth; every change writes a stock_movement
   (never a bare UPDATE of quantity).
 - branch_inventory.cached_quantity is DERIVED and updated in the SAME
   transaction as the movement; a rebuild command + drift check verify
   Invariant: cached_quantity == SUM(active batches' quantity).
-- Receiving prefills from a 2D GS1 scan (GTIN/expiry/batch) — pack_serials
-  persistence is Phase 2.
+- Receiving prefills from a 2D GS1 scan (GTIN/expiry/batch) — pack_serials persistence is Phase 2.
 - Adjustments REQUIRE a reason and audit stock.adjusted; quarantining a batch
   audits batch.quarantined.
 """
@@ -502,8 +500,7 @@ async def receive_stock(
     smallest unit for the batch ledger — same rule as PO receiving.
 
     When selling_price is provided (packaging_id is then required), that packaging
-    level's selling_price is updated in the same transaction with a
-    MedicationPriceHistory row."""
+    level's selling_price is updated in the same transaction with a MedicationPriceHistory row."""
     if selling_price is not None and packaging_id is None:
         # The price belongs to ONE sale unit; guessing the "default" level would let a
         # direct API call reprice a box while the cost was entered per tablet.
@@ -1222,8 +1219,7 @@ async def update_stock_settings(
     test_omitting_a_threshold_leaves_it_alone.
 
     Shelf contract (M2): an explicit null/"" clears to NULL after normalization;
-    anything else is normalized FIRST (a-3 -> A3) then pattern-checked
-    (E-VAL-001 on failure)."""
+    anything else is normalized FIRST (a-3 -> A3) then pattern-checked (E-VAL-001 on failure)."""
     reorder_provided = reorder_point is not _UNSET
     min_provided = min_stock_level is not _UNSET
     max_provided = max_stock_level is not _UNSET
@@ -1921,13 +1917,11 @@ async def get_ledger_quantity_map(
     a lot at or below zero contributes nothing, because a counter cannot sell from a
     shelf that is not there. That clamp is right for the counter and WRONG to leave
     unqualified, because after an over-sale the stored count is negative and the
-    screen would otherwise imply the count is zero - the opposite of the record
-    (20261218000300).
+    screen would otherwise imply the count is zero - the opposite of the record (20261218000300).
 
     So this is the same sum WITHOUT the positivity filter: active, non-deleted,
     non-expired lots, quantity minus held, negative when sales exceeded the count.
-    The POS shows it only when it IS negative, which is the one case where the two
-    figures disagree.
+    The POS shows it only when it IS negative, which is the one case where the two figures disagree.
     """
     unique_ids = list(dict.fromkeys(medication_ids))
     if not unique_ids:
@@ -1955,8 +1949,7 @@ def sellable_stock_subquery(branch_id: uuid.UUID) -> Any:
 
     Matches ``sales_service.create_sale`` exactly: active, non-deleted,
     non-expired (``expiry_date >= pharmacy_today()``) batches with positive
-    SELLABLE quantity - held units are inside the lot but are not for sale
-    (20261217001000).
+    SELLABLE quantity - held units are inside the lot but are not for sale (20261217001000).
 
     ONE DEFINITION, TWO READERS. ``get_sellable_stock_map`` fills the catalogue's
     stock column from this subquery, and the catalogue list joins it to sort by
@@ -2129,8 +2122,7 @@ async def get_sellable_stock_map(
     """Sellable stock (in smallest unit) per medication for one branch.
 
     Reads ``sellable_stock_subquery`` - the same expression the catalogue list
-    orders by - so the number in the column and the order of the column cannot
-    disagree.
+    orders by - so the number in the column and the order of the column cannot disagree.
     """
     unique_ids = list(dict.fromkeys(medication_ids))
     if not unique_ids:
@@ -2178,8 +2170,7 @@ def _unusable_reason(
     that has not been inspected yet (20261217001000).
 
     A depleted batch carrying a positive quantity is a cache the ledger never sells
-    from and the counter cannot repair, so it gets no reason rather than a reason
-    nobody can use.
+    from and the counter cannot repair, so it gets no reason rather than a reason nobody can use.
     """
     if expiry_date < today or status == "expired":
         return "expired"
@@ -2298,14 +2289,12 @@ async def get_counted_medications(
     The difference this answers: a zero that was counted is a fact about the shelf, and
     a zero that was never counted is an absence of knowledge. `get_sellable_stock_map`
     seeds every requested id with 0, so a drug the branch has never stocked and a drug
-    whose last lot was sold both came back as "0" and the screen had to word them the
-    same way.
+    whose last lot was sold both came back as "0" and the screen had to word them the same way.
 
     A live batch row is that record: it exists because somebody received the drug, and
     it survives at quantity 0 (status `depleted`) when the last of it goes out, which is
     exactly the "counted, and there is none" case. No row at all means nobody has ever
-    put this drug on this branch's shelf, so a figure for it is a placeholder rather
-    than a count.
+    put this drug on this branch's shelf, so a figure for it is a placeholder rather than a count.
     """
     unique_ids = list(dict.fromkeys(medication_ids))
     if not unique_ids:
@@ -3159,8 +3148,7 @@ async def inventory_valuation_report(
     NOT is_deleted AND status='active' partial index — the exact predicate
     batch_status_report's sellable_value already sums branch-wide; this report
     breaks that same figure out per SKU. Branch totals are read FROM
-    batch_status_report (not recomputed) so the two reports can never
-    disagree."""
+    batch_status_report (not recomputed) so the two reports can never disagree."""
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     totals = await batch_status_report(session, branch_id=branch_id)
 

@@ -2,12 +2,10 @@
 
 Exactly ONE maintenance operation at a time on the device: backup create /
 backup restore / migrate / catalog-import / first-run wizard all hold this
-lock, so a 02:00 scheduled backup can never collide with a manual restore
-or the first-run wizard.
+lock, so a 02:00 scheduled backup can never collide with a manual restore or the first-run wizard.
 
 - Windows: named mutex ``Global\\PharmaOS-Maintenance`` — the Global namespace
-  spans sessions, so a Task Scheduler task and an interactive PharmaOS fight
-  over the same lock.
+  spans sessions, so a Task Scheduler task and an interactive PharmaOS fight over the same lock.
 - POSIX (dev/CI): non-blocking flock on a lock file next to the data dir.
 
 Both platform backends are loaded dynamically (importlib/getattr) so mypy

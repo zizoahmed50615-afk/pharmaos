@@ -1,7 +1,6 @@
 """User service — the service-layer boundary for the encrypted phone field.
 
-CLAUDE.md: encryption happens here, before write; decryption only on
-authorized reads.
+CLAUDE.md: encryption happens here, before write; decryption only on authorized reads.
 """
 
 import logging

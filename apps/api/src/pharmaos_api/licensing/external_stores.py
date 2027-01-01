@@ -3,8 +3,7 @@
 Two stores on Windows (ProgramData file + HKCU registry), one POSIX fallback
 file for dev/CI. Every record is stored as {"record": {...}, "mac": hex} where
 
-    ext_key = HKDF-SHA256(ikm=LICENSE_CLOCK_HMAC_KEY, salt=b"",
-                          info=b"pharmaos.clock.ext.v1", L=32)
+    ext_key = HKDF-SHA256(ikm=LICENSE_CLOCK_HMAC_KEY, salt=b"", info=b"pharmaos.clock.ext.v1", L=32)
     mac     = HMAC-SHA256(ext_key, canonical_json_bytes(record))
 
 A missing store is ABSENT (initialization/resync semantics — P4 §3); a present

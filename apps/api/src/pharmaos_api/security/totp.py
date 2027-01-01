@@ -2,8 +2,7 @@
 
 Thirty lines of HMAC instead of a dependency: the device ships pinned versions
 and is often offline, and RFC 6238 is small enough to test against its own
-published vectors. SHA-1, 30-second step, 6 digits — what every authenticator app
-already speaks.
+published vectors. SHA-1, 30-second step, 6 digits — what every authenticator app already speaks.
 
 The secret is base32 (what the QR carries) and never leaves this module in clear
 form except when it is handed to the person enrolling.

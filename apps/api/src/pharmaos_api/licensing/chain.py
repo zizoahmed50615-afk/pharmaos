@@ -8,8 +8,7 @@ Append protocol (the plan's binding order):
     → build event → entry_hash = HMAC(...)      # over the just-read head
     → INSERT (NEW.seq = last+1, NEW.prev_hash = last_hash)
     → trigger re-acquires the same lock (no-op) and VALIDATES ONLY — it never
-      rewrites NEW.seq / NEW.prev_hash
-    → COMMIT
+      rewrites NEW.seq / NEW.prev_hash → COMMIT
 
 The trigger makes the ordering/linkage invariants un-bypassable (even via raw
 SQL); hash AUTHENTICITY is enforced by re-computation in verify_chain — a

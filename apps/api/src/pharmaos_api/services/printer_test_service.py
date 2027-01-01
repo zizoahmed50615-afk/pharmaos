@@ -13,8 +13,7 @@ So the test does three separate things and keeps them separate:
    lines, and reports how Arabic reached the printer (raster, or firmware
    codepage when the model is hardware-verified) and whether any character had
    no glyph (a box on the paper).
-2. It sends those bytes to the configured printer and records that the bytes
-   were accepted.
+2. It sends those bytes to the configured printer and records that the bytes were accepted.
 3. It asks the human. "The bytes were accepted" is not "the paper is readable":
    only the person holding the receipt can say that, so the confirmation is a
    separate, recorded step and readiness stays amber until it happens.

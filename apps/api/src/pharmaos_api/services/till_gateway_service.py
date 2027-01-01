@@ -4,10 +4,8 @@ What this closes: ``pki_service.till_caddyfile()`` could render a gateway, but i
 allowlist was a hand-typed ``--allow`` and nothing tied it to the tills the
 pharmacy actually has. Taking a till out of service flipped a badge in the
 database and left the address admitted at the edge until somebody re-ran a
-command by hand. A revocation that needs a second manual step is documentation,
-not enforcement.
-
-The rules here:
+command by hand. A revocation that needs a second manual step is documentation, not enforcement.
+ The rules here:
 
 * The gateway's allowlist IS the set of active tills. A change to that set is
   written and reloaded before the registry change commits; if either half fails,
@@ -249,8 +247,7 @@ class HelperReloader:
         """Stop the gateway the helper owns, for a device whose LAN access is off.
 
         The same fixed path and the same argv shape as :meth:`reload`, with the verb
-        the helper also accepts. No secret is needed to stop anything, so none is
-        handed over.
+        the helper also accepts. No secret is needed to stop anything, so none is handed over.
         """
         argv = [str(self.helper), "stop", str(caddyfile)]
         started = time.monotonic()
@@ -831,8 +828,7 @@ async def apply(
     the config and the running gateway exactly as they were. (The switch's mirror
     may be regenerated from the database on the way, which is bookkeeping, not a
     decision about who is admitted.) A reload that fails puts
-    the previous file back, so the file never claims something the gateway is not
-    serving.
+    the previous file back, so the file never claims something the gateway is not serving.
     """
     config = settings or get_settings()
     if not config.till_gateway_enabled:
@@ -1007,8 +1003,7 @@ async def set_lan_access(
 
     The only supported way to serve nobody: every till address stops being
     admitted at the edge while the local device keeps working on loopback. It is
-    an administrative decision with its own audit row, not something a till edit
-    can produce.
+    an administrative decision with its own audit row, not something a till edit can produce.
     """
     config = settings or get_settings()
     before = await read_lan_access(session, config, persist=True)

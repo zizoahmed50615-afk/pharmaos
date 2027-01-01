@@ -589,8 +589,7 @@ async def probe_index_predicates(
     value that matches nothing, and NULL for each column the predicate names.
 
     Raises rather than skipping when it cannot run - a text-only allowance whose
-    probe silently stopped running is worse than no allowance at all, because it
-    reads as a pass.
+    probe silently stopped running is worse than no allowance at all, because it reads as a pass.
     """
     import itertools
 

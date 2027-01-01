@@ -30,10 +30,8 @@ rotation (scripts/rotate_licence_key.py).
 THE PREVIOUS RELEASE IS READ OUT OF GIT, not out of a file beside us. "What does the last"""
     """ release trust" is
 a fact about a ref. A working tree that has already been edited says what this release will"""
-    """ trust, which is
-the question that is never in doubt.
-"""
-)
+    """ trust, which is the question that is never in doubt.
+""" )
 
 from __future__ import annotations
 
@@ -80,8 +78,7 @@ def parse_release_keys(source: str, *, ref: str, version: str = "") -> ReleaseKe
     Parsed from the source rather than imported: the file on a ref is a string, and importing"""
         """ the previous
     release's module would mean importing two versions of the same package into one process.
-    """
-    )
+    """ )
     body = source
     start = source.find("VENDOR_LICENSE_PUBLIC_KEYS")
     end = source.find("def vendor_key_ring")
@@ -246,8 +243,7 @@ def rotation_refusal(
         """ when only the
     licence half is being judged (planning a rotation), pass it when a manifest is"""
         """ actually being signed.
-    """
-    )
+    """ )
     licence_new = bool(current.signing_licence_kid) and (
         current.signing_licence_kid not in previous.licence_kids
     )
@@ -289,8 +285,7 @@ def bridge_plan(
     the result. It is signed and packaged with the OLD keys, because the devices that need it"""
         """ are exactly
     the ones that do not trust the new ones yet.
-    """
-    )
+    """ )
     if not previous.signing_licence_kid:
         raise RotationError(
             f"{previous.ref} has no licence signing kid baked (VENDOR_KID is empty), so "
@@ -362,8 +357,7 @@ def bake_vendor_key(
     comments are the reasoning that stops the next person reintroducing a fallback key. A"""
         """ rewrite that
     regenerated the file would throw them away.
-    """
-    )
+    """ )
     start = source.find("VENDOR_LICENSE_PUBLIC_KEYS: dict[str, str | None] = {")
     if start < 0:
         raise RotationError(

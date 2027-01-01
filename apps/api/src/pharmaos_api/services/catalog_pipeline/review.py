@@ -5,8 +5,7 @@ The decision is not a yes/no. It says what the value IS:
   accept_verified  a human-backed source stands behind it (a source URL is
                    required; the database refuses the state without one)
   accept_partial   usable, but from a third-party dataset: it will be stored and
-                   shown as partial, never as verified
-  reject           do not import it
+                   shown as partial, never as verified reject           do not import it
 
 The batch moves to 'reviewed' only when every fact that could be released has a
 decision. A fact that validation already refused is not reviewable, and a

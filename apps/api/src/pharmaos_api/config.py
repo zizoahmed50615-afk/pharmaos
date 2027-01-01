@@ -691,8 +691,7 @@ def get_settings() -> Settings:
     1. the device's .env — ``printer_host`` is the printer wired to the machine;
     2. the calling till's own printer, resolved once per request by
        ``TillPrinterMiddleware`` into ``printer_context``. A pharmacy with two
-       counters has two printers, and the second till must not print on the
-       first one's printer.
+       counters has two printers, and the second till must not print on the first one's printer.
 
     Only the printer is per-till; everything else is device-wide, so callers
     outside a printing request get the cached settings object unchanged.

@@ -41,8 +41,7 @@ old per-write commits had hidden it:
 6. `mobile_auth._revoke_family` - a replayed refresh token revokes its whole
    family before the 401, otherwise the revoke is rolled back by the refusal and a
    stolen token keeps working. It needs `commit_request_now` first, because the
-   request already holds those rows; that early commit is named and explained at
-   the call site.
+   request already holds those rows; that early commit is named and explained at the call site.
 7. `routers/printer_setup` and `routers/till_printers` - a failed printer test
    and its audit are true whether or not the request returns 503, so they are
    committed immediately before that raise. Without it the screen says "never
@@ -73,8 +72,7 @@ half a rule. The test is not "must this survive a failure" in the abstract but
 * The login counter - yes. The wrong password was tried whether or not anything
   else in the request succeeded.
 * A DDI refusal, a rejected over-return - yes. The refusal is the outcome.
-* A refresh-family revoke - yes. The replay happened; the revoke is the response
-  to it.
+* A refresh-family revoke - yes. The replay happened; the revoke is the response to it.
 * A cash-discrepancy audit about a close that rolled back - NO. There was no
   close, so a discrepancy recorded against it is a false record, not a durable
   one. It belongs in the request's transaction with the close it describes

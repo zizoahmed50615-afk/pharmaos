@@ -45,8 +45,7 @@ async def _count(session: AsyncSession, stmt: Select[tuple[int]]) -> int:
     """Run a ``count(*)`` statement and hand back a plain int.
 
     ``count(*)`` comes back as int on this driver, but the badge has no place for
-    a Decimal or None, so the conversion is done once here rather than at four
-    call sites.
+    a Decimal or None, so the conversion is done once here rather than at four call sites.
     """
     value = (await session.execute(stmt)).scalar_one()
     return int(value)
@@ -74,8 +73,7 @@ async def pending_sales_counter(
     """Held carts at this branch — the sales a cashier has parked and not finished.
 
     ``resumed`` carts are not counted: a resumed cart is on a till being worked,
-    and counting it would leave the badge showing a number no one can clear by
-    finishing the sale.
+    and counting it would leave the badge showing a number no one can clear by finishing the sale.
     """
     total = await _count(
         session,

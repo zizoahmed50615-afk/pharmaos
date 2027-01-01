@@ -89,8 +89,7 @@ class PurchaseOrder(MandatoryColumnsMixin, Base):
 class PurchaseItem(MandatoryColumnsMixin, Base):
     """One purchase-order line. Quantities/cost are AT THE ORDERED PACKAGING
     LEVEL (the packaging_id level the line was written in, box/strip/tablet);
-    receiving converts to the smallest unit for the batch ledger
-    (see purchase_service.receive).
+    receiving converts to the smallest unit for the batch ledger (see purchase_service.receive).
 
     WHAT WAS ACTUALLY SUPPLIED is recorded here too (20261225000100), because a
     distributor's invoice is rarely `quantity x unit_cost`: it carries free units, a

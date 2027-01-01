@@ -1,6 +1,5 @@
 """Notifications (P3-M7) — the DELIVERY side of the alerting story.
-
-Ratified decisions shaping this module:
+ Ratified decisions shaping this module:
 - D4 — alerts are STATE (what is wrong, migration 2700); notifications are
   DELIVERY (how a human is told). This service never evaluates rules.
 - D5 — in_app + desktop are delivered IN Phase 3 (sent_at set on creation;

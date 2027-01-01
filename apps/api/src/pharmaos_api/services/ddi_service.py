@@ -284,8 +284,7 @@ def resolve_dataset_dir(configured: str | Path | None) -> str | None:
     The packaged API lives at ``resources/api/pharmaos-api.exe`` while the
     Dataset lives at ``resources/ddi``.  The launcher normally supplies this
     through ``DDI_DATASET_DIR``; the executable-relative fallback keeps the
-    feature working if an older launcher or a Windows shortcut drops that
-    environment variable.
+    feature working if an older launcher or a Windows shortcut drops that environment variable.
     """
 
     # An explicit path is authoritative. Silently falling back to a different
@@ -349,8 +348,7 @@ def compute_check_hash(
     (medication_id, packaging_id, quantity), sorted, with the quantity normalised
     through Decimal so `2.0` and `2` and a reordered cart hash the same. Adding a
     unit after the check therefore invalidates the token, and a legitimate retry
-    does not. `test_canonical_check_hash_is_deterministic_and_sensitive` pins all
-    four directions.
+    does not. `test_canonical_check_hash_is_deterministic_and_sensitive` pins all four directions.
     """
 
     normalized_basket = sorted(

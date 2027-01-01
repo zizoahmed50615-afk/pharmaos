@@ -5,9 +5,7 @@ per branch, per local day, `PREFIX-YYYYMMDD-NNNN`, gap-free enough to be read
 aloud and unique enough to be a key. The rule was written three times (sales,
 returns, purchases), each copy counting rows for itself, and the copies agreed
 with each other only by accident.
-
-WHY A COUNTER TABLE AND NOT count(*)+1
---------------------------------------
+ WHY A COUNTER TABLE AND NOT count(*)+1 --------------------------------------
 `count(*)` measures the table, not what has been issued. Delete one invoice —
 a hard delete, a restore that drops the tail of a day, a support fix — and the
 next sale counts one row fewer and computes a number that already exists. The
@@ -20,8 +18,7 @@ Allocation is a single INSERT ... ON CONFLICT DO UPDATE ... RETURNING:
 
 * the row lock serialises concurrent tills on the same branch and day, so two
   sales cannot take the same number;
-* the value only ever increases, so nothing a delete does can hand out a number
-  twice;
+* the value only ever increases, so nothing a delete does can hand out a number twice;
 * the first allocation of a day seeds itself from the highest number the table
   already holds, so an existing device does not restart at 0001 on the upgrade.
 

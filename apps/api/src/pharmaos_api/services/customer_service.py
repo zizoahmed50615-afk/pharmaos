@@ -1,7 +1,6 @@
 """Customer service (P2-M5) — service-layer boundary for encrypted customer PII
 (national_id, insurance_number) and the minimal loyalty ledger.
-
-CLAUDE.md rules:
+ CLAUDE.md rules:
 - Encryption happens HERE before write; decryption only on authorized reads.
 - name + phone are PLAINTEXT (the pharmacy's primary search/lookup keys).
 - Loyalty is ledger-first: loyalty_transactions is the append-only truth;

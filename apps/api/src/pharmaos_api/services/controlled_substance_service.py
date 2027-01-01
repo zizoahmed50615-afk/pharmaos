@@ -208,5 +208,15 @@ async def list_log(
             "prescription_date": prescription_date.isoformat() if prescription_date else None,
             "created_at": log.created_at.isoformat(),
         }
-        for log, medication, user, invoice, batch, unit, customer_name, doctor_name, prescription_date in rows
+        for (
+            log,
+            medication,
+            user,
+            invoice,
+            batch,
+            unit,
+            customer_name,
+            doctor_name,
+            prescription_date,
+        ) in rows
     ], int(total)

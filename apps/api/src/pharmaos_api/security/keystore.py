@@ -11,8 +11,7 @@ without it, restore would be impossible (CLAUDE.md).
 
 Non-production fallback: when no OS keyring backend exists (dev containers,
 CI runners), secrets fall back to a 0600 file under ./.pharmaos-devkeys.
-This fallback REFUSES to run in production (the spec forbids plaintext keys
-on production devices).
+This fallback REFUSES to run in production (the spec forbids plaintext keys on production devices).
 """
 
 import concurrent.futures

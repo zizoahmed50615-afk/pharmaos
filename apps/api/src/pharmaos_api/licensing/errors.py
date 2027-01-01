@@ -55,10 +55,8 @@ def licence_error_parts(
     The router is a one-line caller of this. It used to build the parts itself, which meant the"""
         """ words a
     pharmacy reads could only be asserted through a running app - and the words are the whole"""
-        """ point of
-    the unknown-kid case.
-    """
-    )
+        """ point of the unknown-kid case.
+    """ )
     status = LICENSE_HTTP_STATUS.get(exc.code, 400)
     details: dict[str, str] = {}
     if exc.reason is not None:

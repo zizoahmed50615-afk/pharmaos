@@ -1,6 +1,5 @@
 """Error-code registry (mirror of packages/shared/errors.ts) + unified API errors.
-
-CLAUDE.md rules:
+ CLAUDE.md rules:
 - The API returns a STABLE error code; the UI translates it per user language.
 - No hardcoded Arabic strings in the API layer (bilingual system).
 - `message` is a fallback in the request language; `details` is structured context.

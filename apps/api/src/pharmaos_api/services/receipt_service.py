@@ -6,8 +6,7 @@ customer sees ONE line per medication+packaging), merges the branch's
 invoice-template settings (M4) with safe defaults, and renders ESC/POS bytes.
 
 Both the thermal path (POST /pos/invoices/{id}/print) and the browser-print
-fallback (GET /pos/invoices/{id}/receipt) consume this module, so the two
-outputs can never drift.
+fallback (GET /pos/invoices/{id}/receipt) consume this module, so the two outputs can never drift.
 
 QR content is a structured placeholder (invoice number/total/timestamp) until
 the Egyptian e-receipt integration (Phase 2) supplies the official ETA UUID —

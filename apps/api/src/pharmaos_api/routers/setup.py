@@ -2,8 +2,7 @@
 
 One question, asked by the person who just installed the app: "can I sell on
 this thing now, and if not, what is missing?" The answer is
-``services.first_run_readiness`` — this router only exposes it and enforces the
-finish rule.
+``services.first_run_readiness`` — this router only exposes it and enforces the finish rule.
 
 The finish rule is the part that matters: setup is marked complete only when
 every blocking check is *verified*. Not "the last screen was reached", not "the

@@ -10,8 +10,7 @@ either never arrives (offline device) or refuses a sale when the connection is
 down (unacceptable), so the check has to be a fact the device can hold. The
 owner SIGNS a small notice and sends it through the channel a licence file
 already travels (WhatsApp, email, USB); the device verifies it with the SAME
-baked vendor key that verifies a licence, records it, and refuses that
-license_id from then on.
+baked vendor key that verifies a licence, records it, and refuses that license_id from then on.
 
 What the mechanism actually guarantees (declared residual — say this out loud
 to the owner, it is not a DRM story):

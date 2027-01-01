@@ -77,8 +77,7 @@ def _content_hash(sql: str) -> str:
 
     Recorded in the ledger row and compared on every run. Text rather than bytes because the runner
     already reads the file as text, and a hash that depended on the decoding would differ between
-    two
-    machines reading the same file.
+    two machines reading the same file.
     """
     return hashlib.sha256(sql.encode("utf-8")).hexdigest()
 

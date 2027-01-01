@@ -11,8 +11,7 @@ explain, and goes back to ordering from memory.
 So: demand is measured only where it was recorded, over a window the caller can
 name; a figure that cannot be computed says so by name (``no_sales_in_window``)
 instead of returning a number built from nothing; and every figure travels with
-the counts it was computed from, so a row can be explained without opening the
-database.
+the counts it was computed from, so a row can be explained without opening the database.
 
 WHAT IT READS, AND WHY EACH SOURCE IS NOT ENOUGH ON ITS OWN.
 

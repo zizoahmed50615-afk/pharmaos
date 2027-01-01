@@ -1,8 +1,7 @@
 """Security headers, login rate limiting, the licence gate, till printer context.
 
 Rate limit: login 5/minute per client IP (in-memory sliding window — the local
-pharmacy device serves a single POS; the cloud deployment fronts this with its
-own gateway limits).
+pharmacy device serves a single POS; the cloud deployment fronts this with its own gateway limits).
 """
 
 import contextlib
@@ -256,8 +255,7 @@ def _read_only_control_plane(method: str, path: str) -> bool:
     READ_ONLY is the gentler state: the pharmacy's data and its drawer keep
     working, only selling and other value-changing writes stop. So the list is
     the auth surface, the device-reapproval flow, the safety operations (close a
-    session, back up), and the drawer's own bookkeeping (open a session, record a
-    cash movement).
+    session, back up), and the drawer's own bookkeeping (open a session, record a cash movement).
     """
     if (method, path) in _AUTH_CONTROL_PLANE_POSTS:
         return True
@@ -279,8 +277,7 @@ def _revoked_control_plane(method: str, path: str) -> bool:
     Revoked means the owner withdrew the licence (refund, abandoned install).
     The pharmacy still reads and exports its own data and can still sign in, and
     it can still close the shift that is already open and take a backup — but no
-    new session and no new money movement, because a revoked licence must not
-    keep operating a till.
+    new session and no new money movement, because a revoked licence must not keep operating a till.
     """
     if (method, path) in _AUTH_CONTROL_PLANE_POSTS:
         return True

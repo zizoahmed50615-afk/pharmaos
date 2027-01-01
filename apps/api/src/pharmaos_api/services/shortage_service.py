@@ -65,7 +65,10 @@ def _normalise_name(value: str | None) -> str:
 
 
 def _name_match(asked: str | None, catalogue: str | None) -> float:
-    """1.0 when one name contains the other, else a character-level ratio. Deterministic and cheap."""
+    """1.0 when one name contains the other, else a character-level ratio.
+
+    Deterministic and cheap.
+    """
     import difflib
 
     a, b = _normalise_name(asked), _normalise_name(catalogue)
@@ -193,7 +196,8 @@ async def list_shortages(
         for uid, name in (
             await session.execute(
                 text(
-                    "SELECT id::text, COALESCE(full_name, username) FROM users WHERE id::text = ANY(:ids)"
+                    "SELECT id::text, COALESCE(full_name, username) FROM users WHERE id::text = "
+                    "ANY(:ids)"
                 ).bindparams(ids=creators)
             )
         ).all():
@@ -440,7 +444,8 @@ async def patch_shortage(
 async def create_catalogue_item_for_shortage(
     session: AsyncSession, *, actor: User, branch_id: uuid.UUID, shortage_id: uuid.UUID
 ) -> dict[str, object]:
-    """Make an uncountable shortage countable: put the requested name in the catalogue, then link it.
+    """Make an uncountable shortage countable: put the requested name in the catalogue, then link
+    it.
 
     A shortage written from a free-text name is the pharmacy saying "a customer asked for something
     we
@@ -448,8 +453,7 @@ async def create_catalogue_item_for_shortage(
     item
     on the inventory screen, come back, and search for it - which is the screen admitting the row is
     someone else's job. This does both acts in one, from the row that holds the evidence: the name
-    the
-    customer actually said.
+    the customer actually said.
 
     THE NAME IS THE CUSTOMER'S WORDS, not a normalised version. «فيتامين د» typed at the counter is
     data - it is what the next customer will ask for - so it goes into the catalogue exactly as it
@@ -460,8 +464,7 @@ async def create_catalogue_item_for_shortage(
     to add to a cart. That is the "held" state this product already has for an incomplete item, and
     it
     is why this route must never default a pack size - an invented pack size is a catalogue entry
-    that
-    will be sold.
+    that will be sold.
 
     A NAME ALREADY IN THE CATALOGUE IS LINKED, NOT DUPLICATED. The comparison is the catalogue's own
     identity function (name_key, maintained by the ORM from trade_name) plus the folded Arabic name,
@@ -722,8 +725,7 @@ async def close_on_receive(
     caller's transaction — NO commit). When the cached total passes the shared
     threshold (any quantity for untracked items), open/ordered pharmacy rows
     close as received (re-armed), the suppression flags clear (recovered), and
-    customer-request rows trigger an in-app notification. Returns the number
-    of closed rows."""
+    customer-request rows trigger an in-app notification. Returns the number of closed rows."""
     # NO BRANCH ROW IS NOT "NOT PASSING". This read used `scalar_one_or_none()` and treated None as
     # "the threshold was not passed", so a receive for a medication the branch has no inventory row
     # for returned 0 and left every shortage row open - silently. A receive that closed nothing then

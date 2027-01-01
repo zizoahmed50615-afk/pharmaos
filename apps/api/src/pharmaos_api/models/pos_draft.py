@@ -4,8 +4,7 @@ Mirror of the SQL schema; the migrations remain the single source of truth.
 
 A draft belongs to a TILL and a BRANCH. The cashier is a column, not part of the
 key: two cashiers across a shift change on one till is the normal case, and a
-cart that vanishes because someone else logged in is the defect this table
-exists to fix.
+cart that vanishes because someone else logged in is the defect this table exists to fix.
 """
 
 import datetime as dt

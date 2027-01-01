@@ -6,8 +6,7 @@ system in Egypt. The alias table that used to live inside the reader was code: t
 second pharmacy whose exporter prints ``Stock`` where the first prints ``Qty``
 cost a Python change, a review and a release - for a fact that is one line of
 data. A map is that line, and this module is what loads it.
-
-THREE THINGS, AND NOTHING ELSE:
+ THREE THINGS, AND NOTHING ELSE:
 
   * ``LEGACY_V1`` - the documented format (docs/cutover-export-format.md), the
     default. It is a map like any other, which is what keeps the documented format
@@ -380,8 +379,7 @@ def save_map(
     A DRAFT IS NOT SAVED AS A MAP. A map read off a file's headers that has not yet
     placed every header would be listed as usable and then refuse the file it was
     read from - the worst of both. Drafts live in a ``drafts`` subdirectory, which
-    ``--list-maps`` does not list, and the operator moves the file up when it is
-    finished.
+    ``--list-maps`` does not list, and the operator moves the file up when it is finished.
     """
     if mapping.slug in BUILTIN_MAPS:
         raise CutoverMapError(
@@ -514,8 +512,7 @@ def draft_from_workbook(
 ) -> tuple[CutoverMap, dict[str, list[str]]]:
     """Read the first row of every known sheet and draft a map from it.
 
-    The file is opened read-only: drafting a map must not be able to change the
-    pharmacy's export.
+    The file is opened read-only: drafting a map must not be able to change the pharmacy's export.
     """
     from openpyxl import load_workbook
 

@@ -5,10 +5,8 @@ product only because somebody entered it at goods receipt. This module turns tha
 entry into a record: what the batch cost, what its pack sells for, the margin
 those two imply, and how the selling price compares with the approved public
 price on file. It also keeps the public price printed on the supplier's invoice
-when the operator entered it, which makes the receipt a second, independent
-witness of that price.
-
-Two rules it does not break:
+when the operator entered it, which makes the receipt a second, independent witness of that price.
+ Two rules it does not break:
 
 * It never changes a price. A gap is recorded and returned; the operator decides.
 * It never guesses. No approved price is 'no_public_price', not zero; no invoice
@@ -178,8 +176,7 @@ async def _previous_public_price(
     selling price writes a new version that repeats the same public price. Counting
     that repeat as "the previous price" would read as a move of 1.00 and kill
     corroboration for the pack forever, which is not what the guard means. The
-    previous price is therefore the nearest earlier version carrying a DIFFERENT
-    public price.
+    previous price is therefore the nearest earlier version carrying a DIFFERENT public price.
     """
     return (
         await session.execute(

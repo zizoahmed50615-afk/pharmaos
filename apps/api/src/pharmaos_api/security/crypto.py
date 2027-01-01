@@ -1,8 +1,6 @@
 """Field-level encryption — AES-256-GCM (CLAUDE.md encrypted-field classification).
-
-Rules (CLAUDE.md):
-- Encryption happens in the SERVICE layer before write; decryption only on
-  authorized reads.
+ Rules (CLAUDE.md):
+- Encryption happens in the SERVICE layer before write; decryption only on authorized reads.
 - Encrypted fields (current phase): users.phone. Phase 2 adds
   customers.national_id / customers.insurance_number / prescriptions.notes
   and compliance credentials.

@@ -1,12 +1,9 @@
 """Customer endpoints (P2-M5): CRUD with the customers.* permission tiers, the
 loyalty ledger (view + manual adjust), and purchase history.
-
-Permission tiers (CLAUDE.md matrix):
-  view   = customers.view   (all roles)
+ Permission tiers (CLAUDE.md matrix): view   = customers.view   (all roles)
   create = customers.create (super_admin, branch_manager, pharmacist, cashier)
   edit   = customers.edit   (super_admin, branch_manager, pharmacist) — also gates
-           manual loyalty adjustments
-  delete = customers.delete (super_admin)
+           manual loyalty adjustments delete = customers.delete (super_admin)
 Mutations enforce CSRF; lists are paginated (<=100). PII (national_id,
 insurance_number) is never decrypted by a read: it comes back only from
 POST /customers/{id}/identifiers/reveal, which audits the reveal.
@@ -667,8 +664,7 @@ class ClinicalFlagIn(BaseModel):
 
         Dropping it silently would leave the caller believing the severity was stored, and
         the next screen would have to guess whether "asthma, severe" meant anything. The
-        refusal names the field, which is the only way the person who wrote the client can
-        fix it.
+        refusal names the field, which is the only way the person who wrote the client can fix it.
         """
         if self.kind == "condition" and self.severity is not None:
             raise ValueError("severity belongs to an allergy, not a chronic condition")

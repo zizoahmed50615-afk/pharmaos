@@ -13,8 +13,7 @@ boxes, some print mojibake, some print disconnected letters. Nothing here
 depends on firmware for Arabic any more:
 
 * ASCII lines are still emitted as plain bytes, byte for byte what this module
-  emitted before, so Latin-only receipts (and every fixed-size command) are
-  unchanged.
+  emitted before, so Latin-only receipts (and every fixed-size command) are unchanged.
 * A line with Arabic is shaped (``printing/arabic.py``), rasterised from the
   committed glyph masks (``printing/raster.py``, ``printing/glyphs.py``) and
   sent as a full-width raster image on the printer's own Font A grid.
@@ -22,8 +21,7 @@ depends on firmware for Arabic any more:
   codepage or UTF-8 bytes instead (``printing/capabilities.py``); no shipped
   model qualifies yet, and an unverified one can never be selected.
 
-The byte protocol below (init/feed/cut/drawer/QR) is model-independent and
-unchanged.
+The byte protocol below (init/feed/cut/drawer/QR) is model-independent and unchanged.
 
 Receipt Arabic labels live here by design: the receipt is a printed artifact
 for the customer, not an API response (the bilingual-codes rule applies to API
@@ -289,8 +287,7 @@ class _LineRenderer:
     """Turns one line of receipt text into printer bytes.
 
     ASCII stays plain bytes (identical to the pre-raster output). Anything else
-    is decided by the printer profile: raster unless the model is verified for
-    Arabic firmware.
+    is decided by the printer profile: raster unless the model is verified for Arabic firmware.
     """
 
     def __init__(self, profile: PrinterProfile) -> None:

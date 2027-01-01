@@ -344,7 +344,8 @@ class HttpEtaAdapter:
             # A 4xx here means ETA read the client id / secret / POS headers and refused them. The
             # usual cause is a pre-shared key or serial that does not match the one ETA issued.
             raise EtaConfigError(
-                f"ETA identity service refused the POS credentials (HTTP {status}): {_error_text(text)}"
+                f"ETA identity service refused the POS credentials (HTTP {status}): "
+                f"{_error_text(text)}"
             )
         parsed = load_json(text)
         token = parsed.get("access_token")
@@ -407,7 +408,8 @@ class HttpEtaAdapter:
             if str(item.get("receiptNumber")) == receipt_number:
                 return self._result(document, accepted=True)
         raise EtaUnknownOutcomeError(
-            f"ETA answered 202 but listed receipt {receipt_number} as neither accepted nor rejected "
+            f"ETA answered 202 but listed receipt {receipt_number} as neither accepted nor "
+            f"rejected "
             f"(submission {body.get('submissionUUID')}); reconcile by lookup"
         )
 
@@ -441,7 +443,8 @@ def _verdict_from_details(body: object) -> EtaReceiptVerdict:
     status = str(receipt.get("status") or body.get("status") or "").strip()
     if not status:
         raise EtaAdapterError(
-            "Get Receipt Details returned no status; without the authority's word there is no verdict"
+            "Get Receipt Details returned no status; without the authority's word there is no "
+            "verdict"
         )
 
     reasons: list[str] = []

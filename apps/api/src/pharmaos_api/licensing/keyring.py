@@ -21,8 +21,7 @@ Fail-closed rules, and why each one is a refusal rather than a fallback:
     build is older than the key that signed it, so the refusal carries the words
     that say so and the version that can read it (licensing/key_schedule.py). A
     pharmacy told its file is broken re-sends the same bytes and gets the same
-    answer; the remedy is an update, and only a sentence that names it can lead
-    there.
+    answer; the remedy is an update, and only a sentence that names it can lead there.
   * An empty set refuses every file. An unbaked build licenses nobody, which is
     the documented pre-launch state, not a runtime fallback.
   * A key that is not Ed25519 is refused at construction, not at verification.
@@ -91,8 +90,7 @@ class LicenseKeyRing:
             """ What changes is the sentence and the
         details - the file is not damaged, the build is behind, and here is the release"""
             """ that reads it.
-        """
-        )
+        """ )
         key = self._keys.get(kid)
         if key is None:
             from pharmaos_api.licensing.key_schedule import unknown_kid_details, unknown_kid_message

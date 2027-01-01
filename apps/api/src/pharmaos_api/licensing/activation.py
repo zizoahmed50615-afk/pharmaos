@@ -1,7 +1,6 @@
 """License activation (P4 §3) — the new-vs-old file rules, the key_lost
 acceptance rule, and the re-seal recovery path.
-
-Rules (frozen):
+ Rules (frozen):
   * A file is NEW iff its rank `(issued_at, year, number)` is strictly greater
     than the maximum rank across the DB (last `activation` event) and the
     MAC-authenticated external stores — never a single source (a crash between

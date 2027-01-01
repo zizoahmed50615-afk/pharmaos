@@ -3,13 +3,11 @@
 The anchor rows in `audit_chain_anchors` are append-only by trigger, and the
 checks compare the ledger against them. But an attacker with the database
 password owns the database: drop the trigger, delete the tail, delete the anchor
-row that would have caught it, and every in-database check agrees that nothing
-happened.
+row that would have caught it, and every in-database check agrees that nothing happened.
 
 So each seal is also written to a file on the device's disk, outside the database
 and outside anything the database user controls:
-
-    <data dir>/audit-anchors.log
+ <data dir>/audit-anchors.log
 
 One line per seal: position, row hash, timestamp, and the hash of the previous
 line — so the file is itself a hash chain. Deleting a line in the middle breaks
@@ -135,8 +133,7 @@ def compare_with_database(
     db_anchors: list[dict[str, object]], data_dir: Path | None = None
 ) -> list[str]:
     """The seals the database holds against the seals the file remembers.
-
-    Two directions matter:
+ Two directions matter:
       * the file knows a position the database no longer seals (or seals lower) —
         the tail was cut and re-sealed;
       * the database seals a position the file never recorded — a seal was written

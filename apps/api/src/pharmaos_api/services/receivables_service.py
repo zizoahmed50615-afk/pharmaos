@@ -8,8 +8,7 @@ Money still reconciles through the `payments` ledger:
   * a credit sale books a `credit` tender line (the part left on account);
   * a collection books the cash/card actually received (drawer + Z-report see it);
   * a return of a credit sale first cancels debt (a `credit` refund line) and
-    only the rest is paid back as cash/card — a shop must never pay out money it
-    never took.
+    only the rest is paid back as cash/card — a shop must never pay out money it never took.
 
 Writers here are NO-COMMIT except `collect` (its own use case); sales and returns
 own their transaction so debt, payments and invoice persist or roll back together.
@@ -466,8 +465,7 @@ async def collect(
 ) -> dict[str, Any]:
     """Receive money against a customer's debt (commits). Over-collection is
     refused — there is no customer credit balance in this slice (store credit
-    is a later part), so a payment above the balance would be money with no
-    owner."""
+    is a later part), so a payment above the balance would be money with no owner."""
     if method not in COLLECTION_METHODS:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="Invalid collection method.")
     amount = _q2(amount)

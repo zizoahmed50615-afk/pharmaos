@@ -1,6 +1,5 @@
 """PDPL subject rights: erasure, access, consent and the retention clock.
-
-The rules this module is built to keep:
+ The rules this module is built to keep:
 
 - ERASURE IS ANONYMISATION. A dispensing record cannot be deleted, so the person stops
   being identifiable and the record that the sale happened survives, attached to a

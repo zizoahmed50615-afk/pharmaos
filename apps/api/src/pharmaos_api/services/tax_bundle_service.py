@@ -4,8 +4,7 @@ An inspection is a period, a register of what was sold with the VAT on it, a
 register of what was bought with the VAT on it, and the difference. Today that
 means exporting several screens, renaming files and hoping the totals agree; the
 person who has to produce it is the owner, standing next to an inspector.
-
-What this builds is one zip:
+ What this builds is one zip:
 
     manifest.json      the period, the branch, every file with its sha256 and row
                        count, and the VAT totals themselves

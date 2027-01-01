@@ -4,10 +4,8 @@
 CODES and for what the six built-in roles may do — the seeder rewrites those rows
 on every migration, so an edit to a system role would silently disappear. What
 this service adds is the other half that file already allows: custom roles, on
-top of the catalogue, owned by the pharmacy (`is_system = FALSE`, which the
-seeder never touches).
-
-Two rules shape the API:
+top of the catalogue, owned by the pharmacy (`is_system = FALSE`, which the seeder never touches).
+ Two rules shape the API:
 
 * a system role's grants are refused, not accepted-and-overwritten later;
 * a grant change takes effect on the caller's NEXT request. Permissions are read

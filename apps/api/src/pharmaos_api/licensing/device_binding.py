@@ -7,14 +7,12 @@ a copy of the database, the keystore and the %PROGRAMDATA% store presented a
 licence that verified on different hardware, and the only thing between one
 licence and two pharmacies was that nobody had copied the folder yet.
 
-This module is the comparison, kept pure so its rules are testable without a
-database:
+This module is the comparison, kept pure so its rules are testable without a database:
 
   * `match` — the file belongs to this machine, at any identity tier the product
     has ever derived. Tier 3 matters: every licence issued before 2026-12-14 was
     hashed from an older identity, and those files are accepted at activation.
-    Flagging them at boot would put a paying pharmacy into a warning window for a
-    hash WE changed.
+    Flagging them at boot would put a paying pharmacy into a warning window for a hash WE changed.
   * `mismatch` — the file belongs to a different machine. A real answer, with a
     bounded self-service window before it becomes read-only.
   * `unknown` — the machine cannot establish its own identity (no PowerShell, a

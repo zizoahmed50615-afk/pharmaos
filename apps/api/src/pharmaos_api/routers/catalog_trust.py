@@ -11,8 +11,7 @@ Accepting a held row releases a definition into the catalog exactly as approving
 batch does, so it needs the same signature.
 
 Nothing here returns Arabic or English sentences: reasons, decisions and gaps come
-back as stable codes, and the web layer translates them (CLAUDE.md: the API is
-bilingual-neutral).
+back as stable codes, and the web layer translates them (CLAUDE.md: the API is bilingual-neutral).
 """
 
 from __future__ import annotations

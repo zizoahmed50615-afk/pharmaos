@@ -1,7 +1,6 @@
 """JWT RS256 (CLAUDE.md mandatory settings).
 
-- Asymmetric RS256: the cloud / other services can VERIFY tokens without
-  owning the signing key.
+- Asymmetric RS256: the cloud / other services can VERIFY tokens without owning the signing key.
 - Access token: 15 minutes. Refresh token: 7 days.
 - token_version claim: bumping users.token_version invalidates outstanding
   tokens (session invalidation on password change / targeted logout).

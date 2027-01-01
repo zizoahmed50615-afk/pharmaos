@@ -2,11 +2,9 @@
 
 The owner's rule (accepted 2026-12-14 23:50 EET with «خلاص ضيف كل حاجة بالصور»):
 opening balances are a draft until approved, then locked.
-
-States, and who may move them:
+ States, and who may move them:
   draft      -> approved   an approver (`inventory.opening_approve`). Posts the
-                            ledger entries in one transaction, so the ledger only
-                            ever holds facts.
+                            ledger entries in one transaction, so the ledger only ever holds facts.
   approved   -> superseded only while NOT locked: a reversal document is posted and
                             the row is superseded, then a new draft can be raised.
   locked                   derived, not a transition: an approved balance is locked

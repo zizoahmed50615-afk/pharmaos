@@ -10,8 +10,7 @@ drug dataset + Excel import):
 Every row becomes: a medication + ONE level-1 (علبة/box) sellable packaging at
 price_egp + a price-history row. The dataset carries NO barcodes (documented in
 CLAUDE.md) — barcodes accumulate via scanning at receiving or a commercial
-provider later. Deeper levels (strip/tablet) are configured per-medication in
-the catalog editor.
+provider later. Deeper levels (strip/tablet) are configured per-medication in the catalog editor.
 
 Idempotent: rows whose trade_name already exists in the catalog are skipped
 (safe to re-run). Rows with a missing name or an unparsable price are reported
@@ -21,8 +20,7 @@ With update_prices=True the SAME file format also UPDATES the level-1 price of
 existing medications (the monthly price-list refresh): each matched row sets
 the packaging's selling_price and writes a price-history row carrying
 old_price -> new_price with the file's price_source. Unmatched names are
-still created; rows whose name exists WITHOUT a level-1 packaging are errors
-(nothing to update on).
+still created; rows whose name exists WITHOUT a level-1 packaging are errors (nothing to update on).
 
 Performance: batched Core inserts (25k rows in seconds, not ORM-per-row).
 """

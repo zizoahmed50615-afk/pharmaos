@@ -12,8 +12,7 @@ Design contract (owner-approved plan, 2026-10-31):
     Batch rows are locked COLLECTIVELY in a fixed order
     (medication_id, expiry_date, id) compatible with the sale path's
     per-medication expiry order — adjust-vs-sale cannot deadlock; a residual
-    deadlock (40P01) retries the whole approval exactly once, then surfaces
-    E-STK-004.
+    deadlock (40P01) retries the whole approval exactly once, then surfaces E-STK-004.
   * A line whose live quantity + diff < 0 at approval is flagged
     needs_recount and SKIPPED — one stale line never fails the session.
   * Blind count (default from stocktake_settings.blind_default): the counter
@@ -633,8 +632,7 @@ def _deadlock_sqlstate(exc: BaseException) -> str | None:
     """The 40P01 carried by a driver error, or None when this is not a deadlock.
 
     THREE SHAPES, because the same server event arrives differently depending on where the
-    driver raises it, and the approval's old `except OperationalError` saw NONE of the real
-    one:
+    driver raises it, and the approval's old `except OperationalError` saw NONE of the real one:
 
       * `asyncpg.exceptions.DeadlockDetectedError` - raw, when nothing wrapped it.
       * `AsyncAdapt_asyncpg_dbapi.Error` - what SQLAlchemy's asyncpg dialect actually raises

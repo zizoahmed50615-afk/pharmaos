@@ -9,8 +9,7 @@ Three record families, deliberately with disjoint columns:
 The mirrors on `medications` / `medication_packaging` stay for the POS, search
 and the generated tsvector; the guard triggers in
 20261210000600_catalog_identity_packaging_pipeline.sql reject a write that would
-make a mirror disagree with its record. The SQL migrations remain the schema
-source.
+make a mirror disagree with its record. The SQL migrations remain the schema source.
 """
 
 import datetime as dt

@@ -1,8 +1,7 @@
 """الكتابة في قاعدة البيانات: ref.* للمرجعي، public.* لكتالوج الصيدلية.
 
 كل صف مرجعي يحمل الأعمدة الأربعة (source_id, dataset_version, review_status,
-attestation_id) كما يفرضها التصميم §5.4. وكل صف من كتالوج الصيدلية يحمل
-مصدره وإصداره وحالته.
+attestation_id) كما يفرضها التصميم §5.4. وكل صف من كتالوج الصيدلية يحمل مصدره وإصداره وحالته.
 """
 
 from __future__ import annotations
@@ -45,8 +44,7 @@ def _is_plausible_ingredient_name(name: str) -> bool:
 def ingredient_names_from_active(text: str) -> list[str]:
     """«Aluminum Hydroxide 460 mg eq... /Magnesium Hydroxide 400 mg» ← مادتان.
 
-    الاسم هو ما قبل أول رقم. الأقواس التفسيرية تُحذف. لا تخمين: مقطع بلا اسم
-    واضح يُهمَل ويُحصى.
+    الاسم هو ما قبل أول رقم. الأقواس التفسيرية تُحذف. لا تخمين: مقطع بلا اسم واضح يُهمَل ويُحصى.
     """
     if not text:
         return []

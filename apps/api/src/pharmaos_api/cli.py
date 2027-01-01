@@ -25,8 +25,7 @@ production when only the local simulator is configured.
 Every maintenance command (backup/restore/migrate/catalog-import and the
 first-run flow) holds the device-wide maintenance mutex — a 02:00 scheduled
 backup can never collide with a manual restore.
-
-Usage:
+ Usage:
     python -m pharmaos_api.cli bootstrap-admin --username <name> --full-name <name>
     (password via PHARMAOS_ADMIN_PASSWORD env var or interactive prompt)
     python -m pharmaos_api.cli backup create [--backup-dir PATH] [--no-cloud]
@@ -34,8 +33,7 @@ Usage:
     python -m pharmaos_api.cli backup export-key
     python -m pharmaos_api.cli backup import-key [--stdin]
     python -m pharmaos_api.cli backup restore --file PATH [--pgdata DIR]
-    python -m pharmaos_api.cli migrate [--preflight-only]
-    python -m pharmaos_api.cli health
+    python -m pharmaos_api.cli migrate [--preflight-only] python -m pharmaos_api.cli health
     python -m pharmaos_api.cli support-diagnostics --startup-stage STAGE
     python -m pharmaos_api.cli compliance-drain
     python -m pharmaos_api.cli eta-provision --client-id <id> --from-stdin
@@ -410,8 +408,7 @@ def _encoding_refusal(dsn: str) -> str | None:
     is UTF8 and never meets this; a pharmacy restoring onto a hand-built cluster meets a
     half-migrated database and a message about a conversion, which is an incident rather than a
     message. A precondition that fails at step zero is a sentence somebody can act on.
-
-    Two queries, and it writes nothing.
+ Two queries, and it writes nothing.
     """
     import asyncio
 
@@ -1132,8 +1129,7 @@ async def _import_reverse(job_id: str, *, reason: str, actor_username: str) -> i
     can go back out. An import that is wrong and has been sold from is a different fact about the
     business - the stock has moved - and the service refuses it with that sentence, pointing at the
     stocktake
-    path. This command adds no permission to that decision; it is a shell around it for the case
-    the
+    path. This command adds no permission to that decision; it is a shell around it for the case the
     wizard cannot serve, which is a pharmacy on the phone with support.
 
     Exit codes: 0 reversed, 2 bad arguments, 4 no such job, 5 no such user, 6 refused (already
@@ -1628,8 +1624,7 @@ async def _notifications_drain_email() -> int:
     """Drain queued email notifications through the configured provider
     (P3-M7, ratified D5/D6 — cron-able on the device like alerts-evaluate).
     The NoopEmailProvider default keeps every row pending (nothing claimed,
-    nothing lost); a configured provider marks sent_at only on an actual
-    send."""
+    nothing lost); a configured provider marks sent_at only on an actual send."""
     import json as _json
 
     from pharmaos_api.services import notification_service

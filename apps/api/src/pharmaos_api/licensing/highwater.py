@@ -10,11 +10,9 @@ This mirrors it to a file in the pgdata directory, outside the restored
 contents, exactly like the restore-review marker (services/restore_marker.py):
 the database copy is the working value, the file is the durable fact. On every
 evaluation the effective high-water is the LATER of the two, and a database
-value behind the file is reported as a rollback incident instead of silently
-winning.
+value behind the file is reported as a rollback incident instead of silently winning.
 
-Deliberately dependency-free: the licensing evaluation imports it and nothing
-else should need to.
+Deliberately dependency-free: the licensing evaluation imports it and nothing else should need to.
 """
 
 from __future__ import annotations

@@ -1,7 +1,6 @@
 """Smart alerts engine (P3-M6) — evaluates CLAUDE.md's ALERT_RULES into the
 `alerts` table with idempotent, deduplicated generation.
-
-Ratified decisions shaping this module:
+ Ratified decisions shaping this module:
 - D4 — alerts (state) and notifications (delivery, P3-M7) are separate tables.
 - D6 — generation is on-demand (POST /alerts/evaluate) + at boot + via CLI
   (the expiry-sweep pattern). No scheduler in Phase 3; evaluation must never
@@ -16,14 +15,12 @@ Idempotency spine: every (rule, entity) finding maps to a branch-scoped
 'resolved') guarantees one live alert per key. Re-evaluation upserts
 (refreshing last_seen/params) and never duplicates; a cleared condition
 RESOLVES its alert; a resolved condition that returns opens a FRESH alert
-(new first_seen). Acknowledged alerts stay acknowledged while the condition
-persists.
+(new first_seen). Acknowledged alerts stay acknowledged while the condition persists.
 
 Rule coverage vs CLAUDE.md ALERT_RULES (honesty rule: a rule never pretends
 to fire from a source that does not exist):
   low_stock / out_of_stock / expiry_critical / expiry_warning / expired /
-  high_discount / cash_discrepancy / ereceipt_backlog / ereceipt_rejected /
-  tt_report_failed /
+  high_discount / cash_discrepancy / ereceipt_backlog / ereceipt_rejected / tt_report_failed /
   inventory_drift / missing_location (one branch aggregate: stocked SKUs
   with no shelf slot) — evaluated here.
   sync_failed      — NOT yet evaluable: no sync-outbox table exists in the
@@ -555,8 +552,7 @@ _BACKUP_FAILURE_CODES = frozenset(
 
 async def _eval_backup_failed(session: AsyncSession, branch_id: uuid.UUID) -> list[Finding]:
     """The backup job itself is unhealthy (failed, corrupt, or the second
-    destination is unreachable) — distinct from `backup_overdue`, which only
-    measures age."""
+    destination is unreachable) — distinct from `backup_overdue`, which only measures age."""
     health = _backup_health_snapshot()
     if health is None:
         return []
@@ -669,8 +665,7 @@ async def _eval_stocktake_overdue(session: AsyncSession, branch_id: uuid.UUID) -
     (default 7 — floor of 7 so a misconfigured 1-day branch is not nagged
     hourly). Grace: the countdown starts from the branch's creation when no
     session was ever approved, so brand-new installations do not start with
-    an immediate overdue warning. One branch aggregate, clearing on the next
-    approved session."""
+    an immediate overdue warning. One branch aggregate, clearing on the next approved session."""
     row = (await session.execute(text("""
                 WITH st AS (
                     SELECT COALESCE(MAX(s.daily_overdue_days), 7) AS days
@@ -802,8 +797,7 @@ async def _apply_findings(
     never re-notify). Returns (created, refreshed, live_findings, resolved).
 
     The dedup key is the aggregation: twenty failed logins on one account are one
-    finding with a count, so the alert opens once and is refreshed while the
-    condition holds.
+    finding with a count, so the alert opens once and is refreshed while the condition holds.
     """
     created = 0
     refreshed = 0
@@ -1169,8 +1163,7 @@ async def _eval_security_rule(session: AsyncSession, rule_key: str) -> list[Find
 
     The evaluator signature is (session, branch_id) for every rule in the map, so
     this one ignores the branch: these findings are device-wide by design. It is
-    registered like any other rule so a rule can never exist without something
-    that evaluates it.
+    registered like any other rule so a rule can never exist without something that evaluates it.
     """
     grouped = await _security_findings(session)
     return [finding for finding in grouped.get(None, []) if finding.rule_key == rule_key]

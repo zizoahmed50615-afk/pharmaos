@@ -2,8 +2,7 @@
 
 readiness.py answers one question for the installer: "may this build serve?"
 That is a schema gate. This module answers the owner's question — "is my
-pharmacy's system healthy right now?" — and it is deliberately honest about
-what it cannot see:
+pharmacy's system healthy right now?" — and it is deliberately honest about what it cannot see:
 
 - database: reachable? at the schema this build expects?
 - backup: last job outcome, newest file per destination, its age and whether
@@ -20,8 +19,7 @@ what it cannot see:
 - recent operational errors: the newest failure rows from the audit log.
 
 Nothing here mutates state, and nothing here needs the internet: the whole
-report is built from the local database, the local filesystem and one LAN
-socket probe.
+report is built from the local database, the local filesystem and one LAN socket probe.
 """
 
 from __future__ import annotations

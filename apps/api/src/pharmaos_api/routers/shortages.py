@@ -332,8 +332,7 @@ async def create_item(
 
     The alternative - send the pharmacist to the inventory screen and ask them to come back - is the
     shortages screen saying the row is somebody else's job. It is not: the row is the only place
-    that
-    holds the customer's own words.
+    that holds the customer's own words.
     """
     enforce_csrf(request)
     return success_envelope(

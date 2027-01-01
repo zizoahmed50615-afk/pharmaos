@@ -1,8 +1,7 @@
 """Completeness — four separate answers per item, and one number per branch.
 
 "25,000 items imported" says nothing about whether a pharmacist can sell them. An
-item is complete for a purpose, not in general, so this module answers four
-questions separately:
+item is complete for a purpose, not in general, so this module answers four questions separately:
 
   identity    is the definition there (names, scientific name, manufacturer,
               country, classification, form, strength, an ingredient with a strength)?

@@ -59,8 +59,7 @@ def normalize_arabic(text: str) -> str:
     Nothing else: no case folding, no punctuation, no NFKC, and NOT waw/yeh hamza - the SQL does not
     fold them,
     which is why a catalogue search typed without the hamza used to miss. The search fold that does
-    fold them is
-    arabic_search_fold().
+    fold them is arabic_search_fold().
     """
     if not text:
         return ""

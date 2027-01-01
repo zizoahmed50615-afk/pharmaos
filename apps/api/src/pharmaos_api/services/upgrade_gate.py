@@ -10,8 +10,7 @@ invoices disappears. So a schema upgrade runs through one gate:
 2. mandatory encrypted backup to the primary destination (and the second
    destination when configured) BEFORE the first migration statement runs. If
    the backup fails, the upgrade does not start: the API keeps serving the old
-   schema and readiness reports `upgrade_backup_failed` instead of a half-
-   migrated database.
+   schema and readiness reports `upgrade_backup_failed` instead of a half- migrated database.
 3. record the upgrade (from → to schema, backup file, sha256, app version) in
    `upgrade_state.json` under the backup directory. That file is the rollback
    receipt: `upgrade rollback` restores exactly that backup.

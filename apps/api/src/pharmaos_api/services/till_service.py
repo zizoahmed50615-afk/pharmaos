@@ -4,8 +4,7 @@ What this closes: a fresh install had no record of the till it runs on. The
 wizard created the owner and the branch, and the counter existed only as
 whatever address happened to call the API plus a printer row nobody had set
 yet. The first-run screen has to create "this counter, in this branch, called
-this" once, from the UI, and the pharmacy's second counter has to be creatable
-later the same way.
+this" once, from the UI, and the pharmacy's second counter has to be creatable later the same way.
 
 The address is the identity (``security/client_identity.py``), so the rules here
 are the printer rules: an address, not a hostname; never one of the reserved
@@ -148,8 +147,7 @@ async def _next_code(session: AsyncSession, branch_id: uuid.UUID) -> str:
     """The next free "T<n>" in this branch.
 
     Derived from the rows that exist rather than a sequence: a deleted till's
-    code is free again, and the number has to stay small enough to read out loud
-    ("كاشير 2" = T2).
+    code is free again, and the number has to stay small enough to read out loud ("كاشير 2" = T2).
     """
     codes = set(
         (

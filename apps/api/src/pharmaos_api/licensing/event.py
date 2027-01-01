@@ -65,8 +65,7 @@ KNOWN_EVENT_TYPES: dict[int, frozenset[str]] = {1: frozenset(EVENT_TYPES)}
 class LicenseClockEventV1(BaseModel):
     """Strict closed event schema (P4 §1). seq / prev_hash / entry_hash are
     chain metadata and are deliberately OUTSIDE the event — they never enter
-    the HMAC through this model (prev_hash enters the message separately, as
-    raw bytes)."""
+    the HMAC through this model (prev_hash enters the message separately, as raw bytes)."""
 
     model_config = ConfigDict(extra="forbid")
 

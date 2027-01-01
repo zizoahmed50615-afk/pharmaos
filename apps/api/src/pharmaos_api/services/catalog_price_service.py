@@ -10,8 +10,7 @@ medication_packaging.selling_price can only hold the price of its open version, 
 a stray UPDATE fails instead of quietly repricing a branch.
 
 The catalog-wide version (branch_id IS NULL) is the one the POS reads through the
-mirror. A branch version overrides it for that branch only and never touches the
-mirror.
+mirror. A branch version overrides it for that branch only and never touches the mirror.
 """
 
 import datetime as dt

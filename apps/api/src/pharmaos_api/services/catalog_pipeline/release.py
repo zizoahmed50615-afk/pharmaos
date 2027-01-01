@@ -1,6 +1,5 @@
 """Stage 7 — release: apply the approved facts to the live catalog, in one transaction.
-
-Order inside a row, and why:
+ Order inside a row, and why:
 
   1. resolve or create the medication (the POS anchor);
   2. write the product identity record and let it move the mirror;

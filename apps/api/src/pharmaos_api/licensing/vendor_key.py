@@ -102,16 +102,14 @@ def assert_vendor_trust_set_in_production(keys: dict[str, str | None] | None = N
     and a count of one called that correct. The rule names the kids instead - the vendor kid must be
     in the
     set, and no kid we hold may be - so a set of two vendor kids is a rotation and a set carrying
-    ours is a
-    refusal.
+    ours is a refusal.
 
     It runs in the lifespan startup handler rather than at import, because refusing to SERVE is the
     requirement and refusing to IMPORT is broader than it: an installer's migration step and OpenAPI
     generation must still be able to import the module in a tree with no vendor key.
 
     Takes the set as an argument so the gate can prove it refuses a planted set rather than reading
-    this file
-    and believing it.
+    this file and believing it.
     """
     if not is_production_process():
         return

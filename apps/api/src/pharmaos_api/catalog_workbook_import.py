@@ -449,8 +449,7 @@ async def _abandon_interrupted(session: AsyncSession, *, checksum: str, actor: U
     batch parked in review. That batch holds no product data (nothing is applied
     until release), but it does hold quarantine rows for the same source rows. On a
     retry the rows are re-quarantined by the new batch, so the old copies are
-    discarded here and the old batch is marked 'abandoned', which is what the status
-    is for.
+    discarded here and the old batch is marked 'abandoned', which is what the status is for.
     """
     parked = (
         await session.execute(

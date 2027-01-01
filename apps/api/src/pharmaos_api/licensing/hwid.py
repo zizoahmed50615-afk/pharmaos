@@ -106,8 +106,7 @@ class HwidCollectionError(RuntimeError):
 
     Raised instead of returning a degraded fingerprint. `reason` and `missing`
     exist for logs and tests; the sentence the pharmacist reads comes from the
-    API error code, never from this message, so no internal detail reaches a
-    customer.
+    API error code, never from this message, so no internal detail reaches a customer.
     """
 
     INTERPRETER_MISSING = "interpreter_missing"
@@ -186,8 +185,7 @@ def legacy_fingerprints(
 
     Reproduced exactly as they were, including the MachineGuid standing in for a
     serial that could not be read. A file stops matching otherwise, and the
-    customer sees a device mismatch for a reason that looks like a different
-    machine.
+    customer sees a device mismatch for a reason that looks like a different machine.
     """
     guid = normalize_component(machine_guid)
     board = normalize_component(baseboard)

@@ -1,0 +1,14 @@
+-- Manual inverse for 20270101010000 (the movement carries what the units cost when the value moved).
+--
+-- Drops the column, and with it every cost recorded on a movement. That is what the inverse of this
+-- migration means: the column did not exist before it, so the state before it is a column that does not
+-- exist. The values are not copied anywhere first, and they cannot be reconstructed - a movement's cost at
+-- the moment value moved is exactly the fact the append-only table was recording, so once the column is
+-- gone the fact is gone too. A down that kept a copy somewhere would be a second, unguarded store of the
+-- same money number, and the next reconciliation would have to decide which one it believed.
+--
+-- This runs BEFORE 20270101020000's down in the reverse sequence (verify-up-down.sh walks the up list
+-- backwards), so the view and the function that read this column are already gone by the time it runs.
+-- Nothing else in the tree reads stock_movements.unit_cost except the inventory reconciliation pair, which
+-- is not yet computed - see the note in the branch's report.
+ALTER TABLE stock_movements DROP COLUMN IF EXISTS unit_cost;

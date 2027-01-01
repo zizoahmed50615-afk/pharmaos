@@ -106,7 +106,7 @@ Installed, tested (24 tests green incl. live login + backup/restore drill), and 
 `apps/api/pyproject.toml`: fastapi 0.139.0 · uvicorn 0.51.0 · sqlalchemy 2.0.51 ·
 asyncpg 0.31.0 · pydantic 2.13.4 · pydantic-settings 2.14.2 · argon2-cffi 25.1.0 ·
 PyJWT 2.13.0 · cryptography 49.0.0 · keyring 25.7.0 · celery 5.6.3 · redis 8.0.1 ·
-httpx 0.28.1 · pytest 9.1.1 · pytest-asyncio 1.4.0 · ruff 0.15.21 · black 26.5.1 · mypy 2.2.0.
+httpx 0.28.1 · pytest 9.1.1 · pytest-asyncio 1.4.0 · ruff 0.15.21 · black 26.10.1 · mypy 2.2.0.
 All satisfy the CLAUDE.md matrix (FastAPI ≥0.115 / Pydantic v2 / SQLAlchemy 2.0 async).
 
 ## JS pins — RESOLVED & verified (2026-07, first networked install, P1-M2)

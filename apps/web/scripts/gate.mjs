@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 133 gates in this array, 59 of them named by a workflow step, 74 named by no workflow at all; and 16 more a workflow runs that this array does not describe (check:abstention-consumers, check:announced-errors, check:duplicate-definitions, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:ratchet-pins, check:register-readers, check:sale-session, check:table-columns, check:test-isolation, check:test-seeds, lint, test, typecheck).
+ * 134 gates in this array, 59 of them named by a workflow step, 75 named by no workflow at all; and 16 more a workflow runs that this array does not describe (check:abstention-consumers, check:announced-errors, check:duplicate-definitions, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:ratchet-pins, check:register-readers, check:sale-session, check:table-columns, check:test-isolation, check:test-seeds, lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:body-attr, check:build-id, check:bundle-fresh, check:capture-mode, check:cause-arms, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:current-marker, check:design, check:direction, check:drawer-theme, check:enum-in-dom, check:failure-states, check:fields, check:fixture-money, check:fixtures-shadowed, check:focus-ring, check:font-legibility, check:format, check:frames-provenance, check:hidden-overlay, check:i18n, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:migration-versions, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:pos-round1, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:secrets, check:shell-under-500, check:statehierarchy, check:states, check:states-import, check:surface-contrast, check:sweep-verdict, check:tables, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:used-font, check:web-tests.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -97,6 +97,12 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * coverage.
  */
 const GATES = [
+  // A RUN WROTE INTO THE REPOSITORY IT WAS MEASURING. tools/probe-land.txt reached main on #49 because a
+  // probe's own step 12 committed it, and every check the run then performed was performed on a tree holding
+  // its own scratch. Green on this tree: 3121 tracked files, no probe file among them. Proved able to fail
+  // 2026-01-01: --plant reports two fabricated probe files and exits 1, and deleting the guard's population
+  // (git ls-files returning nothing) is NOT RUN rather than a clean sweep of nothing.
+  'check:probe-files',
   // A READ-ONLY DEVICE WAS ALWAYS TOLD ITS LICENCE HAD EXPIRED. Three different causes set read_only
   // and one of them is expiry; a pharmacy whose machine was replaced was told its valid licence had
   // expired while the licence was fine and bound to the old device. The mapping now names its cause and

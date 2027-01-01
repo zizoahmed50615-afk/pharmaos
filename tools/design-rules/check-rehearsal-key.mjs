@@ -87,8 +87,7 @@ function newestReleaseRef() {
     }
     if (!best || stamp > best.stamp) best = { name, sha, stamp };
   }
-  if (!best) return 'origin/main';
-  return best.sha;
+  return best ? best.sha : null;
 }
 
 const RELEASE = newestReleaseRef();
@@ -159,7 +158,15 @@ const vendor = readFileSync(VENDOR, 'utf8');
 judge('HEAD', vendor, { planted: plant });
 
 // 2. the release ref, from git.
-try {
+if (RELEASE === null) {
+  // NO REF AT ALL IS A REFUSAL, NOT A PASS. A clone with no remote, no main and no FETCH_HEAD has
+  // no release tree, so there is nothing to compare the trust set against - and a licensing check
+  // that cannot see the trust set it is checking has not checked anything.
+  problems.push(
+    'cannot resolve a release ref (no origin/main, no main, no FETCH_HEAD, and no --release): ' +
+      'the production trust set was not read, so this is NOT RUN rather than OK',
+  );
+} else try {
   const releaseVendor = execFileSync('git', ['show', `${RELEASE}:${REL}/vendor_key.py`], {
     cwd: REPO_ROOT,
     encoding: 'utf8',

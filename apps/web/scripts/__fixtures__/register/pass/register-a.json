@@ -2,10 +2,21 @@
   "commit": "fixture-pass",
   "started_at": "2026-12-31T00:00:00Z",
   "finished_at": "2026-12-31T00:10:00Z",
-  "declared": 91,
+  "declared": 93,
   "bounded": false,
   "records_populations": true,
   "steps": [
+    {
+      "step": "check:probe-files",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
     {
       "step": "check:app-serves",
       "run": "fixture",
@@ -247,21 +258,8 @@
       "population": null,
       "tail": "PASS  ok",
       "crashed": false
-    },
-    {
-      "step": "check:license-status-copy",
-      "run": "fixture",
-      "code": 0,
-      "ms": 1,
-      "first_line": "PASS  ok",
-      "declares_population": false,
-      "population": null,
-      "tail": "PASS  ok",
-      "crashed": false
     }
   ],
   "not_applicable": [],
-  "excluded": [
-    "check:register"
-  ]
+  "excluded": ["check:register"]
 }

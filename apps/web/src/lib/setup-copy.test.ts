@@ -60,11 +60,19 @@ describe('the Setup catalogue step names the cutover path where the operator is 
 
 describe('the preview and the commit are one call', () => {
   it('sends the same request twice, differing only in the dry-run argument', () => {
-    const calls = [...PAGE.matchAll(/importCatalog\(([^)]*)\)/g)].map((match) =>
-      match[1].split(',').map((part) => part.trim()),
-    );
+    const calls = [...PAGE.matchAll(/importCatalog\(([^)]*)\)/g)].map((match) => {
+      const args = match[1];
+      if (args === undefined)
+        throw new Error(`importCatalog call with no argument list: ${match[0]}`);
+      return args.split(',').map((part) => part.trim());
+    });
     expect(calls).toHaveLength(2);
     const [preview, commit] = calls;
+    if (preview === undefined || commit === undefined) {
+      throw new Error(
+        `the page must call importCatalog twice, and it calls it ${calls.length} time(s)`,
+      );
+    }
     expect(preview.slice(0, 2)).toEqual(commit.slice(0, 2));
     expect(preview[2]).toBe('true');
     expect(commit[2]).toBe('false');

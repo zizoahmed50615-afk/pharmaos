@@ -51,7 +51,15 @@
  * Usage: node tools/design-rules/check-skills.mjs [--plant] [--self-test] [--root <dir>]
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,7 +69,16 @@ const argv = process.argv.slice(2);
 const ROOT_ARG = argv.indexOf('--root');
 const ROOT = ROOT_ARG >= 0 ? resolve(argv[ROOT_ARG + 1]) : REPO;
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'coverage', '.venv', 'venv']);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.next',
+  'dist',
+  'build',
+  'coverage',
+  '.venv',
+  'venv',
+]);
 const REF_DIRS = ['scripts', 'references', 'assets', 'evals', 'examples'];
 const TEXT_EXT = /\.(md|mjs|cjs|js|jsx|ts|tsx|py|sh|json|ya?ml|txt)$/;
 
@@ -132,7 +149,10 @@ for (const file of skillFiles) {
     if (!fm.description) findings.push({ where: rel, what: 'frontmatter has no description' });
     const folder = basename(dir);
     if (fm.name && fm.name !== folder) {
-      findings.push({ where: rel, what: `name "${fm.name}" does not match its folder "${folder}"` });
+      findings.push({
+        where: rel,
+        what: `name "${fm.name}" does not match its folder "${folder}"`,
+      });
     }
   }
 
@@ -250,7 +270,9 @@ if (existsSync(SKILLS_DIR)) {
     });
     indexSections = sectionNames.size;
     const folders = readdirSync(SKILLS_DIR, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && existsSync(join(SKILLS_DIR, entry.name, 'SKILL.md')))
+      .filter(
+        (entry) => entry.isDirectory() && existsSync(join(SKILLS_DIR, entry.name, 'SKILL.md')),
+      )
       .map((entry) => entry.name);
     indexChecked = folders.length;
     for (const folder of folders) {
@@ -281,7 +303,10 @@ if (existsSync(SKILLS_DIR)) {
 }
 
 if (argv.includes('--plant')) {
-  findings.push({ where: '<plant>', what: 'PLANT: an instruction naming a file that is not there' });
+  findings.push({
+    where: '<plant>',
+    what: 'PLANT: an instruction naming a file that is not there',
+  });
 }
 
 if (argv.includes('--self-test')) {
@@ -307,7 +332,8 @@ if (argv.includes('--self-test')) {
     'gamma/SKILL.md': '---\nname: delta\ndescription: wrong folder\n---\n\nNothing.\n',
   });
   const missingPath = make('missing-path', {
-    'epsilon/SKILL.md': '---\nname: epsilon\ndescription: points at a ghost\n---\n\nRead `references/ghost.md`.\n',
+    'epsilon/SKILL.md':
+      '---\nname: epsilon\ndescription: points at a ghost\n---\n\nRead `references/ghost.md`.\n',
   });
   const orphan = make('orphan', {
     'zeta/SKILL.md': '---\nname: zeta\ndescription: has an unreachable script\n---\n\nNothing.\n',
@@ -321,7 +347,8 @@ if (argv.includes('--self-test')) {
   const unindexed = make('unindexed', {
     'skills/README.md': '# skills/\n\n## alpha/\n\nA skill with a section.\n',
     'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: has a section\n---\n\nNothing.\n',
-    'skills/beta/SKILL.md': '---\nname: beta\ndescription: no section in the index\n---\n\nNothing.\n',
+    'skills/beta/SKILL.md':
+      '---\nname: beta\ndescription: no section in the index\n---\n\nNothing.\n',
   });
   // THE TWO TREES THE WIDENING IS JUDGED BY. A rule that reads a section at level 3 has to be shown to still
   // fail on a skill that has no section anywhere - otherwise "it reads one level deeper" is indistinguishable
@@ -329,11 +356,13 @@ if (argv.includes('--self-test')) {
   // section does not excuse the skill beside it that has none.
   const nested = make('nested', {
     'skills/README.md': '# skills/\n\n## family\n\n### alpha/\n\nA skill named at level three.\n',
-    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
+    'skills/alpha/SKILL.md':
+      '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
   });
   const nestedUnnamed = make('nested-unnamed', {
     'skills/README.md': '# skills/\n\n## family\n\n### alpha/\n\nA skill named at level three.\n',
-    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
+    'skills/alpha/SKILL.md':
+      '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
     'skills/beta/SKILL.md': '---\nname: beta\ndescription: no section anywhere\n---\n\nNothing.\n',
   });
   const phantom = make('phantom', {
@@ -363,7 +392,9 @@ if (argv.includes('--self-test')) {
     // know whether the rule was broken or the subject never ran. The branch is here so the two read apart.
     if (out === null) {
       failed += 1;
-      console.log(`  NOT RUN ${label}: the gate produced no exit status, so this case measured nothing`);
+      console.log(
+        `  NOT RUN ${label}: the gate produced no exit status, so this case measured nothing`,
+      );
       continue;
     }
     const ok = out === want;

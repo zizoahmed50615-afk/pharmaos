@@ -18,7 +18,9 @@ real export contains and a demo file does not:
   6. a malformed row: a quantity cell reading "12 pcs", which is what a person
      typing into Excel produces and what a formatted export writes;
   7. an item with nothing on the shelf (no lot, no expiry, no cost);
-  8. a lot that expired before the switch, because the shelf really does hold it.
+  8. a lot that expired before the switch, because the shelf really does hold it;
+  9. a pack size of zero, which refuses the row as pack_size_invalid;
+ 10. a quantity with no batch number, which refuses the row as batch_missing.
 
 Usage:
     python tools/make_cutover_sample.py --out /tmp/pharmacy-export.xlsx
@@ -221,6 +223,41 @@ def _items(run: str) -> list[list[object]]:
             dt.date(2027, 5, 31),
             "E1",
             "Pharma Overseas",
+        ],
+        # 9. a pack size of zero, which is what a spreadsheet writes when somebody clears the cell
+        #    and leaves the format behind: the file cannot say how many units a pack holds, so the
+        #    row is refused as pack_size_invalid rather than imported at a guessed size.
+        [
+            "A-1009",
+            "Zithromax 250 6 tab" + suffix,
+            "زيثروماكس",
+            _barcode(9, run),
+            0,
+            "tablet",
+            1,
+            60.00,
+            78.00,
+            "ZI-31",
+            dt.date(2027, 3, 31),
+            "F1",
+            "Multipharma",
+        ],
+        # 10. a quantity with no batch number: a row that lands stock has to name the lot it lands,
+        #     so this one is refused as batch_missing instead of inventing a lot for it.
+        [
+            "A-1010",
+            "Flagyl 500 20 tab" + suffix,
+            "فلاجيل",
+            _barcode(10, run),
+            1,
+            "box",
+            3,
+            45.00,
+            58.00,
+            None,
+            dt.date(2027, 1, 31),
+            "G1",
+            "Ibn Sina Pharma",
         ],
     ]
 

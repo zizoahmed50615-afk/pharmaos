@@ -39,9 +39,10 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { bucketOf } from './register-rows.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -49,6 +50,87 @@ const SHA = /^[0-9a-f]{40}$/;
 function arg(flag, fallback = null) {
   const i = process.argv.indexOf(flag);
   return i === -1 ? fallback : process.argv[i + 1];
+}
+
+// --self-test: THE PROOF THAT PUBLISHING DOES NOT TOUCH THE CLONE IT PUBLISHES FROM.
+//
+// The defect this replaced was invisible from inside the publisher: read-tree/update-index/write-tree act on
+// GIT_INDEX_FILE, and with no override that is the calling clone's index. So the probe is a clone in a known
+// dirty state, a publish run against it, and the two facts a caller cares about - `git status --porcelain` and
+// HEAD - read before and after. It also reads the tree the run would commit and requires exactly the two
+// record paths, which is the leak-in half of the same defect.
+if (process.argv.includes('--self-test')) {
+  const { execFileSync: run } = await import('node:child_process');
+  const base = mkdtempSync(join(tmpdir(), 'publish-selftest-'));
+  const origin = join(base, 'origin.git');
+  const work = join(base, 'work');
+  const g = (cwd, args) => run('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
+  let failures = 0;
+  const check = (name, ok, detail = '') => {
+    if (!ok) failures += 1;
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` - ${detail}` : ''}`);
+  };
+  try {
+    run('git', ['init', '--quiet', '--bare', origin], { encoding: 'utf8' });
+    run('git', ['clone', '--quiet', origin, work], { encoding: 'utf8' });
+    g(work, ['config', 'user.email', 'selftest@example.invalid']);
+    g(work, ['config', 'user.name', 'selftest']);
+    writeFileSync(join(work, 'tracked.txt'), 'committed\n');
+    g(work, ['add', 'tracked.txt']);
+    g(work, ['commit', '--quiet', '-m', 'the tree the clone starts from']);
+    g(work, ['push', '--quiet', 'origin', 'HEAD:refs/heads/main']);
+    // A DIRTY CLONE, IN ALL THREE STATES A REAL ONE CAN BE IN: an unstaged edit, a staged new file, and an
+    // untracked one. If the publisher touches the index, the staged file is what it destroys first.
+    writeFileSync(join(work, 'tracked.txt'), 'edited, not staged\n');
+    writeFileSync(join(work, 'staged.txt'), 'staged, not committed\n');
+    g(work, ['add', 'staged.txt']);
+    writeFileSync(join(work, 'untracked.txt'), 'untracked\n');
+    const statusBefore = g(work, ['status', '--porcelain']);
+    const headBefore = g(work, ['rev-parse', 'HEAD']);
+    const record = join(base, 'record.json');
+    writeFileSync(
+      record,
+      JSON.stringify({
+        commit: 'a'.repeat(40),
+        started_at: '2027-01-01T00:00:00Z',
+        finished_at: '2027-01-01T00:01:00Z',
+        steps: [{ step: 'check:skills', status: 'pass', first_line: 'PASS  skills: 36 skill file(s)' }],
+      }),
+    );
+    const out = run(process.execPath, [
+      fileURLToPath(import.meta.url),
+      '--repo', work,
+      '--record', record,
+      '--sha', 'b'.repeat(40),
+      '--check',
+    ], { encoding: 'utf8' });
+    const statusAfter = g(work, ['status', '--porcelain']);
+    const headAfter = g(work, ['rev-parse', 'HEAD']);
+    check('the caller\'s working tree is unchanged', statusBefore === statusAfter, `${statusBefore.split('\n').length} line(s) before, ${statusAfter.split('\n').length} after`);
+    check('the caller\'s HEAD is unchanged', headBefore === headAfter, `${headBefore.slice(0, 8)} before, ${headAfter.slice(0, 8)} after`);
+    check('the staged file is still staged', g(work, ['diff', '--cached', '--name-only']).includes('staged.txt'));
+    const commit = /would commit ([0-9a-f]{40})/.exec(out)?.[1];
+    check('the run said which commit it would publish', Boolean(commit), commit ? commit.slice(0, 8) : 'no line found');
+    if (commit) {
+      const paths = g(work, ['ls-tree', '-r', '--name-only', commit]).split('\n').filter(Boolean).sort();
+      check(
+        'the record tree carries exactly the two record paths',
+        paths.length === 2 && paths.every((p) => p.startsWith('register/')),
+        paths.join(', '),
+      );
+      let exists = true;
+      try {
+        g(work, ['cat-file', '-e', `${commit}^{commit}`]);
+      } catch {
+        exists = false;
+      }
+      check('the commit the run would publish exists in the clone', exists, commit.slice(0, 8));
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+  console.log(failures === 0 ? 'self-test passed: publishing leaves the caller\'s clone exactly as it found it' : `self-test FAILED on ${failures} case(s)`);
+  process.exit(failures === 0 ? 0 : 1);
 }
 
 const recordPath = arg('--record');
@@ -194,14 +276,54 @@ function readParent() {
   }
 }
 
+// THE RECORD COMMIT IS BUILT ON A PRIVATE INDEX, NOT ON THE CALLER'S.
+//
+// read-tree / update-index / write-tree all act on GIT_INDEX_FILE, which defaults to the calling clone's
+// index. So every publish left that clone's index and HEAD describing a register-record tree: on 31 Dec 2026
+// run #27 did `git add docs/BASELINE.md && git commit` on top of a poisoned index and produced a commit
+// carrying three files and 781,404 deletions against main - a commit that would have emptied the repository,
+// and GitHub called it mergeable=true. The publisher never needed the caller's index: it needs a scratch one
+// for the length of one function.
+//
+// The scratch file is in a temp directory of its own, it is passed through GIT_INDEX_FILE on every call that
+// touches the index, and it is removed afterwards. commit-tree does not read an index at all.
 function buildCommit(parent) {
   const blobJson = git(['hash-object', '-w', jsonOut]);
   const blobMd = git(['hash-object', '-w', mdOut]);
-  if (parent) git(['read-tree', parent]);
-  else git(['read-tree', '--empty']);
-  git(['update-index', '--add', '--cacheinfo', `100644,${blobJson},${jsonRel}`]);
-  git(['update-index', '--add', '--cacheinfo', `100644,${blobMd},${mdRel}`]);
-  const tree = git(['write-tree']);
+  const indexDir = mkdtempSync(join(tmpdir(), 'register-index-'));
+  const indexFile = join(indexDir, 'index');
+  const onIndex = { env: { ...process.env, GIT_INDEX_FILE: indexFile } };
+  let tree;
+  try {
+    if (parent) git(['read-tree', parent], onIndex);
+    else git(['read-tree', '--empty'], onIndex);
+    git(['update-index', '--add', '--cacheinfo', `100644,${blobJson},${jsonRel}`], onIndex);
+    git(['update-index', '--add', '--cacheinfo', `100644,${blobMd},${mdRel}`], onIndex);
+    // WRITE-TREE READS THE INDEX, SO IT HAPPENS BEFORE THE SCRATCH FILE IS REMOVED. It is inside the try for
+    // the same reason: a failure here must not leave the temp directory behind.
+    tree = git(['write-tree'], onIndex);
+  } finally {
+    rmSync(indexDir, { recursive: true, force: true });
+  }
+  // A PRIVATE INDEX STOPS THE LEAK OUT; THIS STOPS THE LEAK IN. If the tree this run would publish carries
+  // anything but the two record paths, then whatever produced it was not the two hash-object blobs above -
+  // a stale entry, a parent read from the wrong place, or a future edit that reintroduces the shared index.
+  // Refused rather than published, because the ref is the durable half of the evidence.
+  const listed = git(['ls-tree', '-r', '--name-only', tree])
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .sort();
+  const want = [jsonRel, mdRel].sort();
+  if (listed.join(',') !== want.join(',')) {
+    console.error(
+      `publish-register-record: REFUSING - the tree for ${sha.slice(0, 8)} carries ${listed.length} path(s) ` +
+        `(${listed.slice(0, 5).join(', ')}${listed.length > 5 ? ', ...' : ''}) where the record is exactly ` +
+        `${want.join(' and ')}. Nothing was pushed: a record commit that carries the caller's tree is the ` +
+        'defect this function was rewritten to remove.',
+    );
+    process.exit(1);
+  }
   const message = republish && parent
     ? `chore(gates): correct the register's row table for ${sha.slice(0, 8)} - the publisher classifies with the aggregate's rule now`
     : `chore(gates): the register's row table for ${sha.slice(0, 8)}`;

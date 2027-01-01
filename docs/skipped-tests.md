@@ -1,8 +1,8 @@
 # Skipped tests, the API gate's own list
 
-Source: the API gate's certificate for `1dcde37d337124f0849d02141f9c58c838bb3e03`, written by run
-`52948045159` at `2026-12-31T11:17:34Z` and stored on the `api-gate-record` ref as
-`gate-verdicts/1dcde37d….green.txt`. The certificate's own closing line is:
+Source: the API gate's certificate for `9422662572c3a4196912fc8628ac6f009064fdad`, written by run
+`53025063044` (job `164187441738`) at `2026-12-31T20:14:20Z` and stored on the `api-gate-record` ref as
+`gate-verdicts/9422662….green.txt`. The certificate's own closing line is:
 
     api gate: COMPLETE - 235 of 235 chunks pass, 15 skipped
     api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 72, 76, 207, 216
@@ -11,6 +11,13 @@ Source: the API gate's certificate for `1dcde37d337124f0849d02141f9c58c838bb3e03
 `425dc1e33a076ec9fe3bf13fbcfda8b03a430847` - `234 of 234 chunks pass, 15 skipped`, skipping in chunks 2, 5,
 72, 76, **206, 215** - with an argument that seven files had not changed since. The baseline cannot rest on
 an argument, so it is re-keyed to the baseline sha's own certificate above: `235 of 235`, chunks **207, 216**.
+
+**RE-KEYED AGAIN ON 31 DECEMBER, FROM `1dcde37d` TO `9422662`, WITH ONLY THE SOURCE MOVING.** The
+certificate for `9422662` was written at `2026-12-31T20:14:20Z` by run `53025063044`, and it says what
+`1dcde37d`'s said: `235 of 235 chunks pass, 15 skipped`, skipping in the same chunks **2, 5, 72, 76, 207,
+216**. The fifteen rows were compared as sets rather than asserted: the file:line pairs extracted from
+both certificates are 15 and 15 and equal, and the table below is those fifteen. No row was added,
+removed or reclassified; the sha this inventory cites is now the sha the launch work is certified at.
 
 What differs, stated rather than quietly replaced: the totals moved (234 -> 235 chunks) and two chunk
 numbers moved (206 -> 207, 215 -> 216), because two chunks were added ahead of them in the sweep. **The
@@ -51,7 +58,7 @@ A red sweep lands as `.txt` without `.green`, and its failing chunks are on thei
 <!-- BASE-03:MEASURED -->
 ## Measured on the baseline sha, from that sweep's own line
 
-Source: the API gate sweep on `1dcde37d337124f0849d02141f9c58c838bb3e03`, run **52948045159**. Its own line, verbatim:
+Source: the API gate sweep on `9422662572c3a4196912fc8628ac6f009064fdad`, run **53025063044**. Its own line, verbatim:
 
     api gate: THE TESTS THAT DID NOT RUN: tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY; tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY; tests/catalog/test_integration_pipeline.py:139: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY; tests/test_staff_summary.py:308: the IAM patch is in this tree; the absence case does not apply; tests/test_till_client_certificate_handshake.py:101: set CADDY_BIN to a caddy binary to run the handshake; tests/catalog/test_parse_inventory.py:24: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية; tests/catalog/test_parse_inventory.py:37: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية; tests/catalog/test_parse_inventory.py:43: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية; tests/catalog/test_review_queue.py:127: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:138: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:147: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:187: يحتاج PHARMAOS_TEST_DSN; tests/catalog/test_review_queue.py:229: يحتاج PHARMAOS_TEST_DSN; tests/test_ddi_service.py:223: the approved DDI dataset is not in this tree: /app/outputs/ddi-free-source-20261113/normalized-v0.3.0/manifest.json does not exist, so this gate cannot measure the loader against the shipped pairs. Build or copy the dataset to run it.; tests/test_duplicate_definitions_check.py:107: this interpreter parses PEP 695 syntax, so it cannot stand in for an old one
 

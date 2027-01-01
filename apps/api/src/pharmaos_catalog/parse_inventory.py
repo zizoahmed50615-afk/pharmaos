@@ -225,6 +225,9 @@ def read_workbook(path: str) -> tuple[list[InventoryItem], dict[str, int]]:
         "route",
         "gtin",
         "price_egp",
+        # يُقرأ في كل صفّ لوزن الطلب (كمية × سعر)، فغيابه KeyError من داخل الحلقة
+        # لا SourceFormatChangedError. عمود يقرأه القارئ هو عمود مطلوب.
+        "quantity",
     }
     missing = required - set(header)
     if missing:

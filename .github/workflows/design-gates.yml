@@ -54,8 +54,23 @@ permissions:
 # another. A run that is superseded before it starts now exits through its own relevance job in about
 # ten seconds instead of spending twenty minutes on a tree nobody is on - the work is already
 # conditional on being the tip, which is what makes this cheap.
+# THE GROUP IS THE REF, NOT THE SHA, BECAUSE A SUPERSEDED SHA DOES NOT NEED A REGISTER RUN.
+#
+# Measured 1 Jan 2027 on v4-integration between 11:30Z and 13:30Z: eight runs were created for two commits -
+# four on 89a7231 at 11:40:29Z and four on 4db36f5 at 12:53:24Z - so four of the eight were for a sha that had
+# already been superseded by the time the second push arrived, and two of those four had completed green
+# (Queue check, Till gateway) before anything could use them. With the group keyed by sha, each push opens a
+# group of its own, so a run about a dead commit competes for a runner with the run about the live one. Keyed by
+# ref, GitHub keeps at most one pending run per branch: a push replaces the queued run of the same branch, and
+# the queued run of a dead sha never starts.
+#
+# `cancel-in-progress: false` STAYS, AND IT IS NOT AN OVERSIGHT. A run that has started is doing the work this
+# file exists for - a 40-50 minute container sweep or a register quarter - and cancelling it mid-flight throws
+# that away to save queue time that the per-ref group has already saved. GitHub's own rule (one pending run per
+# group) is what stops the dead-sha runs, and it applies whether or not cancellation of the running one is on.
+# The sha that was superseded does not need a certificate: nothing merges it.
 concurrency:
-  group: design-gates-${{ github.sha }}
+  group: design-gates-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -74,9 +89,61 @@ jobs:
   # belt: if this job is ever bypassed, they still stop the work, and the sentence they print still names both
   # shas.
   #
-  # NOT exit 78, AND NOT A FAILURE. A superseded run is a fact about the tree, not a failure of it, and turning
-  # every legitimate supersession red would teach everyone to ignore red - the failure mode this file exists to
-  # remove. Grey is the honest label the platform already has, and it costs nothing.
+  # A SUPERSEDED RUN THAT HAS STARTED FAILS, AND SAYS SO. Grey was the first answer here and it was half
+  # right: the JOBS go grey, and a run whose jobs are all success-or-skipped still concludes SUCCESS - so a run
+  # that measured nothing wore the same colour as a run that measured everything. gate-image.yml measured this
+  # on 27 Dec 2026 (run 52100912201: "completed / success", its gate job started and finished in the same
+  # second, no chunk measured) and made supersession a failure there. This file does the same, for the same
+  # reason: a false green tells a release it was covered, and that is worse than a false red.
+  #
+  # The noise objection - "turning every legitimate supersession red would teach everyone to ignore red" - was
+  # written when every supersession would have gone red. It is not the situation: the group above is per
+  # COMMIT, not per branch, and that is the measured fix of 29 Dec 2026 (run 52633529505 was cancelled with no
+  # job at all when the next push entered a per-branch group). So a superseded run is NOT cancelled by GitHub
+  # on the way in - it starts, finds the tip has moved, and reaches this job, which is exactly why failing it
+  # is the honest label rather than noise. Its title is SUPERSEDED and its summary says NO VERDICT: the red is
+  # a statement about coverage, not about the code.
+  #
+  # AND THE NIGHTLY IS NOT A FLOOR AT A QUIET HOUR: IT IS A MEASUREMENT OF A BUSY ONE. Every scheduled
+  # workflow in this repository runs hours late, and the lateness is in created_at - before the run exists -
+  # so it is GitHub's scheduler, not our trigger and not the queue. Measured across twelve fires in five
+  # workflows on three nights, delay = created_at minus the cron's own minute, all times UTC:
+  #
+  #   clock-boundary (23:55): 03:48:44 52673943192 +3h53m44s | 03:55:33 52897378646 +4h00m33s |
+  #                           04:07:49 53086352210 +4h12m49s
+  #   gate-image     (00:30): 06:56:48 52698769860 +6h26m48s | 06:58:32 52919771416 +6h28m32s |
+  #                           07:24:10 53106529120 +6h54m10s
+  #   design-gates   (00:45): 07:24:01 52923091194 +6h39m01s | 07:39:35 53108125176 +6h54m35s
+  #   contrast       (01:40): 08:39:57 52713726751 +6h59m57s | 08:36:09 52932554924 +6h56m09s
+  #   mobile-android (02:17): 09:17:22 52719541162 +7h00m22s | 09:22:19 52938895006 +7h05m19s
+  #
+  # So the design nightly is not a 02:45 Cairo run. It lands about 09:24 to 09:39 Cairo, inside morning push
+  # traffic, which is why on 1 Jan 2027 it arrived as a duplicate behind a push run for the same sha
+  # fe0608b (53108125176 pending behind 53106625993 queued). The exemption below and the queue bound matter
+  # more than they looked when this was assumed to run at night.
+  #
+  # HYPOTHESIS, NOT CAUSE, ONE CASE: design-gates' 30 Dec 00:45 fire produced no run at all, and this cron
+  # had been on main for about ninety minutes by then (8f98a4b, 2026-12-30T01:15:50+02:00 = 23:15:50Z on
+  # 29 Dec, ninety minutes before the 00:45Z fire) while a sibling cron in the same window did fire. A
+  # plausible reading is that GitHub snapshots the schedule ahead of the fire and a cron added inside that
+  # window misses that day. One observation, so it is recorded as a hypothesis and not as the cause.
+  #
+  # WHAT BOUNDS THE QUEUE IS NOT THIS LINE. It is tools/preflight/push-guard.sh, which refuses a push that
+  # would cancel an in-flight design run; a concurrency group can only ever destroy the run it is meant to
+  # protect. And the register's silence on 1 Jan 2027 (nothing published since 2ffbce4 at 05:08:41Z) was
+  # runner capacity, not this group: run 53106625993 sat `queued` - waiting for a runner - from 07:25:07Z for
+  # over twenty minutes, with the scheduled run 53108125176 `pending` behind it in the group. One pending
+  # behind one queued is what the group permits, and both were on the same sha fe0608b.
+  # AND THE NIGHTLY IS EXEMPT, ON THE TRIGGER AND NOT ON THE JOB. A push run exists to certify the tip that
+  # push produced; if the tip moved before it got a runner, it has nothing left to certify and NO VERDICT is
+  # the truth. A scheduled run exists for the opposite reason - to guarantee that some tree is measured at
+  # least once a day when nothing else is getting a runner - so its sha being older than the tip is not a
+  # defect in it, it is the condition it was created for, and failing it would turn the floor into noise on
+  # exactly the busy nights when the floor is the only thing measuring. So for a scheduled event the tip
+  # comparison is NOT RUN AT ALL (not run and forgiven - not run), the summary still names the sha measured
+  # and the tip at that moment, and the record it publishes carries publication.was_tip_at_publication and
+  # publication.tip_at_publication, which is the field a reader uses to tell "measured, and was not the tip"
+  # from "certified the tip".
   relevance:
     name: Is this run still the tip?
     runs-on: ubuntu-latest
@@ -95,12 +162,25 @@ jobs:
           echo "this run would test ${GITHUB_SHA}"
           echo "the branch tip is  ${tip}"
           echo "tip=${tip}" >> "$GITHUB_OUTPUT"
-          if [ "$tip" = "${GITHUB_SHA}" ]; then
+          if [ "${GITHUB_EVENT_NAME}" = "schedule" ]; then
+            # THE FLOOR MEASURES WHATEVER THE TIP SAYS. The comparison above still ran, because its answer is
+            # part of the sentence, and it is not a verdict here: the nightly's job is to make sure some tree
+            # is measured, and the record's own was_tip_at_publication field says whether that tree was the
+            # tip when it published.
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "SCHEDULED  measuring ${GITHUB_SHA} regardless of supersession; the tip at this moment is ${tip}. This run does not certify the tip: the record it publishes carries publication.was_tip_at_publication and publication.tip_at_publication, and that field is how a reader tells a measured sha from a certified tip." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$tip" = "${GITHUB_SHA}" ]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
             echo "SUPERSEDED  ${GITHUB_SHA} was superseded by ${tip} on ${GITHUB_REF_NAME}. Every job below is SKIPPED, not green: no verdict exists for ${GITHUB_SHA}, and the sentence at the end of this run says so." | tee -a "$GITHUB_STEP_SUMMARY"
+            # AND THE RUN FAILS, BECAUSE A SKIPPED JOB LEAVES THE RUN READING SUCCESS. Measured on
+            # gate-image.yml's run 52100912201 (252a838b): "completed / success", the gate job started and
+            # finished in the same second, no chunk of the suite ever measured. A reader who wants the
+            # register's verdict reads its record or its quarter jobs, never this run's colour.
+            echo "::error title=SUPERSEDED::${GITHUB_SHA} was superseded by ${tip} on ${GITHUB_REF_NAME}. This run measured nothing and produces NO VERDICT; the nightly scheduled run is the floor that guarantees a completed one."
+            exit 1
           fi
 
   # THE RECORD BEFORE THE ROW THAT READS IT. Until 28 Dec 2026 the contrast sweep was a workflow of its
@@ -193,9 +273,10 @@ jobs:
       # 972f1907 and deb0b067 were all cancelled by the next push, each after 3 to 25 minutes of work, and
       # each cancellation looks exactly like a night on which nothing was measured.
       #
-      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it
-      # ends deliberately, with a sentence naming both shas, and every work step below is skipped. A skip
-      # WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
+      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it says
+      # so, with a sentence naming both shas, and the work below still runs - a superseded tree's rows are what
+      # let a reader see whether a flake moved, and the record it publishes carries was_tip_at_publication. A
+      # skip WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
       # not look the same in a log. The tip: everything runs as before.
       #
       # THE PUSH TRIGGER IS NOT THE FLOOR. On a branch that is pushed continuously every push-triggered run
@@ -217,7 +298,7 @@ jobs:
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped register run is a fact about the tree, a cancelled one is a silence" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}. This job still runs and still publishes its rows - the record carries was_tip_at_publication - and it is pinned to the recorded browser like any other run, because a row measured in the wrong browser is not a row. It does not certify the tip." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # A gate that reads history needs history: check:migration-immutability compares each migration with
       # the commit that created it and passes in a shallow clone because it finds nothing to compare.
@@ -363,8 +444,16 @@ jobs:
       # 159.0.8154.112 while the rest of the fleet stayed on .58, and check:labels refused a verdict on the
       # rolled one. A candidate list answers "is there a browser" when the question is "is there THE
       # browser", so the version is installed and verified instead, and a job that cannot get it stops.
+      # NO CONDITION ON THIS STEP, AND THAT IS THE FIX. It carried
+      # `if: steps.relevance.outputs.current == 'true'` until 1 Jan 2027, so a run whose tip moved between the
+      # workflow-level relevance job and this job skipped its pin and then measured anyway - every step below
+      # runs regardless - in whatever browser the image shipped. Measured on 015dcda (run 53150117344, quarter
+      # b): step 2 said the tip had moved, this step skipped, check:labels recorded "Google Chrome
+      # 159.0.8154.112" against the recorded "Google Chrome for Testing 159.0.8154.112" and correctly REFUSED
+      # with exit 2 - which a reader sees as a finding about the tree. A superseded run still publishes its
+      # rows, so it must still be pinned. A run that must not measure is a run whose job is skipped, not one
+      # that measures half-armed.
       - name: The browser the rendered gates attach to, pinned to a named version
-        if: steps.relevance.outputs.current == 'true'
         shell: bash
         run: bash tools/ci/pin-chromium.sh
 
@@ -517,9 +606,10 @@ jobs:
       # 972f1907 and deb0b067 were all cancelled by the next push, each after 3 to 25 minutes of work, and
       # each cancellation looks exactly like a night on which nothing was measured.
       #
-      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it
-      # ends deliberately, with a sentence naming both shas, and every work step below is skipped. A skip
-      # WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
+      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it says
+      # so, with a sentence naming both shas, and the work below still runs - a superseded tree's rows are what
+      # let a reader see whether a flake moved, and the record it publishes carries was_tip_at_publication. A
+      # skip WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
       # not look the same in a log. The tip: everything runs as before.
       #
       # THE PUSH TRIGGER IS NOT THE FLOOR. On a branch that is pushed continuously every push-triggered run
@@ -541,7 +631,7 @@ jobs:
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped register run is a fact about the tree, a cancelled one is a silence" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}. This job still runs and still publishes its rows - the record carries was_tip_at_publication - and it is pinned to the recorded browser like any other run, because a row measured in the wrong browser is not a row. It does not certify the tip." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # A gate that reads history needs history: check:migration-immutability compares each migration with
       # the commit that created it and passes in a shallow clone because it finds nothing to compare.
@@ -980,9 +1070,16 @@ jobs:
         run: |
           set -uo pipefail
           record="${REGISTER_RECORD:-}"
+          # THE SAME ABSTENTION AS THE PUBLISH STEP BELOW, FOR THE SAME REASON. This step is named "The aggregate
+          # and the publisher classify every row the same way", and with no merged record it classified nothing
+          # and reported success - measured 1 Jan 2027 on run 53106625993, job 164501091254: "no merged record was
+          # written, so there is nothing for the two readers to disagree about; the union proof above says why",
+          # exit 0. A comparison step that compared nothing has not passed; it abstained. 78 NOT MEASURED is the
+          # register's word for that, so the aggregate has to carry it instead of reading this job as agreement.
           if [ -z "$record" ] || [ ! -f "$record" ]; then
-            echo "no merged record was written, so there is nothing for the two readers to disagree about; the union proof above says why"
-            exit 0
+            echo "NOT MEASURED  nothing was compared: no merged record was written, so the two readers had no rows to disagree about - the union proof above says why"
+            echo "::error title=register-not-measured::the readers did not agree or disagree: no merged record exists, so this step abstained with exit 78 and the aggregate must carry that abstention rather than read this job as agreement"
+            exit 78
           fi
           # BY ITS GATE NAME, so the manifest can see that this CI step runs a gate the tree declares:
           # "the CI step names a gate the runner does not have" was one of the two findings the manifest
@@ -1016,9 +1113,20 @@ jobs:
         run: |
           set -uo pipefail
           record="${REGISTER_RECORD:-}"
+          # NO RECORD MEANS NOT MEASURED, NOT PUBLISHED-NOTHING. This branch used to print a sentence and exit 0,
+          # so a step named "Publish the row table to the register-record ref" reported success on a run where
+          # nothing was published - measured 1 Jan 2027 on run 53106625993, job 164501091254, step 15: "no merged
+          # record was written, so there is no row table to publish - the union proof above says why", exit 0,
+          # while register-record stayed where it was. A green step whose name asserts a publication is the same
+          # defect as a gate that cannot fail: the run says one thing and the world says another.
+          #
+          # The register's own vocabulary for this is 78 NOT MEASURED, which 21 files in this tree already speak
+          # and check-abstention-consumers declares; renaming the step would leave the run saying the same thing
+          # in different words. So the abstention is spoken here and the aggregate has to carry it by name.
           if [ -z "$record" ] || [ ! -f "$record" ]; then
-            echo "no merged record was written, so there is no row table to publish - the union proof above says why"
-            exit 0
+            echo "NOT MEASURED  nothing was published: no merged record was written, so there is no row table to publish - the union proof above says why"
+            echo "::error title=register-not-measured::the row table was not published: no merged record exists, so this step abstained with exit 78 and the aggregate must carry that abstention rather than read this job as a publish"
+            exit 78
           fi
           # THE RECORD SAYS WHETHER IT WAS THE TIP WHEN IT WAS PUBLISHED, AND THE ANSWER STOPS BEING A GATE.
           #

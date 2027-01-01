@@ -2,10 +2,21 @@
   "commit": "fixture-red",
   "started_at": "2026-12-31T00:00:00Z",
   "finished_at": "2026-12-31T00:10:00Z",
-  "declared": 91,
+  "declared": 93,
   "bounded": false,
   "records_populations": true,
   "steps": [
+    {
+      "step": "check:pack-verifier",
+      "run": "fixture",
+      "code": 0,
+      "ms": 1,
+      "first_line": "PASS  ok",
+      "declares_population": false,
+      "population": null,
+      "tail": "PASS  ok",
+      "crashed": false
+    },
     {
       "step": "check:state-copy-literals",
       "run": "fixture",
@@ -250,7 +261,5 @@
     }
   ],
   "not_applicable": [],
-  "excluded": [
-    "check:register"
-  ]
+  "excluded": ["check:register"]
 }

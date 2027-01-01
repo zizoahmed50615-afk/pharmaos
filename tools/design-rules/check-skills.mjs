@@ -17,7 +17,10 @@
  *   3. every literal relative path the file names under scripts|references|assets|evals|examples exists
  *      beside it;
  *   4. every file under the skill's own `scripts/` is named somewhere else in that skill - in prose, or by
- *      an import from a sibling - so a script nothing points at is not a capability, it is a file.
+ *      an import from a sibling - so a script nothing points at is not a capability, it is a file;
+ *   5. every skill folder under `skills/` is named in `skills/README.md`, and every section there names a
+ *      folder that exists - the index is where a skill's source, its adaptation and the occasion a lane
+ *      uses it are recorded, so a skill with no section is a download with a frontmatter block.
  *
  * WHAT IT CANNOT SEE, stated rather than implied: it reads text, not meaning. A skill can name a script
  * that exists and still tell an agent to do the wrong thing, and nothing here reads intent. It does not
@@ -25,6 +28,15 @@
  * variable, a glob, a `${...}` - is invisible, because only literal relative paths under those five
  * directories are resolved; `apps/web/src/x.ts` inside a sentence is not a reference and is not checked.
  * It does not judge a `description`, which is the half of a skill that decides whether it is ever loaded.
+ * Rule 5 reads the index's headings and not its prose: a section that exists and says nothing useful passes,
+ * and the arm's population is the folders directly under `skills/`, because that is the directory the index
+ * describes - a SKILL.md elsewhere in the tree is judged by rules 1 to 4 and has no section to check.
+ *
+ * WHAT THE POPULATION IS, AND WHAT IT LEAVES OUT: every `SKILL.md` in the tree outside `node_modules`, `.git`,
+ * `.next`, `dist`, `build`, `coverage`, `.venv` and `venv` - a virtualenv's `site-packages` carries other
+ * projects' skills and the lockfile decides how many, so counting them would make this gate's own number
+ * depend on an install. Symlinked directories are not descended either: `.venv/lib64 -> lib` counted one
+ * file twice before that rule, which is how a number gets reported that nobody can reproduce.
  *
  * WHY RULE 2 IS SAFE TO APPLY TO A VERBATIM COPY: `skills/design-hillclimb` was copied from another
  * repository with its LICENSE, and a rule that demanded our house frontmatter would have rejected it. This
@@ -33,13 +45,22 @@
  * three siblings, which is why rule 4 reads the whole skill and not only the prose.
  *
  * PLANT: `--plant` appends a synthetic finding; the gate must exit 1 on it.
- * SELF-TEST: `--self-test` builds six throwaway trees with known answers and requires every one.
- * POPULATION: no SKILL.md anywhere is exit 2, not a pass - an empty tree is not a clean tree.
+ * SELF-TEST: `--self-test` builds eleven throwaway trees with known answers and requires every one.
+ * POPULATION: no SKILL.md anywhere is exit 1, not a pass - an empty tree is not a clean tree (it was exit 2, "measured
+ * nothing", until check:gate-subjects refused the gate on 1 Jan 2027 for reporting a clean tree from an empty one).
  *
  * Usage: node tools/design-rules/check-skills.mjs [--plant] [--self-test] [--root <dir>]
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,28 +70,36 @@ const argv = process.argv.slice(2);
 const ROOT_ARG = argv.indexOf('--root');
 const ROOT = ROOT_ARG >= 0 ? resolve(argv[ROOT_ARG + 1]) : REPO;
 
-const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'coverage']);
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.next',
+  'dist',
+  'build',
+  'coverage',
+  '.venv',
+  'venv',
+]);
 const REF_DIRS = ['scripts', 'references', 'assets', 'evals', 'examples'];
 const TEXT_EXT = /\.(md|mjs|cjs|js|jsx|ts|tsx|py|sh|json|ya?ml|txt)$/;
 
+// A SYMLINKED DIRECTORY IS NOT DESCENDED. `statSync` follows a link, so `.venv/lib64 -> lib` made the same
+// SKILL.md count twice in one run - 32 files for 31 - and a population that depends on how a filesystem
+// lays out links is a population that changes under the gate. `readdirSync(..., {withFileTypes: true})`
+// reports the entry itself, so a link is neither a directory to walk nor a file to read.
 const walk = (dir, hit) => {
-  let names;
+  let entries;
   try {
-    names = readdirSync(dir);
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return;
   }
-  for (const name of names) {
+  for (const entry of entries) {
+    const name = entry.name;
     if (SKIP_DIRS.has(name)) continue;
     const p = join(dir, name);
-    let st;
-    try {
-      st = statSync(p);
-    } catch {
-      continue;
-    }
-    if (st.isDirectory()) walk(p, hit);
-    else hit(p);
+    if (entry.isDirectory()) walk(p, hit);
+    else if (entry.isFile()) hit(p);
   }
 };
 
@@ -82,8 +111,16 @@ walk(ROOT, (p) => {
 // THE POPULATION IS A FACT ON EVERY RUN. A gate that walks a tree and says nothing when the tree is
 // missing is the defect check:gate-subjects exists for; this one refuses instead of passing.
 if (skillFiles.length === 0) {
-  console.error(`FAIL  skills: no SKILL.md under ${ROOT} - this check measured nothing`);
-  process.exit(2);
+  // RED, NOT AN ABSTENTION. This arm exited 2 - "measured nothing" - and check:gate-subjects refused the gate
+  // on 1 Jan 2027 for it: a walk that finds nothing reported a clean tree from an empty one. The distinction
+  // that matters here is not "could not run" but "counted zero", and zero is the finding: this product ships
+  // skills, so a tree with none is a tree whose skills are all missing. Exit 1, and the sentence names the
+  // directory it found nothing in.
+  console.error(
+    `FAIL  skills: no SKILL.md under ${ROOT} - this check walked the tree and found no skill, so it would ` +
+      'report a clean tree from an empty one',
+  );
+  process.exit(1);
 }
 
 const findings = [];
@@ -121,7 +158,10 @@ for (const file of skillFiles) {
     if (!fm.description) findings.push({ where: rel, what: 'frontmatter has no description' });
     const folder = basename(dir);
     if (fm.name && fm.name !== folder) {
-      findings.push({ where: rel, what: `name "${fm.name}" does not match its folder "${folder}"` });
+      findings.push({
+        where: rel,
+        what: `name "${fm.name}" does not match its folder "${folder}"`,
+      });
     }
   }
 
@@ -177,8 +217,116 @@ for (const file of skillFiles) {
   }
 }
 
+// RULE 5: THE INDEX. An adopted skill is a folder AND a section in skills/README.md naming its source, what
+// was adapted and when a lane uses it - so a folder with no section is the download the README warns about.
+// THE POPULATION IS THE FOLDERS ON DISK, checked against the index, never the index checked against itself:
+// a README that is consistent with its own headings and describes nothing that exists is the other failure.
+//
+// FAMILY-HEADED SKILLS. The delegate family is described once over twenty-two folders, so those have no
+// section of their own. That is a decision with a name beside it rather than a hole in the rule: a skill
+// added without a section and without an entry here fails, and the entry itself must point at a heading
+// that exists - an exemption naming a section somebody deleted is the same defect one level down.
+const SKILLS_DIR = join(ROOT, 'skills');
+const INDEX_FILE = join(SKILLS_DIR, 'README.md');
+const FAMILY_HEADED = new Map([
+  ['delegate-setup', 'the delegate skills'],
+  ['agy-delegate', 'the delegate skills'],
+  ['aider-delegate', 'the delegate skills'],
+  ['claude-delegate', 'the delegate skills'],
+  ['cline-delegate', 'the delegate skills'],
+  ['codex-delegate', 'the delegate skills'],
+  ['commandcode-delegate', 'the delegate skills'],
+  ['copilot-delegate', 'the delegate skills'],
+  ['cursor-delegate', 'the delegate skills'],
+  ['devin-delegate', 'the delegate skills'],
+  ['grok-delegate', 'the delegate skills'],
+  ['kimi-delegate', 'the delegate skills'],
+  ['mcode-delegate', 'the delegate skills'],
+  ['muse-delegate', 'the delegate skills'],
+  ['omp-delegate', 'the delegate skills'],
+  ['opencode-delegate', 'the delegate skills'],
+  ['pi-delegate', 'the delegate skills'],
+  ['qoder-delegate', 'the delegate skills'],
+  ['trae-delegate', 'the delegate skills'],
+  ['vibe-delegate', 'the delegate skills'],
+  ['warp-delegate', 'the delegate skills'],
+  ['zcode-delegate', 'the delegate skills'],
+]);
+let indexChecked = 0;
+let indexSections = 0;
+if (existsSync(SKILLS_DIR)) {
+  if (!existsSync(INDEX_FILE)) {
+    findings.push({
+      where: 'skills/README.md',
+      what: 'there is no index beside the skills - every adopted skill has a section there, so a skills directory without one has no record of any of them',
+    });
+  } else {
+    const indexRel = relative(ROOT, INDEX_FILE);
+    const indexLines = readFileSync(INDEX_FILE, 'utf8').split(/\r?\n/);
+    const headings = [];
+    const sectionNames = new Map();
+    // A SECTION IS A HEADING THAT NAMES A FOLDER, AT LEVEL 2 OR 3. Measured 1 Jan 2027: the six
+    // pharmaos-* skills are named under one `## the pharmaos-* skills` heading as `### <folder>/`, which is
+    // the same claim in a smaller type - a rule that read only level 2 called six named skills unnamed and
+    // would have been narrowed to fit a README rather than the README corrected to fit a rule. Level 4 and
+    // deeper are not read: at that depth a heading is a sub-topic of a skill, not a skill.
+    indexLines.forEach((line, i) => {
+      const m = /^#{2,3}\s+(.+?)\s*$/.exec(line);
+      if (!m) return;
+      headings.push(m[1]);
+      const named = /^([A-Za-z0-9._-]+)\/$/.exec(m[1]);
+      if (named) sectionNames.set(named[1], i + 1);
+    });
+    indexSections = sectionNames.size;
+    const folders = readdirSync(SKILLS_DIR, { withFileTypes: true })
+      .filter(
+        (entry) => entry.isDirectory() && existsSync(join(SKILLS_DIR, entry.name, 'SKILL.md')),
+      )
+      .map((entry) => entry.name);
+    // AND ZERO FOLDERS UNDER skills/ IS A RED TOO, named so a reader (and check:gate-subjects, which reads
+    // this source) can see the empty case guarded by the population it guards: the walk above produces
+    // `folders`, and a skills directory that exists and holds no skill folder is the same empty tree one
+    // level down.
+    if (folders.length === 0) {
+      console.error(
+        `FAIL  skills: ${relative(ROOT, SKILLS_DIR) || SKILLS_DIR} exists and holds no folder with a ` +
+          'SKILL.md, so this check has nothing to judge there',
+      );
+      process.exit(1);
+    }
+    indexChecked = folders.length;
+    for (const folder of folders) {
+      if (sectionNames.has(folder)) continue;
+      const family = FAMILY_HEADED.get(folder);
+      if (family) {
+        if (!headings.includes(family)) {
+          findings.push({
+            where: `skills/${folder}/SKILL.md`,
+            what: `is described by the "${family}" section, and skills/README.md has no section of that name`,
+          });
+        }
+        continue;
+      }
+      findings.push({
+        where: `skills/${folder}/SKILL.md`,
+        what: 'its folder is not named in skills/README.md - a skill with no section there has no source line, no adaptation record and no statement of when a lane uses it',
+      });
+    }
+    for (const [name, line] of sectionNames) {
+      if (folders.includes(name)) continue;
+      findings.push({
+        where: `${indexRel}:${line}`,
+        what: `names ${name}/ but no skill folder of that name is on disk - a section for a skill that is not here`,
+      });
+    }
+  }
+}
+
 if (argv.includes('--plant')) {
-  findings.push({ where: '<plant>', what: 'PLANT: an instruction naming a file that is not there' });
+  findings.push({
+    where: '<plant>',
+    what: 'PLANT: an instruction naming a file that is not there',
+  });
 }
 
 if (argv.includes('--self-test')) {
@@ -204,13 +352,44 @@ if (argv.includes('--self-test')) {
     'gamma/SKILL.md': '---\nname: delta\ndescription: wrong folder\n---\n\nNothing.\n',
   });
   const missingPath = make('missing-path', {
-    'epsilon/SKILL.md': '---\nname: epsilon\ndescription: points at a ghost\n---\n\nRead `references/ghost.md`.\n',
+    'epsilon/SKILL.md':
+      '---\nname: epsilon\ndescription: points at a ghost\n---\n\nRead `references/ghost.md`.\n',
   });
   const orphan = make('orphan', {
     'zeta/SKILL.md': '---\nname: zeta\ndescription: has an unreachable script\n---\n\nNothing.\n',
     'zeta/scripts/lost.mjs': 'console.log("nobody calls me");\n',
   });
   const empty = make('empty', { 'placeholder.txt': 'no skills here\n' });
+  const indexed = make('indexed', {
+    'skills/README.md': '# skills/\n\n## alpha/\n\nA skill with a section.\n',
+    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: has a section\n---\n\nNothing.\n',
+  });
+  const unindexed = make('unindexed', {
+    'skills/README.md': '# skills/\n\n## alpha/\n\nA skill with a section.\n',
+    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: has a section\n---\n\nNothing.\n',
+    'skills/beta/SKILL.md':
+      '---\nname: beta\ndescription: no section in the index\n---\n\nNothing.\n',
+  });
+  // THE TWO TREES THE WIDENING IS JUDGED BY. A rule that reads a section at level 3 has to be shown to still
+  // fail on a skill that has no section anywhere - otherwise "it reads one level deeper" is indistinguishable
+  // from "it stopped reading". The first tree proves a level-3 section counts; the second proves a level-3
+  // section does not excuse the skill beside it that has none.
+  const nested = make('nested', {
+    'skills/README.md': '# skills/\n\n## family\n\n### alpha/\n\nA skill named at level three.\n',
+    'skills/alpha/SKILL.md':
+      '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
+  });
+  const nestedUnnamed = make('nested-unnamed', {
+    'skills/README.md': '# skills/\n\n## family\n\n### alpha/\n\nA skill named at level three.\n',
+    'skills/alpha/SKILL.md':
+      '---\nname: alpha\ndescription: named at level three\n---\n\nNothing.\n',
+    'skills/beta/SKILL.md': '---\nname: beta\ndescription: no section anywhere\n---\n\nNothing.\n',
+  });
+  const phantom = make('phantom', {
+    'skills/README.md':
+      '# skills/\n\n## alpha/\n\nA skill with a section.\n\n## ghost/\n\nA skill that is not here.\n',
+    'skills/alpha/SKILL.md': '---\nname: alpha\ndescription: has a section\n---\n\nNothing.\n',
+  });
 
   const cases = [
     ['clean tree', clean, 0],
@@ -218,7 +397,12 @@ if (argv.includes('--self-test')) {
     ['name != folder', mismatch, 1],
     ['missing reference', missingPath, 1],
     ['unreachable script', orphan, 1],
-    ['no SKILL.md at all', empty, 2],
+    ['no SKILL.md at all', empty, 1],
+    ['index names every skill', indexed, 0],
+    ['skill with no section', unindexed, 1],
+    ['section with no skill', phantom, 1],
+    ['a skill named at level three', nested, 0],
+    ['level three beside an unnamed skill', nestedUnnamed, 1],
   ];
   let failed = 0;
   for (const [label, dir, want] of cases) {
@@ -228,7 +412,9 @@ if (argv.includes('--self-test')) {
     // know whether the rule was broken or the subject never ran. The branch is here so the two read apart.
     if (out === null) {
       failed += 1;
-      console.log(`  NOT RUN ${label}: the gate produced no exit status, so this case measured nothing`);
+      console.log(
+        `  NOT RUN ${label}: the gate produced no exit status, so this case measured nothing`,
+      );
       continue;
     }
     const ok = out === want;
@@ -248,13 +434,13 @@ for (const f of findings) console.error(`  ${f.where}  ${f.what}`);
 
 if (findings.length > 0) {
   console.error(
-    `FAIL  skills: ${findings.length} finding(s) across ${skillFiles.length} skill file(s); a skill that names a file it does not have is a lane reading a dead end`,
+    `FAIL  skills: ${findings.length} finding(s) across ${skillFiles.length} skill file(s); a skill that names a file it does not have, or that the index does not name, is a lane reading a dead end`,
   );
   process.exit(1);
 }
 
 console.log(
-  `PASS  skills: ${skillFiles.length} skill file(s), ${refsResolved} path reference(s) resolved, ${scriptsReachable} script(s) reachable`,
+  `PASS  skills: ${skillFiles.length} skill file(s), ${refsResolved} path reference(s) resolved, ${scriptsReachable} script(s) reachable, ${indexChecked} skill folder(s) named in the index beside ${indexSections} section(s)`,
 );
 
 // THE SELF-TEST RUNS THIS FILE AS A CHILD, so the exit code it reads is the one the register reads. A test

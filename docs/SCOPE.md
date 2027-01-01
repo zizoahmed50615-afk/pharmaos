@@ -137,9 +137,18 @@ Paste at the top of the file, above the existing first heading, changing nothing
 1. **`README.md:98` says "25k CC0 seed".** The catalogue is not CC0 and its rights are unproven. A
    customer, a lawyer or a competitor reading the front page is told the opposite of what DATA-01 says.
    One line, fixable today.
-2. **Three documents claim to be the authority** (`CLAUDE.md:4` «المرجع الأساسي» [the primary reference], `README.md:4` "CLAUDE.md
-   wins", V3 line 4 "V3 is first"). Until the sentences above are added, an agent reading the tree has
-   three answers to "what do I follow".
+2. **Four documents have claimed to be the authority: three claim it live, one is recorded below as
+   withdrawn (`README.md`).**
+   Live claims: `CLAUDE.md:4` «المرجع الأساسي» [the primary reference], `docs/ERP-MASTER-ROADMAP-v3-ar.md:4`
+   «ملحق V3 هو المرجع التنفيذي الأول عند أي تعارض», and `docs/ERP-MASTER-ROADMAP-v4-ar.md:4` «ملحق V4 هو
+   المرجع التنفيذي الأول عند أي تعارض» - the last of the three arrived after this paragraph was first
+   written, which is why an earlier version of it said three. Withdrawn or qualified: `README.md:4`'s
+   "`CLAUDE.md` wins" was replaced by the paragraph at `README.md:5-9`, and `CLAUDE.md:4` is qualified two
+   lines below itself at `CLAUDE.md:6-8`.
+   **This paragraph is checked, not trusted:**
+   `apps/api/tests/test_the_authority_register_matches_the_tree.py` reads the tree, counts the documents
+   whose header claims authority, and fails when this paragraph and the tree disagree - in either
+   direction, a claimant this paragraph does not name or a name it keeps that has withdrawn.
 3. **`CLAUDE.md:1392` lists «محاسبة عامة كاملة (دفتر أستاذ/ميزانية)» as a Non-Goal** ("we export to the
    accountant instead"), while V3 makes a double-entry GL the core of 2.0 and Gate 2. That is not a
    stale phrase, it is the opposite instruction.

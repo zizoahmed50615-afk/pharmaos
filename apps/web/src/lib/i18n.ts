@@ -4602,14 +4602,22 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.printer.mode.raster': 'العربية مرسومة كصورة. تعمل على أي طابعة',
     'setup.printer.mode.codepage_1256': 'العربية من ذاكرة الطابعة (صفحة ترميز 1256)',
     'setup.printer.mode.native_utf8': 'العربية من ذاكرة الطابعة (UTF-8)',
-    'setup.catalog.body': 'اختر ملف الأصناف (Excel). يبقى على هذا الجهاز، ويُستورد مرة واحدة فقط.',
+    'setup.catalog.body':
+      'اختر ملف الأصناف (Excel). يبقى على هذا الجهاز، ويُستورد مرة واحدة فقط. هذا الملف يملأ الكتالوج وحده: أي كمية فيه رقم تجريبي للعرض، وليست مخزونًا ولا تُصرف في بيع.',
     'setup.catalog.columns':
       'الورقة المطلوبة باسم Items أو Inventory_Import. الأعمدة المطلوبة: trade_name_en و price_egp و quantity و batch_number و expiry_date، ومعها trade_name_ar و scientific_name و manufacturer و drug_class و route و gtin و branch و purchase_price. والأعمدة الاختيارية: requires_prescription و controlled_substance و reorder_point و min_stock_level و max_stock_level و shelf_location. قالب الاستيراد نفسه يحمل هذه الأسماء في صفّه الأول. لا تفرق حالة الحروف ولا الشرطات في أسماء الأعمدة.',
     'setup.catalog.choose': 'اختر ملف الأصناف',
     'setup.catalog.preview_title': 'مراجعة الملف قبل الاستيراد',
     'setup.catalog.preview_rows': 'في الملف {total} صفًا.',
     'setup.catalog.preview_plan': 'سيُنشأ {create} صنفًا جديدًا، ويُحدَّث {update}.',
-    'setup.catalog.preview_batches': 'دفعات ستُستقبل: {count}، والكمية الإجمالية {qty}.',
+    'setup.catalog.preview_batches':
+      'أرقام تجريبية للعرض: {count} دفعة و{qty} كمية. لا تُعدّ مخزونًا ولا تُصرف في بيع.',
+    'setup.catalog.cutover_title': 'افتتاحية المخزون تأتي من مسار آخر',
+    'setup.catalog.cutover_body':
+      'الكمية التي تُصرف فعلاً تُدخل من استيراد الافتتاحية (Cutover Import) على جهاز الصيدلية، لا من هذا الملف.',
+    'setup.catalog.cutover_command': 'الأمر: pharmaos-api import-cutover',
+    'setup.catalog.cutover_format':
+      'وصف الأعمدة التي يقرأها هذا المسار في docs/cutover-export-format.md.',
     'setup.catalog.defaulted_prescription':
       'أصناف ستُعلَّم «بوصفة» افتراضيًا لأن الملف لم يذكرها: {count}.',
     'setup.catalog.rejected_title': 'صفوف لا يمكن استيرادها: {count}',
@@ -9740,6 +9748,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.preview_rows': 'The file has {total} rows.',
     'setup.catalog.preview_plan': '{create} new items will be created, {update} updated.',
     'setup.catalog.preview_batches': 'Batches to receive: {count}, total quantity {qty}.',
+    'setup.catalog.cutover_title': 'The stock opening comes from a different path',
+    'setup.catalog.cutover_body':
+      'The quantity actually dispensed is entered by the cutover import on the pharmacy device, not from this file.',
+    'setup.catalog.cutover_command': 'Command: pharmaos-api import-cutover',
+    'setup.catalog.cutover_format':
+      'The columns this path reads are described in docs/cutover-export-format.md.',
     'setup.catalog.defaulted_prescription':
       'Items marked prescription-only by default because the file did not say: {count}.',
     'setup.catalog.rejected_title': 'Rows that cannot be imported: {count}',

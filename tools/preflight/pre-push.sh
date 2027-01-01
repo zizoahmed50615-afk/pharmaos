@@ -498,13 +498,13 @@ elif [ "$serve_rc" -eq 78 ]; then
   # It is NOT RUN, with the missing piece named on the line, and the tree is not certified by this stage.
   grep -E '^OK |^NOT RUN ' /tmp/pre-push-serve.log | tail -2
   NOTRUN=1
-elif grep -qE 'ENOENT.*build-manifest\.json' /tmp/pre-push-serve.log 2>/dev/null; then
+elif grep -qE 'ENOENT[^|]*\.next/dev/server/pages/_app/build-manifest\.json' /tmp/pre-push-serve.log 2>/dev/null; then
   # REQUIRES: BUILD, DETECTED WHERE IT IS REPORTED. The row's precondition is not "there is no .next" - a
   # worktree can have a .next that never served a page - it is the dev build artefact the row needs, and the
   # only place that is named with certainty is the row's own failure: "ENOENT ... .next/dev/server/pages/
   # _app/build-manifest.json". Measured on this tree: the directory exists, so a `[ ! -d .next ]` guard let
   # the row run and it went red on the missing artefact - a precondition reported as a defect, again.
-  echo "NOT RUN (requires: build - the row needs a tree that has served a page, and this one has no dev build: $(grep -oE 'ENOENT[^|]*build-manifest\.json' /tmp/pre-push-serve.log | head -1))"
+  echo "NOT RUN (requires: build - the row needs a tree that has served a page, and this one has no dev build: $(grep -oE 'ENOENT[^|]*\.next/dev/server/pages/_app/build-manifest\.json' /tmp/pre-push-serve.log | head -1))"
   NOTRUN=1
 else
   echo "FAIL (the product could not be served and mounted - the state is named above)"

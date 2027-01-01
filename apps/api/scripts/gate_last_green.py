@@ -517,7 +517,8 @@ def verdict(
         skips = certificate_skips(_ref_record(repo, f"{head}.green.txt"))
         return (
             "green",
-            f"the gate certified this commit ({head[:12]}) on {RECORD_REF}: {certification_words(skips)}. "
+            f"the gate certified this commit ({head[:12]}) on {RECORD_REF}: "
+            f"{certification_words(skips)}. "
             "The record is keyed "
             "by the sha it measured rather than attached to the branch. READ FROM THE REF: "
             f"{RECORD_REF}:{RECORD_DIR}/{head}.green.txt. NO RECORD COMMIT IS WRITTEN TO THIS BRANCH - "
@@ -867,7 +868,8 @@ def self_test() -> int:
         notcert_ok, why_notcert = is_green_certificate("THIS IS NOT A CERTIFICATE\n")
         unreadable_ok, why_unreadable = is_green_certificate(None)
         # THE WORD FOLLOWS THE RECORD, BOTH WAYS. The certificate for 4cb0597f says "15 skipped" and
-        # this reader called it a full green pass; a verdict with zero skips must still be able to say
+        # this reader called it a full green pass; a verdict with zero skips must still be able
+        # to say
         # full green, or the correction would have made the word unusable rather than true.
         with_skips = certificate_skips("api gate: COMPLETE - 237 of 237 chunks pass, 15 skipped")
         zero_skips = certificate_skips("api gate: COMPLETE - 237 of 237 chunks pass, 0 skipped")
@@ -1029,13 +1031,18 @@ def self_test() -> int:
 
 
 if __name__ == "__main__":
-    # THE ROOT IS A PARAMETER, BECAUSE THE STATES ARE ONLY TESTABLE AGAINST A FIXTURE. Every arm of this
-    # reader is decided by files on a record ref, and a test that cannot point the reader at a temporary
-    # repository can only test the functions the reader is built from - never the exit code a caller reads.
+    # THE ROOT IS A PARAMETER, BECAUSE THE STATES ARE ONLY TESTABLE AGAINST A FIXTURE. Every arm
+    # of this reader is decided by files on a record ref, and a test that cannot point the reader
+    # at a temporary repository can only test the functions the reader is built from - never the
+    # exit code a caller reads.
     # `--root` defaults to this checkout, so every existing caller keeps its meaning.
     if "--root" in sys.argv:
         _i = sys.argv.index("--root")
-        root = Path(sys.argv[_i + 1]).resolve() if _i + 1 < len(sys.argv) else Path(__file__).resolve().parents[3]
+        root = (
+            Path(sys.argv[_i + 1]).resolve()
+            if _i + 1 < len(sys.argv)
+            else Path(__file__).resolve().parents[3]
+        )
     else:
         root = Path(__file__).resolve().parents[3]
     if "--self-test" in sys.argv:

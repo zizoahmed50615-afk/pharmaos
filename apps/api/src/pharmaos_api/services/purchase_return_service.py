@@ -358,18 +358,36 @@ async def post(
                 409,
                 message="The batch this line names no longer exists.",
             )
+        # HELD UNITS ARE NOT THE PHARMACY'S TO SEND BACK (2027-01-01). `held_quantity` is a slice
+        # of `quantity` - a customer return waiting for a pharmacist's decision - and every other
+        # downward movement of a lot refuses to cut into it: a sale takes `quantity -
+        # held_quantity`, a manual adjustment refuses to go below `held_quantity`, and a write-off
+        # takes its units out of the hold as well. The cap here was `quantity` alone, so a return
+        # could take units somebody had set aside for inspection and leave the sellable figure
+        # negative, while the payable fell for goods that never left.
         on_hand = Decimal(str(batch["quantity"]))
-        if quantity > on_hand:
-            # Refused, not clamped: a return of more than the lot holds is a wrong
+        held = Decimal(str(batch["held_quantity"]))
+        sellable = on_hand - held
+        if quantity > sellable:
+            # Refused, not clamped: a return of more than the lot can give is a wrong
             # document, and taking what is there would leave the paperwork lying.
             raise ApiError(
                 ErrorCode.STOCK_INSUFFICIENT,
                 409,
                 message=(
-                    f"The batch holds {on_hand} and this line returns {quantity}."
+                    (
+                        f"{held} unit(s) of this batch are held pending inspection; "
+                        if held > 0
+                        else ""
+                    )
+                    + f"the lot can give {sellable} and this line returns {quantity}."
                     " A return cannot take more than the lot has."
                 ),
-                details={"batch_id": str(item["batch_id"]), "on_hand": str(on_hand)},
+                details={
+                    "batch_id": str(item["batch_id"]),
+                    "on_hand": str(sellable),
+                    "held_quantity": str(held),
+                },
             )
         await session.execute(
             text(

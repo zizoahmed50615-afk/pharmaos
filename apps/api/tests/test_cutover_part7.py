@@ -619,3 +619,74 @@ def test_the_builtin_map_is_the_documented_format() -> None:
     assert cutover_maps.LEGACY_V1.sheet("Items").columns == cutover_format.ITEM_COLUMNS
     assert cutover_maps.LEGACY_V1.sheet("Items").required == cutover_format.ITEM_REQUIRED_COLUMNS
     assert cutover_maps.LEGACY_V1.slug in cutover_maps.BUILTIN_MAPS
+
+
+# ---------------------------------------------------------------------------
+# The one refusal that a workbook cannot express, and why it still matters
+# ---------------------------------------------------------------------------
+
+
+async def test_a_catalogue_pack_of_zero_refuses_the_row_by_its_number(
+    db_session: Any, exported: dict[str, Any], tmp_path: Path
+) -> None:
+    """`pack_size_invalid` is produced in two places, and only one of them is
+    reachable from a file.
+
+    The reader refuses a workbook whose `PackSize` is zero or negative, so the plan
+    only ever sees a positive pack size from the file. What the plan can still see is
+    a CATALOGUE item whose packaging says a box holds zero units: the pack content
+    is the product of `qty_in_parent` over the levels below the box, and a zero there
+    makes every pack of that item un-convertible. That is reachable from data the
+    cutover reads, and not expressible in the workbook, so it is proved here by
+    seeding the catalogue rather than by a row in the sample file.
+    """
+    from openpyxl import Workbook
+
+    from pharmaos_api.medication_names import medication_name_key
+
+    trade_name = f"Zero Pack {uuid.uuid4().hex[:6]}"
+    medication_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO medications (trade_name, name_key) VALUES (:n, :k) RETURNING id"
+            ).bindparams(n=trade_name, k=medication_name_key(trade_name))
+        )
+    ).scalar_one()
+    box = (
+        await db_session.execute(text("SELECT id FROM units WHERE name_en = 'Box' LIMIT 1"))
+    ).scalar_one()
+    tablet = (
+        await db_session.execute(text("SELECT id FROM units WHERE name_en = 'Tablet' LIMIT 1"))
+    ).scalar_one()
+    # Level 3 says one box holds ZERO tablets: a catalogue defect, and exactly the
+    # shape that makes the multiplier zero.
+    await db_session.execute(
+        text(
+            "INSERT INTO medication_packaging"
+            " (medication_id, level, unit_id, name_ar, qty_in_parent, selling_price,"
+            "  is_sellable, is_default_sale)"
+            " VALUES (:m, 1, :box, 'علبة', NULL, 120.00, TRUE, FALSE),"
+            "        (:m, 3, :tab, 'قرص', 0, 6.00, TRUE, TRUE)"
+        ).bindparams(m=medication_id, box=box, tab=tablet)
+    )
+    await db_session.flush()
+
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    sheet = workbook.create_sheet("Items")
+    sheet.append(["TradeName", "Qty", "CostPrice", "BatchNo", "Expiry"])
+    sheet.append([trade_name, 3, 96.00, "ZP-1", dt.date(2027, 8, 31)])
+    path = tmp_path / "zero-pack.xlsx"
+    workbook.save(str(path))
+
+    plan = await cutover_import.plan_cutover(
+        db_session,
+        workbook=read_workbook(path),
+        branch_id=exported["branch_id"],
+        today=SWITCH,
+    )
+
+    assert plan.stock == [], "a pack of zero cannot be converted into units"
+    rejection = next(row for row in plan.rejected if row.row == 2)
+    assert rejection.reason == "pack_size_invalid"
+    assert rejection.name == trade_name

@@ -302,21 +302,30 @@ else
   }
 fi
 
-# THE SUMMARY NAMES WHAT DID NOT RUN, AND A RUN THAT SKIPPED A STEP IS NOT AN ALL-CLEAR. A run that ends
-# "9 of 12 passed, 3 not run" is the honest output; a run that ends green because the three that could not
-# run were never reached is the defect this repository spent a night finding in other people's gates.
-NOT_RUN_COUNT="${#NOT_RUN[@]}"
-SKIPPED_COUNT="${#SKIPPED[@]}"
-PASSED_COUNT=$((12 - NOT_RUN_COUNT - SKIPPED_COUNT))
-echo "== land summary"
-echo "   passed:  $PASSED_COUNT of 12"
-echo "   not run: $NOT_RUN_COUNT"
-for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
-echo "   skipped: $SKIPPED_COUNT"
-for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
-if [ "$NOT_RUN_COUNT" -gt 0 ]; then
-  echo "   NOT AN ALL-CLEAR: $NOT_RUN_COUNT step(s) did not run, and a step that did not run has not passed."
-fi
+# THE SUMMARY PRINTS ON EVERY EXIT, INCLUDING THE ONE NOBODY PLANS FOR. It used to sit inline before step 12,
+# so a step that went red stopped the shell before it printed - and a chain that dies at step 11 says nothing
+# about steps 1 to 10 or about what it never reached. That is the same defect as step 6 hiding steps 7 to 12,
+# one level up: the report has to survive the failure it is reporting.
+print_land_summary() {
+  local rc=$?
+  local not_run_count="${#NOT_RUN[@]}"
+  local skipped_count="${#SKIPPED[@]}"
+  local passed_count=$((12 - not_run_count - skipped_count))
+  echo "== land summary (exit $rc)"
+  echo "   passed:  $passed_count of 12"
+  echo "   not run: $not_run_count"
+  local entry
+  for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
+  echo "   skipped: $skipped_count"
+  for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
+  if [ "$not_run_count" -gt 0 ]; then
+    echo "   NOT AN ALL-CLEAR: $not_run_count step(s) did not run, and a step that did not run has not passed."
+  fi
+  if [ "$rc" -ne 0 ]; then
+    echo "   THE CHAIN STOPPED EARLY (exit $rc): the counts above are what it reached, not a verdict about the tree."
+  fi
+}
+trap print_land_summary EXIT
 
 echo "== 12/12 commit, push, confirm"
 git commit -q -F "$MSG"
@@ -337,4 +346,4 @@ GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
   git push -q https://github.com/zizoahmed50615-afk/pharmaos "HEAD:refs/heads/${BRANCH}"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
   git ls-remote https://github.com/zizoahmed50615-afk/pharmaos "refs/heads/${BRANCH}"
-echo "landed $SHA on $BRANCH - $PASSED_COUNT of 12 passed, $NOT_RUN_COUNT not run, $SKIPPED_COUNT skipped"
+echo "landed $SHA on $BRANCH - $((12 - ${#NOT_RUN[@]} - ${#SKIPPED[@]})) of 12 passed, ${#NOT_RUN[@]} not run, ${#SKIPPED[@]} skipped"

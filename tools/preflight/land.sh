@@ -252,10 +252,14 @@ fi
 # here, so they are written once: the chain printed "N/9" for most of its steps and "N/8" for two, and a
 # reader counting the steps in the log got a different total from the one in the label.
 echo "== 8/12 the Python test files this batch touched (needs TEST_DATABASE_URL; NOT RUN without one)"
+# A RENAME PRINTS AS `R  old -> new`, SO `awk '{print $2}'` RETURNED THE OLD PATH - which no longer exists,
+# so the `[ -f "$f" ]` filter dropped it and a renamed test file was touched and skipped. The path after the
+# arrow is the file that is there now. Both populations (this one and step 9's) are built the same way, and
+# both were wrong in the same direction: a batch could rename a test file and this chain would run nothing.
 # A DELETED TEST FILE HAS NO TESTS TO RUN. The list came from `git status`, so removing a test file put
 # its path in it and pytest answered "file or directory not found ... collected 0 items" - a red with no
 # subject, on the batch that was trying to delete a file. Filtered to what is still on disk.
-TOUCHED_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^apps/api/tests/test_.*\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
+TOUCHED_TESTS="$(echo "$CHANGED" | sed -E 's/^.. //; s/^.* -> //' | grep -E '^apps/api/tests/test_.*\.py$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
 if [ -n "$TOUCHED_TESTS" ] && [ -n "${TEST_DATABASE_URL:-}" ]; then
   ( cd apps/api && "$PYTHON" -m pytest $(echo "$TOUCHED_TESTS" | sed 's#^apps/api/##') -q )
 else
@@ -279,7 +283,7 @@ fi
 # refuses rather than skips when a test file was touched and vitest is not installed: NOT RUN is not a pass.
 # The population is what the batch changed, in either suite, including a file this batch adds.
 echo "== 9/12 the UI test files this batch touched (vitest, no database needed)"
-UI_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^(apps/web|packages/ui)/.*\.test\.tsx?$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
+UI_TESTS="$(echo "$CHANGED" | sed -E 's/^.. //; s/^.* -> //' | grep -E '^(apps/web|packages/ui)/.*\.test\.tsx?$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
 if [ -z "$UI_TESTS" ]; then
   echo "   no touched UI test file: nothing to run, and the commit says so"
   SKIPPED+=("9 the touched UI tests - the batch touched no UI test file")

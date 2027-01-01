@@ -78,7 +78,13 @@ jobs:
     # licence CLI are counted. The old 60-minute cap had no margin and would have
     # killed a healthy run at the wire (49393185323 was still going at 45 minutes).
     timeout-minutes: 180
-    # NO JOB-LEVEL env AT ALL. This job carried `env:` with nothing under it but comments, which is a null
+    # PYTHONUTF8 IS THE ONE JOB-LEVEL VARIABLE, and it is here because the suite could not be collected
+    # without it: run 53094549695 aborted at collection on a file read with the ANSI code page (cp1252) and
+    # executed 1 test of 4043. The reader is fixed too, in apps/api/tests; this flag is what makes the next
+    # file with Arabic in it harmless. The job carried an empty `env:` block once, which is a null
+    env:
+      PYTHONUTF8: '1'
+    # NO OTHER JOB-LEVEL env. This job carried `env:` with nothing under it but comments, which is a null
     # mapping and not a workflow GitHub accepts: three runs tonight died as "workflow file issue" with
     # zero jobs and zero steps, so the suite has never executed a step in its life.
     #

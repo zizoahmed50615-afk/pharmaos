@@ -211,6 +211,14 @@ if ($pgVersion -notmatch '\b17\.') {
 # started a cluster from it. The harness knew where the binaries were; the process it starts
 # was never told. Both, because a device bundle sets PG_BIN_DIR and a dev machine finds it on
 # PATH, and this script is the one place that has already resolved which it is.
+# WINDOWS OPENS FILES WITH THE ANSI CODE PAGE, AND THIS REPOSITORY IS FULL OF ARABIC. Python on Windows
+# defaults to the locale's codec for text I/O, which on a hosted runner is cp1252: the first Windows run of this
+# suite (53094549695, job 164413501550) aborted at COLLECTION with "UnicodeDecodeError: 'charmap' codec can't
+# decode byte 0x8f in position 61269" while reading a stylesheet that carries Arabic comments, and 4042 of 4043
+# tests were NOT EXECUTED. The reader that opened it is fixed in the same commit; this flag is the class fix, so
+# the next file with Arabic in it cannot stop the suite before it starts.
+$env:PYTHONUTF8 = '1'
+
 $env:PG_BIN_DIR = $PgBin
 $env:PATH = "$PgBin$([System.IO.Path]::PathSeparator)$env:PATH"
 

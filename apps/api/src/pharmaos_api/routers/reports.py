@@ -153,6 +153,18 @@ class ProfitLossSummaryData(BaseModel):
     # WHAT LEFT THE SHELF WITHOUT SELLING (5.12), at the batch's cost. Always present: a month
     # with no loss says 0.00, because that is a figure the owner reads, not a missing one.
     stock_loss: str
+    # A LOSS THE BOOKS CANNOT PRICE IS NAMED, NOT SILENTLY ZEROED (5.12). `stock_loss` above counts
+    # only what carries a cost; these two say how much left the shelf with none, and why the figure
+    # is short. Absent when nothing in the range is unpriceable, so a month with a complete cost
+    # carries neither key - the same rule as `cash_differences`, and for the same reason.
+    #
+    # THE MODEL CARRIED NEITHER, AND THE FIELD STOPPED AT THE ROUTE. The service has produced these
+    # keys since the write-off naming landed, and a Pydantic response model silently drops what it
+    # does not declare - so the report computed the fact, the handler returned it, and no client
+    # ever received it. Caught by the response-key audit on the gate (run 53185980306, chunk 183):
+    # "GET /api/v1/reports/profit-loss: drops `data.summary.stock_loss_unpriced_writeoffs`".
+    stock_loss_unpriced_writeoffs: dict[str, int | str] | None = None
+    stock_loss_note: str | None = None
     # NO ZERO LINE (5.4/5.5): a month with no drawer difference carries neither key, so nobody is
     # shown 0.00 beside the profit and left to wonder what it means. `cash_difference_sessions`
     # is always there and says how many sessions were counted at all.

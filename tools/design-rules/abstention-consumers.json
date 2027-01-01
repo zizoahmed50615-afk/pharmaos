@@ -220,6 +220,12 @@
           "consumes": "red-with-a-reason",
           "why": "the web-tests-in-a-clock job runs the gate as its last step, so a 78 fails the job with the gate's own NOT RUN sentence in the log; the job is not a red about the suite and the sentence says so",
           "rule": "not a red only when the gate's wall clock ran out or an arm was killed: the step carries WEB_TESTS_BUDGET_SECONDS and the gate exits 78 rather than being killed by the job, so a 78 here is a machine that did not measure and the log names the arm"
+        },
+        {
+          "file": ".github/workflows/ci.yml",
+          "consumes": "not-an-invocation",
+          "why": "this caller runs the gate's --self-test, which exercises the six plants and never reaches an abstention: the self-test exits 0 or 1 and says which plant failed, so a 78 here would be a broken self-test rather than a suite that did not measure",
+          "rule": "only the --self-test flag is invoked here; the gate's measuring path, and its 78, are consumed by the gate-image job declared above"
         }
       ]
     }

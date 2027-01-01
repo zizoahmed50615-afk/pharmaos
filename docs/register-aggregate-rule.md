@@ -8,15 +8,15 @@ line it read.
 
 On `c3a1108b` (run [52873697336](https://github.com/zizoahmed50615-afk/pharmaos/actions/runs/52873697336)):
 
-| job | conclusion |
-| --- | --- |
-| The register, quarter b | success |
-| The register, quarter c | **failure** (step 14, `check:register, quarter c, with its progress file`) |
-| The register, quarter d | **failure** (step 14, same step, quarter d) |
-| The register's aggregates, do the four quarters union to the declared list | **success** |
+| job                                                                        | conclusion                                                                 |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| The register, quarter b                                                    | success                                                                    |
+| The register, quarter c                                                    | **failure** (step 14, `check:register, quarter c, with its progress file`) |
+| The register, quarter d                                                    | **failure** (step 14, same step, quarter d)                                |
+| The register's aggregates, do the four quarters union to the declared list | **success**                                                                |
 
 A job whose name reads as the register's verdict concluded success while two of the four quarters it
-aggregates had failed. The run itself is red, so the *run* is not lying; the *job* is answering a
+aggregates had failed. The run itself is red, so the _run_ is not lying; the _job_ is answering a
 narrower question than its name asks, and any reader or script that takes a green aggregate as "the
 register passed" is reading a green that unions two reds.
 
@@ -26,7 +26,7 @@ Why it happens, read from the code at `main`:
   to the aggregates job"), so **a failed quarter still hands over a record**. That is deliberate and
   right: the record is what makes the failure visible in one place.
 - The aggregate downloads `register-*` and runs `node scripts/check-register.mjs --prove-union a b c
-  d --merge-out <record>` (`design-gates.yml`, "Prove the union, then write the one record").
+d --merge-out <record>` (`design-gates.yml`, "Prove the union, then write the one record").
   `--prove-union` refuses a row in two slices, a declared row in none, and a row that is not declared
   (`apps/web/scripts/check-register.mjs`, the `proveIdx` branch). **It judges the membership of the
   union, not the verdict of any row in it.**
@@ -82,6 +82,7 @@ clean), and the verdict step must reject it.
 
 **P2. Both directions, in one job.** A `--self-test` mode of the aggregate's script that runs the
 fixture twice:
+
 - the fixture as above **MUST exit 1** and name exactly the four non-PASS rows;
 - a second fixture that is identical but all-PASS **MUST exit 0** and name zero red rows.
   If only the red direction is asserted, a script that always exits 1 passes the plant.
@@ -115,7 +116,7 @@ down here rather than left in a chat, so the document and the code say the same 
 ### Amendment 1: a 69 is a declared abstention, and a silent one is a red
 
 MUST 1 as first written fails on every row that is not PASS, `ABSTAINED` included. Taken literally that
-makes the aggregate red on every run forever: `check:pack-verifier` prints "NOT APPLICABLE  no pack
+makes the aggregate red on every run forever: `check:pack-verifier` prints "NOT APPLICABLE no pack
 found: ..." on every run with no pack, which is correct behaviour for that gate. A gate that is always
 red is a gate everyone learns to ignore, which is the failure mode this rule exists to prevent.
 
@@ -173,3 +174,21 @@ The requirement.
 3. The staleness rule fails when the reason is satisfied, not only when the file is gone. `^tools/dev/capture-seed\.sh` says "DECIDED 26 Dec: this entry is temporary ... and this line goes when it does". The rig now generates a per-run password and commits none (`tools/dev/capture-seed.sh:38-43`), so the reason is satisfied and the entry is still exempting a whole file. A rule that only notices a deleted file lets a permission outlive its justification indefinitely.
 4. A zero is reported with the instrument: the pattern set, the paths covered, and the count of files excluded. The guard has seven patterns (PEM block, PLKEY1, AKIA, gh*, xox*, AIza, and a quoted password/secret/token assignment of 12+ characters); 8 of gitleaks' 19 sit in paths no exemption covers and are invisible to the guard by rule, not by exemption. Narrowing the exemption alone does not make the zero mean what it says.
 5. The plant proves the exemption is gone, in every path that was exempted, not only the smallest: a known-bad value committed under `apps/api/tests/`, under `apps/web/harness/`, and in `tools/dev/capture-seed.sh` must each fail the scan, and removing them must return it to zero. A plant only in the harness path would have proved the 183-file exemption while the 601-file one stayed.
+
+### Amendment 4, 1 January 2027: a script that documents an abstention needs a caller that consumes it
+
+Two instances in one night, one shape.
+
+`design-gates.yml:279-285` runs `node tools/design-rules/check-register-fresh.mjs` with no handling of its exit code. That reader documents four answers and four codes (0 PASS, 1 FAIL, 78 NOT MEASURED, and NOT RUN when the ref cannot be read), and the comment three lines above the step states the intent in terms: "it abstains (78) when there is no record for the tip yet". Actions fails a step on any non-zero exit, so the abstention is reported as a red. On run 53072036417 (`d4c1d58`) all four quarter jobs failed at that step - jobs 164346439729, 164346439764, 164346439775, 164346439784 - before pnpm install, so the run measured no row at all; the aggregate then failed at steps 7, 12 and 13 and published no record.
+
+The second instance is `land.sh` step 6: it exits 78 on no database and the chain aborts before steps 7 to 12.
+
+Why the abstention is the normal state here, not an edge. A record for the tip can only exist after the API gate finishes the sweep on that same sha, and that sweep takes about fifty minutes (ea70fed claimed 01:02:23Z, certified 01:52:11Z), while the design run starts within seconds of the push. The question "is the tip certified" is therefore unanswerable for most of the run's life, on every push, with nobody careless anywhere.
+
+The requirement.
+
+1. Any script under `tools/` that documents an abstention exit code either names the caller that consumes it, in the same file, or is not invoked from a bare `run:` step.
+2. The consumption is checked, not habitual: for every script that documents an abstention, the gate proves its caller consumes it - the same shape as the gate that catches a gate nothing runs.
+3. NOT MEASURED is reported as its own outcome in the run: not a failure, not a pass, and visible as neither.
+
+One more note for the same file, since it is the same question asked of a different instrument: the reader's answer for `d4c1d58` at 02:17Z was, verbatim from a worktree at that commit against the live register-record ref, "NOT MEASURED register-record holds no register/d4c1d58835347c18ca96ad49acf8226a7dfdb6c3.json: the tip d4c1d5883534 (from --tip) has no register record yet." Exit 78. The same for 3e38721.

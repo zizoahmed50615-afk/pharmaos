@@ -277,6 +277,13 @@ if (process.argv.includes('--self-test')) {
 // live; leaving a directory out of it is the same defect as walking a missing one.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules', 'tools'];
 const declaredManual = {
+  // THE GUIDE'S TWO SECTIONS, DECLARED BY FILE AS WELL AS BY NAME - this list is keyed by file, the one
+  // above by gate name, and a gate needs both. See the NOT_IN_RUNNER entry for why it cannot be a row.
+  'tools/design-rules/check-doc-sections.mjs':
+    "node tools/design-rules/check-doc-sections.mjs docs/user-guide-ar.md 'استيراد الكتالوج' 'استيراد الافتتاحية' - " +
+    'asserts the guide keeps the catalogue path and the cutover path as two sections, each with a body, in ' +
+    'that order, and that the catalogue section never uses the word for a balance. Runs as a ci.yml step ' +
+    'through its npm alias check:doc-sections; takes arguments, so it cannot be a runner row.',
   // DECLARED OUTSIDE THE RUNNER, 1 JAN 2027. It runs as a step of ci.yml's database-free job because its
   // subject is the whole tree's wiring - every script under tools/ that documents an abstention, and every
   // workflow step and shell script that names one - and a row inside the runner would be a gate about the

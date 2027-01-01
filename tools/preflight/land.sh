@@ -92,8 +92,14 @@ print_land_summary() {
   not_run_steps=$(printf '%s\n' "${NOT_RUN[@]:-}" | sed -n 's/^\([0-9][0-9]*\).*/\1/p' | sort -u | wc -l | tr -d ' ')
   local skipped_steps
   skipped_steps=$(printf '%s\n' "${SKIPPED[@]:-}" | sed -n 's/^\([0-9][0-9]*\).*/\1/p' | sort -u | wc -l | tr -d ' ')
+  # THE HEADER NAMES THE CODE THE CHAIN WILL EXIT WITH, NOT THE ONE IT HAD WHEN THE TRAP FIRED. Measured on
+  # probe 5d: the summary printed "== land summary (exit 0)" and the chain then exited 78, because the trap
+  # raises 78 after printing. A header that disagrees with the exit status is the same defect as a sentence
+  # that disagrees with it, one line lower down.
+  local effective=$rc
+  if [ "$rc" -eq 0 ] && [ "${#NOT_RUN[@]}" -gt 0 ]; then effective=78; fi
   local entry
-  echo "== land summary (exit $rc)"
+  echo "== land summary (exit $effective)"
   # A PASSED COUNT IS A CLAIM ABOUT THE WHOLE CHAIN, SO IT IS ONLY PRINTED WHEN THE WHOLE CHAIN RAN. When a
   # step goes red the shell stops there, and "passed: 7 of 12" would be twelve minus the abstentions - a
   # number that counts steps the run never reached as passing. Measured on this tree: step 11 red, and the
@@ -118,8 +124,8 @@ print_land_summary() {
   # and as pre-push printing NOT CERTIFIED and exiting 0. Three states, three codes: 1 red, 78 reached the end
   # with a step that did not run, 0 every step ran or was skipped for a stated reason. A caller that cannot
   # tell 78 from failure has to say so explicitly rather than have the default lie to it.
-  if [ "$rc" -eq 0 ] && [ "$not_run_steps" -gt 0 ]; then
-    exit 78
+  if [ "$effective" -ne "$rc" ]; then
+    exit "$effective"
   fi
 }
 trap print_land_summary EXIT

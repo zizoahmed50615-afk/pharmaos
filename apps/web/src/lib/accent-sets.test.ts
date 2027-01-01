@@ -40,11 +40,11 @@ function surface(theme: 'light' | 'dark'): string {
   return match[1]!;
 }
 
-function block(selector: string): Record<string, string> {
-  const at = CSS.indexOf(`${selector} {`);
+function block(selector: string, css: string = CSS): Record<string, string> {
+  const at = css.indexOf(`${selector} {`);
   if (at === -1) throw new Error(`no ${selector} block in globals.css`);
-  const end = CSS.indexOf('}', at);
-  const body = CSS.slice(at, end);
+  const end = css.indexOf('}', at);
+  const body = css.slice(at, end);
   const tokens: Record<string, string> = {};
   for (const m of body.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)) tokens[m[1]!] = m[2]!;
   return tokens;
@@ -68,6 +68,12 @@ function contrast(a: string, b: string): number {
 }
 
 const TOKENS = [
+  // --text-disabled JOINED THE VOCABULARY ON 1 JAN 2027, and it joined it because nothing measured it here.
+  // It was declared in the base light block, in the base dark block, and a third time inside slate's dark
+  // accent as #7d8896 - and deleting that third declaration left this test and theme-tokens.test.ts both
+  // green, which is the definition of a value nobody measures. Every set now declares it explicitly, with
+  // slate's own value kept: nothing changes on screen, and an inherited value can no longer hide.
+  'text-disabled',
   'primary-50',
   'primary-500',
   'primary-600',
@@ -75,6 +81,29 @@ const TOKENS = [
   'primary-fill-hover',
   'on-primary',
 ];
+
+/** Every (theme, selector, token) an accent set is missing, as sentences. Used by the check and its plant. */
+function missingTokens(css: string): string[] {
+  const missing: string[] = [];
+  for (const set of ACCENT_SETS) {
+    for (const [theme, selector] of [
+      ['light', `[data-accent='${set.id}']`],
+      ['dark', `[data-theme='dark'][data-accent='${set.id}']`],
+    ] as const) {
+      let tokens: Record<string, string> = {};
+      try {
+        tokens = block(selector, css);
+      } catch {
+        missing.push(`${theme}: ${selector} is not in globals.css`);
+        continue;
+      }
+      for (const token of TOKENS) {
+        if (!tokens[token]) missing.push(`${theme}: ${selector} has no --${token}`);
+      }
+    }
+  }
+  return missing;
+}
 
 describe('the ten accent sets', () => {
   it('are ten, because ten is the decision and a list that drifts is a list nobody can pick from', () => {
@@ -84,26 +113,23 @@ describe('the ten accent sets', () => {
   });
 
   it('have a stylesheet block in both themes, carrying every token', () => {
-    const missing: string[] = [];
-    for (const set of ACCENT_SETS) {
-      for (const [theme, selector] of [
-        ['light', `[data-accent='${set.id}']`],
-        ['dark', `[data-theme='dark'][data-accent='${set.id}']`],
-      ] as const) {
-        let tokens: Record<string, string> = {};
-        try {
-          tokens = block(selector);
-        } catch {
-          missing.push(`${theme}: ${selector} is not in globals.css`);
-          continue;
-        }
-        for (const token of TOKENS) {
-          if (!tokens[token]) missing.push(`${theme}: ${selector} has no --${token}`);
-        }
-      }
-    }
-    expect(missing).toEqual([]);
+    expect(missingTokens(CSS)).toEqual([]);
   });
+
+  // THE PLANT, AND IT RUNS THE SAME FUNCTION THE ASSERTION ABOVE RUNS. A check widened to cover a token
+  // that has never been able to fail is a check nobody can trust, so this removes slate's dark
+  // --text-disabled from a COPY of the stylesheet and requires the same function to name it. It does not
+  // touch the real file, and it fails if the widening is undone.
+  it('reports a missing token when one is removed: the plant in the direction the check exists for', () => {
+    const selector = "[data-theme='dark'][data-accent='blue']";
+    const at = CSS.indexOf(`${selector} {`);
+    const end = CSS.indexOf('}', at);
+    const body = CSS.slice(at, end);
+    const withoutToken = CSS.slice(0, at) + body.replace('    --text-disabled: #94a3b8;\n', '') + CSS.slice(end);
+    expect(withoutToken).not.toEqual(CSS);
+    expect(missingTokens(withoutToken)).toEqual(["dark: [data-theme='dark'][data-accent='blue'] has no --text-disabled"]);
+  });
+
 
   it('have no orphan block: a set in the stylesheet that no screen can choose is dead colour', () => {
     const inCss = [...CSS.matchAll(/^\[data-accent='([a-z]+)'\] \{/gm)].map((m) => m[1]!).sort();

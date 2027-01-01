@@ -1,5 +1,5 @@
-13f2a4b101259b47888cdb876ec6e03b7110a363
-# Recorded by the CI run that certified this commit, at 2027-01-01T13:53:47Z.
+5718b94a282061d0243e824b74f48afdab1eff58
+# Recorded by the CI run that certified this commit, at 2027-01-01T14:10:27Z.
 # The gate's own closing line, verbatim: api gate: COMPLETE - 237 of 237 chunks pass, 17 skipped
 # The first line is the commit and nothing else. The notes below it are not part of the
 # sha; a reader that takes the whole file as a sha is reading prose as a commit.

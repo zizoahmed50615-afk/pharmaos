@@ -65,6 +65,12 @@ gate nobody has tried to defeat, and it is counted that way rather than as cover
 inside which and land the superset alone; a subset is closed as superseded with the carrying sha named,
 never merged after it (`skills/merge-containment/SKILL.md`).
 
+**A CAPABILITY IS LOOKED FOR BEFORE IT IS WRITTEN.** Before a lane writes a capability from scratch, it
+checks whether an installable skill already exists for that task and judges the candidate against what
+the tree already has; a candidate that is less strict than a gate, a ratchet, a standard or a ruling
+here is refused, and adopting one means a file under `skills/`, a section in `skills/README.md` and a
+line that loads it - never an installer (`skills/find-skills/SKILL.md`).
+
 - **Commit and push as part of the work.** The template rule that forbids a commit or a push without an
   explicit request does not apply here: the repository owner's standing orders override it. You commit when a
   change is proved, and you push by fast-forward onto a proven tip.

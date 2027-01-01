@@ -652,6 +652,7 @@ html {
   --primary-700: #17386d;
   --primary-fill-hover: #204888;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='teal'] {
@@ -661,6 +662,7 @@ html {
   --primary-700: #176d66;
   --primary-fill-hover: #13534d;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='emerald'] {
@@ -670,6 +672,7 @@ html {
   --primary-700: #176d4e;
   --primary-fill-hover: #13533b;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='olive'] {
@@ -679,6 +682,7 @@ html {
   --primary-700: #496d17;
   --primary-fill-hover: #354e12;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='amber'] {
@@ -688,6 +692,7 @@ html {
   --primary-700: #6d4e17;
   --primary-fill-hover: #674a18;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='orange'] {
@@ -697,6 +702,7 @@ html {
   --primary-700: #6d3717;
   --primary-fill-hover: #84441f;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='rose'] {
@@ -706,6 +712,7 @@ html {
   --primary-700: #6d1726;
   --primary-fill-hover: #882031;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='violet'] {
@@ -715,6 +722,7 @@ html {
   --primary-700: #42176d;
   --primary-fill-hover: #542088;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='indigo'] {
@@ -724,6 +732,7 @@ html {
   --primary-700: #17176d;
   --primary-fill-hover: #202088;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-accent='slate'] {
@@ -733,6 +742,7 @@ html {
   --primary-700: #173b6d;
   --primary-fill-hover: #204b88;
   --on-primary: #ffffff;
+  --text-disabled: #86909e;
 }
 
 [data-theme='dark'][data-accent='blue'] {
@@ -742,6 +752,7 @@ html {
   --primary-700: #bad2f7;
   --primary-fill-hover: #81a9e9;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='teal'] {
@@ -751,6 +762,7 @@ html {
   --primary-700: #baf7f2;
   --primary-fill-hover: #81e9e0;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='emerald'] {
@@ -760,6 +772,7 @@ html {
   --primary-700: #baf7e1;
   --primary-fill-hover: #81e9c3;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='olive'] {
@@ -769,6 +782,7 @@ html {
   --primary-700: #def7ba;
   --primary-fill-hover: #bee981;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='amber'] {
@@ -778,6 +792,7 @@ html {
   --primary-700: #f7e1ba;
   --primary-fill-hover: #e9c381;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='orange'] {
@@ -787,6 +802,7 @@ html {
   --primary-700: #f7d1ba;
   --primary-fill-hover: #e9a781;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='rose'] {
@@ -796,6 +812,7 @@ html {
   --primary-700: #f7bac4;
   --primary-fill-hover: #e98193;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='violet'] {
@@ -805,6 +822,7 @@ html {
   --primary-700: #d9baf7;
   --primary-fill-hover: #b581e9;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='indigo'] {
@@ -814,6 +832,7 @@ html {
   --primary-700: #babaf7;
   --primary-fill-hover: #9393ec;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 [data-theme='dark'][data-accent='slate'] {
@@ -823,6 +842,7 @@ html {
   --primary-700: #bad4f7;
   --primary-fill-hover: #81ace9;
   --on-primary: #080c16;
+    --text-disabled: #94a3b8;
 }
 
 /* A receipt is a legal document: black on white, always, whatever the screen

@@ -236,8 +236,13 @@ if (existsSync(SKILLS_DIR)) {
     const indexLines = readFileSync(INDEX_FILE, 'utf8').split(/\r?\n/);
     const headings = [];
     const sectionNames = new Map();
+    // A SECTION IS A HEADING THAT NAMES A FOLDER, AT LEVEL 2 OR 3. Measured 1 Jan 2027: the six
+    // pharmaos-* skills are named under one `## the pharmaos-* skills` heading as `### <folder>/`, which is
+    // the same claim in a smaller type - a rule that read only level 2 called six named skills unnamed and
+    // would have been narrowed to fit a README rather than the README corrected to fit a rule. Level 4 and
+    // deeper are not read: at that depth a heading is a sub-topic of a skill, not a skill.
     indexLines.forEach((line, i) => {
-      const m = /^##\s+(.+?)\s*$/.exec(line);
+      const m = /^#{2,3}\s+(.+?)\s*$/.exec(line);
       if (!m) return;
       headings.push(m[1]);
       const named = /^([A-Za-z0-9._-]+)\/$/.exec(m[1]);

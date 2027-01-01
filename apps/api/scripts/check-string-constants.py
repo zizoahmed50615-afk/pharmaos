@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Fail when a change alters a string constant's value instead of its layout.
+
+Why this exists: a formatting pass is allowed to reflow comments, rewrap docstrings
+and wrap code. It is not allowed to touch a string's content - a SQL literal, a
+message, a template. On 2027-01-01 a reflow did: it wrapped lines that were inside
+a SQL literal in inventory_service.py, the wrapped continuation lost its `--`
+comment prefix, and the query went to Postgres with a bare `to` line in it. Every
+gate on main was green on that commit. ruff parses, mypy types, the tests that
+happened to run did not execute that query, and nothing compares what a string
+SAYS to what it said before.
+
+That is the gap this closes, and it is not detectable any other way: the code still
+parses, the file is still formatted, and the string is still a string.
+
+WHAT IT COMPARES, against a base ref:
+  - every string constant that is not a docstring: the VALUE must be identical.
+    Value, not words, so a split that loses a space or a `--` prefix is a failure.
+  - every docstring: the WORD SEQUENCE must be identical, because rewrapping a
+    docstring is allowed and reordering or dropping a word is not.
+
+Deliberate changes (a quoted annotation becoming a real name, a message that was
+genuinely reworded) go in ACCEPTED with the reason, keyed by file and by a hash of
+the base value - so the entry dies when the string it excused does.
+
+Usage: check-string-constants.py [--base REF] [--self-test]
+Exit 0 clean, 1 on a changed string, 2 when it cannot measure (no git, no base).
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+
+# (file, sha256 of the base value's first 12 hex) -> why the change is deliberate.
+ACCEPTED: dict[tuple[str, str], str] = {
+    # UP037: a quoted annotation becomes the real name. Same type, no value at runtime.
+    ("apps/api/scripts/gate_last_green.py", "92ef8f992c2c"): "quoted annotation unquoted",
+    (
+        "apps/api/src/pharmaos_api/services/compliance/eta_http_adapter.py",
+        "f7277f100462",
+    ): "quoted annotation unquoted",
+    (
+        "apps/api/src/pharmaos_api/services/compliance/eta_http_adapter.py",
+        "12ea9cb52109",
+    ): "quoted annotation unquoted",
+    # UP031: the %s template became an f-string. The text it produces is identical; the
+    # test that reads the row back is what proves it.
+    (
+        "apps/api/tests/test_audit_log_http.py",
+        "bfd6dcfb3088",
+    ): "percent template became an f-string",
+    # The batch-code query's own comment, rewrapped because its base lines were over 100
+    # columns and a noqa cannot live inside a SQL string. The query's tokens are unchanged.
+    (
+        "apps/api/src/pharmaos_api/services/inventory_service.py",
+        "2a1fc81ff5b5",
+    ): "a SQL comment inside the query rewrapped, tokens unchanged",
+}
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+
+
+def _split(source: str) -> tuple[dict[str, int], dict[str, int]]:
+    """Non-docstring string values (with counts) and docstring word sequences."""
+    tree = ast.parse(source)
+    doc_ids: set[int] = set()
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if isinstance(body, list) and body:
+            first = body[0]
+            if (
+                isinstance(first, ast.Expr)
+                and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)
+            ):
+                doc_ids.add(id(first.value))
+    plain: dict[str, int] = {}
+    docs: dict[str, int] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if id(node) in doc_ids:
+                key = " ".join(node.value.split())
+                docs[key] = docs.get(key, 0) + 1
+            else:
+                plain[node.value] = plain.get(node.value, 0) + 1
+    return plain, docs
+
+
+def _compare(base_source: str, head_source: str, path: str) -> list[str]:
+    base_plain, base_docs = _split(base_source)
+    head_plain, head_docs = _split(head_source)
+    problems: list[str] = []
+    for value, count in base_plain.items():
+        if head_plain.get(value, 0) < count:
+            if (path, _hash(value)) in ACCEPTED:
+                continue
+            first = value.strip().splitlines()[0][:100] if value.strip() else "<blank>"
+            problems.append(f"{path}: a string changed value: {first!r}")
+    for text, count in base_docs.items():
+        if head_docs.get(text, 0) < count:
+            problems.append(f"{path}: a docstring's words changed: {text[:90]!r}")
+    return problems
+
+
+def _git(*args: str) -> str:
+    result = subprocess.run(  # noqa: S603 - fixed tool name, internal constant arguments
+        ["git", *args],  # noqa: S607 - the fixed tool name "git" comes from PATH on purpose
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise SystemExit(
+            f"check-string-constants: NOT RUN - git {' '.join(args)} failed: "
+            f"{result.stderr.strip()}"
+        )
+    return result.stdout
+
+
+def _base_ref(explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    for candidate in ("origin/main", "main"):
+        try:
+            return _git("merge-base", "HEAD", candidate).strip()
+        except SystemExit:
+            continue
+    try:
+        return _git("rev-parse", "HEAD^").strip()
+    except SystemExit:
+        raise SystemExit(
+            "check-string-constants: NOT RUN - no base ref (no origin/main, no main, no parent); "
+            "pass --base"
+        ) from None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        return _self_test()
+    base = _base_ref(args.base)
+    files = [
+        path
+        for path in _git("diff", "--name-only", base, "--", "*.py").split()
+        if (REPO / path).exists()
+    ]
+    problems: list[str] = []
+    for path in files:
+        before = _git("show", f"{base}:{path}") if _tracked_at(base, path) else ""
+        if not before:
+            continue
+        try:
+            problems.extend(_compare(before, (REPO / path).read_text(encoding="utf-8"), path))
+        except SyntaxError as exc:
+            problems.append(f"{path}: cannot be parsed, so it cannot be cleared: {exc}")
+    if problems:
+        print(f"FAIL: {len(problems)} string(s) changed value against {base[:12]}")
+        for line in problems:
+            print(f"  {line}")
+        return 1
+    print(f"OK: {len(files)} changed python file(s) against {base[:12]}, no string changed value")
+    return 0
+
+
+def _tracked_at(base: str, path: str) -> bool:
+    result = subprocess.run(  # noqa: S603 - fixed tool name, one internal constant argument
+        ["git", "cat-file", "-e", f"{base}:{path}"],  # noqa: S607 - git from PATH on purpose
+        cwd=REPO,
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def _self_test() -> int:
+    """Both directions: a reflowed docstring passes, a reflowed SQL string fails."""
+    base = '''"""Summary.
+
+A long sentence that a formatter may rewrap without changing a word of it.
+"""
+SQL = """
+    SELECT a, b
+    -- a comment line inside the query
+    FROM t
+"""
+'''
+    reflowed_doc = '''"""Summary.
+
+A long sentence that a formatter may rewrap without changing a
+word of it.
+"""
+SQL = """
+    SELECT a, b
+    -- a comment line inside the query
+    FROM t
+"""
+'''
+    broken_sql = '''"""Summary.
+
+A long sentence that a formatter may rewrap without changing a word of it.
+"""
+SQL = """
+    SELECT a, b
+    -- a comment line inside the query
+    FROM
+    t
+"""
+'''
+    arms = [
+        ("a reflowed docstring is not a change", not _compare(base, reflowed_doc, "x.py")),
+        ("a reflowed SQL string is a change", bool(_compare(base, broken_sql, "x.py"))),
+    ]
+    failures = [name for name, ok in arms if not ok]
+    if failures:
+        print("SELF-TEST FAILED: " + "; ".join(failures))
+        return 1
+    print(f"self-test OK - {len(arms)} arms, both directions")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -46,6 +46,13 @@ class MedicationBatch(MandatoryColumnsMixin, Base):
     damaged_quantity: Mapped[Decimal] = mapped_column(
         Numeric(12, 3), nullable=False, server_default=text("0")
     )
+    #: WHERE THE PRICE CAME FROM (20270101030000). purchase_price cannot say whether a 0.00 lot
+    #: cost nothing or was never priced, and every reader that multiplies by it was reading the
+    #: second as the first. invoice = a supplier invoice or purchase order line; manual = a person
+    #: entered it; unknown = nobody recorded it. Rows that predate the column are all unknown.
+    cost_source: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default=text("'unknown'"), default="unknown"
+    )
     purchase_price: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'active'"))

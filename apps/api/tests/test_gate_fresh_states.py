@@ -19,6 +19,7 @@ when the reader says the record is silent, which is the third state below.
 THE EXIT CODE IS TESTED AS AN EXIT CODE, not as a return value: every case runs the script in a
 subprocess against a temporary repository, because the caller reads the code, not the tuple.
 """
+
 from __future__ import annotations
 
 import datetime as dt
@@ -87,8 +88,14 @@ def _record(tmp_path: Path, files: dict[str, str]) -> None:
 
 def _run(tmp_path: Path, sha: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPTS / "gate_last_green.py"), "--root", str(tmp_path), "--sha",
-        sha],
+        [
+            sys.executable,
+            str(SCRIPTS / "gate_last_green.py"),
+            "--root",
+            str(tmp_path),
+            "--sha",
+            sha,
+        ],
         capture_output=True,
         text=True,
         timeout=120,

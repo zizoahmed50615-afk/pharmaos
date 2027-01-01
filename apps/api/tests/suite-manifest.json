@@ -374,6 +374,7 @@
     "test_privacy_reaches_the_pharmacist.py",
     "test_product_create_and_never_received.py",
     "test_profit_documents_m12.py",
+    "test_profit_stock_loss_unpriced.py",
     "test_property_day.py",
     "test_purchase_plan.py",
     "test_purchase_price_precision.py",
@@ -1296,7 +1297,8 @@
       "test_cutover_part7.py"
     ],
     [
-      "test_cutover_dry_run.py"
+      "test_cutover_dry_run.py",
+      "test_profit_stock_loss_unpriced.py"
     ]
   ],
   "meta": {

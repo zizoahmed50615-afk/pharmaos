@@ -170,9 +170,35 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
+        # WHAT THIS CHECK DOES AND DOES NOT GUARANTEE, said in its own verdict line. It guarantees
+        # that the manifest, git and the chunks name one population. It does NOT guarantee that any
+        # machine runs them: no workflow invokes run-suite-manifest.sh - ci.yml and queue-check.yml
+        # mention the manifest only in comments - so the chunks are a local partition. What actually
+        # runs a tree file in CI is gate-api.sh's own comparison of `find tests -name test_*.py`
+        # against pytest's collection at run time, which fails when a tree file is in no plan. That
+        # comparison is the thing a reader would otherwise assume this line means, so it is asserted
+        # here rather than trusted: if it is removed, this check fails.
+        gate = (TESTS.parent / "scripts" / "gate-api.sh").read_text(encoding="utf-8")
+        for needed, why in (
+            ("tree-files.txt", "the list of test files in the tree"),
+            ("plan-files.txt", "the list of test files the gate's own plan carries"),
+            ('comm -23 "$WORK/tree-files.txt" "$WORK/plan-files.txt"', "the comparison itself"),
+        ):
+            if needed not in gate:
+                print(
+                    "FAIL: apps/api/scripts/gate-api.sh no longer contains "
+                    f"{why} ({needed!r}), so a test file in the tree could be in no plan with "
+                    "nothing in CI saying so. The manifest's chunks are a local partition; that "
+                    "comparison is what runs a file on a machine.",
+                    file=sys.stderr,
+                )
+                return 1
         print(
             f"OK: the manifest and git name the same {len(on_disk)} test files, "
-            f"and the chunks carry all {len(chunked & listed)} of them"
+            f"and the chunks carry all {len(chunked & listed)} of them. "
+            "This is a population, not a schedule: no workflow runs "
+            "run-suite-manifest.sh, and what runs a file in CI is gate-api.sh comparing the tree "
+            "against pytest's collection at run time (still present, asserted above)."
         )
         return 0
     print(

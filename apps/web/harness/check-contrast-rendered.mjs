@@ -867,6 +867,17 @@ if (RECORD) {
         })(),
         runs: REPEAT,
         verdict,
+        // WHAT AN EMPTY SET IS, SAID IN THE RECORD ITSELF. A reader holding the ref and not the code sees
+        // {"sets": [""], "counts": {"": 5}} and cannot tell "no failing row in any of the five runs" from
+        // "a set whose name was never written". The two sentences that would explain it - "(no failing
+        // row)" in the UNSTABLE branch above and the same words in check-contrast-stability.mjs - are
+        // screen output, so nobody reads them out of this file. The key travels with the record because
+        // the record is what gets committed and handed to a reader; `sets` and `counts` keep their names
+        // and their shape, because the register already renders them.
+        sets_meaning:
+          'each entry of `sets` is a failing-row signature - the failing rows of one run, joined by ' +
+          '" | " - and `counts` is how many of the `runs` produced that exact signature. The empty ' +
+          'string "" means that run had NO failing row; it is not a set whose name was lost.',
         sets: distinct,
         counts: signatures.reduce((acc, sig) => ({ ...acc, [sig]: (acc[sig] ?? 0) + 1 }), {}),
       },

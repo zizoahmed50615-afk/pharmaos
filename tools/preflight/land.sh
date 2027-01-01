@@ -76,6 +76,30 @@ export PYTHON="${PYTHON:-python3}"
 # their silence as a pass.
 NOT_RUN=()
 SKIPPED=()
+# THE SUMMARY PRINTS ON EVERY EXIT, INCLUDING THE ONE NOBODY PLANS FOR. It used to sit inline before step 12,
+# so a step that went red stopped the shell before it printed - and a chain that dies at step 11 says nothing
+# about steps 1 to 10 or about what it never reached. That is the same defect as step 6 hiding steps 7 to 12,
+# one level up: the report has to survive the failure it is reporting.
+print_land_summary() {
+  local rc=$?
+  local not_run_count="${#NOT_RUN[@]}"
+  local skipped_count="${#SKIPPED[@]}"
+  local passed_count=$((12 - not_run_count - skipped_count))
+  echo "== land summary (exit $rc)"
+  echo "   passed:  $passed_count of 12"
+  echo "   not run: $not_run_count"
+  local entry
+  for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
+  echo "   skipped: $skipped_count"
+  for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
+  if [ "$not_run_count" -gt 0 ]; then
+    echo "   NOT AN ALL-CLEAR: $not_run_count step(s) did not run, and a step that did not run has not passed."
+  fi
+  if [ "$rc" -ne 0 ]; then
+    echo "   THE CHAIN STOPPED EARLY (exit $rc): the counts above are what it reached, not a verdict about the tree."
+  fi
+}
+trap print_land_summary EXIT
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   echo "land: database: TEST_DATABASE_URL is set - every step can run"
 else
@@ -302,30 +326,6 @@ else
   }
 fi
 
-# THE SUMMARY PRINTS ON EVERY EXIT, INCLUDING THE ONE NOBODY PLANS FOR. It used to sit inline before step 12,
-# so a step that went red stopped the shell before it printed - and a chain that dies at step 11 says nothing
-# about steps 1 to 10 or about what it never reached. That is the same defect as step 6 hiding steps 7 to 12,
-# one level up: the report has to survive the failure it is reporting.
-print_land_summary() {
-  local rc=$?
-  local not_run_count="${#NOT_RUN[@]}"
-  local skipped_count="${#SKIPPED[@]}"
-  local passed_count=$((12 - not_run_count - skipped_count))
-  echo "== land summary (exit $rc)"
-  echo "   passed:  $passed_count of 12"
-  echo "   not run: $not_run_count"
-  local entry
-  for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
-  echo "   skipped: $skipped_count"
-  for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
-  if [ "$not_run_count" -gt 0 ]; then
-    echo "   NOT AN ALL-CLEAR: $not_run_count step(s) did not run, and a step that did not run has not passed."
-  fi
-  if [ "$rc" -ne 0 ]; then
-    echo "   THE CHAIN STOPPED EARLY (exit $rc): the counts above are what it reached, not a verdict about the tree."
-  fi
-}
-trap print_land_summary EXIT
 
 echo "== 12/12 commit, push, confirm"
 git commit -q -F "$MSG"

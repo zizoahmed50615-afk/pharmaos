@@ -910,11 +910,20 @@ async def profit_loss_report(
             **(
                 {
                     "stock_loss_unpriced_writeoffs": unpriced_writeoffs,
+                    # THE FLAG GOES ON THE FIGURE THAT INHERITED THE GAP, NOT ONLY ON THE INPUT.
+                    # stock_loss is a SUM over the rows that could be priced, so an unpriced
+                    # write-off is ignored by it and the number reads healthy while being smaller
+                    # than the truth. operating_profit is computed from that number
+                    # (gross_profit - expenses_total - stock_loss - cash_differences), so it is
+                    # higher than the truth by the same unknown amount - and a reader who reads
+                    # the profit line and not the loss line would never know.
+                    "operating_profit_excludes_unpriced_writeoffs": True,
                     "stock_loss_note": (
                         f"{unpriced_writeoffs['movements']} write-off movement(s) in this range "
-                        "carry no recorded cost - no unit_cost on the movement and no purchase "
-                        "price on the batch, or a price of zero - so they add nothing to "
-                        "stock_loss: the stock left the shelf and its value is not in the books"
+                        "carry no recorded cost - no unit_cost on the movement, and no purchase "
+                        "price the batch can vouch for - so they add nothing to stock_loss and "
+                        "operating_profit is higher than the truth by an unknown amount: the stock "
+                        "left the shelf and its value is not in the books"
                     ),
                 }
                 if unpriced_writeoffs["movements"]

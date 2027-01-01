@@ -136,6 +136,13 @@ async def test_a_writeoff_on_a_lot_with_no_cost_is_named_not_silent(
     assert "stock_loss" in note
     # And it does not claim the value IS zero - it says the value is not in the books.
     assert "not in the books" in note
+    # THE FIGURE ABOVE THE ROW CARRIES THE GAP TOO. stock_loss is a SUM over priced rows, so the
+    # unpriced write-off is ignored by it and operating_profit inherits that: a reader who reads
+    # the profit line and not the loss line must still be told the number is short.
+    assert after["summary"]["operating_profit_excludes_unpriced_writeoffs"] is True
+    assert "operating_profit is higher than the truth" in note
+    # And it is absent when nothing was excluded - a flag that is always on says nothing.
+    assert "operating_profit_excludes_unpriced_writeoffs" not in before["summary"]
 
 
 async def test_a_priced_writeoff_is_counted_and_not_named(

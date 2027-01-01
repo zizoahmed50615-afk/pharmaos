@@ -336,10 +336,19 @@ if [ "${SKIP_CHEAP_GATES:-0}" = "1" ]; then
   SKIPPED+=("11 the cheap gate set - SKIP_CHEAP_GATES=1 was set")
 else
   echo "== 11/12 the cheap gate set (tsc, i18n, copy, permissions, three-states, manifest, contract, black)"
-  PHARMAOS_PYTHON="$PYTHON" bash "$ROOT/tools/preflight/pre-push.sh" || {
+  # 78 IS "NOT CERTIFIED", WHICH IS NOT THE SAME AS RED. pre-push exits 78 when nothing it ran is red but a
+  # stage never reported, or abstained, or measured nothing - its own sentence says the tree is NOT certified.
+  # Recording that as a red stopped the chain at step 11 on every worktree that has not built the app, so no
+  # run could ever reach step 12; recording it as passed would be the green with a contradiction underneath.
+  # It is NOT RUN: named, carried, and named again in the summary.
+  PUSH_RC=0
+  PHARMAOS_PYTHON="$PYTHON" bash "$ROOT/tools/preflight/pre-push.sh" || PUSH_RC=$?
+  if [ "$PUSH_RC" -eq 78 ]; then
+    NOT_RUN+=("11 the cheap gate set - pre-push reported the tree NOT certified and named the stages")
+  elif [ "$PUSH_RC" -ne 0 ]; then
     echo "FAIL  a cheap gate is red; fix them in ONE commit rather than pushing to find the next one"
     exit 1
-  }
+  fi
 fi
 
 

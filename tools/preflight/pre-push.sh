@@ -21,6 +21,7 @@ PY="${PHARMAOS_PYTHON:-$ROOT/.venv/bin/python}"
 [ -x "$PY" ] || PY="$(command -v python3)"
 
 fail=0
+hard=0
 
 # ---------------------------------------------------------------------------------------------------
 # STAGES, BECAUSE THE WHOLE SCRIPT NO LONGER FITS IN ONE CALL.
@@ -134,7 +135,7 @@ run() {  # run <label> <dir> <command...>
   else
     echo FAIL
     tail -6 "/tmp/pre-push-${label//[^a-zA-Z0-9]/_}.log"
-    fail=1
+    fail=1; hard=1
   fi
 }
 
@@ -166,13 +167,13 @@ if ! cheap_report="$( cd "$WEB" && node scripts/gate.mjs --needs --json 2>"$need
   echo "FAIL (the register's needs report itself failed; its own output follows)"
   sed 's/^/    /' "$needs_err" | tail -20
   rm -f "$needs_err"
-  fail=1
+  fail=1; hard=1
 elif [ -z "$cheap_report" ]; then
   check "cheap gates (from the register)"
   echo "FAIL (the register's needs report printed nothing and exited 0; nothing below it could be run)"
   if [ -s "$needs_err" ]; then echo "  it said, on stderr:"; sed 's/^/    /' "$needs_err" | tail -20; fi
   rm -f "$needs_err"
-  fail=1
+  fail=1; hard=1
 else
   cheap_here="$(printf '%s' "$cheap_report" | jq -r '
     ( .cheap[] ), ( .skipped[] | select((.needs - ["python"]) | length == 0) | .gate )' | sort -u)"
@@ -204,7 +205,7 @@ if [ -z "$missing_pairs" ]; then
   echo "OK ($(ls "$ROOT"/supabase/migrations/*.sql | wc -l) migration(s), each with its inverse)"
 else
   echo "FAIL (no packages/db/downs/<version>_down.sql for:$missing_pairs)"
-  fail=1
+  fail=1; hard=1
 fi
 # AND THE ONE THAT WAS RED, NOW THAT IT IS GREEN FOR A REASON RATHER THAN AN EXEMPTION. check:secrets found
 # itself (a literal fake token in the --plant fixtures at secret-scan.py:177-179), which is why CI was red on
@@ -222,7 +223,7 @@ check "ruff ratchet"
 if ( cd "$API" && "$PY" ../../tools/lint-rules/check_ruff.py --ratchet ../../tools/lint-rules/ruff.ratchet.json ) >/tmp/pre-push-ruff.log 2>&1; then
   echo OK
 else
-  echo FAIL; grep -E "^  |^FAIL|^A new finding" /tmp/pre-push-ruff.log | head -8; fail=1
+  echo FAIL; grep -E "^  |^FAIL|^A new finding" /tmp/pre-push-ruff.log | head -8; fail=1; hard=1
 fi
 
 # FIVE CHECKS THAT EACH TAKE SECONDS, AND TWO OF THEM WOULD HAVE CAUGHT TONIGHT'S REDS BEFORE THE
@@ -237,14 +238,14 @@ for checker in check-migration-ids check-money-rounding check-test-isolation che
   if ( cd "$API" && "$PY" "scripts/$checker.py" ) >"/tmp/pre-push-$checker.log" 2>&1; then
     echo OK
   else
-    echo FAIL; grep -E "^FAIL|^  " "/tmp/pre-push-$checker.log" | head -6; fail=1
+    echo FAIL; grep -E "^FAIL|^  " "/tmp/pre-push-$checker.log" | head -6; fail=1; hard=1
   fi
 done
 check "check:models-match-migrations"
 if ( cd "$WEB" && npm run --silent check:models-match-migrations ) >/tmp/pre-push-models.log 2>&1; then
   echo OK
 else
-  echo FAIL; tail -4 /tmp/pre-push-models.log; fail=1
+  echo FAIL; tail -4 /tmp/pre-push-models.log; fail=1; hard=1
 fi
 
 # black reads the API tree, not the web one.
@@ -252,7 +253,7 @@ check "black --check"
 if ( cd "$API" && "$PY" -m black --check src tests ) >/tmp/pre-push-black.log 2>&1; then
   echo OK
 else
-  echo FAIL; tail -4 /tmp/pre-push-black.log; fail=1
+  echo FAIL; tail -4 /tmp/pre-push-black.log; fail=1; hard=1
 fi
 
 # TWO SOURCE-SCANNING GATES THAT NOTHING INVOKED, AND THAT CHANGE WHEN A DEFECT IS CAUGHT.
@@ -275,7 +276,7 @@ for scanner in check-null-on-error check-numeric-isolation check-error-subjects;
   if ( cd "$ROOT" && node "tools/design-rules/$scanner.mjs" ) >"/tmp/pre-push-$scanner.log" 2>&1; then
     echo OK
   else
-    echo FAIL; grep -E "^FAIL|^  " "/tmp/pre-push-$scanner.log" | head -5; fail=1
+    echo FAIL; grep -E "^FAIL|^  " "/tmp/pre-push-$scanner.log" | head -5; fail=1; hard=1
   fi
 done
 
@@ -331,7 +332,7 @@ else
     echo "FAIL (${#harness_bad[@]} problem(s) in ${#rel[@]} file(s) $HARNESS_SCOPE)"
     for b in "${harness_bad[@]}"; do echo "  $b"; done
     tail -4 /tmp/pre-push-harness-node.log 2>/dev/null
-    fail=1
+    fail=1; hard=1
   fi
 fi
 
@@ -365,7 +366,7 @@ elif [ -n "${PHARMAOS_SCHEMA_DSN:-}" ]; then
   if ( cd "$API" && "$PY" scripts/check-schema-parity.py "$PHARMAOS_SCHEMA_DSN" ) >/tmp/pre-push-check-schema-parity.log 2>&1; then
     echo OK
   else
-    echo FAIL; tail -6 /tmp/pre-push-check-schema-parity.log; fail=1
+    echo FAIL; tail -6 /tmp/pre-push-check-schema-parity.log; fail=1; hard=1
   fi
 else
   echo "NOT RUN (set PHARMAOS_SCHEMA_DSN to a migrated database; it compares the schema to the models)"
@@ -395,7 +396,7 @@ elif [ -n "$INVARIANT_DSN" ]; then
     executed="$(grep -oE 'executed [0-9]+' /tmp/pre-push-invariants.log | tail -1 | grep -oE '[0-9]+')"
     echo "OK ($(grep -oE 'passed [0-9]+' /tmp/pre-push-invariants.log | tail -1 | grep -oE '[0-9]+') passed of ${executed:-0} executed, 10 invariant file(s), imports from $API/src)"
   else
-    echo "FAIL"; grep -E "^(FAILED|ERROR)|SUITE:|REFUSING" /tmp/pre-push-invariants.log | head -8; fail=1
+    echo "FAIL"; grep -E "^(FAILED|ERROR)|SUITE:|REFUSING" /tmp/pre-push-invariants.log | head -8; fail=1; hard=1
   fi
 else
   echo "ABSTAINED (no PHARMAOS_INVARIANT_DSN or TEST_DATABASE_URL)"
@@ -433,7 +434,7 @@ else
   else
     echo "FAIL (${#web_rel[@]} file(s) $WEB_SCOPE linted with CI's config)"
     tail -12 /tmp/pre-push-web-eslint.log
-    fail=1
+    fail=1; hard=1
   fi
 fi
 
@@ -468,7 +469,7 @@ else
   else
     echo "FAIL (the web suite is red)"
     grep -E "FAIL |AssertionError|Tests +[0-9]" /tmp/pre-push-web-vitest.log | tail -8
-    fail=1
+    fail=1; hard=1
   fi
 fi
 # THE PRODUCT IS SERVED ONCE, FROM THIS TREE, AND THE PAGE IS ALIVE. The two defects this catches were
@@ -500,7 +501,7 @@ elif [ "$serve_rc" -eq 78 ]; then
 else
   echo "FAIL (the product could not be served and mounted - the state is named above)"
   tail -4 /tmp/pre-push-serve.log
-  fail=1
+  fail=1; hard=1
 fi
 fi
 fi
@@ -524,7 +525,7 @@ check "gate coverage"
 coverage_report="$( cd "$WEB" && node scripts/gate.mjs --needs --json 2>/dev/null )"
 if [ -z "$coverage_report" ]; then
   echo "FAIL (the register's needs report printed nothing; a count over silence proves nothing)"
-  fail=1
+  fail=1; hard=1
 else
   ran="$(printf '%s\n' "${cheap_here:-}" | grep -c . || true)"
   total="$(printf '%s' "$coverage_report" | jq -r '.total')"
@@ -605,4 +606,12 @@ else
   # 1. What does not change: a single stage still exits 0 when its own checks are green.
   if [ "$STAGE" = "all" ]; then fail=1; fi
 fi
-[ "$fail" -eq 0 ] || exit 1
+# A RED TREE AND AN UNCERTIFIED TREE ARE TWO FACTS, AND THE EXIT CODE SAYS WHICH. `hard` is set wherever a
+# check went red; `fail` alone means the stages were not all reported, or one abstained, or one measured
+# nothing - the sentence this script prints says NOT certified, and that is 78, this tree's "not measured".
+# land.sh records 78 as NOT RUN and carries on to step 12; it records 1 as a red and stops. Without the
+# distinction a chain could never reach its last step on a worktree that has not built the app, which is the
+# same defect as every other one tonight: two states, one exit code.
+if [ "$hard" -ne 0 ]; then exit 1; fi
+if [ "$fail" -ne 0 ]; then exit 78; fi
+exit 0

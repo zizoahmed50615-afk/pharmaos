@@ -592,5 +592,17 @@ else
   for st in $red $notrun $missing $empty; do
     echo "          next: tools/preflight/pre-push.sh --stage $st"
   done
+  # A TREE THIS SCRIPT HAS JUST CALLED UNCERTIFIED IS NOT A GREEN RUN. `fail` used to be set only by a red
+  # check, so a stage that never reported, or recorded NOT RUN for a missing dependency, or recorded with zero
+  # checks left fail=0: the script printed its own NOT CERTIFIED sentence and exited 0, and land.sh - which
+  # runs this at step 11 and reads only the exit code - recorded step 11 as passed on a tree this file had
+  # just declared uncertified. A green with a contradiction printed underneath it is worse than a red.
+  #
+  # IT APPLIES TO --stage all, WHICH IS WHAT land.sh RUNS, AND NOT TO A SINGLE-STAGE RUN. A `--stage tree`
+  # invocation is one stage reporting what it measured; the other four are absent by construction, and
+  # failing every single-stage call would make the one-stage-per-call workflow this file prescribes look
+  # broken. So what changes: an --stage all run that leaves any stage unreported, NOT RUN or empty now exits
+  # 1. What does not change: a single stage still exits 0 when its own checks are green.
+  if [ "$STAGE" = "all" ]; then fail=1; fi
 fi
 [ "$fail" -eq 0 ] || exit 1

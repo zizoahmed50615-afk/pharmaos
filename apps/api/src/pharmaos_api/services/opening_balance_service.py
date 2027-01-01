@@ -48,7 +48,7 @@ _SIDES = _PARTY_SIDES | _OPERATIONAL_SIDES
 
 # Every statement below is static text, and the side picks one from a fixed set. No
 # SQL here is built from a value: the hardening ratchet reads the syntax tree, so a
-# `# noqa` on an f-string is not an argument, it is a suppressed finding.
+# a suppression comment on an f-string is not an argument, it is a suppressed finding.
 _POSTED_SQL: dict[str, str] = {
     "customer": (
         "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS n"

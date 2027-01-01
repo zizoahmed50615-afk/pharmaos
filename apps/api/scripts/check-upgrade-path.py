@@ -169,9 +169,19 @@ def first_difference(a: list[str], b: list[str]) -> str:
 
 
 def git(*args: str) -> str:
-    out = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
-        ["git", "-C", str(REPO), *args], capture_output=True, text=True  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
-    )  # noqa: S607 , S603 - subprocess target is a fixed tool name and the arguments are internal constants- subprocess target is a fixed tool name resolved from PATH in a dev script
+    # S603/S607: the target is the fixed tool name "git" resolved from PATH, and every
+    # argument is an internal constant; this is a dev script that runs its own repository.
+    out = subprocess.run(  # noqa: S603 - fixed tool name, internal constant arguments
+        [  # noqa: S607 - the fixed tool name "git" comes from PATH on purpose
+            "git",
+            "-C",
+            str(REPO),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if out.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {out.stderr.strip()[:300]}")
     return out.stdout

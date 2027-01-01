@@ -1,0 +1,182 @@
+{
+  "why": "Every script under tools/ that documents an abstention exit (78) and every place in the tree that names it, with how that caller consumes the 78. Authored, because whether a caller handles 78 cannot be decided by reading a line; check-abstention-consumers.mjs makes the review mandatory and refuses an undeclared script, an undeclared call site, a stale row and a verdict without a reason.",
+  "scripts": [
+    {
+      "path": "tools/design-rules/check-api-gate-fresh.mjs",
+      "abstains": true,
+      "why": "its own words: NOT MEASURED ${said.replace(/^PENDING\\s+/, '')}${dirtyNote}",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-api-tests.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-api-types.mjs",
+      "abstains": true,
+      "why": "its own words: FAIL check-api-types: NOT RUN - ${line}.",
+      "callers": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "consumes": "red-with-a-reason",
+          "why": "the step pins mypy 2.2.0 in the line above the call, so a 78 here means the pin drifted; a typing budget compared across two checkers is a number about the tools, and the run must stop rather than pass unmeasured"
+        },
+        {
+          "file": "tools/preflight/ci-local.sh",
+          "consumes": "red-with-a-reason",
+          "why": "the caller runs the gate only behind `if \"$PY\" -c 'import fastapi, mypy'`, so a 78 means the pre-check and the gate disagree about the same interpreter; the run helper marks that FAIL and the run must stop"
+        }
+      ]
+    },
+    {
+      "path": "tools/design-rules/check-contrast-stability.mjs",
+      "abstains": true,
+      "why": "its own words: NOT RUN ${resolved.error}",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-date-inputs.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-dynamic-keys.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-gate-manifest.mjs",
+      "abstains": true,
+      "why": "its own words: console.log(',",
+      "callers": [
+        {
+          "file": "tools/preflight/check-touched.sh",
+          "consumes": "red-with-a-reason",
+          "why": "its 78 means node could not parse a gate file at all; the touched-files runner marks a non-zero FAIL and a gate whose source does not parse is a red about the tree, not an abstention about the runner"
+        }
+      ]
+    },
+    {
+      "path": "tools/design-rules/check-licence-activation.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "consumes": "red-with-a-reason",
+          "why": "the step installs the interpreter and sets PG_HOME, so a 78 means the activation path cannot be exercised on the runner at all; the row refuses a verdict and the job must stop rather than report one"
+        },
+        {
+          "file": ".github/workflows/release-record.yml",
+          "consumes": "records-and-continues",
+          "why": "run_row captures the exit code, writes it into the row log and returns 0, so the record states the code and the release writer reads it; nothing is called green"
+        }
+      ]
+    },
+    {
+      "path": "tools/design-rules/check-models-match-migrations.mjs",
+      "abstains": true,
+      "why": "its own words: This is a red, not a skip: an unmeasured schema/ORM comparison cannot pass.",
+      "callers": [
+        {
+          "file": ".github/workflows/ci.yml",
+          "consumes": "red-with-a-reason",
+          "why": "the script's own sentence: 'This is a red, not a skip: an unmeasured schema/ORM comparison cannot pass' - the abstention is declared to be a red by the instrument itself"
+        },
+        {
+          "file": "tools/preflight/invariant-guards.txt",
+          "consumes": "red-with-a-reason",
+          "why": "same instrument, same declared meaning: run-invariant-guards marks a non-zero FAIL and land.sh stops at step 7, which is what an unmeasured schema/ORM comparison is for"
+        }
+      ]
+    },
+    {
+      "path": "tools/design-rules/check-register-fresh.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": [
+        {
+          "file": ".github/workflows/design-gates.yml",
+          "consumes": "records-and-continues",
+          "why": "since 1 Jan 2027 the step captures the code, writes certified=not-measured to its outputs and to the step summary, and the run continues; the state travels in the artifact and is stamped on the record as publication.tip_certified_at_measurement"
+        }
+      ]
+    },
+    {
+      "path": "tools/design-rules/check-state-copy-literals.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-state-pages.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-token-params.mjs",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/publish-register-record.mjs",
+      "abstains": true,
+      "why": "its own words: publish-register-record: NOT MEASURED - the record at ${recordPath} does not parse: ${error.message}",
+      "callers": [
+        {
+          "file": ".github/workflows/design-gates.yml",
+          "consumes": "red-with-a-reason",
+          "why": "a 78 means there was no record, or one that does not parse, or one with no rows; the publish did not happen and the job must not end green about a ref it never wrote"
+        }
+      ]
+    },
+    {
+      "path": "tools/preflight/lane-handoff.sh",
+      "abstains": true,
+      "why": "its own words: tests/test_financial_immutability.py 2>&1 | tail -5) || { failed=$((failed + 1)); echo \"FAIL: database checks\"; }",
+      "callers": [
+        {
+          "file": "tools/preflight/land.sh",
+          "consumes": "records-and-continues",
+          "why": "since 1 Jan 2027 land.sh captures the code, records '6 lane handoff - two of its six checks need a database and abstained' as not run, and continues to steps 7 to 12; only a non-zero other than 78 stops the chain"
+        }
+      ]
+    },
+    {
+      "path": "tools/preflight/pre-land.sh",
+      "abstains": true,
+      "why": "exits 78 to report a not-measured outcome",
+      "callers": [
+        {
+          "file": "tools/preflight/push.sh",
+          "consumes": "red-with-a-reason",
+          "why": "push.sh reads PIPESTATUS, names the exit code and refuses to push; pre-land's 78 is its rig guard, and pushing a tree the wrapper could not measure is exactly what the wrapper exists to stop"
+        }
+      ]
+    },
+    {
+      "path": "tools/preflight/refuse-cross-root.sh",
+      "abstains": true,
+      "why": "its own words: a=$(git rev-parse --verify \"$from\" 2>/dev/null) || { echo \"REFUSING: $from is not a ref in this repository\"; exit 78; }",
+      "callers": []
+    },
+    {
+      "path": "tools/preflight/registrations.sh",
+      "abstains": true,
+      "why": "its own words: REFUSING: no Python that can import pharmaos_api. Activate the API venv first.\" >&2",
+      "callers": []
+    },
+    {
+      "path": "tools/rig/served-route-shoot.sh",
+      "abstains": true,
+      "why": "its own words: NOT RUN (exit 78): no LICENCE_FILE. Issue one for this device's HWID first -\" >&2",
+      "callers": []
+    }
+  ]
+}

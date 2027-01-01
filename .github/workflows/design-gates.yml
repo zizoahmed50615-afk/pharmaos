@@ -282,7 +282,46 @@ jobs:
           # THE TIP IS ASKED OF GITHUB BY THE ROW ITSELF; this names the run's own sha as the fallback so a
           # run that cannot ask is not silently judged against a merge commit.
           JUDGED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: node tools/design-rules/check-register-fresh.mjs
+        run: |
+          set -uo pipefail
+          # THIS STEP CONSUMES ALL FOUR OF THE READER'S ANSWERS. Until 1 Jan 2027 it ran the reader bare, so
+          # its 78 - "the tip has no register record yet" - was a non-zero exit, and Actions calls that a red.
+          # On run 53072036417 (d4c1d58) that killed all four quarter jobs at this step, before pnpm install,
+          # so the run measured no row at all and published no record; the aggregate then failed at its own
+          # steps 7, 12 and 13. The abstention is not an edge here, it is the normal state: a record for a tip
+          # can only exist after the API gate finishes its sweep on that same sha, which takes about fifty
+          # minutes (ea70fed claimed 01:02:23Z, certified 01:52:11Z), and this run starts seconds after the
+          # push. So the run continues, and NOT MEASURED is reported as its own outcome - not a pass, not a
+          # failure - in the step summary and in this step's outputs, where the publish step reads it.
+          rc=0
+          node tools/design-rules/check-register-fresh.mjs || rc=$?
+          case "$rc" in
+            0)
+              echo "yes" > "$RUNNER_TEMP/register-fresh-${{ matrix.quarter }}.txt"
+              echo "certified=yes" >> "$GITHUB_OUTPUT"
+              echo "register-fresh: PASS - the tip is certified by the register" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            78)
+              echo "not-measured" > "$RUNNER_TEMP/register-fresh-${{ matrix.quarter }}.txt"
+              echo "certified=not-measured" >> "$GITHUB_OUTPUT"
+              echo "::notice title=register fresh::NOT MEASURED - the tip has no register record yet; this run measures and publishes, and the record carries the state"
+              {
+                echo "### register fresh: NOT MEASURED"
+                echo ""
+                echo "The tip has no register record yet. This is neither a pass nor a failure: the record for a"
+                echo "tip arrives when the API gate finishes its sweep on that sha, which is about fifty minutes"
+                echo "after a push. The run continues and publishes its measurement; the publication block in"
+                echo "the record carries \`tip_certified: not-measured\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "failed" > "$RUNNER_TEMP/register-fresh-${{ matrix.quarter }}.txt"
+              echo "certified=failed" >> "$GITHUB_OUTPUT"
+              echo "::error title=register fresh::the row failed (exit $rc) - its own output is above"
+              exit "$rc"
+              ;;
+          esac
+        id: register-fresh
       - uses: pnpm/action-setup@v4
         with:
           version: 10.34.3
@@ -408,7 +447,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: register-${{ matrix.quarter }}
-          path: ${{ runner.temp }}/register-${{ matrix.quarter }}.json
+          # TWO FILES: the quarter's rows, and the answer step 6 got about the tip. The answer travels with
+          # the rows because the publish step is in another job, and a state that only exists in a job summary
+          # is a state the record cannot carry.
+          path: |
+            ${{ runner.temp }}/register-${{ matrix.quarter }}.json
+            ${{ runner.temp }}/register-fresh-${{ matrix.quarter }}.txt
           if-no-files-found: error
           # THE RECORD HAS TO OUTLIVE THE DAY IT WAS TAKEN, OR THE CLAIM IT SUPPORTS EXPIRES WITH IT.
           # This was 3 days. Part 0's done-condition is "the register's four quarters green, no not-measured
@@ -1000,9 +1044,19 @@ jobs:
           else
             echo "::warning title=tip-unchecked::the branch tip could not be read at publication time, so the record says was_tip_at_publication: unchecked rather than guessing. $(tail -1 /tmp/tip-at-publication.err 2>/dev/null)"
           fi
-          node - "$record" "$JUDGED_SHA" "$tip_state" "$tip_sha" "$tip_asked_at" "${GITHUB_RUN_ID:-unknown}" <<'JS'
+          # AND WHETHER THE TIP WAS CERTIFIED WHEN THE QUARTERS MEASURED IT. This is the third state the run
+          # now reports and the record now carries: on every push the tip has no register record yet, because
+          # a record can only exist after the API gate's ~50 minute sweep on that same sha, so the answer at
+          # measurement time is normally not-measured. Stamped so that a reader months from now can tell "this
+          # run measured a tip nothing had certified" from "this run re-measured a tip already certified".
+          tip_certified="not-measured"
+          for f in "$RUNNER_TEMP"/quarters/register-fresh-*.txt; do
+            [ -e "$f" ] || continue
+            tip_certified="$(cat "$f")"
+          done
+          node - "$record" "$JUDGED_SHA" "$tip_state" "$tip_sha" "$tip_asked_at" "${GITHUB_RUN_ID:-unknown}" "$tip_certified" <<'JS'
           const fs = require('fs');
-          const [file, measured, wasTip, tip, askedAt, runId] = process.argv.slice(2);
+          const [file, measured, wasTip, tip, askedAt, runId, tipCertified] = process.argv.slice(2);
           const record = JSON.parse(fs.readFileSync(file, 'utf8'));
           record.publication = {
             measured_sha: measured,
@@ -1010,10 +1064,11 @@ jobs:
             tip_at_publication: tip,
             tip_asked_at: askedAt,
             run_id: runId,
+            tip_certified_at_measurement: tipCertified,
           };
           fs.writeFileSync(file, JSON.stringify(record, null, 1) + '\n');
           JS
-          echo "TIP AT PUBLICATION  measured ${JUDGED_SHA}; tip ${tip_sha}; was_tip_at_publication=${tip_state}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          echo "TIP AT PUBLICATION  measured ${JUDGED_SHA}; tip ${tip_sha}; was_tip_at_publication=${tip_state}; tip_certified_at_measurement=${tip_certified}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
           node tools/design-rules/publish-register-record.mjs --record "$record" --sha "$JUDGED_SHA" --ref register-record
 
   # ONE SENTENCE, FOR THE PERSON WHO OPENS THIS RUN AND KNOWS NOTHING ABOUT WHICH JOB TO LOOK AT.

@@ -130,26 +130,51 @@ def _git(*args: str) -> str:
     return result.stdout
 
 
+def _candidate_shas() -> list[str]:
+    """Every ref that could name the base: the branch names and the last fetch's tip."""
+    shas: list[str] = []
+    for name in ("origin/main", "main", "FETCH_HEAD"):
+        try:
+            shas.append(_git("rev-parse", "--verify", name).strip())
+        except SystemExit:
+            continue
+    return shas
+
+
 def _base_ref(explicit: str | None) -> str:
     if explicit:
         return explicit
-    # THE NEWEST CANDIDATE WINS, NOT THE FIRST ONE THAT EXISTS. A clone whose origin/main is
-    # behind the local main (or behind commits already merged upstream) makes the base older than
-    # work that is not yours, and every one of those upstream commits then reads as a change this
-    # branch made. Measured here: a stale origin/main made this gate report a docstring paragraph
-    # that arrived from a merge as this branch's change.
-    best: tuple[str, int] | None = None
-    for candidate in ("origin/main", "main", "FETCH_HEAD"):
-        try:
-            sha = _git("rev-parse", "--verify", candidate).strip()
-        except SystemExit:
-            continue
+    # A LOCAL origin/main IS NOT CURRENT, and this repository's pushes go by URL, so the ref is
+    # only as fresh as the last fetch. Same rule as tools/preflight/check-touched.sh: try a quiet
+    # fetch first and carry on if it fails (no network, no remote).
+    #
+    # BOTH SNAPSHOTS COUNT. A fetch can make a ref OLDER here - this clone's origin is a local
+    # path, and fetching from it reset FETCH_HEAD to a commit behind the one already on disk. So the
+    # candidates are collected before and after the fetch and the newest wins, rather than trusting
+    # that a fetch only ever moves a ref forward.
+    before = _candidate_shas()
+    subprocess.run(  # noqa: S603 - fixed tool name, internal constant arguments
+        [  # noqa: S607 - git from PATH on purpose
+            "git",
+            "fetch",
+            "--no-tags",
+            "--quiet",
+            "origin",
+            "+refs/heads/main:refs/remotes/origin/main",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        check=False,
+    )
+    after = _candidate_shas()
+    newest: tuple[str, int] | None = None
+    for sha in dict.fromkeys(before + after):
         stamp = int(_git("show", "-s", "--format=%ct", sha).strip() or 0)
-        if best is None or stamp > best[1]:
-            best = (candidate, stamp)
-    if best is not None:
+        if newest is None or stamp > newest[1]:
+            newest = (sha, stamp)
+    if newest is not None:
         try:
-            return _git("merge-base", "HEAD", best[0]).strip()
+            return _git("merge-base", "HEAD", newest[0]).strip()
         except SystemExit:
             pass
     try:

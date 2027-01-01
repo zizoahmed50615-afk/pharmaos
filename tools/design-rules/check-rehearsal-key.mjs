@@ -46,7 +46,52 @@ const opt = (name, fallback) => {
 };
 const plant = argv.includes('--plant');
 const requireArtifact = argv.includes('--require-artifact');
-const RELEASE = opt('release', 'origin/main');
+/**
+ * THE RELEASE REF IS RESOLVED, NOT ASSUMED. A local origin/main is only as fresh as the last fetch,
+ * and this repository's pushes go by URL, so a stale ref is the normal state of a working clone. A
+ * stale release ref reads an OLD trust set: it would accept a key that has since been rotated, which
+ * is the one answer this check must never give. So: fetch quietly (a failure is not an error - no
+ * network, no remote), then take the NEWEST of origin/main, main and FETCH_HEAD by commit time, and
+ * say which one was used. --release still wins when a caller names the tree it means.
+ */
+function newestReleaseRef() {
+  const named = opt('release', null);
+  if (named) return named;
+  try {
+    execFileSync(
+      'git',
+      ['fetch', '--no-tags', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main'],
+      { cwd: REPO_ROOT, stdio: 'ignore' },
+    );
+  } catch {
+    // No network, no remote, or a read-only checkout: fall through to whatever the refs hold.
+  }
+  const candidates = ['origin/main', 'main', 'FETCH_HEAD'];
+  let best = null;
+  for (const name of candidates) {
+    let sha;
+    let stamp;
+    try {
+      sha = execFileSync('git', ['rev-parse', '--verify', name], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      }).trim();
+      stamp = Number(
+        execFileSync('git', ['show', '-s', '--format=%ct', sha], {
+          cwd: REPO_ROOT,
+          encoding: 'utf8',
+        }).trim(),
+      );
+    } catch {
+      continue;
+    }
+    if (!best || stamp > best.stamp) best = { name, sha, stamp };
+  }
+  if (!best) return 'origin/main';
+  return best.sha;
+}
+
+const RELEASE = newestReleaseRef();
 
 const problems = [];
 const report = [];

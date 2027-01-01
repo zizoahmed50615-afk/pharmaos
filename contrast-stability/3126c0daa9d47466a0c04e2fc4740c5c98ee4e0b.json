@@ -1,0 +1,13 @@
+{
+  "taken_at": "2027-01-01T16:19:18.710Z",
+  "sha": "3126c0da",
+  "runs": 5,
+  "verdict": "green",
+  "sets_meaning": "each entry of `sets` is a failing-row signature - the failing rows of one run, joined by \" | \" - and `counts` is how many of the `runs` produced that exact signature. The empty string \"\" means that run had NO failing row; it is not a set whose name was lost.",
+  "sets": [
+    ""
+  ],
+  "counts": {
+    "": 5
+  }
+}

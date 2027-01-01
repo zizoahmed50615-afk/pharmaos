@@ -710,7 +710,7 @@ jobs:
       # source tree and the API test tree. Python 3.12 is what parses this tree (PEP 695 generics in
       # apps/api/src/pharmaos_api/utils_async.py), which is why the duplicate check lives in this job
       # and not in a 3.10 box where it can only answer "cannot tell".
-      - name: The two API source guards that nothing ran (check:duplicate-definitions, check:test-isolation)
+      - name: The API source guards that nothing ran (check:duplicate-definitions, check:test-isolation, check:text-encoding)
         shell: bash
         run: |
           set -uo pipefail
@@ -724,6 +724,16 @@ jobs:
           if [ "$rc" != 0 ]; then
             failed+=("check:duplicate-definitions (exit $rc)")
             echo "::error title=duplicate-definitions guard::failed - its own output is above; exit 2 means it measured nothing"
+          fi
+          # THE ENCODING GUARD, and it belongs beside the other two for the same reason: it parses Python with
+          # `ast`, and this job is the one that installs the 3.12 this tree needs. It exists because the first
+          # Windows run of the suite aborted at collection on a read_text() that used the locale codec - cp1252
+          # on Windows - while 95 such calls sat in this tree unnoticed on Linux, where the default is UTF-8.
+          echo "== check:text-encoding"
+          rc=0; npm run -s check:text-encoding || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:text-encoding (exit $rc)")
+            echo "::error title=text-encoding guard::failed - its own output is above; exit 2 means it measured nothing"
           fi
           echo "== check:test-isolation"
           rc=0; npm run -s check:test-isolation || rc=$?

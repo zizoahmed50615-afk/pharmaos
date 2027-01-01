@@ -1,4 +1,8 @@
 {
+ "check:text-encoding": {
+  "script": "python3 apps/api/scripts/check_text_encoding.py",
+  "plant": "PROVEN 2026-01-01 on the fix/windows-encoding-class tree, both directions and on the real tree. REAL PLANT: `_PLANT = __import__(\"pathlib\").Path(\"x\").read_text()` appended to the guard's own file -> exit 1, \"FAIL check:text-encoding: apps/api/scripts/check_text_encoding.py:136  read_text names no encoding\" and \"1 call(s) in 973 file(s) use the locale codec\"; the file restored -> exit 0, \"973 Python file(s) scanned, every read_text/write_text names an encoding\". --plant: two fabricated violations found and a compliant source reported clean."
+ },
  "check:probe-files": {
   "script": "node ../../tools/design-rules/check-probe-files.mjs",
   "plant": "PROVEN 2026-01-01 on the #46 branch, both ways. PLANT: `git add tools/probe-real-plant.txt` then `node tools/design-rules/check-probe-files.mjs` -> exit 1, \"FAIL check-probe-files: 1 probe file(s) are tracked - a run wrote into the repository it was measuring:\" naming tools/probe-real-plant.txt, with the line \"A probe file is scratch input, nothing reads it, and it ships.\" CLEAN: `git rm --cached` that file and the same command -> exit 0, \"check-probe-files: 3121 tracked file(s) searched, no probe file among them\". `--plant` reports two fabricated paths and exits 1. NOT RUN, not a clean sweep, when git ls-files fails or returns nothing. It exists because tools/probe-land.txt reached main on #49, committed by a probe run's own step 12."

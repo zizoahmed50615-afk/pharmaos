@@ -964,7 +964,15 @@ def self_test() -> int:
 
 
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[3]
+    # THE ROOT IS A PARAMETER, BECAUSE THE STATES ARE ONLY TESTABLE AGAINST A FIXTURE. Every arm of this
+    # reader is decided by files on a record ref, and a test that cannot point the reader at a temporary
+    # repository can only test the functions the reader is built from - never the exit code a caller reads.
+    # `--root` defaults to this checkout, so every existing caller keeps its meaning.
+    if "--root" in sys.argv:
+        _i = sys.argv.index("--root")
+        root = Path(sys.argv[_i + 1]).resolve() if _i + 1 < len(sys.argv) else Path(__file__).resolve().parents[3]
+    else:
+        root = Path(__file__).resolve().parents[3]
     if "--self-test" in sys.argv:
         sys.exit(self_test())
     if "--freshness" in sys.argv:

@@ -1,14 +1,13 @@
 {
   "_meta": {
-    "taken_at": "2026-12-29",
-    "commit": "aa34d5e",
+    "taken_at": "2027-01-01",
+    "commit": "df3426c",
     "command": "python -m ruff check src tests ../../tools/catalog-egypt (cwd apps/api)",
     "ruff": "ruff 0.15.21",
-    "total": 316,
+    "total": 313,
     "note": "The count is the backlog, not the rule. It may only fall: a file above its number fails the gate, and a fix writes the new number in the same commit. F811 is counted here like any other code but it is not style - a name defined twice in one module means the second definition wins."
   },
   "files": {
-    "apps/api/src/pharmaos_api/branch_access.py": 1,
     "apps/api/src/pharmaos_api/licensing/payload.py": 4,
     "apps/api/src/pharmaos_api/licensing/revocation.py": 2,
     "apps/api/src/pharmaos_api/licensing/trust_policy.py": 6,
@@ -22,7 +21,6 @@
     "apps/api/src/pharmaos_api/routers/pos_draft.py": 2,
     "apps/api/src/pharmaos_api/routers/shortages.py": 7,
     "apps/api/src/pharmaos_api/routers/system_health.py": 2,
-    "apps/api/src/pharmaos_api/security/keystore.py": 1,
     "apps/api/src/pharmaos_api/services/alerts_service.py": 1,
     "apps/api/src/pharmaos_api/services/catalog_service.py": 9,
     "apps/api/src/pharmaos_api/services/compliance/ereceipt_service.py": 3,
@@ -67,7 +65,6 @@
     "apps/api/tests/test_license_no_vendor_key_state.py": 1,
     "apps/api/tests/test_migration_immutability.py": 12,
     "apps/api/tests/test_movement_idempotency_wiring.py": 1,
-    "apps/api/tests/test_numbering_resync.py": 1,
     "apps/api/tests/test_oversell_lines_route_redaction.py": 4,
     "apps/api/tests/test_oversell_reader_rounding.py": 3,
     "apps/api/tests/test_oversell_variance_lines.py": 15,

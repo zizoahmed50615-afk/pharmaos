@@ -89,3 +89,36 @@ def test_synthetic_workbook_exercises_every_classification_and_the_placeholder()
     }
     assert not [i for i in items if i.gtin == "12345678"]
     assert all(i.gtin == "" or i.gtin.isdigit() for i in items)
+
+
+def test_a_workbook_without_the_quantity_column_is_a_format_error_not_a_key_error(tmp_path):
+    """العمود يقرأه القارئ في كل صفّ، فهو عمود مطلوب وإن لم يكن في القائمة.
+
+    غيابه كان يرفع KeyError من داخل الحلقة: خطأ برمجي، لا رسالة «الشكل تغيّر»
+    التي تحمل اسم العمود. والاختبار يقيس الرسالة نفسها لا نوع الاستثناء فقط.
+    """
+    import openpyxl
+
+    columns = [
+        "internal_code",
+        "trade_name_en",
+        "trade_name_ar",
+        "scientific_name",
+        "manufacturer",
+        "drug_class",
+        "route",
+        "gtin",
+        "price_egp",
+    ]
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Inventory_Import"
+    ws.append(columns)
+    ws.append(
+        ["S1", "TEST DRUG 5 MG", "صنف", "TESTINE", "M", "CLASS", "ORAL", "6221048100123", 10.0]
+    )
+    path = tmp_path / "no_quantity.xlsx"
+    wb.save(path)
+    with pytest.raises(SourceFormatChangedError) as raised:
+        read_workbook(str(path))
+    assert "quantity" in str(raised.value)

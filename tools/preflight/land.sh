@@ -108,10 +108,18 @@ print_land_summary() {
   echo "   skipped: $skipped_steps $(plural "$skipped_steps" step steps)"
   for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
   if [ "$not_run_steps" -gt 0 ]; then
-    echo "   NOT AN ALL-CLEAR: $not_run_steps step(s) did not run, and a step that did not run has not passed."
+    echo "   NOT AN ALL-CLEAR: $not_run_steps $(plural "$not_run_steps" step steps) did not run, and a step that did not run has not passed."
   fi
   if [ "$rc" -ne 0 ]; then
     echo "   THE CHAIN STOPPED EARLY (exit $rc): the counts above are what it reached, not a verdict about the tree."
+  fi
+  # THE CODE AGREES WITH THE SENTENCE. A chain that printed "NOT AN ALL-CLEAR" and exited 0 handed every
+  # wrapper, hook and script a success for a run that abstained - the same defect as a bare step failing on 78
+  # and as pre-push printing NOT CERTIFIED and exiting 0. Three states, three codes: 1 red, 78 reached the end
+  # with a step that did not run, 0 every step ran or was skipped for a stated reason. A caller that cannot
+  # tell 78 from failure has to say so explicitly rather than have the default lie to it.
+  if [ "$rc" -eq 0 ] && [ "$not_run_steps" -gt 0 ]; then
+    exit 78
   fi
 }
 trap print_land_summary EXIT

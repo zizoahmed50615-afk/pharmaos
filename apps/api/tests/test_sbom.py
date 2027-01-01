@@ -188,3 +188,39 @@ def test_cli_writes_a_valid_document_and_check_mode_validates(tmp_path: Path) ->
     )
     assert checked.returncode == 0, checked.stderr
     assert "complete" in checked.stdout
+
+
+def test_the_committed_sbom_names_a_licence_for_every_component_it_can():
+    """V4-0-OSS-011 asks the SBOM for licences, and a field on three components is not an answer.
+
+    The document is committed, so this reads the committed copy rather than regenerating: the
+    question is what a reader of this repository gets, and the drift gate is what keeps the copy
+    current. Every component must either carry a licence or be named in the document's own
+    `pharmaos:licence-missing` property - so a gap is listed where a reader looks, not left to be
+    discovered by whoever needs it.
+    """
+    document = json.loads((REPO_ROOT / "apps/api" / "pharmaos-sbom.cdx.json").read_text("utf-8"))
+    components = document["components"]
+    properties = {p["name"]: p["value"] for p in document["metadata"].get("properties", [])}
+    named = [
+        p
+        for p in document["metadata"].get("properties", [])
+        if p["name"] == "pharmaos:licence-missing"
+    ]
+    without = {c["bom-ref"] for c in components if not c.get("licenses")}
+
+    assert components, "the committed SBOM has no components at all"
+    assert without == {p["value"] for p in named}, (
+        "a component with no licence must be named in pharmaos:licence-missing: "
+        f"unlisted {sorted(without - {p['value'] for p in named})}, "
+        f"listed but licensed {sorted({p['value'] for p in named} - without)}"
+    )
+    covered = len(components) - len(without)
+    assert (
+        properties.get("pharmaos:licence-coverage")
+        == f"{covered}/{len(components)} components name a licence"
+    )
+    # AND THE COVERAGE IS NOT ALLOWED TO SLIDE. 1359 of 1366 is the number this tree measures; a
+    # change that drops it means a dependency arrived without a licence entry, which is the thing
+    # the map and this test exist to catch.
+    assert covered >= 1359, f"only {covered} of {len(components)} components name a licence"

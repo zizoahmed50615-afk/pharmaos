@@ -86,11 +86,32 @@ $check = Invoke-Native -FilePath $Python -Label 'generate_sbom --check' -Timeout
 if ($check.Code -eq 0) { Pass 'generate_sbom.py --check (pins and lockfile agree)' }
 else { Fail "generate_sbom.py --check exited $($check.Code) (its output is above)" }
 
-$write = Invoke-Native -FilePath $Python -Label 'generate_sbom --out' -TimeoutSeconds 300 -WorkingDirectory $ApiDir -Arguments @(
-    'scripts/generate_sbom.py', '--out', 'pharmaos-sbom.cdx.json', '--pretty'
+# THE DRIFT IS COMPARED, NOT OVERWRITTEN. This gate was named "SBOM drift" and could not fail: it
+# regenerated the document and printed PASS whatever the committed copy said. Measured 1 Jan 2027 - the
+# committed SBOM was generated on 19 Dec 2026 and carried 1242 components while the lockfile resolved
+# 1366, so three weeks of dependency movement had produced no red anywhere. The document is deterministic
+# (its timestamp is the commit date), so a difference between the committed copy and the regenerated one
+# is a difference about this tree, not about when the gate ran.
+# BY CONTENT, NOT BY BYTES, AND NOT BY OVERWRITING THE FILE. The first version of this comparison
+# read the committed document as text, regenerated over it, and compared the two strings. On 1 Jan 2027
+# that failed with "1366 component(s) committed, 1366 resolved from the lockfile" - equal counts, and a
+# fresh generation on a Linux checkout is byte-identical to the committed file. The difference was the
+# line ending a Windows checkout hands PowerShell, so the gate fired on the platform rather than on the
+# tree, and it also wrote into the working tree it was measuring.
+#
+# apps/api/scripts/sbom_drift.py compares what the document is for - every component's identity, version
+# and licence - regenerating into a temporary file, and names the component that moved. Proven both ways
+# on 1 Jan 2027: on this tree it prints "sbom_drift: OK - the committed SBOM describes this tree: 1366
+# component(s), each with the licence the lockfile resolves"; with one component deleted from the
+# committed document it exits 1 with "1 missing" and names pkg:pypi/fastapi@0.139.0.
+$drift = Invoke-Native -FilePath $Python -Label 'sbom_drift --check' -TimeoutSeconds 300 -WorkingDirectory $ApiDir -Arguments @(
+    'scripts/sbom_drift.py', '--check'
 )
-if ($write.Code -eq 0) { Pass 'pharmaos-sbom.cdx.json written' }
-else { Fail "generate_sbom.py --out exited $($write.Code)" }
+if ($drift.Code -eq 0) {
+    Pass 'pharmaos-sbom.cdx.json describes this tree (component identity, version and licence)'
+} else {
+    Fail "the committed SBOM does not describe this tree: sbom_drift.py exited $($drift.Code) and its own message is above"
+}
 
 # ------------------------------------------------------- the advisory scan
 Step 'gate 3: dependency advisory scan (OSV, report-only as in ci.yml)'

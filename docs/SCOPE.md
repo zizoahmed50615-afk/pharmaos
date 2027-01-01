@@ -137,7 +137,8 @@ Paste at the top of the file, above the existing first heading, changing nothing
 1. **`README.md:98` says "25k CC0 seed".** The catalogue is not CC0 and its rights are unproven. A
    customer, a lawyer or a competitor reading the front page is told the opposite of what DATA-01 says.
    One line, fixable today.
-2. **Four documents claim to be the authority, and two of the four have since been qualified.**
+2. **Four documents have claimed to be the authority: three claim it live, one is recorded below as
+   withdrawn (`README.md`).**
    Live claims: `CLAUDE.md:4` «المرجع الأساسي» [the primary reference], `docs/ERP-MASTER-ROADMAP-v3-ar.md:4`
    «ملحق V3 هو المرجع التنفيذي الأول عند أي تعارض», and `docs/ERP-MASTER-ROADMAP-v4-ar.md:4` «ملحق V4 هو
    المرجع التنفيذي الأول عند أي تعارض» - the last of the three arrived after this paragraph was first

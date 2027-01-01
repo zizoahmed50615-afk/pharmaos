@@ -57,6 +57,31 @@ pass; it is gated, not blocked.
    start. They still run on main after the merge. The API gate verdict **is** in the required set, so
    the certifying gate is enforced before the merge and the rest are post-merge. A pull request can
    therefore merge before those four have measured the merged tree.
+## The landing rule concession 1 forces: a behind PR gets main merged in first
+
+The API gate verdict has two arms - a certificate on this commit, or a certificate on an ancestor. `gate-image.yml`
+("API gate (container)") runs on push to main, integration, feat/enterprise-transformation and plan-execution, and
+on `pull_request` only when the diff touches `supabase/migrations/**`, `apps/api/**`, `Dockerfile.gate` or that
+workflow itself. So arm one is reachable on a PR only when the PR touches a measured path, and then only after
+the sweep it creates finishes; when it does not, arm one cannot be reached at all and arm two is the only way
+through. Arm two holds exactly when main's certified tip is an ancestor of the branch, which is true exactly when
+the branch is up to date with main. A behind PR therefore fails that check however long it waits, and the waiting
+is the check saying so in its own words. (Corrected 1 Jan 2027: an earlier version of this paragraph said a PR
+branch never gets a sweep of its own. It does, for the four paths above - and a sweep that queues behind twenty
+others is why a wait can still run out.)
+
+Measured 1 Jan 2027, on two branches that were behind by one commit:
+`#64` head `cebc4653b89a650618e7b9bf81cc324e413928e5` - "waited 55 minutes for a certificate on
+cebc4653b89a650618e7b9bf81cc324e413928e5 and none arrived while 1 sweep(s) of it were still in flight. A
+wait that ran out, not a lost certificate." And `#69` head
+`e6f4788680fe811a7a569e216f9f48ae13ba2724` - "the ref api-gate-record holds no certificate and no claim for
+e6f4788680fe811a7a569e216f9f48ae13ba2724 or an ancestor, and (2) gate-image.yml has no run of this sha in
+flight - asked GitHub, answer 0."
+
+**The rule, therefore:** a PR that is behind main gets main merged in before its six are read. Always - not
+to unstick a stuck PR and not as a favour to a lane, but because that check cannot pass otherwise. The
+merge commit is not a formality: it is what puts the certified tip in the branch's ancestry.
+
 2. **`enforce_admins` is true, so the owner identity cannot bypass either.** The escape hatch is not a
    quiet push: it is editing the ruleset, which is a deliberate act and appears in the audit log. The
    same token that pushes can edit the ruleset, which is the difference between a door with a key and

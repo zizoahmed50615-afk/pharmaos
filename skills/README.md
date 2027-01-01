@@ -126,3 +126,96 @@ Source: https://github.com/addyosmani/agent-skills at `abeb209c`, v0.6.22, MIT, 
 copied: the two upstream skills it draws from (`code-review-and-quality`, `doubt-driven-development`)
 are merged into one lane with this repo's severity vocabulary and its rule that a report without a
 "what I did not check" line is incomplete.
+
+## the pharmaos-* skills
+
+The owner's specification, sent 1 January 2027, for the skills a remediation task runs on: few, exact,
+each with a trigger, explicit limits and a checklist. The six below are the minimum he asked for. The
+four conditional ones he listed after them (`pharmaos-excel-catalog-import`,
+`pharmaos-arabic-rtl-frontend`, `pharmaos-windows-licensing-printer`, `pharmaos-secrets-history`) are
+not written yet: each lands when the files it covers are first touched, so a skill does not arrive as a
+document about work nobody is doing.
+
+All six carry the same golden rule at the top, in his words: a fix that would change commercial
+behaviour - pricing, tax, stock, permissions, licensing - stops immediately and comes back as an owner
+decision. The agent fixes quality and security; it does not invent business rules.
+
+### pharmaos-pr-merge-gates/
+
+`pharmaos-pr-merge-gates/SKILL.md` - branch from current main, atomic commits, the branch up to date and
+re-verified on the head that will actually merge, and a merge only when every required check is green on
+that head, then main watched at the merge sha.
+
+A lane loads it before it creates a branch, commits, opens a PR or merges. It never merges on pending or
+red, never bypasses an admin rule, and never treats a green on the branch as a green on main. It defers
+the ordering of several open PRs to `merge-containment/`.
+
+Source: the owner's specification, Telegram 1 January 2027 02:19 (EET), skill 2. Its named base was a
+branch that had already merged (`fix/toast-band-class`, now `da4ebfb` through PR #42), so the rule is
+written against current main rather than against that branch.
+
+### pharmaos-audit-remediation/
+
+`pharmaos-audit-remediation/SKILL.md` - Phase 0 before the first edit (the clean tree, the sha, every tool
+with its number and its exit code, pre-existing reds listed separately), then one ledger row per finding:
+evidence that it exists, a test that reproduces it, the fix, the same test green, or the words
+`checked - not present`.
+
+A lane loads it at the start of any task that fixes what a scan or a review found. It never fixes a
+finding it has not verified exists, never closes a row without a test, and never bundles an unrelated
+cleanup. It defers a red chunk to `gate-red-diagnosis/`, a green it did not watch go red to
+`instrument-audit/`, and the review of its own report to `claim-review/`.
+
+Source: the owner's specification, skill 1.
+
+### pharmaos-testing-static-analysis/
+
+`pharmaos-testing-static-analysis/SKILL.md` - reproduce first (a test that fails for the named reason),
+characterize before a risky refactor, and the static tools as this tree wires them: the ruff ratchet,
+black as the formatter of record, bandit findings arriving as ruff's `S` rules, the mypy ratchet, and the
+OSV scan beside pip-audit.
+
+A lane loads it before writing a test, fixing a flaky one, or clearing a lint or complexity finding. It
+never deletes, skips or weakens a test to reach green, never widens an ignore or a ratchet, and never
+hand-edits a lockfile. It records that radon is not wired in this tree rather than pretending it is.
+
+Source: the owner's specification, skill 6, plus this tree's own record: `TESTING-STANDARD.md`,
+`CONTRACT.md`, `apps/api/pyproject.toml` and the 22 Dec measurement that `ruff format` disagrees with
+black on 153 files.
+
+### pharmaos-fastapi-security/
+
+`pharmaos-fastapi-security/SKILL.md` - branch isolation through `branch_scope_guard`, IDOR and
+mass-assignment checks, the JWT algorithm pin, client-safe errors, capped uploads and log hygiene, each
+pointed at the module in this tree that already implements it.
+
+A lane loads it before touching a router, a dependency, auth, permissions, an upload or logging. It never
+adds a second way to authenticate, never widens a branch scope to make a test pass, and never disables a
+security rule in `pyproject.toml` without a written reason beside it.
+
+Source: the owner's specification, skill 3.
+
+### pharmaos-postgres-migrations/
+
+`pharmaos-postgres-migrations/SKILL.md` - never edit an applied migration, a new 14-digit number unique
+across the tree, a paired down file in `packages/db/downs/`, and up / down in reverse / clean / re-up
+proven from an empty database and from an upgraded one.
+
+A lane loads it before any schema, seed, model or heavy-query change. It never renumbers an applied
+migration, never ships a seed with a known password, and never raises the collision ratchet.
+
+Source: the owner's specification, skill 4, measured against the tree: 262 up files, 263 down files,
+`packages/db/scripts/verify-up-down.sh`, `apps/api/src/pharmaos_api/migrations_runner.py`.
+
+### pharmaos-money-pos-invariants/
+
+`pharmaos-money-pos-invariants/SKILL.md` - the five invariants and where each lives: whole piastres with
+`ROUND_HALF_UP` in `money.py`, the Egypt business day in `timeutil.py`, the counter-table document number
+in `numbering.py`, idempotent money actions through `idempotency.py`, and one rounding rule across
+invoice, returns and reports.
+
+A lane loads it before touching invoices, payments, returns, stock, sessions or a financial report. It
+stops for an owner decision instead of choosing a price, a tax rate, a loyalty value or a threshold, and
+it proves a money change with the row before and the row after rather than with a passing suite.
+
+Source: the owner's specification, skill 5.

@@ -17,11 +17,11 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Supplier, User
+from pharmaos_api.models import Branch, Supplier
 from pharmaos_api.services import cashier_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_pos_api import _login, _seed_role_user

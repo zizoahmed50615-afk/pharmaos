@@ -13,11 +13,10 @@ import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Exchange, Invoice, Payment, Return
+from pharmaos_api.models import Branch, Exchange, Return
 from pharmaos_api.services import sales_service
 from tests.test_exchange_w2 import _exchange, _exchange_body, _item_id, _sellable
 from tests.test_receivables_w2 import (  # noqa: F401

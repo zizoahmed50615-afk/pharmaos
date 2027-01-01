@@ -4,7 +4,6 @@ rejected before any stock moves), the balance is exact, spending needs enough
 balance and books nothing when refused, neither drawer nor card moves, the Z
 report keeps gross/net right, and the ledger is append-only."""
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 

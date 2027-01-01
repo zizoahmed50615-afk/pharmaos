@@ -17,12 +17,10 @@ Identities:
   I5  close:  counted = expected => discrepancy 0, and the frozen row agrees
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,8 +33,8 @@ from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a 
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 

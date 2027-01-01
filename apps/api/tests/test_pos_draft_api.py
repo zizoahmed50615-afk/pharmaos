@@ -22,7 +22,6 @@ tests name a counter on the loopback address the test client presents - the same
 way a real till is placed.
 """
 
-import asyncio
 import datetime as dt
 import uuid
 from decimal import Decimal
@@ -36,17 +35,15 @@ from pharmaos_api.db import get_session_factory
 from pharmaos_api.models import (
     AuditLog,
     Branch,
-    MedicationBatch,
     MedicationPackaging,
     Till,
     User,
 )
-from pharmaos_api.services import pos_draft_service
 from tests.device_state_support import clear_tills
 from tests.session_rollback_probe import session_that_must_roll_back
-from tests.test_pos_api import _login, _seed_role_user
+from tests.test_pos_api import _seed_role_user
 from tests.test_receivables_w2 import (  # noqa: F401  (fixtures + helpers)
-    Env,
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _sale,
     branch,
@@ -552,7 +549,6 @@ async def test_a_draft_on_another_till_is_not_returned(
     db_session.add(other)
     await db_session.commit()
 
-    from pharmaos_api.services import pos_draft_service as svc
 
     row_a, _ = await svc.load(db_session, till_id=till_a.id)
     row_b, _ = await svc.load(db_session, till_id=other.id)

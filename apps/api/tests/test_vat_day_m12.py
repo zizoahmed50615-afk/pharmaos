@@ -20,7 +20,6 @@ import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,12 +27,12 @@ from pharmaos_api.models import Branch
 from pharmaos_api.services import cashier_service, tax_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
-    Env,
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 

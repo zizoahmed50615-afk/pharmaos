@@ -11,7 +11,6 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch

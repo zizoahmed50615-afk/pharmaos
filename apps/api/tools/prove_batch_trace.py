@@ -1,4 +1,4 @@
-import asyncio, os, uuid, datetime as dt
+import asyncio, uuid
 import datetime as _dtmod
 if not hasattr(_dtmod, 'UTC'):
     _dtmod.UTC = _dtmod.timezone.utc

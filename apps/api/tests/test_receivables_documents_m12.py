@@ -11,25 +11,23 @@ Built through the product's own paths: a credit sale at the till, a collection,
 and a return of the credit sale (which cancels debt before it pays cash).
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Customer, User
+from pharmaos_api.models import Branch
 from pharmaos_api.services import receivables_service, return_service
-from tests.customer_support import new_customer
+from tests.customer_support import new_customer  # noqa: F401 - imported so pytest can resolve the fixture by name
 from tests.test_receivables_w2 import (
     _customer,
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )  # noqa: F401
 
 

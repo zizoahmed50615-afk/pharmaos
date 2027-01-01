@@ -16,11 +16,9 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch, CashSession, User
 from pharmaos_api.services import (
     cashier_service,

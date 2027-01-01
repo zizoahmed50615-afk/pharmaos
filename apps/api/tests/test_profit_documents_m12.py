@@ -20,7 +20,6 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 

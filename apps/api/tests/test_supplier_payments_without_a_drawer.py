@@ -25,11 +25,10 @@ What the tests pin, each against a case that would otherwise read as a pass:
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Supplier
+from pharmaos_api.models import Branch
 from pharmaos_api.services import cashier_service
 from tests.test_receivables_w2 import Env, _env, actor, branch  # noqa: F401
 from tests.test_supplier_payment_drawer import _pay, _supplier_owed

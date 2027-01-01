@@ -15,7 +15,6 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch, User

@@ -20,12 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch
 from tests.customer_support import new_customer
 from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
-    Env,
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 

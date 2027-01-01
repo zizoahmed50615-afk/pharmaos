@@ -9,7 +9,6 @@ a return refunds pro-rata of what was actually paid; an idempotent retry returns
 the original invoice without needing the (already spent) token.
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 

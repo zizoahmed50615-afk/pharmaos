@@ -12,7 +12,6 @@ two outflows can never both decide they fit and drive expected_cash negative.
 """
 
 import asyncio
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -27,7 +26,7 @@ from pharmaos_api.services import cashier_service, expense_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_exchange_w2 import _item_id
 from tests.test_pos_api import _login, _seed_role_user
-from tests.test_receivables_w2 import Env, _env, _post, _sale, actor, branch
+from tests.test_receivables_w2 import Env, _env, _post, _sale, actor, branch  # noqa: F401 - imported so pytest can resolve the fixture by name
 
 
 async def _move(

@@ -6,7 +6,6 @@ and the Z report carried no tax figure to the screen or the printer. A test that
 reads the service's dict cannot see that: the population has to be the response.
 """
 
-import uuid
 from decimal import Decimal
 
 import httpx
@@ -17,12 +16,12 @@ from pharmaos_api.models import Branch
 from pharmaos_api.services import tax_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
-    Env,
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 

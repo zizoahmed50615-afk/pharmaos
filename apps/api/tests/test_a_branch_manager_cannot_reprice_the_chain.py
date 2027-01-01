@@ -11,7 +11,6 @@ second arm is the one that stops the fix from being a wall: the owner can still 
 """
 
 import uuid
-from decimal import Decimal
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession

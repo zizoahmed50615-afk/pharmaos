@@ -92,22 +92,25 @@ else { Fail "generate_sbom.py --check exited $($check.Code) (its output is above
 # 1366, so three weeks of dependency movement had produced no red anywhere. The document is deterministic
 # (its timestamp is the commit date), so a difference between the committed copy and the regenerated one
 # is a difference about this tree, not about when the gate ran.
-$committedSbom = Join-Path $ApiDir 'pharmaos-sbom.cdx.json'
-$beforeSbom = if (Test-Path $committedSbom) { Get-Content -Raw -LiteralPath $committedSbom } else { '' }
-$write = Invoke-Native -FilePath $Python -Label 'generate_sbom --out' -TimeoutSeconds 300 -WorkingDirectory $ApiDir -Arguments @(
-    'scripts/generate_sbom.py', '--out', 'pharmaos-sbom.cdx.json', '--pretty'
+# BY CONTENT, NOT BY BYTES, AND NOT BY OVERWRITING THE FILE. The first version of this comparison
+# read the committed document as text, regenerated over it, and compared the two strings. On 1 Jan 2027
+# that failed with "1366 component(s) committed, 1366 resolved from the lockfile" - equal counts, and a
+# fresh generation on a Linux checkout is byte-identical to the committed file. The difference was the
+# line ending a Windows checkout hands PowerShell, so the gate fired on the platform rather than on the
+# tree, and it also wrote into the working tree it was measuring.
+#
+# apps/api/scripts/sbom_drift.py compares what the document is for - every component's identity, version
+# and licence - regenerating into a temporary file, and names the component that moved. Proven both ways
+# on 1 Jan 2027: on this tree it prints "sbom_drift: OK - the committed SBOM describes this tree: 1366
+# component(s), each with the licence the lockfile resolves"; with one component deleted from the
+# committed document it exits 1 with "1 missing" and names pkg:pypi/fastapi@0.139.0.
+$drift = Invoke-Native -FilePath $Python -Label 'sbom_drift --check' -TimeoutSeconds 300 -WorkingDirectory $ApiDir -Arguments @(
+    'scripts/sbom_drift.py', '--check'
 )
-if ($write.Code -ne 0) {
-    Fail "generate_sbom.py --out exited $($write.Code)"
+if ($drift.Code -eq 0) {
+    Pass 'pharmaos-sbom.cdx.json describes this tree (component identity, version and licence)'
 } else {
-    $afterSbom = Get-Content -Raw -LiteralPath $committedSbom
-    if ($beforeSbom -eq $afterSbom) {
-        Pass 'pharmaos-sbom.cdx.json is what this tree resolves (no drift)'
-    } else {
-        $beforeCount = if ($beforeSbom) { @((($beforeSbom | ConvertFrom-Json).components)).Count } else { 0 }
-        $afterCount = @((($afterSbom | ConvertFrom-Json).components)).Count
-        Fail "the committed SBOM does not describe this tree: $beforeCount component(s) committed, $afterCount resolved from the lockfile. Regenerate it in the commit that moves the dependency: python scripts/generate_sbom.py --out pharmaos-sbom.cdx.json --pretty"
-    }
+    Fail "the committed SBOM does not describe this tree: sbom_drift.py exited $($drift.Code) and its own message is above"
 }
 
 # ------------------------------------------------------- the advisory scan

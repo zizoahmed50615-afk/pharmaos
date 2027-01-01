@@ -1,6 +1,7 @@
 """TWO QUESTIONS ABOUT THE API GATE'S LAST VERDICT, AND THEY ARE NOT THE SAME QUESTION.
 
-The gate writes the commit of its last full green run into gate-api-last-green.txt. On 25 Dec 2026
+The gate writes the commit of its last completed verdict into gate-api-last-green.txt, and a
+verdict is called a FULL GREEN only when its certificate records zero skipped tests. On 25 Dec 2026
 that record named a commit from two days earlier while two real defects sat in the tree, and the
 register counted the gate as running.
 
@@ -181,6 +182,39 @@ def states_red(text: str | None) -> bool:
     if not text or not text.strip():
         return False
     return bool(RED_VERDICT.search(text) or RED_LINE.search(text))
+
+
+_SKIP_RE = re.compile(r"(\d+)\s+skipped|skipped:\s*(\d+)", re.IGNORECASE)
+
+
+def certificate_skips(text: str | None) -> int | None:
+    """How many tests the certificate says were skipped, or None when it does not say.
+
+    A certificate's own body carries the count in one of two shapes - "api gate: COMPLETE - 237 of
+    237 chunks pass, 15 skipped" or a "skipped: 15" line - and both are read here. None means the
+    certificate does not say, which is not the same as zero.
+    """
+    if not text:
+        return None
+    match = _SKIP_RE.search(text)
+    if not match:
+        return None
+    return int(match.group(1) or match.group(2))
+
+
+def certification_words(skips: int | None) -> str:
+    """The words a green verdict may use about itself, decided by the certificate's own skip count.
+
+    FULL GREEN IS RESERVED FOR A VERDICT WITH NO SKIPS. On 1 Jan 2027 the certificate for 4cb0597f
+    read "api gate: COMPLETE - 237 of 237 chunks pass, 15 skipped" and this reader called the record
+    a full green pass: a summary wider than the record it summarised, in the reader whose whole job
+    is to report what the record says.
+    """
+    if skips == 0:
+        return "full green: its certificate records zero skipped tests"
+    if skips:
+        return f"COMPLETE with {skips} test(s) skipped, and a skipped test is not a passed test"
+    return "COMPLETE; its certificate does not record how many tests were skipped"
 
 
 def is_green_certificate(text: str | None) -> tuple[bool, str]:
@@ -480,9 +514,11 @@ def verdict(
             "never ran.",
         )
     if certified_on_the_record_ref(repo, head):
+        skips = certificate_skips(_ref_record(repo, f"{head}.green.txt"))
         return (
             "green",
-            f"the gate certified this commit ({head[:12]}) on {RECORD_REF}, where the record is keyed "
+            f"the gate certified this commit ({head[:12]}) on {RECORD_REF}: {certification_words(skips)}. "
+            "The record is keyed "
             "by the sha it measured rather than attached to the branch. READ FROM THE REF: "
             f"{RECORD_REF}:{RECORD_DIR}/{head}.green.txt. NO RECORD COMMIT IS WRITTEN TO THIS BRANCH - "
             "since 28 Dec 2026 the gate writes only to the ref, so a reader who looks in the tree and "
@@ -830,6 +866,34 @@ def self_test() -> int:
         empty_ok, why_empty = is_green_certificate("")
         notcert_ok, why_notcert = is_green_certificate("THIS IS NOT A CERTIFICATE\n")
         unreadable_ok, why_unreadable = is_green_certificate(None)
+        # THE WORD FOLLOWS THE RECORD, BOTH WAYS. The certificate for 4cb0597f says "15 skipped" and
+        # this reader called it a full green pass; a verdict with zero skips must still be able to say
+        # full green, or the correction would have made the word unusable rather than true.
+        with_skips = certificate_skips("api gate: COMPLETE - 237 of 237 chunks pass, 15 skipped")
+        zero_skips = certificate_skips("api gate: COMPLETE - 237 of 237 chunks pass, 0 skipped")
+        silent = certificate_skips("verdict: green\nred: none\n")
+        word_arms = (
+            (
+                "a certificate with 15 skips is never called a full green",
+                "full green" not in certification_words(with_skips),
+                True,
+            ),
+            (
+                "the same certificate says COMPLETE and carries the count",
+                "COMPLETE with 15 test(s) skipped" in certification_words(with_skips),
+                True,
+            ),
+            (
+                "a certificate with zero skips is a full green",
+                certification_words(zero_skips).startswith("full green"),
+                True,
+            ),
+            (
+                "a certificate that does not say how many were skipped is not a full green",
+                "full green" not in certification_words(silent),
+                True,
+            ),
+        )
         body_arms = (
             ("a .green.txt whose body says red is not a certificate", not red_named_green, True),
             ("an empty .green.txt is not a certificate, and it does not crash", not empty_ok, True),
@@ -944,6 +1008,7 @@ def self_test() -> int:
             True,
         ),
         *body_arms,
+        *word_arms,
         (
             "a commit no measured path matches: NOT TRIGGERED, saying no verdict was FOUND YET",
             arm_t,

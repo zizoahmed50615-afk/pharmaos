@@ -483,6 +483,92 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+_PREDICATE_TOKEN = re.compile(
+    r"\s*(?:"
+    r"(?P<literal>'(?:[^']|'')*')"
+    r"|(?P<number>\d+(?:\.\d+)?)"
+    r"|(?P<word>[A-Za-z_][A-Za-z0-9_]*)"
+    r"|(?P<operator>::|<>|!=|<=|>=|[=<>(),\[\]\-])"
+    r")"
+)
+
+# The words a predicate may use besides column names. Anything else - a function
+# call, a subquery, a cast to a schema-qualified type - is refused rather than
+# guessed at, because the probe raises on a shape it cannot reason about.
+_PREDICATE_WORDS = frozenset(
+    {
+        "ALL",
+        "AND",
+        "ANY",
+        "ARRAY",
+        "BETWEEN",
+        "FALSE",
+        "IN",
+        "IS",
+        "LIKE",
+        "NOT",
+        "NULL",
+        "OR",
+        "SIMILAR",
+        "TO",
+        "TRUE",
+    }
+)
+_PREDICATE_FORBIDDEN = (";", "--", "/*", "*/", "$")
+
+
+def _checked_predicate(pred: str, columns: set[str], index_key: str) -> str:
+    """Return the predicate only if it is shaped like a boolean expression over columns.
+
+    The predicate comes from `pg_get_expr`, so it is text the database stored, not text
+    this program wrote. A database restored from a backup someone else produced is
+    therefore untrusted input, and this function is what keeps that input from being
+    pasted into a query as SQL. The accepted shape is: column names, string and numeric
+    literals, the comparison and boolean operators, casts (`::type`), parentheses, and
+    ARRAY/ANY/IN forms. No semicolon, comment marker, dollar quote, function call or
+    subquery is accepted. A predicate outside that shape raises: refusing to probe is
+    louder than probing something the allowlist never examined.
+    """
+    for bad in _PREDICATE_FORBIDDEN:
+        if bad in pred:
+            raise AssertionError(
+                f"{index_key}: the predicate contains {bad!r}, which no index predicate "
+                "on this schema uses - refusing to run it"
+            )
+    tokens: list[tuple[str, str]] = []
+    position = 0
+    while position < len(pred):
+        match = _PREDICATE_TOKEN.match(pred, position)
+        if match is None:
+            if pred[position:].strip() == "":
+                break
+            raise AssertionError(
+                f"{index_key}: the predicate has text the allowlist cannot read at "
+                f"offset {position} - refusing to run it"
+            )
+        kind = match.lastgroup or ""
+        tokens.append((kind, match.group(kind)))
+        position = match.end()
+    after_cast = False
+    for kind, value in tokens:
+        if kind == "word":
+            if after_cast:
+                continue  # a type name after `::`, possibly several words long
+            word = value.upper()
+            if word in _PREDICATE_WORDS:
+                continue
+            if value.lower() not in columns:
+                raise AssertionError(
+                    f"{index_key}: the predicate names {value!r}, which is neither a column "
+                    "of the table nor an allowed word - refusing to run it"
+                )
+            continue
+        after_cast = kind == "operator" and value == "::"
+    if tokens and tokens[-1] == ("operator", "::"):
+        raise AssertionError(f"{index_key}: the predicate ends in a cast with no type")
+    return pred
+
+
 async def probe_index_predicates(
     source_dsn: str, restored_dsn: str, index_keys: list[str]
 ) -> list[dict[str, object]]:
@@ -543,6 +629,9 @@ async def probe_index_predicates(
                     table,
                 )
             ]
+            known_columns = {r["attname"] for r in columns}
+            source_pred = _checked_predicate(source_pred, known_columns, index_key)
+            restored_pred = _checked_predicate(restored_pred, known_columns, index_key)
             named = set(re.findall(r"[a-z_][a-z0-9_]*", source_pred))
             literals = re.findall(r"'([^']*)'", source_pred)
             candidates: dict[str, list[str]] = {}

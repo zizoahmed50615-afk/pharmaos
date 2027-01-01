@@ -34,7 +34,7 @@ and the third clause asks that question directly.
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 # THE KEYS WE HOLD, by kid. A production trust set must never contain one: their private halves are
 # in this sandbox, or were generated on a build machine for the rehearsal device and our own demos,

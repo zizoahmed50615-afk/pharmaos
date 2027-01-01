@@ -3390,7 +3390,10 @@ async def oversell_variance_lines(
                 {where}
                 ORDER BY ov.acknowledged_at DESC, ov.id DESC
                 LIMIT :lim OFFSET :off
-                """).bindparams(**p))).all()
+                """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
+                ).bindparams(**p)
+                )
+                ).all()
     # The totals query has no LIMIT/OFFSET, so it binds without them. Passing the pager's
     # parameters to a statement that does not declare them is an error, not a no-op.
     p_totals = {k: v for k, v in p.items() if k not in ("lim", "off")}
@@ -3413,7 +3416,10 @@ async def oversell_variance_lines(
                 FROM oversell_variances ov
                 JOIN medications m ON m.id = ov.medication_id
                 {where}
-                """).bindparams(**p_totals))).one()
+                """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
+                ).bindparams(**p_totals)
+                )
+                ).one()
 
     # THE SET-WIDE VALUE IS THE SUM OF THE ROUNDED ROW VALUES, NOT A ROUNDED SUM OF PRODUCTS.
     # The row renders `(outstanding * unit_cost)` rounded to a piaster and the summary used to come
@@ -3432,7 +3438,10 @@ async def oversell_variance_lines(
                     FROM oversell_variances ov
                     JOIN medications m ON m.id = ov.medication_id
                     {where}
-                    """).bindparams(**p_totals))).all()
+                    """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
+                    ).bindparams(**p_totals)
+                    )
+                    ).all()
         outstanding_total = _sum_piasters(Decimal(r.product) for r in priced)
 
     def q3(v: object) -> str:

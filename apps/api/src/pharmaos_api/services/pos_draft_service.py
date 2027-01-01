@@ -80,7 +80,8 @@ async def _end_of_local_day(session: AsyncSession) -> dt.datetime:
     boundary this returns is the one every other local-day semantic in the app uses.
     """
     value = await session.scalar(text(f"SELECT {END_OF_DAY_SQL}"))  # noqa: S608 - a constant
-    assert isinstance(value, dt.datetime)
+    if not isinstance(value, dt.datetime):
+        raise TypeError("END_OF_DAY_SQL must return a timestamp")
     return value
 
 
@@ -383,7 +384,7 @@ async def reprice(
         await session.execute(
             select(MedicationPackaging, Medication)
             .join(Medication, Medication.id == MedicationPackaging.medication_id)
-            .where(MedicationPackaging.id.in_([uuid.UUID(l["packagingId"]) for l in lines]))
+            .where(MedicationPackaging.id.in_([uuid.UUID(entry["packagingId"]) for entry in lines]))
         )
     ).all()
     by_packaging = {packaging.id: (packaging, med) for packaging, med in packaging_rows}

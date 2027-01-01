@@ -162,7 +162,7 @@ async def _is_earlier_shift(session: AsyncSession, row: object, user: User, till
     )
     if open_session is None:
         return False
-    return getattr(row, "last_modified_at") < getattr(open_session, "opened_at")
+    return row.last_modified_at < open_session.opened_at
 
 
 #: What a line carries that belongs to a specific patient's prescription. None of it may

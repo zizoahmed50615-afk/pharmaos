@@ -30,7 +30,7 @@ from zoneinfo import ZoneInfo
 
 from pharmaos_api.config import get_settings
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 logger = logging.getLogger(__name__)
 
@@ -104,10 +104,10 @@ def eta_item_type(code_type: object, item_code: object) -> str:
     goods with no GS1 code, and ETA's code validator answers whether that code is registered.
     Naming an internal reference GS1 would be a false statement in a tax document.
     """
-    token = str(code_type or "").strip().upper().replace("-", "").replace("_", "").replace(" ", "")
-    if token in GS1_SYMBOLOGIES:
+    symbol = str(code_type or "").strip().upper().replace("-", "").replace("_", "").replace(" ", "")
+    if symbol in GS1_SYMBOLOGIES:
         return "GS1"
-    if token == "EGS":
+    if symbol == "EGS":
         return "EGS"
     digits = str(item_code or "").strip()
     if digits.isdigit() and len(digits) in (12, 13, 14):
@@ -231,7 +231,8 @@ def seller_block_missing(settings: object, *, device_serial: str | None) -> list
     """
     seller = seller_from_settings(settings, device_serial=device_serial)
     address = seller["branchAddress"]
-    assert isinstance(address, dict)
+    if not isinstance(address, dict):
+        raise TypeError("seller.branchAddress must be an object")
     missing = [
         f"{column} (seller.{field})"
         for column, field in SELLER_SETTINGS_SOURCES

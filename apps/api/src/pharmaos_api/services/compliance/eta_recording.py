@@ -21,9 +21,10 @@ someone adds a name to the rule a copy here would keep leaking it.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from pharmaos_api.services.financial_redaction import (
     redact_credential_body,

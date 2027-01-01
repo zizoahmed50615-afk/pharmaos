@@ -143,7 +143,8 @@ def _centre_on_paper(block: bytes) -> bytes:
     a header that is centred. Centring means padding the block to the full paper width with white,
     which is what the head would burn anyway.
     """
-    assert block.startswith(RASTER_IMAGE_PREFIX)
+    if not block.startswith(RASTER_IMAGE_PREFIX):
+        raise ValueError("not a GS v 0 raster block: the centre pass only rewrites its header")
     stride = block[4] | (block[5] << 8)
     height = block[6] | (block[7] << 8)
     data = block[8:]

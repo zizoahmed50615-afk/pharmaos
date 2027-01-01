@@ -51,7 +51,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.audit import AuditAction
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.licensing import runtime as licence_runtime
-from pharmaos_api.timeutil import pharmacy_today
 from pharmaos_api.models import Alert, User
 from pharmaos_api.services import (
     audit_service,
@@ -62,6 +61,7 @@ from pharmaos_api.services import (
     stock_rules,
 )
 from pharmaos_api.services.stock_rules import IS_LOW_STOCK_SQL, IS_OUT_OF_STOCK_SQL, TRACKED_SQL
+from pharmaos_api.timeutil import pharmacy_today
 
 logger = logging.getLogger(__name__)
 

@@ -55,7 +55,7 @@ from pharmaos_api.services.compliance.eta_canonical import (
     qr_content,
 )
 
-UTC = dt.timezone.utc
+UTC = dt.UTC
 
 #: Settings the adapter reads off the application settings object. Every one of them is issued to
 #: the pharmacy as taxpayer, not to the vendor, which is why they are per-device configuration
@@ -209,7 +209,7 @@ class HttpEtaAdapter:
 
     # -- port: submit -------------------------------------------------------
 
-    def submit(self, *, signed_payload: str, payload: dict[str, object]) -> "EtaSubmissionResult":
+    def submit(self, *, signed_payload: str, payload: dict[str, object]) -> EtaSubmissionResult:
         body = load_json(signed_payload)
         try:
             document = body["receipts"][0]
@@ -260,7 +260,7 @@ class HttpEtaAdapter:
 
     # -- port: fetch_receipt ------------------------------------------------
 
-    def fetch_receipt(self, *, eta_uuid: str) -> "EtaReceiptVerdict":
+    def fetch_receipt(self, *, eta_uuid: str) -> EtaReceiptVerdict:
         """Get Receipt Details: what the authority decided about a submitted receipt.
 
         The only thing that may turn an accepted submission into a verdict. A 202 is not a
@@ -388,7 +388,7 @@ class HttpEtaAdapter:
 
     def _interpret_accepted(
         self, document: dict[str, object], receipt_number: str, text: str
-    ) -> "EtaSubmissionResult":
+    ) -> EtaSubmissionResult:
         body = load_json(text) if text else {}
         for rejected in body.get("rejectedDocuments") or []:
             if str(rejected.get("receiptNumber")) == receipt_number:
@@ -410,7 +410,7 @@ class HttpEtaAdapter:
             f"(submission {body.get('submissionUUID')}); reconcile by lookup"
         )
 
-    def _result(self, document: dict[str, object], *, accepted: bool) -> "EtaSubmissionResult":
+    def _result(self, document: dict[str, object], *, accepted: bool) -> EtaSubmissionResult:
         header = document["header"]
         eta_uuid = str(header["uuid"])
         return EtaSubmissionResult(
@@ -426,7 +426,7 @@ class HttpEtaAdapter:
         )
 
 
-def _verdict_from_details(body: object) -> "EtaReceiptVerdict":
+def _verdict_from_details(body: object) -> EtaReceiptVerdict:
     """Read Get Receipt Details into the port's verdict.
 
     The authority's status is the only thing that decides. statusReason, per-field errors and the
@@ -499,9 +499,13 @@ def _urllib_transport(timeout: float):
     def transport(
         method: str, url: str, headers: dict[str, str], body: bytes | None
     ) -> tuple[int, dict[str, str], str]:
-        request = urllib.request.Request(url, data=body, headers=headers, method=method)
+        # The scheme is checked here, not left to urlopen: this transport is given a URL by the
+        # ETA configuration, and `file:` or a custom scheme must never reach urlopen.
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+            raise ValueError(f"ETA transport refuses a non-http(s) URL scheme: {url!r}")
+        request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310 - scheme allowlist above
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme allowlist above
                 return response.status, dict(response.headers), response.read().decode("utf-8")
         except urllib.error.HTTPError as error:  # 4xx/5xx still carry a body
             return error.code, dict(error.headers or {}), error.read().decode("utf-8", "replace")

@@ -34,6 +34,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pharmaos_api import money
 from pharmaos_api.models import (
     CatalogPriceVersion,
     Medication,
@@ -43,7 +44,6 @@ from pharmaos_api.models import (
     Supplier,
     User,
 )
-from pharmaos_api import money
 from pharmaos_api.services import catalog_price_service
 
 # One piastre. The same allowance the catalogue uses: two decimal prices that

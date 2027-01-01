@@ -225,7 +225,8 @@ jobs:
                     check:fixture-money
                     check:body-attr check:copy-register check:enum-in-dom
                     check:fixtures-shadowed check:label-parentheticals check:pack-text
-                    check:states-import check:sweep-verdict)
+                    check:states-import check:sweep-verdict
+                    check:doc-sections)
           ran=(); failed=(); timed_out=()
           for gate in "${declared[@]}"; do
             echo "== $gate"
@@ -339,6 +340,13 @@ jobs:
             exit 1
           fi
           echo "all ${#ran[@]} gates the register does not run passed"
+      # A SELF-TEST NOBODY RUNS IS A SELF-TEST THAT PROVES NOTHING. check:web-tests carries six plants - two
+      # summaries read as two, one as one, a failed arm's numbers, no summary, an all-skipped package, and a
+      # passing package beside an all-skipped one - and until 1 Jan 2027 the only thing that ran them was a
+      # person typing --self-test. The row said so: "wire --self-test into something that runs". This is that
+      # something, in a required job, so the plants are executed on every push rather than remembered.
+      - name: the web-test parser's plants, executed rather than remembered
+        run: node tools/design-rules/check-web-tests.mjs --self-test
       # POWERSHELL PARSES ITSELF, AND THIS STEP ASSERTS ITS OWN TOOL. Forty-two .ps1 files in this repository -
       # the installer among them - and nothing parsed any of them: prettier formats them and no analyzer exists
       # here. [Parser]::ParseFile reports syntax errors as error records without running the file, the same shape
@@ -610,6 +618,12 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The API lint pass's touched-file format gate needs a base: at depth 1 there is no
+          # merge base with origin/main, and its fallback reads the merge commit's whole file
+          # list, which failed on 243 files a branch never touched (run 53106594736, job
+          # 164451061683). Same reason as the migration-immutability checkout above.
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
@@ -685,6 +699,45 @@ jobs:
             echo "::notice title=ruff ratchet::${total:-unknown} finding(s), none above the recorded ratchet on this commit - PASS"
           fi
           exit $status
+
+      - name: docs/lint-debt.md matches the measurement
+        # THE DOCUMENT IS GENERATED, AND THIS STEP IS WHAT COMPARES IT. Its only guard used to be two
+        # commands a person ran by hand, and nothing in the tree referenced the file, so its first
+        # version carried three numbers that were wrong: "the newly measured surface 404, 17 files"
+        # where 404 was 720 minus a baseline rather than a measurement of that surface, a per-rule
+        # table of eleven rules summing 399 where the measurement had twenty summing 407, and a file
+        # count that disagreed with its own next paragraph. The generator is
+        # apps/api/scripts/lint_debt_report.py; --write is for the commit that moves a number, and
+        # this --check fails naming the first line that differs.
+        run: |
+          cd apps/api
+          python scripts/lint_debt_report.py --check
+
+      - name: the API lint pass, in one place
+        # THE SAME SCRIPT THE QUEUE CHECK RUNS. This job's steps named the tools one at a time, so
+        # a local "I ran the lint" could read fewer tools than the job - and did, twice. The second
+        # cost a red on a required check (run 53105350642, job 164447192969). apps/api/scripts/
+        # lint-api.sh is now the only definition: ruff check (F821), the ruff ratchet, black, and
+        # ruff format on the files the branch touches, in that order.
+        #
+        # AND THE JOB INSTALLS BOTH TOOLS THE DEFINITION USES. It installed ruff only, so the first
+        # run of this step went red on the third of the four tools, not on a finding: "No module
+        # named black" (run 164456384672 on 8ec839b, this step). One definition and half an
+        # environment is the same defect one layer down - the pass reads three tools here and four
+        # at home, which is exactly what the script was written to end. BOTH PINS ARE THE TREE'S:
+        # ruff 0.15.21 as the ratchet step above installs it, black 26.10.1 as apps/api/
+        # requirements-dev.lock resolves it. Measured with those two installed and nothing else,
+        # lint-api.sh exits 0 and black reports "880 files would be left unchanged"; with ruff
+        # alone it exits 1 at 3/4.
+        #
+        # NAMED, NOT CHANGED HERE: queue-check.yml installs black==26.5.1 while the lock resolves
+        # 26.10.1. Both agree on this tree today (880 files unchanged either way), and two pins for
+        # one tool is the class this row is about, so it is written down rather than fixed in a
+        # branch that is not about it.
+        run: |
+          python -m pip install --quiet "ruff==0.15.21" "black==26.10.1"
+          cd apps/api
+          PY=python ./scripts/lint-api.sh
 
       # THE API'S OWN TYPING RATCHET, WHICH NOTHING IN CI RAN. mypy strict has been configured in
       # apps/api/pyproject.toml for months and invoked by hand; check-api-types.mjs is the ratchet that
@@ -1086,7 +1139,18 @@ jobs:
             python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1 || status=$?
             if [ "$status" -eq 0 ]; then
               cat /tmp/verdict.txt
-              echo "the API gate's certificate covers ${JUDGED_SHA}: the tree has been measured"
+              # THE SENTENCE SAYS WHICH OF THE TWO GREENS THIS IS, BECAUSE THEY ARE NOT THE SAME CLAIM. A
+              # certificate that names this sha and a certificate for an ancestor whose apps/api tree is
+              # byte-identical are both a green - and this check's NAME says "a completed certificate names
+              # this commit", which in the carried case is not true. Measured on 60aa8b2, 1 Jan 2027: the
+              # reader answered "CARRIED certified at 4cb0597fa865 ... both resolve to 75a6e2f6c588" and this
+              # job then printed "the API gate's certificate covers 60aa8b2...", a claim nobody made. The
+              # reader's own first word already distinguishes the two, so quote it instead of flattening it.
+              if head -1 /tmp/verdict.txt | grep -q '^CARRIED'; then
+                echo "the API gate's certificate is CARRIED for ${JUDGED_SHA}, not its own: no certificate names this commit. The line above names the certified ancestor and the tree id both sides resolve to, so this green is about the same ${API_SUBTREE:-apps/api} code rather than about a certificate that names ${JUDGED_SHA}."
+              else
+                echo "the API gate's certificate names ${JUDGED_SHA}: the tree has been measured"
+              fi
               exit 0
             fi
             first="$(head -1 /tmp/verdict.txt)"
@@ -1157,3 +1221,46 @@ jobs:
             echo "sweeps of ${JUDGED_SHA} still in flight: ${inflight}; waiting ${wait_seconds}s"
             sleep "$wait_seconds"
           done
+
+  # THE SET THAT REACHES A PHARMACY, INSTALLED BY SOMEBODY.
+  #
+  # docs/dependency-policy.md: "The installer installs it with `pip install --require-hashes -r
+  # requirements.lock`". Every other job in this file installs the API with `pip install -e apps/api`,
+  # which resolves the transitive graph fresh from PyPI - so the locked set, the one that ships, has
+  # never been installed by a gate. Measured 1 Jan 2027: six pins in the lock were behind what a fresh
+  # resolution gives (annotated-types, anyio, pypdfium2, python-dotenv, pyyaml, starlette), and nothing
+  # could have gone red about it, because the lock is not what any gate installs.
+  #
+  # This is not a test of the code. It is the one question the lock itself can answer: does the
+  # installer's own command still install, hash for hash, today. A red here means the shipped set does
+  # not resolve - either a pin has gone or a hash no longer matches - and the fix is to regenerate the
+  # lock on a machine with network, not to loosen this job.
+  the-lock-the-installer-ships:
+    name: The lock the installer ships installs with --require-hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The installer's own command, against the lock as committed
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          if python -m pip install --require-hashes --no-input -r apps/api/requirements.lock; then
+            installed=$(python -m pip freeze | wc -l)
+            echo "the shipped lock installs: every pin resolved and every hash matched ($installed distributions)"
+          else
+            echo "::error title=the shipped lock does not install::apps/api/requirements.lock is the set the installer ships (docs/dependency-policy.md) and pip refused it. Either a pin no longer resolves or a hash no longer matches. Regenerate with 'uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.lock' on a machine with network, then land the regenerated lock; do not loosen this job."
+            exit 1
+          fi
+      - name: The lock is not empty and not a single pin
+        run: |
+          set -euo pipefail
+          pinned=$(grep -cE '^[A-Za-z0-9]' apps/api/requirements.lock || true)
+          echo "requirements.lock pins $pinned distribution(s)"
+          if [ "$pinned" -lt 20 ]; then
+            echo "::error title=the lock looks wrong::$pinned pins is fewer than the API's own dependency set, so this job installed almost nothing and its green would mean nothing"
+            exit 1
+          fi

@@ -122,5 +122,12 @@ describe('dark tokens', () => {
     expect(printBody).toContain("[data-theme='dark']");
     expect(printBody).toContain('--page-bg: #ffffff');
     expect(printBody).toContain('--text: #0f172a');
+    // --text-disabled IS DECLARED HERE AND WAS MEASURED BY NOTHING UNTIL 1 JAN 2027. It is the third of
+    // its three declarations - :root light, [data-theme='dark'], and this print block - and the print
+    // value is not either of the other two (#7d8896 against #86909e and #94a3b8) because disabled text on
+    // paper needs more contrast than disabled text on a screen. Removing it left every theme test green,
+    // which is why it is asserted here by name: the print block is the one place a reader cannot see the
+    // value on a screen, so nothing but this line can notice it going missing.
+    expect(printBody).toContain('--text-disabled: #7d8896');
   });
 });

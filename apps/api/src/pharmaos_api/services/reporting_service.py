@@ -628,15 +628,54 @@ async def profit_loss_report(
     # correcting a pharmacy's zone would re-file last month's write-offs and change a closed
     # month's P&L. The column is written by the model's default (pharmacy_today, the same rule a
     # sale uses) and backfilled once for the rows that predate it.
+    # A WRITE-OFF WHOSE COST IS UNKNOWN IS NAMED, NOT FOLDED INTO ZERO. The line used to value
+    # every write-off at the batch's purchase_price and COALESCE the sum to 0, so a month whose
+    # only write-offs sat on unpriced batches - an opening balance with no invoice, a batch
+    # received without a price - reported a stock loss of exactly zero. That is a wrong number in a
+    # money report, not a missing one.
+    #
+    # The movement's own unit_cost is the primary source, because it is the cost at the moment
+    # value moved (20270101010000); the batch price is the fallback for movements that predate the
+    # column. Where the effective cost is absent OR ZERO the write-off is NAMED - counted, with its
+    # quantity and its batches - rather than folded into the sum as nothing. Zero is the reachable
+    # case, not NULL: medication_batches.purchase_price is NOT NULL and stock_movements.batch_id is
+    # NOT NULL under a NO ACTION foreign key, so a write-off always joins a batch that always has a
+    # price; what it may not have is a price that was ever entered, and a lot received at 0.00 - an
+    # opening balance with no invoice - is worth 0.00 in this sum and says nothing to the reader
+    # about stock that went in the bin.
     loss_row = (await session.execute(text("""
-                SELECT COALESCE(SUM(-sm.quantity_delta * mb.purchase_price), 0)
-                FROM stock_movements sm
-                JOIN medication_batches mb ON mb.id = sm.batch_id
-                WHERE sm.branch_id = :b AND NOT sm.is_deleted
-                  AND sm.movement_type = 'expiry_writeoff'
-                  AND sm.business_day >= :f AND sm.business_day <= :t
-                """).bindparams(b=branch_id, f=date_from, t=date_to))).scalar_one()
-    stock_loss = _q2(Decimal(str(loss_row)))
+                WITH loss AS (
+                  SELECT
+                    -sm.quantity_delta AS qty,
+                    COALESCE(sm.unit_cost, mb.purchase_price) AS cost,
+                    mb.id AS batch_id
+                  FROM stock_movements sm
+                  JOIN medication_batches mb ON mb.id = sm.batch_id
+                  WHERE sm.branch_id = :b AND NOT sm.is_deleted
+                    AND sm.movement_type = 'expiry_writeoff'
+                    AND sm.business_day >= :f AND sm.business_day <= :t
+                )
+                SELECT
+                  COALESCE(
+                    SUM(qty * cost) FILTER (WHERE cost IS NOT NULL),
+                    0
+                  ) AS valued,
+                  COUNT(*) FILTER (WHERE cost IS NULL OR cost = 0) AS unpriced_movements,
+                  COALESCE(
+                    SUM(qty) FILTER (WHERE cost IS NULL OR cost = 0),
+                    0
+                  ) AS unpriced_quantity,
+                  COUNT(DISTINCT batch_id) FILTER (
+                    WHERE cost IS NULL OR cost = 0
+                  ) AS unpriced_batches
+                FROM loss
+                """).bindparams(b=branch_id, f=date_from, t=date_to))).one()
+    stock_loss = _q2(Decimal(str(loss_row.valued)))
+    unpriced_writeoffs = {
+        "movements": int(loss_row.unpriced_movements or 0),
+        "quantity": str(_q2(Decimal(str(loss_row.unpriced_quantity or 0)))),
+        "batches": int(loss_row.unpriced_batches or 0),
+    }
 
     # 5c) THE DRAWER DIFFERENCES, AS THEIR OWN LINE (5.4/5.5). The frozen discrepancy on each closed
     # session was never posted anywhere: staff_service summed it, alerts raised a critical
@@ -857,8 +896,23 @@ async def profit_loss_report(
             "gross_profit": str(_q2(gross_profit)),
             "gross_margin_percent": _margin_pct(gross_profit, net_revenue),
             "expenses_total": str(_q2(expenses_total)),
-            # WHAT LEFT THE SHELF WITHOUT SELLING (5.12): expiry and damage at the batch's cost.
+            # WHAT LEFT THE SHELF WITHOUT SELLING (5.12): expiry and damage at the movement's
+            # own cost where it was recorded, the batch's price where it was not, and NAMED where
+            # neither exists - never a zero that reads like a month with no loss.
             "stock_loss": str(stock_loss),
+            **(
+                {
+                    "stock_loss_unpriced_writeoffs": unpriced_writeoffs,
+                    "stock_loss_note": (
+                        f"{unpriced_writeoffs['movements']} write-off movement(s) in this range "
+                        "carry no recorded cost - no unit_cost on the movement and no purchase "
+                        "price on the batch, or a price of zero - so they add nothing to "
+                        "stock_loss: the stock left the shelf and its value is not in the books"
+                    ),
+                }
+                if unpriced_writeoffs["movements"]
+                else {}
+            ),
             # NO ZERO LINE (5.4/5.5): a month with no drawer difference carries no key at all, so a
             # reader is never shown 0.00 beside the profit and left to wonder what it means.
             **({"cash_differences": str(cash_differences)} if cash_difference_count else {}),

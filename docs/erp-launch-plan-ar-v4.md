@@ -1,4 +1,10 @@
 <!-- The launch plan of 25 Dec 2026, recorded here unchanged; later amendments are separate documents. -->
+<!-- NOT THE ROADMAP V4, AND THE NAME DOES NOT SAY SO. This file is named -v4 and its own title says
+     «النسخة الثالثة»: it is the launch plan of 25 December 2026, kept as a record. The fourth revision of
+     the roadmap is `docs/ERP-MASTER-ROADMAP-v4-ar.md` - a different document with a different subject. Two
+     files in this tree are called v4 and they are not the same document; this line exists so a reader told
+     "read v4" knows which one they were sent to. -->
+
 <!-- WHAT THIS IS: a frozen record of the 25 December plan, kept as the audit trail of what was believed
      and measured that day. Its numbers are facts about `edc57afa`, not about the current tree: for what
      the tree is now read `docs/BASELINE.md`, and for precedence and scope read `docs/SCOPE.md`. Nothing in

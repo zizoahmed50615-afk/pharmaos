@@ -246,6 +246,9 @@ jobs:
             echo "## How to read this file"
             echo
             echo "A verdict here is about THIS commit and no other. A row that did not run is NOT RUN, never green."
+            echo "THE TABLE ABOVE IS THE API'S ANSWER, NOT A VERDICT. A workflow run that reads success while every job in"
+            echo "it is grey measured nothing, and a run that reads success with no jobs at all never started measuring;"
+            echo "a workflow's verdict is read from its own record, never from its colour."
             echo "The record is published to the \`release-record\` ref as \`gate-verdicts/release-${sha}.md\`, keyed by the"
             echo "sha it measures, so a later run cannot overwrite it with a verdict about a different tree."
           } > "$out"

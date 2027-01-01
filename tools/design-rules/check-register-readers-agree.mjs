@@ -14,6 +14,7 @@
 //      row, and the four declared rows must land in NOT MEASURABLE HERE rather than in a failure bucket.
 //
 // Usage: node tools/design-rules/check-register-readers-agree.mjs <record.json>
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +38,21 @@ for (const [label, file] of [['aggregate', AGGREGATE], ['publisher', PUBLISHER]]
   const ownVerdict = /function\s+(rowVerdict|verdictOf)\s*\(/.test(src);
   check(`${label} does not define its own row classification`, !ownVerdict, file);
   check(`${label} imports the shared one`, /register-rows\.mjs/.test(src), file);
+}
+
+// THE PUBLISHER'S OWN SELF-TEST RUNS HERE, FOR THE REASON THIS FILE'S HEADER GIVES ABOUT EVERY OTHER GATE:
+// a probe nobody runs is a probe that cannot fail. publish-register-record.mjs --self-test publishes from a
+// clone in a known dirty state and requires the clone's status and HEAD to be exactly what they were - the
+// measurement that catches a record commit built on the caller's index, which is how run #27 on 31 Dec 2026
+// produced a commit carrying 781,404 deletions.
+{
+  const run = spawnSync(process.execPath, [PUBLISHER, '--self-test'], { encoding: 'utf8' });
+  const said = `${run.stdout ?? ''}${run.stderr ?? ''}`.trim().split('\n');
+  check(
+    "the publisher's self-test proves a publish leaves the caller's clone untouched",
+    run.status === 0,
+    run.status === 0 ? '' : said.slice(-3).join(' / '),
+  );
 }
 
 // 2. the rule holds on a real record

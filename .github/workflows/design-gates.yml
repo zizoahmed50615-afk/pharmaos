@@ -54,8 +54,23 @@ permissions:
 # another. A run that is superseded before it starts now exits through its own relevance job in about
 # ten seconds instead of spending twenty minutes on a tree nobody is on - the work is already
 # conditional on being the tip, which is what makes this cheap.
+# THE GROUP IS THE REF, NOT THE SHA, BECAUSE A SUPERSEDED SHA DOES NOT NEED A REGISTER RUN.
+#
+# Measured 1 Jan 2027 on v4-integration between 11:30Z and 13:30Z: eight runs were created for two commits -
+# four on 89a7231 at 11:40:29Z and four on 4db36f5 at 12:53:24Z - so four of the eight were for a sha that had
+# already been superseded by the time the second push arrived, and two of those four had completed green
+# (Queue check, Till gateway) before anything could use them. With the group keyed by sha, each push opens a
+# group of its own, so a run about a dead commit competes for a runner with the run about the live one. Keyed by
+# ref, GitHub keeps at most one pending run per branch: a push replaces the queued run of the same branch, and
+# the queued run of a dead sha never starts.
+#
+# `cancel-in-progress: false` STAYS, AND IT IS NOT AN OVERSIGHT. A run that has started is doing the work this
+# file exists for - a 40-50 minute container sweep or a register quarter - and cancelling it mid-flight throws
+# that away to save queue time that the per-ref group has already saved. GitHub's own rule (one pending run per
+# group) is what stops the dead-sha runs, and it applies whether or not cancellation of the running one is on.
+# The sha that was superseded does not need a certificate: nothing merges it.
 concurrency:
-  group: design-gates-${{ github.sha }}
+  group: design-gates-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

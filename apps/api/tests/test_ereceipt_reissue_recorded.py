@@ -142,8 +142,8 @@ async def test_a_recorded_invalid_answer_is_reissued_through_the_route_and_the_r
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Answer -> verdict -> row -> action -> new document, with the row read at every step.

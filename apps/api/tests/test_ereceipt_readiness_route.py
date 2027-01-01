@@ -219,7 +219,7 @@ async def test_a_branch_that_has_not_enrolled_is_not_ready_and_is_told_what_is_m
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     seeded_user: dict[str, str],
-    eta_device: None,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    eta_device: None,  # noqa: F811 - parameter shadows the pytest fixture eta_device (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     has_settings_row: bool,
     also_missing: list[str],
 ) -> None:
@@ -263,7 +263,7 @@ async def test_an_enrolled_branch_with_an_empty_seller_block_names_the_six_colum
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     seeded_user: dict[str, str],
-    eta_device: None,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    eta_device: None,  # noqa: F811 - parameter shadows the pytest fixture eta_device (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The list is the content, not the status code: six named columns, ready false.
 
@@ -289,7 +289,7 @@ async def test_a_fully_provisioned_branch_is_ready_with_an_empty_list(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     seeded_user: dict[str, str],
-    eta_device: None,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    eta_device: None,  # noqa: F811 - parameter shadows the pytest fixture eta_device (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Both halves complete: ready true, and `missing` empty rather than absent or null.
 
@@ -318,7 +318,7 @@ async def test_the_readiness_list_is_the_same_list_the_enrollment_refusal_names(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     seeded_user: dict[str, str],
-    eta_device: None,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    eta_device: None,  # noqa: F811 - parameter shadows the pytest fixture eta_device (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """THE assertion: one definition of "ready", checked against the refusal that raises it.
 
@@ -429,7 +429,7 @@ async def test_not_enrolled_names_the_same_list_as_the_refusal(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     seeded_user: dict[str, str],
-    eta_device: None,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    eta_device: None,  # noqa: F811 - parameter shadows the pytest fixture eta_device (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Both answers agree for a branch that has not enrolled: one list, two places.
 
@@ -470,7 +470,7 @@ async def test_not_enrolled_names_the_same_list_as_the_refusal(
 async def test_a_cashier_can_read_it_and_a_viewer_cannot(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    eta_device: None,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    eta_device: None,  # noqa: F811 - parameter shadows the pytest fixture eta_device (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """`sales.create` is the guard, and it is the right one: the person at the counter holds it.
 

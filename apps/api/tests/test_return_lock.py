@@ -45,7 +45,7 @@ async def _return_all(invoice_id, item_id, user_id):  # type: ignore[no-untyped-
 
 
 async def test_return_waits_for_the_invoice_row_lock(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """While another transaction holds the invoice row, create_return must wait
     (it takes SELECT ... FOR UPDATE before reading returned quantities)."""
@@ -69,7 +69,7 @@ async def test_return_waits_for_the_invoice_row_lock(
 
 
 async def test_concurrent_full_returns_refund_once(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """WHY THIS ONE DEPENDS ON ITS LOCK (measured 22 Dec, the only concurrency row that does):
     it asserts the STATE on both sides of the refusal - one return row, one `return_in`

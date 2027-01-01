@@ -91,8 +91,8 @@ async def _post_body(
 
 
 async def test_order_to_partial_receipt_to_the_supplier_ledger(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     client, csrf = admin

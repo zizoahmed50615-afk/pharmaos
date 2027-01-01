@@ -155,8 +155,8 @@ async def _key_rows(db_session: AsyncSession, po_id: str) -> int:
 
 
 async def test_a_retry_with_the_same_key_and_payload_stays_a_no_op(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     client, csrf = admin
@@ -180,8 +180,8 @@ async def test_a_retry_with_the_same_key_and_payload_stays_a_no_op(
 
 
 async def test_the_same_key_with_a_different_payload_is_refused_and_changes_nothing(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """A second receipt under a key that already received something else.
@@ -214,8 +214,8 @@ async def test_the_same_key_with_a_different_payload_is_refused_and_changes_noth
 
 
 async def test_the_same_key_on_a_second_line_of_the_same_order_is_a_conflict(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """The key identifies ONE receipt, not one order.
@@ -245,8 +245,8 @@ async def test_the_same_key_on_a_second_line_of_the_same_order_is_a_conflict(
 
 
 async def test_a_direct_write_cannot_receive_more_than_was_ordered(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """No service, no guard: the constraint is what refuses this.
@@ -274,8 +274,8 @@ async def test_a_direct_write_cannot_receive_more_than_was_ordered(
 
 
 async def test_two_concurrent_receives_cannot_together_exceed_what_was_ordered(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """Each request is a full receipt of the order; only one may land.

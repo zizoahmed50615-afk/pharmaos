@@ -30,7 +30,7 @@ from pharmaos_api.services import first_run_readiness
 from tests.test_printing_m9 import _full_settings
 from tests.test_printing_m9 import branch as _printing_branch  # the fixture, registered as "branch"
 
-branch = _printing_branch  # noqa: F811 - re-exported so pytest resolves it by name
+branch = _printing_branch  # noqa: F811 - parameter shadows the pytest fixture _printing_branch (from tests.test_printing_m9); the import is how pytest gets it, the name here is how the test asks for it
 
 
 @pytest.fixture(autouse=True)

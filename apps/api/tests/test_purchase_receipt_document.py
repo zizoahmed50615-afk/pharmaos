@@ -152,8 +152,8 @@ async def _payable(db_session: AsyncSession, po_id: str) -> Decimal:
 
 
 async def test_two_deliveries_are_two_receipts_whose_terms_add_up(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """One line, two deliveries, two different sets of terms.
@@ -220,8 +220,8 @@ async def test_two_deliveries_are_two_receipts_whose_terms_add_up(
 
 
 async def test_a_refused_quantity_is_on_the_receipt_and_nowhere_in_stock(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """Ten boxes ordered, eight accepted, two refused, one free.
@@ -260,8 +260,8 @@ async def test_a_refused_quantity_is_on_the_receipt_and_nowhere_in_stock(
 
 
 async def test_a_delivery_where_everything_was_refused_is_still_a_document(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """The driver turned up and took it all back.
@@ -299,8 +299,8 @@ async def test_a_delivery_where_everything_was_refused_is_still_a_document(
 
 
 async def test_a_refusal_without_a_reason_is_refused_and_nothing_is_written(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """A refusal nobody can explain is a number the pharmacy cannot answer with.
@@ -328,8 +328,8 @@ async def test_a_refusal_without_a_reason_is_refused_and_nothing_is_written(
 
 
 async def test_the_cost_of_a_sellable_unit_is_right_for_each_delivery_alone(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """Two deliveries at two different costs per box, and the blend the line carries is neither.
@@ -397,8 +397,8 @@ async def test_the_cost_of_a_sellable_unit_is_right_for_each_delivery_alone(
 
 
 async def test_the_database_refuses_a_purchase_line_that_is_not_the_sum_of_its_receipts(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """qty_received edited by hand into a figure its receipts do not add up to.
@@ -426,8 +426,8 @@ async def test_the_database_refuses_a_purchase_line_that_is_not_the_sum_of_its_r
 
 
 async def test_a_receipt_line_cannot_be_edited_after_it_is_written(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """A delivery says what happened at the door, and what happened at the door does not change.
@@ -463,8 +463,8 @@ async def test_a_receipt_line_cannot_be_edited_after_it_is_written(
 
 
 async def test_a_receipt_dated_after_the_pharmacy_day_is_refused(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811
-    branch,  # noqa: F811
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """Goods cannot arrive tomorrow.
@@ -507,8 +507,8 @@ async def test_a_receipt_dated_after_the_pharmacy_day_is_refused(
 
 
 async def test_the_payable_carries_the_distributors_invoice_number_and_date(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """THE STATEMENT QUOTES THEIR INVOICE, NOT OUR DELIVERY NOTE.
@@ -548,8 +548,8 @@ async def test_the_payable_carries_the_distributors_invoice_number_and_date(
 
 
 async def test_the_due_date_is_recorded_from_the_terms_and_does_not_move_later(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """A due date is agreed once. Changing the supplier's terms afterwards must not move it.

@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from test_receivables_w2)
 """WAVE 2 (D-05): manual sale discount + manager approval.
 
 Pinned: a manager discounts on their own authority; a pharmacist only up to the
@@ -35,7 +34,7 @@ from tests.test_receivables_w2 import (  # noqa: F401  (fixtures + helpers)
 PWD = "T3st@user!"
 
 
-async def _set_ceiling(db: AsyncSession, branch: Branch, pct: str) -> None:
+async def _set_ceiling(db: AsyncSession, branch: Branch, pct: str) -> None:  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     exists = (
         await db.execute(
             text("SELECT id FROM settings WHERE branch_id = :b AND NOT is_deleted"),
@@ -59,7 +58,7 @@ async def _set_ceiling(db: AsyncSession, branch: Branch, pct: str) -> None:
 
 
 async def _as(
-    client: httpx.AsyncClient, db: AsyncSession, env: Env, branch: Branch, role: str
+    client: httpx.AsyncClient, db: AsyncSession, env: Env, branch: Branch, role: str  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> str:
     """Log in as a fresh user of `role`; the env then carries their CSRF token."""
     username = await _seed_role_user(db, role, branch.id)
@@ -70,7 +69,7 @@ async def _as(
 async def _approve(
     client: httpx.AsyncClient,
     env: Env,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     pct: str,
     username: str,
     password: str = PWD,
@@ -95,12 +94,12 @@ def _code(r: httpx.Response) -> str:
     return str(r.json()["error"]["code"])
 
 
-def _cash_sale(branch: Branch, env: Env, pct: str, **extra: object) -> dict:
+def _cash_sale(branch: Branch, env: Env, pct: str, **extra: object) -> dict:  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     return _sale(branch, env, [{"method": "cash"}], discount_percent=pct, **extra)
 
 
 async def test_manager_discounts_on_own_authority_and_it_is_audited(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)  # logged in as super_admin
     r = await _post(client, env, _cash_sale(branch, env, "10"))
@@ -131,7 +130,7 @@ def test_percentage_rounds_half_up_to_the_cent() -> None:
 
 
 async def test_pharmacist_is_limited_by_the_branch_ceiling(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _set_ceiling(db_session, branch, "15")
@@ -146,7 +145,7 @@ async def test_pharmacist_is_limited_by_the_branch_ceiling(
 
 
 async def test_ceiling_zero_means_no_self_service_discount(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _set_ceiling(db_session, branch, "0")
@@ -156,7 +155,7 @@ async def test_ceiling_zero_means_no_self_service_discount(
 
 
 async def test_cashier_needs_a_manager_approval_that_is_single_use(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     manager = await _seed_role_user(db_session, "branch_manager", branch.id)
@@ -191,7 +190,7 @@ async def test_cashier_needs_a_manager_approval_that_is_single_use(
 
 
 async def test_token_is_bound_to_percent_requester_and_time(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     manager = await _seed_role_user(db_session, "branch_manager", branch.id)
@@ -227,7 +226,7 @@ async def test_token_is_bound_to_percent_requester_and_time(
 
 
 async def test_only_a_manager_can_approve_and_credentials_are_checked(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     pharmacist = await _seed_role_user(db_session, "pharmacist", branch.id)
@@ -249,7 +248,7 @@ async def test_only_a_manager_can_approve_and_credentials_are_checked(
 
 
 async def test_approval_endpoint_applies_the_account_lockout(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     manager = await _seed_role_user(db_session, "branch_manager", branch.id)
@@ -264,7 +263,7 @@ async def test_approval_endpoint_applies_the_account_lockout(
 
 
 async def test_manual_plus_loyalty_cannot_exceed_the_sale(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     cust = await _customer(db_session, branch, limit=None)
@@ -279,7 +278,7 @@ async def test_manual_plus_loyalty_cannot_exceed_the_sale(
 
 
 async def test_a_return_refunds_pro_rata_of_the_discounted_price(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     sale = (await _post(client, env, _cash_sale(branch, env, "10"))).json()["data"]
@@ -308,7 +307,7 @@ async def test_a_return_refunds_pro_rata_of_the_discounted_price(
 
 
 async def test_idempotent_retry_returns_the_original_without_the_spent_token(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     manager = await _seed_role_user(db_session, "branch_manager", branch.id)
@@ -333,7 +332,7 @@ async def test_idempotent_retry_returns_the_original_without_the_spent_token(
 
 
 async def test_invalid_percent_is_rejected_by_validation(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     for bad in ("0", "-5", "100.01"):

@@ -34,7 +34,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def test_a_half_piastre_unit_cost_is_valued_half_up_and_the_summary_agrees(
-    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object  # noqa: F811 - parameter shadows the pytest fixture _drawer (from test_skeleton_sale), branch (from test_skeleton_sale), cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """19 tablets outstanding at 4.1550 each is 78.95, and the summary must equal the rows.
 

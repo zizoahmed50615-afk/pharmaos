@@ -111,7 +111,7 @@ async def _refunded_and_returned_units(
 
 
 async def test_same_line_twice_in_one_request_cannot_exceed_sold_quantity(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4), branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """3 strips sold; one request names the same sale line twice (2 + 2). Each line is
     individually <= 3, but together they ask for 4: the whole request must be refused
@@ -130,7 +130,7 @@ async def test_same_line_twice_in_one_request_cannot_exceed_sold_quantity(
 
 
 async def test_same_line_twice_within_cap_is_still_accepted_and_costed_correctly(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4), branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The guard is about the SUM, not about duplicates: 1 + 2 of a 3-strip line is a
     legitimate return and must reverse exactly 30 tablets at the sale-time cost."""
@@ -152,7 +152,7 @@ async def test_same_line_twice_within_cap_is_still_accepted_and_costed_correctly
 
 
 async def test_repeated_partial_returns_keep_sale_cost_across_price_edits(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4), branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Sell 3 strips (30 tablets @ 1.7857 = 53.571), then return 1 strip at a time,
     correcting the batch price between returns. Every return line and the P&L must
@@ -194,7 +194,7 @@ async def test_repeated_partial_returns_keep_sale_cost_across_price_edits(
 
 
 async def test_uneven_split_of_a_line_returns_exactly_the_sold_smallest_units(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4), branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """7 strips (70 tablets) returned as 3 + 1 + 2 + 1: the per-return smallest-unit
     quantities must add up to exactly 70 (no rounding drift) and the cost stays put."""
@@ -214,7 +214,7 @@ async def test_uneven_split_of_a_line_returns_exactly_the_sold_smallest_units(
 
 
 async def test_fefo_sale_across_two_batches_returns_each_slice_at_its_own_cost(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4), branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Batch A (earlier expiry, 20 tablets @ 1.00) is drained before batch B (@ 3.00):
     selling 4 strips (40 tablets) makes TWO sale lines costed 1.00 and 3.00. Returning
@@ -259,7 +259,7 @@ async def test_fefo_sale_across_two_batches_returns_each_slice_at_its_own_cost(
 
 
 async def test_sub_milli_quantity_returns_cannot_bypass_the_sold_quantity_cap(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4), branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """return_items.quantity is NUMERIC(10,3): a quantity like 0.0004 is stored as 0.000
     but the credit is computed from the raw value. Repeating such returns would refund
@@ -291,8 +291,8 @@ async def test_sub_milli_quantity_returns_cannot_bypass_the_sold_quantity_cap(
 async def test_return_api_rejects_duplicate_overshoot_and_sub_milli_quantity(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_reports_m4); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Same guarantees through the real HTTP API: a duplicated line that overshoots the
     sold quantity and a >3-decimal quantity are both 422 with nothing booked, while the

@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """Profitability reproduces from the documents, including a price change mid-day.
 
 CORRECT FIGURES, stated before reading the report:
@@ -44,9 +43,9 @@ def _d(value: object) -> Decimal:
 
 
 async def test_profit_reproduces_from_the_documents_across_a_price_change(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
-    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     await cashier_service.open_session(
         db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("0")
     )
@@ -229,7 +228,7 @@ async def test_profit_reproduces_from_the_documents_across_a_price_change(
 
 
 async def test_an_expired_box_reduces_profit_by_what_it_cost(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A written-off box leaves the shelf and returns nothing - and the P&L says so.
 
@@ -237,7 +236,7 @@ async def test_an_expired_box_reduces_profit_by_what_it_cost(
     of good trading. It is valued at the BATCH's cost - what the pharmacy paid for those units -
     not at today's replacement price.
     """
-    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     ids = await _make_pos_med(db_session)
     batch_number = f"WO-{uuid.uuid4().hex[:6]}"
     await inventory_service.receive_stock(
@@ -295,7 +294,7 @@ async def test_an_expired_box_reduces_profit_by_what_it_cost(
 
 
 async def test_the_drawer_differences_are_one_signed_line_and_no_line_when_zero(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """One session short, one over, one exactly zero - and the line is the signed sum.
 
@@ -303,7 +302,7 @@ async def test_the_drawer_differences_are_one_signed_line_and_no_line_when_zero(
     no report carried the money. Booked as an expense it would be indistinguishable from a purchase,
     so it is its own line - and a month with no difference carries NO line rather than a 0.00 one.
     """
-    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     today = pharmacy_today()
 
     before = await reporting_service.profit_loss_report(

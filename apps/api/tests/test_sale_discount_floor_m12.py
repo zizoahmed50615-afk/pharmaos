@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """No combination of concessions prices a sale below zero.
 
 On the archived fork this computed a total of -40.00 on a 60.00 sale (500 points
@@ -26,7 +25,7 @@ from tests.test_receivables_w2 import (  # noqa: F401
 
 
 async def test_probe_loyalty_plus_manual_discount_floor(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     exists = (

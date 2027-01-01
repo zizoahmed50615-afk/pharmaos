@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from the neighbouring suites)
 """A branch manager cannot post another branch's purchase return.
 
 THE DEFECT THIS PINS, measured on 27 Dec 2026. A branch_manager who is a member of branch A only
@@ -36,7 +35,7 @@ async def _other_branch(db_session: AsyncSession) -> Branch:
 
 
 async def test_a_manager_of_another_branch_cannot_post_this_return(
-    client, db_session: AsyncSession, branch: Branch, actor: User
+    client, db_session: AsyncSession, branch: Branch, actor: User  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     # Branch B: a distributor we owe, a lot of ten, and a return of all ten staged for real.
     other = await _other_branch(db_session)
@@ -75,7 +74,7 @@ async def test_a_manager_of_another_branch_cannot_post_this_return(
 
 
 async def test_the_same_manager_cannot_read_or_cancel_it_either(
-    client, db_session: AsyncSession, branch: Branch, actor: User
+    client, db_session: AsyncSession, branch: Branch, actor: User  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     other = await _other_branch(db_session)
     supplier = await _supplier_owed(db_session, other.id)

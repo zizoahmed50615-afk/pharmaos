@@ -72,7 +72,7 @@ async def _ledger_entries(
 
 
 async def test_the_balance_is_the_whole_ledger_while_the_list_stays_a_page(
-    admin,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    admin,  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_customer_profile); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """130 collections of 1.00 is a balance of -130.00, not the -100.00 the page adds up."""
@@ -95,7 +95,7 @@ async def test_the_balance_is_the_whole_ledger_while_the_list_stays_a_page(
 
 
 async def test_the_store_credit_balance_is_the_whole_ledger_too(
-    admin,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    admin,  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_customer_profile); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """Store credit is money the pharmacy holds: a balance of the newest 100 rows spends wrong."""
@@ -141,7 +141,7 @@ async def test_the_store_credit_balance_is_the_whole_ledger_too(
 
 
 async def test_an_erased_customer_still_owes_what_they_owed(
-    admin,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    admin,  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_customer_profile); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ) -> None:
     """Erasing a person removes who they are, not the money on their account.

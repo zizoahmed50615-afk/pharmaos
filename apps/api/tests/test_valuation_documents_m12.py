@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """Inventory valuation moves by exactly the implied amount, step by step.
 
 CORRECT FIGURES, stated before reading the report:
@@ -60,9 +59,9 @@ async def _valuation(session: AsyncSession, branch_id: uuid.UUID, med_id: str) -
 
 
 async def test_valuation_moves_by_exactly_the_implied_amount(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
-    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))
+    actor = await db_session.get(User, uuid.UUID(seeded_user["id"]))  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     await cashier_service.open_session(
         db_session, actor=actor, branch_id=branch.id, opening_float=Decimal("0")
     )

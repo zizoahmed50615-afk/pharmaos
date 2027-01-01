@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """A refund leaves the way the money came in - including the store-credit part.
 
 CORRECT BEHAVIOUR, stated before reading the code: a sale paid 30.00 by store
@@ -20,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch
 from tests.customer_support import new_customer
-from tests.test_receivables_w2 import (  # noqa: F811
+from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
     Env,
     _env,
     _post,
@@ -31,7 +30,7 @@ from tests.test_receivables_w2 import (  # noqa: F811
 
 
 async def test_probe_a_cash_refund_cannot_pay_out_store_credit(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     cust = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
@@ -125,7 +124,7 @@ async def test_probe_a_cash_refund_cannot_pay_out_store_credit(
 
 
 async def test_a_partial_return_splits_the_refund_in_proportion(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Half the sale comes back: half of the credit and half of the cash.
 

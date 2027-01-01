@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """A receipt prints when the same product is rung up twice.
 
 CORRECT BEHAVIOUR, stated before reading the code: a receipt is a piece of paper the
@@ -28,7 +27,7 @@ from tests.test_receivables_w2 import actor, branch  # noqa: F401
 
 
 async def test_a_repeated_product_prints_as_one_numbered_line(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     who = await db_session.get(User, uuid.UUID(seeded_user["id"]))
     await cashier_service.open_session(
@@ -71,7 +70,7 @@ async def test_a_repeated_product_prints_as_one_numbered_line(
 
 
 async def test_a_sale_that_spans_two_lots_prints_one_line(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The ordinary case: a medicine stocked twice, so one sale line comes off two lots.
 

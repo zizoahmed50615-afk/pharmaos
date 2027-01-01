@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """The tax leg of a trading day: the VAT on a sale is the number that gets filed.
 
 Every pharmacy in Egypt issues through the Tax Authority, so the day's VAT is not
@@ -28,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch
 from pharmaos_api.services import cashier_service, tax_service
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_receivables_w2 import (  # noqa: F811
+from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
     Env,
     _env,
     _post,
@@ -43,7 +42,7 @@ def _money(value: object) -> Decimal:
 
 
 async def test_a_day_with_vat_files_the_right_number(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     profile = await tax_service.resolve_for_branch(db_session, branch.id)
@@ -65,7 +64,7 @@ async def test_a_day_with_vat_files_the_right_number(
         await db_session.commit()
 
 
-async def _trade_a_vat_day(client, db_session, branch, env) -> None:  # type: ignore[no-untyped-def]
+async def _trade_a_vat_day(client, db_session, branch, env) -> None:  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     drawer = await cashier_service.get_open_session(
         db_session, branch_id=branch.id, cashier_id=env.seller.id
     )

@@ -59,7 +59,7 @@ async def _box_of_14_strips(db_session: AsyncSession) -> tuple[str, str]:
 
 
 async def test_receive_keeps_four_decimals_per_unit(
-    db_session: AsyncSession, branch: Branch, admin  # noqa: F811
+    db_session: AsyncSession, branch: Branch, admin  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """25.00 per box of 14 strips = 1.7857 per strip (was rounded to 1.79, which
     overstated the batch's value: 14 x 1.79 = 25.06 against a 25.00 purchase)."""
@@ -91,7 +91,7 @@ async def test_receive_keeps_four_decimals_per_unit(
 
 
 async def test_po_receive_keeps_four_decimals(
-    admin, branch, db_session: AsyncSession  # noqa: F811
+    admin, branch, db_session: AsyncSession  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """PO path: 25.00 per box of 30 tablets = 0.8333 per tablet, not 0.83."""
     client, csrf = admin
@@ -137,7 +137,7 @@ async def test_po_receive_keeps_four_decimals(
 
 
 async def test_receive_rejects_absurd_purchase_price(
-    admin, branch, db_session: AsyncSession  # noqa: F811
+    admin, branch, db_session: AsyncSession  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med = Medication(trade_name=f"Bound {uuid.uuid4().hex[:6]}", trade_name_ar="حد")
@@ -159,7 +159,7 @@ async def test_receive_rejects_absurd_purchase_price(
 
 
 async def test_packaging_rejects_absurd_selling_price(
-    admin, db_session: AsyncSession  # noqa: F811
+    admin, db_session: AsyncSession  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med = Medication(trade_name=f"Bound {uuid.uuid4().hex[:6]}", trade_name_ar="حد")

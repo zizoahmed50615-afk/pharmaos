@@ -34,9 +34,9 @@ pytestmark = pytest.mark.asyncio
 async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 (parameter shadows an imported pytest fixture name)
-    cashier: User,  # noqa: F811 (parameter shadows an imported pytest fixture name)
-    _drawer: object,  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    _drawer: object,  # noqa: F811 - parameter shadows the pytest fixture _drawer (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     barcode, _ = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
     await _oversell(db_session, branch, cashier, barcode=barcode, boxes=2)

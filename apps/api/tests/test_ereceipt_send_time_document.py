@@ -43,7 +43,7 @@ async def _queue_row(db_session: AsyncSession, invoice_id: uuid.UUID) -> EReceip
     ).scalar_one()
 
 
-async def _payload_only_row(db_session: AsyncSession, actor: User, branch: Branch) -> EReceiptQueue:  # noqa: F811 (parameter shadows an imported pytest fixture name)
+async def _payload_only_row(db_session: AsyncSession, actor: User, branch: Branch) -> EReceiptQueue:  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     """The row the legacy send-time path leaves: a payload, no document, no uuid, no place.
 
     Written by clearing the three columns a document-building row fills, which is exactly the state
@@ -64,7 +64,7 @@ async def _payload_only_row(db_session: AsyncSession, actor: User, branch: Branc
 
 
 async def test_a_payload_only_row_is_given_a_document_and_a_64_hex_uuid(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The whole point: no document, no uuid - so the drain builds the document first.
 
@@ -114,7 +114,7 @@ def test_the_uuid_shape_guard_accepts_only_what_the_product_computes() -> None:
 
 
 async def test_the_qr_preference_does_not_stop_a_document_being_issued(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A print preference is not a compliance gate.
 

@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from the neighbouring suites)
 """A branch manager cannot change a price that applies to the whole pharmacy.
 
 THE DEFECT THIS PINS, measured on 27 Dec 2026. PUT /medications/{id}/packaging needs inventory.edit,
@@ -44,7 +43,7 @@ def _body(unit_id: uuid.UUID, price: str) -> dict:
 
 
 async def test_a_branch_manager_cannot_set_a_chain_wide_price(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     unit_id = await _a_unit_id(db_session)
     username = await _seed_role_user(db_session, "branch_manager", branch.id)
@@ -64,7 +63,7 @@ async def test_a_branch_manager_cannot_set_a_chain_wide_price(
 
 
 async def test_the_owner_can_still_change_a_price(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The negative arm: a refusal that also refuses the owner is not a fix."""
     unit_id = await _a_unit_id(db_session)

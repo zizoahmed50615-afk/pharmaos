@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from test_receivables_w2)
 """A cash payment to a distributor leaves the drawer, so the shift closes at zero.
 
 THE DEFECT THIS PINS. post_supplier_payment wrote one supplier_ledger_entries row and nothing else,
@@ -79,7 +78,7 @@ async def _pay(
 
 
 async def test_a_cash_supplier_payment_leaves_the_drawer_and_the_shift_closes_at_zero(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """Without the movement: expected 100.00, counted 60.00, discrepancy -40.00 and a refusal.
 
@@ -116,7 +115,7 @@ async def test_a_cash_supplier_payment_leaves_the_drawer_and_the_shift_closes_at
 
 
 async def test_the_z_report_carries_the_supplier_line(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """A generic 'cash out' answers what left the till, not where the money went."""
     env = await _env(client, db_session, branch)
@@ -140,7 +139,7 @@ async def test_the_z_report_carries_the_supplier_line(
 
 
 async def test_a_payment_recorded_the_old_way_is_not_silently_reinterpreted(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """History is named, not rewritten, and certainly not counted as drawer money it never was.
 
@@ -187,7 +186,7 @@ async def test_a_payment_recorded_the_old_way_is_not_silently_reinterpreted(
 
 
 async def test_a_cash_payment_with_no_open_drawer_writes_neither_half(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """Both or neither. A ledger row with no drawer is the defect in its original shape."""
     username = await _seed_role_user(db_session, "super_admin", branch.id)
@@ -212,7 +211,7 @@ async def test_a_cash_payment_with_no_open_drawer_writes_neither_half(
 
 
 async def test_a_bank_payment_touches_no_drawer(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The route is not 'a drawer movement with a supplier note': bank and cheque move no cash."""
     env = await _env(client, db_session, branch)
@@ -229,7 +228,7 @@ async def test_a_bank_payment_touches_no_drawer(
 
 
 async def test_a_supplier_payment_cannot_be_posted_as_a_bare_drawer_movement(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The other half of the same rule: the reason is not a free-text outflow."""
     env = await _env(client, db_session, branch)
@@ -249,7 +248,7 @@ async def test_a_supplier_payment_cannot_be_posted_as_a_bare_drawer_movement(
 
 
 async def test_the_database_refuses_half_a_payment(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The service is one writer; the schema is the rule that survives a second one.
 
@@ -317,7 +316,7 @@ async def test_the_database_refuses_half_a_payment(
 
 
 async def test_the_counters_own_sheet_carries_the_supplier_line(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """THE SERVICE COMPUTED IT AND THE RESPONSE MODEL DROPPED IT.
 
@@ -363,7 +362,7 @@ async def test_the_counters_own_sheet_carries_the_supplier_line(
 
 
 async def test_a_cash_payment_writes_the_ledger_row_and_the_movement_together(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """ONE PAYMENT, TWO ROWS, WRITTEN ONCE - and the movement names the row it settles.
 
@@ -410,7 +409,7 @@ async def test_a_cash_payment_writes_the_ledger_row_and_the_movement_together(
 
 
 async def test_the_link_constraint_is_what_refuses_an_unlinked_supplier_payment(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """THE CONSTRAINT, NOT LUCK. Drop `chk_cash_movement_supplier_link` from the schema and this
     test fails twice over: the insert below stops being refused, and the existence check at the end
@@ -482,7 +481,7 @@ async def test_the_link_constraint_is_what_refuses_an_unlinked_supplier_payment(
 
 
 async def test_a_supplier_payment_carries_a_number_the_distributor_can_quote(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """SP-YYYYMMDD-NNNN on the ledger row, allocated from the one numbering rule.
 
@@ -532,7 +531,7 @@ async def test_a_supplier_payment_carries_a_number_the_distributor_can_quote(
 
 
 async def test_the_statement_walks_the_ledger_with_a_running_balance(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """One page, in date order, with the balance after each line - and it ends on the balance.
 
@@ -560,7 +559,7 @@ async def test_the_statement_walks_the_ledger_with_a_running_balance(
 
 
 async def test_the_statement_ages_the_open_balance_by_due_date(
-    client, db_session: AsyncSession, branch: Branch
+    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """Payments come off the OLDEST open payable first, and what is left is bucketed by due date.
 

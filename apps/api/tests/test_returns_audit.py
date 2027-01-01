@@ -28,7 +28,7 @@ from tests.test_returns_m7 import (  # noqa: F401  (fixtures + helpers)
 )
 
 
-async def _sell_paid_by_card(db_session, actor, branch, barcode, qty):  # type: ignore[no-untyped-def]  # noqa: F811 (parameter shadows an imported pytest fixture name)
+async def _sell_paid_by_card(db_session, actor, branch, barcode, qty):  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
     """The same sale as the shared `_sell`, paid by CARD.
 
     A LOCAL COPY ON PURPOSE. The shared helper lives in another lane's file and rings every sale
@@ -62,7 +62,7 @@ async def _sell_paid_by_card(db_session, actor, branch, barcode, qty):  # type: 
 
 
 async def _return(
-    db_session: AsyncSession, actor: User, invoice_id, item_id, qty: str, condition: str = "sound"  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, invoice_id, item_id, qty: str, condition: str = "sound"  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ):  # type: ignore[no-untyped-def]
     return await return_service.create_return(
         db_session,
@@ -77,7 +77,7 @@ async def _return(
 
 
 async def test_the_sum_of_returns_never_exceeds_the_sold_quantity(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: returned <= sold, per sale line, cumulatively.
 
@@ -100,7 +100,7 @@ async def test_the_sum_of_returns_never_exceeds_the_sold_quantity(
 
 
 async def test_a_credit_note_cannot_be_returned(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: a return is not a sale, so a return of a return is refused.
 
@@ -124,7 +124,7 @@ async def test_a_credit_note_cannot_be_returned(
 
 
 async def test_a_deleted_batch_is_not_silently_restocked(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: stock never goes back into a batch that is no longer on the shelf.
 
@@ -155,7 +155,7 @@ async def test_a_deleted_batch_is_not_silently_restocked(
 
 
 async def test_a_refund_in_a_tender_the_sale_did_not_take_is_refused(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: a refund leaves the way the money came in (owner's ruling, 19 Dec).
 
@@ -198,7 +198,7 @@ async def test_a_refund_in_a_tender_the_sale_did_not_take_is_refused(
 
 
 async def test_a_manager_override_records_both_tenders_and_the_reason(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: the override is a decision with a name on it, not a flag.
 
@@ -241,7 +241,7 @@ async def test_a_manager_override_records_both_tenders_and_the_reason(
 
 
 async def test_an_ordinary_refund_carries_no_override_key_at_all(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: the override field is ABSENT when it did not happen, not null.
 
@@ -281,7 +281,7 @@ async def test_an_ordinary_refund_carries_no_override_key_at_all(
 
 
 async def test_a_failed_stock_write_leaves_no_credit_note(
-    db_session: AsyncSession, actor: User, branch: Branch, monkeypatch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch, monkeypatch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """INVARIANT: stock back and money out are one transaction, and it has been made to fail.
 
@@ -325,7 +325,7 @@ async def test_a_failed_stock_write_leaves_no_credit_note(
 
 
 async def test_the_returns_triggers_are_backstops_the_service_answers_first(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
+    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """THE SEVEN E-RET CODES ARE UNREACHABLE THROUGH THIS PATH, AND THAT IS THE POINT.
 

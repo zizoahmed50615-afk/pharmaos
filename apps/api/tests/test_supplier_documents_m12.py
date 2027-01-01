@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """What a distributor is owed reproduces from the supplier ledger.
 
 CORRECT FIGURES, stated before reading the report:
@@ -48,7 +47,7 @@ async def _ledger_sum(session: AsyncSession, *supplier_ids: uuid.UUID) -> Decima
 
 
 async def test_supplier_payable_reproduces_from_the_ledger(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_reports_m5); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     from pharmaos_api.models import User as UserModel
 

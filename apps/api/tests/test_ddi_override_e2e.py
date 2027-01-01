@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """The manager override, against a real database and a real sale.
 
 The unit tests in `test_ddi_override.py` pin the three refusals. What they cannot pin is the
@@ -41,7 +40,7 @@ from tests.test_ddi_flow import (  # the seeding helpers, so the two files canno
 async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_ddi_flow); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", ddi_flow.DATASET_DIR)
@@ -231,7 +230,7 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
 async def test_a_cashier_cannot_grant_their_own_override_through_the_api(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_ddi_flow); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     cashier, cashier_pw = await _seed_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier.username, cashier_pw)

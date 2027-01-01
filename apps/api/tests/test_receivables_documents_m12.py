@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """Customer debt reproduces from the ledger, per customer and in total.
 
 CORRECT FIGURES, stated before reading the report:
@@ -35,7 +34,7 @@ from tests.test_receivables_w2 import (
 
 
 async def test_customer_debt_reproduces_from_the_ledger(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     first = await _customer(db_session, branch, limit="500.00")

@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """The Z report's VAT must survive the RESPONSE, not just the service dict.
 
 day_report computed vat_on_sales / vat_on_returns / vat_net and the route's
@@ -17,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch
 from pharmaos_api.services import tax_service
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_receivables_w2 import (  # noqa: F811
+from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
     Env,
     _env,
     _post,
@@ -28,7 +27,7 @@ from tests.test_receivables_w2 import (  # noqa: F811
 
 
 async def test_the_z_report_carries_vat_on_the_wire(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     profile = await tax_service.resolve_for_branch(db_session, branch.id)

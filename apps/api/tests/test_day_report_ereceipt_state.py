@@ -39,7 +39,7 @@ async def _sell(  # type: ignore[no-untyped-def]
 
 
 async def test_an_unregistered_branch_reports_the_state_and_counts_the_gap(
-    db_session: AsyncSession, branch  # type: ignore[no-untyped-def]  # noqa: F811
+    db_session: AsyncSession, branch  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     seller_id = (
         await db_session.execute(text("SELECT id FROM users ORDER BY created_at LIMIT 1"))
@@ -53,7 +53,7 @@ async def test_an_unregistered_branch_reports_the_state_and_counts_the_gap(
 
 
 async def test_a_registered_branch_with_validated_receipts_reports_active_and_zero(
-    db_session: AsyncSession, branch  # type: ignore[no-untyped-def]  # noqa: F811
+    db_session: AsyncSession, branch  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     seller_id = (
         await db_session.execute(text("SELECT id FROM users ORDER BY created_at LIMIT 1"))

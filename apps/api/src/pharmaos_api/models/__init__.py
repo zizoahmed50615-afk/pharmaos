@@ -49,6 +49,7 @@ from pharmaos_api.models.ddi import (
 from pharmaos_api.models.employment import EmployeeEmployment
 from pharmaos_api.models.event_link import AuditEventLink
 from pharmaos_api.models.finance import AccountingPeriod, Expense, ExpenseCategory
+from pharmaos_api.models.gl import GlAccount, GlJournal, GlJournalEntry, GlJournalLine
 from pharmaos_api.models.license import LicenseState
 from pharmaos_api.models.maintenance import MaintenanceRun
 from pharmaos_api.models.operations import (
@@ -114,6 +115,10 @@ from pharmaos_api.models.user import User, UserBranch, UserRecoveryCode, UserTot
 from pharmaos_api.models.user_preferences import UserPreferences
 
 __all__ = [
+    "GlAccount",
+    "GlJournal",
+    "GlJournalEntry",
+    "GlJournalLine",
     "Alert",
     "AuditEventLink",
     "AuditLog",

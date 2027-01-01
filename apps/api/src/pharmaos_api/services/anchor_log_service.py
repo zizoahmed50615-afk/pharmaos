@@ -133,11 +133,11 @@ def compare_with_database(
     db_anchors: list[dict[str, object]], data_dir: Path | None = None
 ) -> list[str]:
     """The seals the database holds against the seals the file remembers.
- Two directions matter:
-      * the file knows a position the database no longer seals (or seals lower) —
-        the tail was cut and re-sealed;
-      * the database seals a position the file never recorded — a seal was written
-        without being logged, which is what a database-only attacker produces.
+    Two directions matter:
+         * the file knows a position the database no longer seals (or seals lower) —
+           the tail was cut and re-sealed;
+         * the database seals a position the file never recorded — a seal was written
+           without being logged, which is what a database-only attacker produces.
     """
     problems: list[str] = []
     file_entries = [e for e in read_entries(data_dir) if "chain_seq" in e]

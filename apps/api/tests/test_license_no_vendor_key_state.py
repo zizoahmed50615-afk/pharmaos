@@ -1,16 +1,15 @@
 """A build with no vendor key is unlicensed, not broken.
 
-`vendor_key_ring()` raises when the baked trust set is empty - the pre-launch
-state of every build that has not been given the vendor's public key. The boot
-path treated that like any other failure: STATUS_ERROR, the generic
-`license_evaluation_failed` diagnostic, and E-LIC-007 "temporarily unavailable -
-retrying" on every gated route. Nothing about a retry can change an empty trust
-set, so a fresh install told the operator to wait instead of to activate.
+`vendor_key_ring()` raises when the baked trust set is empty - the pre-launch state of every build
+that has not been given the vendor's public key. The boot path treated that like any other failure:
+STATUS_ERROR, the generic `license_evaluation_failed` diagnostic, and E-LIC-007 "temporarily
+unavailable - retrying" on every gated route. Nothing about a retry can change an empty trust set,
+so a fresh install told the operator to wait instead of to activate.
 
-An empty trust set is now its own state: unlicensed, needs activation, with a
-diagnostic that says why. What does NOT change is what an unlicensed device will answer: the gate's allowlist
-is untouched by this change. test_license_gate_m2.py holds that line - the exact
-allowlist, and that an unlicensed caller is refused everywhere else.
+An empty trust set is now its own state: unlicensed, needs activation, with a diagnostic that says
+why. What does NOT change is what an unlicensed device will answer: the gate's allowlist is
+untouched by this change. test_license_gate_m2.py holds that line - the exact allowlist, and that an
+unlicensed caller is refused everywhere else.
 """
 
 import pytest

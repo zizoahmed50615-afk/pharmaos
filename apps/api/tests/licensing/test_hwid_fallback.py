@@ -1,11 +1,11 @@
 """Patch 22: the hardware collector failed, so use the identity the verified licence binds.
 
-Three cases, and the last two are the ones that keep the fallback from becoming a way to run
-without a licence:
+Three cases, and the last two are the ones that keep the fallback from becoming a way to run without
+a licence:
 
-  1. the collector failed and a stored licence verifies      -> its hwid is used, and the state says so
-  2. the collector failed and there is no stored licence      -> None: the caller fails closed
-  3. the collector failed and the signature does NOT verify   -> None: treated exactly as case 2
+1. the collector failed and a stored licence verifies      -> its hwid is used, and the state says
+so 2. the collector failed and there is no stored licence      -> None: the caller fails closed 3.
+the collector failed and the signature does NOT verify   -> None: treated exactly as case 2
 """
 
 from __future__ import annotations

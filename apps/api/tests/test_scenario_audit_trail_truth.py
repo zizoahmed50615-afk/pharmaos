@@ -72,7 +72,9 @@ async def _entries_for_branch(branch_id: uuid.UUID, action: str = "invoice.creat
 
 
 async def test_a_failed_sale_leaves_no_entry_claiming_it_happened(
-    db_session: AsyncSession, branch, monkeypatch: pytest.MonkeyPatch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_sale_idempotency_required); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_sale_idempotency_required); the import is how pytest gets it, the name here is how the test asks for it
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_sale_idempotency_required); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The trail and the state commit together, or neither does.
 
@@ -147,7 +149,8 @@ async def test_a_failed_sale_leaves_no_entry_claiming_it_happened(
 
 
 async def test_a_double_press_leaves_one_entry_in_the_trail(
-    client: httpx.AsyncClient, sale_ready  # noqa: F811 - parameter shadows the pytest fixture sale_ready (from tests.test_sale_idempotency_required); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    sale_ready,  # noqa: F811 - parameter shadows the pytest fixture sale_ready (from tests.test_sale_idempotency_required); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A replayed sale is one sale in the trail, not two.
 

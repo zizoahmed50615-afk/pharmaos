@@ -424,7 +424,7 @@ def test_a_line_that_fits_is_unchanged_by_the_wrap() -> None:
 
 
 def test_no_row_of_a_whole_receipt_has_ink_at_the_edge() -> None:
-    """The edge assertion over an entire receipt, not one line: every band, every item, every total."""
+    """The edge assertion over an entire receipt, not one line: every band, every item, every total."""  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     rendered = render_receipt(_receipt(ereceipt_note=_LONG_BAND))
     blocks = _blocks(rendered.payload)
     assert len(blocks) > 10

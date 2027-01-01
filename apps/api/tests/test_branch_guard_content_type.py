@@ -19,7 +19,9 @@ async def _sessions_in(db: AsyncSession, branch_id: object) -> int:
 
 
 async def test_json_body_branch_is_enforced_for_any_content_type_casing(
-    client: httpx.AsyncClient, db_session: AsyncSession, world: World  # noqa: F811 - parameter shadows the pytest fixture World (from tests.test_branch_isolation), world (from tests.test_branch_isolation); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    world: World,  # noqa: F811 - parameter shadows the pytest fixture World (from tests.test_branch_isolation), world (from tests.test_branch_isolation); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     csrf = await _login(client, world.member_a)  # member of branch A only
     body = json.dumps({"branch_id": str(world.branch_b)}).encode()
@@ -34,7 +36,8 @@ async def test_json_body_branch_is_enforced_for_any_content_type_casing(
 
 
 async def test_form_branch_is_enforced_for_any_content_type_casing(
-    client: httpx.AsyncClient, world: World  # noqa: F811 - parameter shadows the pytest fixture World (from tests.test_branch_isolation), world (from tests.test_branch_isolation); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    world: World,  # noqa: F811 - parameter shadows the pytest fixture World (from tests.test_branch_isolation), world (from tests.test_branch_isolation); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     csrf = await _login(client, world.member_a)
     for ctype in ("application/x-www-form-urlencoded", "APPLICATION/X-WWW-FORM-URLENCODED"):
@@ -48,7 +51,8 @@ async def test_form_branch_is_enforced_for_any_content_type_casing(
 
 
 async def test_idempotency_key_header_length_is_validated(
-    client: httpx.AsyncClient, world: World  # noqa: F811 - parameter shadows the pytest fixture World (from tests.test_branch_isolation), world (from tests.test_branch_isolation); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    world: World,  # noqa: F811 - parameter shadows the pytest fixture World (from tests.test_branch_isolation), world (from tests.test_branch_isolation); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     csrf = await _login(client, world.member_a)
     body = {"branch_id": str(world.branch_a), "lines": []}

@@ -48,7 +48,9 @@ async def _receipt_row(session: AsyncSession, invoice_id: uuid.UUID) -> EReceipt
 
 
 async def test_acceptance_alone_never_sets_validated_at(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The drain submits and records acceptance. It does not get to decide validity."""
     from test_ereceipt_m10 import _make_med, _receive, _sell
@@ -65,7 +67,9 @@ async def test_acceptance_alone_never_sets_validated_at(
 
 
 async def test_a_valid_verdict_validates_the_receipt(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     from test_ereceipt_m10 import _make_med, _receive, _sell
 
@@ -84,7 +88,10 @@ async def test_a_valid_verdict_validates_the_receipt(
 
 
 async def test_an_invalid_verdict_keeps_the_reasons(
-    db_session: AsyncSession, actor: User, branch: Branch, monkeypatch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    monkeypatch,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     from test_ereceipt_m10 import _make_med, _receive, _sell
 
@@ -116,7 +123,9 @@ async def test_an_invalid_verdict_keeps_the_reasons(
 
 
 async def test_a_held_return_is_promoted_by_a_real_validation_and_the_chain_stays_contiguous(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The whole point, end to end: sale, acceptance, a return taken while it is unjudged, the
     authority's verdict arriving, the return promoted, and the chain still a chain."""
@@ -171,7 +180,10 @@ async def test_a_held_return_is_promoted_by_a_real_validation_and_the_chain_stay
 
 
 async def test_an_invalid_receipt_is_reissued_with_a_new_uuid_and_the_old_one_named(
-    db_session: AsyncSession, actor: User, branch: Branch, monkeypatch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    monkeypatch,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The repair: a new document, a new chain position, the rejected uuid named, and the chain
     still contiguous afterwards. The old row keeps its evidence."""
@@ -211,7 +223,9 @@ async def test_an_invalid_receipt_is_reissued_with_a_new_uuid_and_the_old_one_na
 
 
 async def test_only_an_invalid_receipt_is_reissued(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     from test_ereceipt_m10 import _make_med, _receive, _sell
 
@@ -228,7 +242,10 @@ async def test_only_an_invalid_receipt_is_reissued(
 
 
 async def test_an_unreachable_authority_leaves_the_receipt_accepted_with_the_reason(
-    db_session: AsyncSession, actor: User, branch: Branch, monkeypatch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    monkeypatch,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """No credentials means no verdict. The row must not be marked valid, and one row the
     authority cannot be asked about must not stop the pass for the others."""

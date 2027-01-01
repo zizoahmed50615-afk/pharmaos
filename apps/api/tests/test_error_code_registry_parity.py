@@ -56,10 +56,7 @@ def _typescript_registry() -> dict[str, str]:
     start = source.index("ERROR_CODES")
     end = source.index("} as const;", start)
     body = source[start:end]
-    return {
-        name: code
-        for name, code in re.findall(r"^\s{2}([A-Z][A-Z0-9_]*):\s*'(E-[A-Z]+-\d+)'", body, re.M)
-    }
+    return dict(re.findall(r"^\s{2}([A-Z][A-Z0-9_]*):\s*'(E-[A-Z]+-\d+)'", body, re.M))
 
 
 def test_both_registries_are_readable() -> None:

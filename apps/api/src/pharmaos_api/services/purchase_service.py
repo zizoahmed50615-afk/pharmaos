@@ -1034,58 +1034,58 @@ async def receive(
 ) -> GoodsIn:
     """Receive one or more lines against an approved PO — ONE atomic transaction.
 
-    Each line creates a batch through the inventory receiving primitive
-    (reference_type='purchase_order'); the PO status is recomputed from the
-    per-line received quantities (received when every line is fully received).
+       Each line creates a batch through the inventory receiving primitive
+       (reference_type='purchase_order'); the PO status is recomputed from the
+       per-line received quantities (received when every line is fully received).
 
-    Receipt quantities and the PO's unit_cost are at the line's ordered
-    packaging level (e.g. boxes); the batch is written in the SMALLEST unit:
-    quantity = qty x factor, purchase_price = unit_cost / factor (mirrors the
-    sale flow's conversion through catalog_service.smallest_unit_factor).
+       Receipt quantities and the PO's unit_cost are at the line's ordered
+       packaging level (e.g. boxes); the batch is written in the SMALLEST unit:
+       quantity = qty x factor, purchase_price = unit_cost / factor (mirrors the
+       sale flow's conversion through catalog_service.smallest_unit_factor).
 
-    THE DELIVERY IS A DOCUMENT (20261226000100). Every goods-in writes one purchase_receipts row
-    - its own number (RCP-YYYYMMDD-NNNN, per branch, numbered for the day the goods ARRIVED), the
-    delivery-note reference off the driver's paper, the pharmacy's day, and who signed - and one
-    purchase_receipt_lines row per line, carrying what was accepted, what was refused and why, and
-    that delivery's own money. Before this, a delivery had no row of its own: N batches, N updated
-    lines and one payable, and nothing to argue with a distributor about.
+       THE DELIVERY IS A DOCUMENT (20261226000100). Every goods-in writes one purchase_receipts row
+       - its own number (RCP-YYYYMMDD-NNNN, per branch, numbered for the day the goods ARRIVED), the
+       delivery-note reference off the driver's paper, the pharmacy's day, and who signed - and one
+       purchase_receipt_lines row per line, carrying what was accepted, what was refused and why,
+       and that delivery's own money. Before this, a delivery had no row of its own: N batches, N
+       updated lines and one payable, and nothing to argue with a distributor about.
 
-    WHAT THE DELIVERY ACTUALLY CONTAINED, and the two figures it produces
-    (20261225000100). A distributor's invoice is rarely quantity x unit_cost: it carries
-    free units, a discount, sometimes freight. Each receipt line may name them, and
-    services/purchase_cost_service.py turns them into:
+       WHAT THE DELIVERY ACTUALLY CONTAINED, and the two figures it produces
+       (20261225000100). A distributor's invoice is rarely quantity x unit_cost: it carries
+       free units, a discount, sometimes freight. Each receipt line may name them, and
+       services/purchase_cost_service.py turns them into:
 
-      payable      = unit_cost x quantity - discount + freight   (money owed)
-      cost per unit = payable / ((quantity + bonus) x factor)      (what the stock cost)
+         payable      = unit_cost x quantity - discount + freight   (money owed)
+         cost per unit = payable / ((quantity + bonus) x factor)      (what the stock cost)
 
-    The payable is what the supplier_ledger_entries row carries and it must equal the
-    invoice, so bonus units add nothing to it. The cost per unit is the batch's
-    purchase_price, so margin, COGS, stock valuation and the below-cost guard read a true
-    cost, and the batch quantity is (quantity + bonus) x factor because a free box is
-    stock on the shelf. The terms are written once per delivery, on its receipt line; the
-    purchase line keeps their SUM, which trg_purchase_receipt_line_totals enforces at commit.
+       The payable is what the supplier_ledger_entries row carries and it must equal the
+       invoice, so bonus units add nothing to it. The cost per unit is the batch's
+       purchase_price, so margin, COGS, stock valuation and the below-cost guard read a true
+       cost, and the batch quantity is (quantity + bonus) x factor because a free box is
+       stock on the shelf. The terms are written once per delivery, on its receipt line; the
+       purchase line keeps their SUM, which trg_purchase_receipt_line_totals enforces at commit.
 
-    WHAT WAS REFUSED IS NOT STOCK AND NOT DEBT. A refused quantity never reaches the batch, never
-    reaches qty_received and never reaches the payable: it is recorded on the receipt with the
-    reason the driver gave, and qty_ordered is left alone, because the pharmacy still wants those
-    units and closing the order short stays the pharmacist's decision (cancel exists for it).
- Four guards on the write:
+       WHAT WAS REFUSED IS NOT STOCK AND NOT DEBT. A refused quantity never reaches the batch, never
+       reaches qty_received and never reaches the payable: it is recorded on the receipt with the
+       reason the driver gave, and qty_ordered is left alone, because the pharmacy still wants those
+       units and closing the order short stays the pharmacist's decision (cancel exists for it).
+    Four guards on the write:
 
-    - The CUMULATIVE received quantity is capped at qty_ordered. Without it a PO
-      for 20 could be received 15 + 15: the first receipt sets
-      partially_received, which is still open for receiving, so the guard that
-      protects a second full receipt never fired. That invented 120.00 of stock
-      value and a batch the supplier never invoiced. Refused units are outside that cap: they
-      were never received.
-    - An idempotency key makes a repeated receipt (double-click, retried request
-      after a lost response) a no-op answer instead of a second receipt.
-    - The key remembers the payload it received (20261223001300), so a reuse with a
-      different receipt is a 409 instead of a no-op that reported a corrected
-      double-receive as success and never recorded the stock.
-    - The order is locked for the rest of the transaction before the cumulative cap is
-      read (_lock_for_receive), because the cap is a read-then-write and two tills
-      receiving the same order is the race it could not survive. The database holds the
-      same rule in chk_po_item_qty, which is what a direct write meets.
+       - The CUMULATIVE received quantity is capped at qty_ordered. Without it a PO
+         for 20 could be received 15 + 15: the first receipt sets
+         partially_received, which is still open for receiving, so the guard that
+         protects a second full receipt never fired. That invented 120.00 of stock
+         value and a batch the supplier never invoiced. Refused units are outside that cap: they
+         were never received.
+       - An idempotency key makes a repeated receipt (double-click, retried request
+         after a lost response) a no-op answer instead of a second receipt.
+       - The key remembers the payload it received (20261223001300), so a reuse with a
+         different receipt is a 409 instead of a no-op that reported a corrected
+         double-receive as success and never recorded the stock.
+       - The order is locked for the rest of the transaction before the cumulative cap is
+         read (_lock_for_receive), because the cap is a read-then-write and two tills
+         receiving the same order is the race it could not survive. The database holds the
+         same rule in chk_po_item_qty, which is what a direct write meets.
     """
     # ONE RECEIPT AT A TIME PER ORDER (see _lock_for_receive): the cumulative check below
     # is a read-then-write, and two tills receiving the same order is exactly the race it

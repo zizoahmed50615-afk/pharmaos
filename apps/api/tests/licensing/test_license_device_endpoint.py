@@ -103,13 +103,14 @@ async def test_the_device_read_issues_no_sql_at_all(
 
     The status read goes to the row for the live tamper correction, so a database that answers
     wrongly, slowly or not at all is inside its path. The device read answers from the snapshot the
-    process already holds, and this counts the statements it issues: zero. That is the property
-    that makes it survive what the wide read does not, and it is measured rather than asserted from
-    the shape of the code.
+    process already holds, and this counts the statements it issues: zero. That is the property that
+    makes it survive what the wide read does not, and it is measured rather than asserted from the
+    shape of the code.
 
     (The app-level branch guard still resolves a request session for every route; it opens no
     connection unless the request references a branch, and this one references none. What this test
-    pins is that no statement is executed, which is what a database failure would have to interrupt.)
+    pins is that no statement is executed, which is what a database failure would have to
+    interrupt.)
     """
     from sqlalchemy import event
 

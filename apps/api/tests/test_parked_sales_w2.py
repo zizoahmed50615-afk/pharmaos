@@ -59,7 +59,11 @@ def _cart(env: Env, quantity: str = "2") -> dict[str, object]:
 
 
 async def _park(
-    client: httpx.AsyncClient, env: Env, branch: Branch, cart: dict, **extra: object  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    env: Env,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    cart: dict,
+    **extra: object,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> httpx.Response:
     body: dict[str, object] = {
         "branch_id": str(branch.id),
@@ -74,7 +78,9 @@ async def _park(
 
 
 async def test_parking_books_nothing_and_lists_the_cart(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -128,7 +134,9 @@ async def test_parking_books_nothing_and_lists_the_cart(
 
 
 async def test_resume_returns_the_cart_once(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -170,7 +178,9 @@ async def test_resume_returns_the_cart_once(
 
 
 async def test_resume_can_link_the_invoice_the_cart_became(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -197,7 +207,9 @@ async def test_resume_can_link_the_invoice_the_cart_became(
 
 
 async def test_cancel_abandons_the_cart(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -243,7 +255,10 @@ async def test_cancel_abandons_the_cart(
     ],
 )
 async def test_a_cart_without_usable_lines_is_refused(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, cart: dict  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    cart: dict,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     r = await _park(client, env, branch, cart)
@@ -255,7 +270,9 @@ async def test_a_cart_without_usable_lines_is_refused(
 
 
 async def test_park_permission_tier(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """sales.create parks; sales.view lists. A viewer can look but not hold a cart."""
     viewer = await _seed_role_user(db_session, "viewer", branch.id)
@@ -331,7 +348,9 @@ async def _requeue(
 
 
 async def test_two_tills_resuming_at_once_claim_the_cart_once(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Two tills pulling the same cart: one claims it, the other gets 409.
 
@@ -366,7 +385,9 @@ async def test_two_tills_resuming_at_once_claim_the_cart_once(
 
 
 async def test_the_same_cashier_re_resuming_their_own_cart_gets_it_back(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Same actor, unfinished cart, no invoice: 200 and the row is left alone."""
     env = await _env(client, db_session, branch)
@@ -396,7 +417,9 @@ async def test_the_same_cashier_re_resuming_their_own_cart_gets_it_back(
 
 
 async def test_another_till_cannot_take_a_cart_someone_else_claimed(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A cart claimed by one till is not available to another: 409 E-PRK-001."""
     env = await _env(client, db_session, branch)
@@ -411,7 +434,9 @@ async def test_another_till_cannot_take_a_cart_someone_else_claimed(
 
 
 async def test_a_requeued_cart_can_be_resumed_by_another_till(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The till that claimed it releases it; another till can then take it."""
     env = await _env(client, db_session, branch)
@@ -444,7 +469,9 @@ async def test_a_requeued_cart_can_be_resumed_by_another_till(
 
 
 async def test_a_manager_can_requeue_a_cart_another_till_claimed(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The manager tier may release someone else's claim; a plain cashier may not."""
     env = await _env(client, db_session, branch)  # env.seller is super_admin
@@ -468,7 +495,9 @@ async def test_a_manager_can_requeue_a_cart_another_till_claimed(
 
 
 async def test_requeue_refuses_a_cart_that_became_an_invoice(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A cart that was rung up is history: it cannot go back to the queue."""
     env = await _env(client, db_session, branch)
@@ -487,7 +516,9 @@ async def test_requeue_refuses_a_cart_that_became_an_invoice(
 
 
 async def test_sale_completion_links_the_invoice_on_the_claimed_row(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Resume claims; the POS then re-sends resume with the invoice to link it."""
     env = await _env(client, db_session, branch)
@@ -505,7 +536,9 @@ async def test_sale_completion_links_the_invoice_on_the_claimed_row(
 
 
 async def test_a_parked_cart_cancels_exactly_once_under_a_double_tap(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Cancel is the same conditional UPDATE: one cancellation, one refusal."""
     env = await _env(client, db_session, branch)
@@ -536,7 +569,9 @@ async def test_a_parked_cart_cancels_exactly_once_under_a_double_tap(
 
 
 async def test_a_parked_cart_carries_its_customer_back(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The customer link survives parking, and it comes back on resume.
 
@@ -604,7 +639,9 @@ async def test_a_parked_cart_carries_its_customer_back(
 
 
 async def test_the_payload_names_the_parker_and_the_holder(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """WHO, not only which uuid.
 
@@ -649,7 +686,9 @@ async def test_the_payload_names_the_parker_and_the_holder(
 
 
 async def test_a_price_that_moves_under_a_held_cart_is_on_the_panel_before_it_is_on_the_invoice(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """THE NUMBER ON THE PANEL IS THE NUMBER ON THE INVOICE.
 
@@ -747,7 +786,9 @@ async def test_a_price_that_moves_under_a_held_cart_is_on_the_panel_before_it_is
 
 
 async def test_resuming_a_cart_commits_the_row_that_says_who_took_it(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The resume's audit row is committed by the request that returned 200.
 
@@ -789,7 +830,9 @@ async def test_resuming_a_cart_commits_the_row_that_says_who_took_it(
 
 
 async def test_a_resume_that_links_its_invoice_writes_one_resume_and_one_link(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Two things happened, so two codes - not one code written twice.
 
@@ -823,7 +866,9 @@ async def test_a_resume_that_links_its_invoice_writes_one_resume_and_one_link(
 
 
 async def test_a_parked_total_at_or_over_a_thousand_parks_at_the_figure_it_was_given(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """THE BOUNDARY, BOTH SIDES OF IT.
 

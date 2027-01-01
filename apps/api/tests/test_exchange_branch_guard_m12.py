@@ -26,7 +26,9 @@ from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a 
 
 
 async def test_an_invoice_from_another_branch_cannot_be_exchanged(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     env = await _env(client, db_session, branch)
     sale = await _post(client, env, _sale(branch, env, [{"method": "cash"}]))

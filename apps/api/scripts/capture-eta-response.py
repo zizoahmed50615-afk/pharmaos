@@ -32,7 +32,9 @@ from pharmaos_api.services.compliance import eta_http_adapter, eta_recording  # 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--receipt-uuid", required=True, help="the receipt to ask the authority about")
+    parser.add_argument(
+        "--receipt-uuid", required=True, help="the receipt to ask the authority about"
+    )
     parser.add_argument("--out", required=True, help="where to write the recording")
     parser.add_argument(
         "--note",
@@ -42,7 +44,9 @@ def main() -> int:
     args = parser.parse_args()
 
     credentials = eta_http_adapter.credentials_from_settings(get_settings())
-    recorder = eta_recording.Recorder(eta_http_adapter._urllib_transport(credentials.timeout_seconds))
+    recorder = eta_recording.Recorder(
+        eta_http_adapter._urllib_transport(credentials.timeout_seconds)
+    )
     adapter = eta_http_adapter.HttpEtaAdapter(credentials, transport=recorder)
 
     verdict = adapter.fetch_receipt(eta_uuid=args.receipt_uuid)

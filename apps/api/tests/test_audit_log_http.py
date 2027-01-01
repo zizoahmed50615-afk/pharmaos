@@ -74,7 +74,7 @@ async def written_rows(branch_id: uuid.UUID) -> dict[str, str]:
         await s.execute(
             text(
                 "insert into audit_logs "
-                "(action, actor_username, branch_id, entity_type, entity_id, metadata, created_at) values "
+                "(action, actor_username, branch_id, entity_type, entity_id, metadata, created_at) values "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                 "('invoice.discount_applied', :who, :b, 'invoice', :e1, "
                 " CAST(:m1 AS jsonb), :t), "
                 "('stock.adjusted', :who, :b, 'batch', :e2, CAST(:m2 AS jsonb), :t), "
@@ -88,10 +88,9 @@ async def written_rows(branch_id: uuid.UUID) -> dict[str, str]:
                 "e2": uuid.uuid4(),
                 "e3": uuid.uuid4(),
                 "m1": (
-                    '{"invoice_number": "%s", "discount_amount": "37.50", '
+                    f'{{"invoice_number": "{invoice_number}", "discount_amount": "37.50", '
                     '"currency_code": "EGP", "reason": "خصم مدير معتمد"}'
-                )
-                % invoice_number,
+                ),
                 # money with no currency on a BRANCH row: the branch's own currency
                 # is the unit, and it is the currency the branch's money uses
                 "m2": '{"batch_code": "B-TEST-1", "quantity": "-2.000", "amount": "99.00"}',

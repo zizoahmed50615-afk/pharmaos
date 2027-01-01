@@ -107,9 +107,12 @@ def _key_models(tree: ast.Module) -> list[str]:
         if not isinstance(node, ast.ClassDef):
             continue
         for statement in node.body:
-            if isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
-                if statement.target.id == "idempotency_key":
-                    out.append(node.name)
+            if (
+                isinstance(statement, ast.AnnAssign)
+                and isinstance(statement.target, ast.Name)
+                and statement.target.id == "idempotency_key"
+            ):
+                out.append(node.name)
     return out
 
 

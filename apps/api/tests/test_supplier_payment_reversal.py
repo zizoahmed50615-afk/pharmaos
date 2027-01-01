@@ -186,7 +186,9 @@ async def _role_user(
 
 
 async def test_reversing_needs_its_own_permission_and_the_drawer_one(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Two permissions, and each half is refused on its own.
 
@@ -229,7 +231,9 @@ async def test_reversing_needs_its_own_permission_and_the_drawer_one(
 
 
 async def test_a_bank_payment_reverses_with_no_movement(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A payment that touched no drawer must not grow one when it is undone.
 
@@ -253,7 +257,9 @@ async def test_a_bank_payment_reverses_with_no_movement(
 
 
 async def test_a_cash_payment_reversal_puts_the_money_back_in_the_drawer(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The mirror of 20261225000400: money handed back must re-enter the drawer's expected cash.
 
@@ -290,7 +296,9 @@ async def test_a_cash_payment_reversal_puts_the_money_back_in_the_drawer(
 
 
 async def test_a_reversal_cannot_itself_be_reversed(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A reversal is not a payment, so it is not reversible.
 
@@ -311,7 +319,9 @@ async def test_a_reversal_cannot_itself_be_reversed(
 
 
 async def test_a_payment_cannot_be_reversed_twice(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The unique index on reverses_entry_id is the rule; the 422 is its sentence.
 
@@ -335,7 +345,9 @@ async def test_a_payment_cannot_be_reversed_twice(
 
 
 async def test_the_order_and_the_balance_agree_after_a_reversal(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """One correction, two screens, one answer.
 
@@ -416,7 +428,9 @@ async def test_reversing_another_branchs_payment_is_404(
 
 
 async def test_the_backfill_fills_the_pointer_once_and_is_idempotent(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The riskiest line in this set: a pointer written onto rows another writer created.
 

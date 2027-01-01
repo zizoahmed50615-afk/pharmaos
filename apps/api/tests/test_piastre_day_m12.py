@@ -27,7 +27,9 @@ from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a 
 
 
 async def test_probe_a_day_of_sales_reconciles_to_the_piastre(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
 

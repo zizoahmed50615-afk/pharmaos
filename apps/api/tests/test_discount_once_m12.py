@@ -31,14 +31,21 @@ from tests.test_pos_api import _make_pos_med, _seed_role_user
 from tests.test_receivables_w2 import actor, branch  # noqa: F401
 
 
-async def _cashier(session: AsyncSession, branch: Branch) -> User:  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+async def _cashier(
+    session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> (
+    User
+):  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     username = await _seed_role_user(session, "cashier", branch.id)
     await session.commit()
     return (await session.execute(select(User).where(User.username == username))).scalar_one()
 
 
 async def test_one_approval_cannot_discount_two_sales(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     cashier = await _cashier(db_session, branch)
     await cashier_service.open_session(

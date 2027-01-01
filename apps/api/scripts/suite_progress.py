@@ -1,8 +1,8 @@
 """Record every test result as it happens, so a chunk can be walked in pieces.
 
 The shell ceiling in this environment is two minutes and a chunk can take longer than that, so a
-chunk used to be all-or-nothing: a run cut short by the ceiling left no row, and the row it did leave
-once was a stale junit counted as a measurement. A per-test record makes a resumed chunk a
+chunk used to be all-or-nothing: a run cut short by the ceiling left no row, and the row it did
+leave once was a stale junit counted as a measurement. A per-test record makes a resumed chunk a
 first-class thing: the next step deselects what is already here and carries on, and the chunk is
 complete when every test it collects has a result.
 
@@ -21,14 +21,18 @@ def pytest_runtest_logreport(report):
     # The call phase carries a test's verdict. A setup or teardown failure belongs to the test too,
     # and a skip is a result: a test that skipped has been measured, and re-running it would not
     # change that.
-    # A SKIP IS A RESULT. A test that skipped in its setup phase was never recorded, so a chunk whose
+    # A SKIP IS A RESULT. A test that skipped in its setup phase was never recorded, so a chunk
+    # whose
     # last eleven tests skip could not complete: the runner kept re-running it, saw the same eleven
     # missing, and wrote nothing - measured 22 Dec on chunk 0, 229 of 240 for four steps running.
     record = report.when == "call" or report.outcome in ("failed", "error", "skipped")
     if not record:
         return
     with open(path, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"nodeid": report.nodeid, "when": report.when, "outcome": report.outcome}) + "\n")
+        fh.write(
+            json.dumps({"nodeid": report.nodeid, "when": report.when, "outcome": report.outcome})
+            + "\n"
+        )
 
 
 def pytest_collection_modifyitems(session, config, items):

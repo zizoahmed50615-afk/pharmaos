@@ -82,9 +82,13 @@ def _errorcode_attributes(path: Path) -> Iterator[tuple[int, str]]:
     tokens = _tokens(path)
     for index in range(len(tokens) - 2):
         head, dot, name = tokens[index : index + 3]
-        if head.type == tokenize.NAME and head.string == "ErrorCode" and dot.string == ".":
-            if name.type == tokenize.NAME:
-                yield name.start[0], name.string
+        if (
+            head.type == tokenize.NAME
+            and head.string == "ErrorCode"
+            and dot.string == "."
+            and name.type == tokenize.NAME
+        ):
+            yield name.start[0], name.string
 
 
 def test_the_walk_reached_the_codebase() -> None:

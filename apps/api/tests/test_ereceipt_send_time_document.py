@@ -6,13 +6,12 @@ could not be built, a credit note built at send time. The drain handed that bare
 adapter. The uuid IS the hash of the document, so with no document there was no uuid the product had
 computed, and two things then happened instead:
 
-  * the simulator invented one - `str(uuid.uuid5(...))`, 36 characters, SHA-1 - and the drain stored
-    it, so the queue held a reference the product never computed and a document it could not
-    re-hash. The drain's own tamper check could not run, because there was nothing to recompute
-    from;
-  * the real adapter refuses to sign a payload at all ("the outbox must build the document ... before
-    it can be signed, so nothing was sent"), so that row never filed - while the simulator, which is
-    what every test and every dev box runs, reported it accepted.
+* the simulator invented one - `str(uuid.uuid5(...))`, 36 characters, SHA-1 - and the drain stored
+it, so the queue held a reference the product never computed and a document it could not re-hash.
+The drain's own tamper check could not run, because there was nothing to recompute from; * the real
+adapter refuses to sign a payload at all ("the outbox must build the document ... before it can be
+signed, so nothing was sent"), so that row never filed - while the simulator, which is what every
+test and every dev box runs, reported it accepted.
 
 A double that accepts what production refuses will always be green. These tests are written against
 the row's own columns, not against the adapter's answer.
@@ -50,7 +49,13 @@ async def _queue_row(db_session: AsyncSession, invoice_id: uuid.UUID) -> EReceip
     ).scalar_one()
 
 
-async def _payload_only_row(db_session: AsyncSession, actor: User, branch: Branch) -> EReceiptQueue:  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+async def _payload_only_row(
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+) -> (
+    EReceiptQueue
+):  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     """The row the legacy send-time path leaves: a payload, no document, no uuid, no place.
 
     Written by clearing the three columns a document-building row fills, which is exactly the state
@@ -71,7 +76,9 @@ async def _payload_only_row(db_session: AsyncSession, actor: User, branch: Branc
 
 
 async def test_a_payload_only_row_is_given_a_document_and_a_64_hex_uuid(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The whole point: no document, no uuid - so the drain builds the document first.
 
@@ -121,7 +128,9 @@ def test_the_uuid_shape_guard_accepts_only_what_the_product_computes() -> None:
 
 
 async def test_the_qr_preference_does_not_stop_a_document_being_issued(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A print preference is not a compliance gate.
 

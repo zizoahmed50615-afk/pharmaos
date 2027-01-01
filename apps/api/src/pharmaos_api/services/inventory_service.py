@@ -3366,7 +3366,10 @@ async def oversell_variance_lines(
                       OR COALESCE(m.trade_name_ar, '') ILIKE :q_like
                   )
     """
-    rows = (await session.execute(text(f"""
+    rows = (
+        await session.execute(
+            text(
+                f"""
                 SELECT ov.id, ov.acknowledged_at, ov.invoice_id, i.invoice_number,
                        ov.medication_id, m.trade_name, m.trade_name_ar,
                        ov.quantity_sold, ov.quantity_allocated,
@@ -3381,13 +3384,16 @@ async def oversell_variance_lines(
                 ORDER BY ov.acknowledged_at DESC, ov.id DESC
                 LIMIT :lim OFFSET :off
                 """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
-                ).bindparams(**p)
-                )
-                ).all()
+            ).bindparams(**p)
+        )
+    ).all()
     # The totals query has no LIMIT/OFFSET, so it binds without them. Passing the pager's
     # parameters to a statement that does not declare them is an error, not a no-op.
     p_totals = {k: v for k, v in p.items() if k not in ("lim", "off")}
-    totals = (await session.execute(text(f"""
+    totals = (
+        await session.execute(
+            text(
+                f"""
                 SELECT COUNT(*) AS lines,
                        COALESCE(SUM(ov.shortfall), 0) AS shortfall_qty,
                        COALESCE(SUM(ov.shortfall_returned), 0) AS returned_qty,
@@ -3407,9 +3413,9 @@ async def oversell_variance_lines(
                 JOIN medications m ON m.id = ov.medication_id
                 {where}
                 """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
-                ).bindparams(**p_totals)
-                )
-                ).one()
+            ).bindparams(**p_totals)
+        )
+    ).one()
 
     # THE SET-WIDE VALUE IS THE SUM OF THE ROUNDED ROW VALUES, NOT A ROUNDED SUM OF PRODUCTS.
     # The row renders `(outstanding * unit_cost)` rounded to a piaster and the summary used to come
@@ -3424,15 +3430,18 @@ async def oversell_variance_lines(
     # gets multiplying the two cells in front of them. It equals its cells by construction.
     outstanding_total = Decimal("0.00")
     if include_money:
-        priced = (await session.execute(text(f"""
+        priced = (
+            await session.execute(
+                text(
+                    f"""
                     SELECT (ov.shortfall - ov.shortfall_returned) * ov.unit_cost AS product
                     FROM oversell_variances ov
                     JOIN medications m ON m.id = ov.medication_id
                     {where}
                     """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
-                    ).bindparams(**p_totals)
-                    )
-                    ).all()
+                ).bindparams(**p_totals)
+            )
+        ).all()
         outstanding_total = _sum_piasters(Decimal(r.product) for r in priced)
 
     def q3(v: object) -> str:

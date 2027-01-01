@@ -1,5 +1,4 @@
-"""
-CLAIM THE CERTIFICATE BEFORE MEASURING, SO "IN FLIGHT" AND "NEVER RAN" ARE NOT THE SAME ANSWER.
+"""CLAIM THE CERTIFICATE BEFORE MEASURING, SO "IN FLIGHT" AND "NEVER RAN" ARE NOT THE SAME ANSWER.
 
 Measured 28 Dec 2026 on 05b8bfac: the register read the API gate's record at 18:42-18:53 and found
 no certificate for the sha; the gate's own run finished at 18:50 and wrote
@@ -25,9 +24,9 @@ AND THE CLAIM CARRIES THE TIP IT WAS CHECKED AGAINST, BECAUSE A CLAIM CAN OUTLIV
 30 Dec 2026: run 52761534162's relevance job passed at 13:40:39, its gate job started at 13:45:31,
 and the branch tip moved at 13:43:02 - so the record showed a claim for a sha that was no longer the
 tip, reading as in-flight evidence about a tree the release had already left. The relevance answer
-lives in one job and the claim in another, and between them the tip can move. So the claim now states
-the tip observed at claim time, and a reader can tell "in flight on the tip" from "in flight on a
-tree the tip left".
+lives in one job and the claim in another, and between them the tip can move. So the claim now
+states the tip observed at claim time, and a reader can tell "in flight on the tip" from "in flight
+on a tree the tip left".
 
 THREE STATES, NOT TWO, and the third one is the point: `tip_at_claim: <sha>` means the tip was read
 and it was this sha; `tip_at_claim: <other sha>` is REFUSED, because a claim on a superseded tree is
@@ -39,7 +38,6 @@ three it is, is not a claim.
 
 python3 apps/api/scripts/write_gate_claim.py --sha <40 hex> --run-id <id> --ceiling-minutes 90 \
 --out gate-claims/<sha>.claim.txt
-
 """
 
 from __future__ import annotations
@@ -66,13 +64,12 @@ def claim_text(
     tip_checked_at: str | None = None,
     now: dt.datetime | None = None,
 ) -> str:
-    """
-    The claim's bytes. Refuses anything that would make the claim unreadable or unbounded.
+    """The claim's bytes. Refuses anything that would make the claim unreadable or unbounded.
 
-    `tip` is the branch tip observed when this claim was written, or the literal `unchecked` when the
-    tip could not be read. It is never allowed to be a DIFFERENT sha: that is a claim on a superseded
-    tree, and the gate job fails fast before it gets here. The refusal is kept because the alternative
-    is a record that says "in flight" about a tree the release has already left.
+    `tip` is the branch tip observed when this claim was written, or the literal `unchecked` when
+    the tip could not be read. It is never allowed to be a DIFFERENT sha: that is a claim on a
+    superseded tree, and the gate job fails fast before it gets here. The refusal is kept because
+    the alternative is a record that says "in flight" about a tree the release has already left.
     """
     if not SHA.match(sha):
         raise SystemExit(f"refusing to write a claim: {sha!r} is not a 40-character commit sha")

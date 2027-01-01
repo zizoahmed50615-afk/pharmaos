@@ -53,19 +53,30 @@ def sbom_timestamp(repo_root: Path) -> str:
         try:
             return dt.datetime.fromtimestamp(int(raw), dt.UTC).replace(microsecond=0).isoformat()
         except ValueError:
-            raise SystemExit(f"SOURCE_DATE_EPOCH is not an integer: {raw!r}")
+            raise SystemExit(f"SOURCE_DATE_EPOCH is not an integer: {raw!r}") from None
     try:
-        out = subprocess.run(
-            ["git", "-C", str(repo_root), "log", "-1", "--format=%cI"],
+        out = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
+            [  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
+                "git",
+                "-C",
+                str(repo_root),
+                "log",
+                "-1",
+                "--format=%cI",
+            ],  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
         if out:
-            return dt.datetime.fromisoformat(out).astimezone(dt.UTC).replace(microsecond=0).isoformat()
+            return (
+                dt.datetime.fromisoformat(out).astimezone(dt.UTC).replace(microsecond=0).isoformat()
+            )
     except (OSError, subprocess.CalledProcessError, ValueError):
         pass
     return dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat()
+
+
 API_MANIFEST = Path("apps/api/pyproject.toml")
 LOCKFILE = Path("pnpm-lock.yaml")
 

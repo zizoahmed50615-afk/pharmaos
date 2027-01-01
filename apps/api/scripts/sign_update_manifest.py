@@ -1,28 +1,23 @@
 #!/usr/bin/env python
 """F-07b — sign an update package with the vendor's update key.
 
-Run this on the release machine, next to the built installer, with the private
-half of the update key. It writes `<setup>.manifest.json` beside the package; the
-installer and `pharmaos-api update verify` read that file and refuse anything
-they cannot prove.
+Run this on the release machine, next to the built installer, with the private half of the update
+key. It writes `<setup>.manifest.json` beside the package; the installer and `pharmaos-api update
+verify` read that file and refuse anything they cannot prove.
 
-The private key never ships and never enters the repository. On the device the
-matching public key is baked into `licensing/vendor_key.py`
-(`UPDATE_PUBLIC_KEY_PEM` + `UPDATE_ACCEPTED_KIDS`), which is the only change
-needed when the owner's real key arrives.
+The private key never ships and never enters the repository. On the device the matching public key
+is baked into `licensing/vendor_key.py` (`UPDATE_PUBLIC_KEY_PEM` + `UPDATE_ACCEPTED_KIDS`), which is
+the only change needed when the owner's real key arrives.
 
 THE PREVIOUS RELEASE IS PART OF THE COMMAND, NOT A CHECKLIST ITEM. Signing with a kid the last
 release does not already trust is how a device in the field ends up unable to verify the update that
-would fix it, so this refuses rather than warns: --previous-ref is required, and --first-release is the
-one explicit way to say there is nothing behind this build. See licensing/key_rotation.py.
+would fix it, so this refuses rather than warns: --previous-ref is required, and --first-release is
+the one explicit way to say there is nothing behind this build. See licensing/key_rotation.py.
 
-Usage:
-  python scripts/sign_update_manifest.py \\
-      --previous-ref origin/main \\
-      --key-file C:\\keys\\pharmaos-update-key.pem --kid 3f9a1c2d \\
-      --version 1.2.0 --build 20261212000000 --channel stable \\
-      --min-from-version 1.1.0 --schema-version 20261212001500 \\
-      --package-dir dist --file PharmaOS-Setup-1.2.0.exe
+Usage: python scripts/sign_update_manifest.py \\ --previous-ref origin/main \\ --key-file
+C:\\keys\\pharmaos-update-key.pem --kid 3f9a1c2d \\ --version 1.2.0 --build 20261212000000 --channel
+stable \\ --min-from-version 1.1.0 --schema-version 20261212001500 \\ --package-dir dist --file
+PharmaOS-Setup-1.2.0.exe
 """
 
 from __future__ import annotations
@@ -63,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--previous-ref",
         default=None,
-        help="the release already in the field (a tag or branch, e.g. origin/main): the trust sets this "
+        help="the release already in the field (a tag or branch, e.g. origin/main): the trust sets this "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
         "package is judged against",
     )
     parser.add_argument(
@@ -74,16 +69,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--first-release",
         action="store_true",
-        help="there is no release in the field yet - the only way to sign without a previous release",
+        help="there is no release in the field yet - the only way to sign without a previous release",  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     )
     args = parser.parse_args(argv)
 
-    # THE GUARD RUNS BEFORE THE KEY IS EVEN LOADED, so a refused release cannot leave a signed artifact
+    # THE GUARD RUNS BEFORE THE KEY IS EVEN LOADED, so a refused release cannot leave a signed
+    # artifact
     # behind that someone later picks up and ships.
     if not args.previous_ref and not args.first_release:
         print(
             "refusing to sign: name the release already in the field with --previous-ref (e.g. "
-            "origin/main), or --first-release if this is the first release ever. A package signed with a "
+            "origin/main), or --first-release if this is the first release ever. A package signed with a "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             "key the previous release does not trust cannot be verified by a device that has not "
             "updated, and a joint rotation leaves that device with no route back.",
             file=sys.stderr,
@@ -97,16 +93,14 @@ def main(argv: list[str] | None = None) -> int:
         except key_rotation.RotationError as exc:
             print(f"refusing to sign: {exc}", file=sys.stderr)
             return 3
-        refusal = key_rotation.rotation_refusal(
-            previous, current, signing_update_kid=args.kid
-        )
+        refusal = key_rotation.rotation_refusal(previous, current, signing_update_kid=args.kid)
         if refusal is not None:
             print(refusal, file=sys.stderr)
             return 3
         print(f"previous-trust check: {previous.describe()}")
         if not current.signing_licence_kid:
             print(
-                "previous-trust check: this tree bakes no licence signing kid (VENDOR_KID is empty), so "
+                "previous-trust check: this tree bakes no licence signing kid (VENDOR_KID is empty), so "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                 "the licence half of the rule has nothing to judge; the update half passed."
             )
 

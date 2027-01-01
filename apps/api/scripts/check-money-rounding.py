@@ -40,11 +40,11 @@ QUANTITY = "0.001"
 def money_exponent(node: ast.Call) -> bool | None:
     """True when the exponent is a money or quantity one, None when it is not a literal at all.
 
-    THE HELPER THAT TAKES ITS EXPONENT AS A PARAMETER is how a real site escaped the first version of
-    this check: `_q(value, quant)` in receipt_price_service quantizes to whatever it is handed, so a
-    constant-only scan saw nothing while the function rounded every price in the file through the
-    interpreter default. A non-literal exponent is not evidence of innocence - it is evidence that
-    this check cannot see, which is a failure of the check, not a pass for the code.
+    THE HELPER THAT TAKES ITS EXPONENT AS A PARAMETER is how a real site escaped the first version
+    of this check: `_q(value, quant)` in receipt_price_service quantizes to whatever it is handed,
+    so a constant-only scan saw nothing while the function rounded every price in the file through
+    the interpreter default. A non-literal exponent is not evidence of innocence - it is evidence
+    that this check cannot see, which is a failure of the check, not a pass for the code.
     """
     if not node.args:
         return None
@@ -76,7 +76,11 @@ def offenders(path: Path) -> list[tuple[int, str]]:
         if kind is False:
             continue
         if not any(kw.arg == "rounding" for kw in node.keywords):
-            why = "" if kind else "  [exponent is not a literal: this check cannot see what it rounds]"
+            why = (
+                ""
+                if kind
+                else "  [exponent is not a literal: this check cannot see what it rounds]"
+            )
             found.append((node.lineno, ast.unparse(node)[:110] + why))
     return found
 

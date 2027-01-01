@@ -73,7 +73,9 @@ async def _payable(db_session: AsyncSession, supplier_id: uuid.UUID) -> str:
 
 
 async def test_the_same_key_twice_pays_once(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """A retried payment must land on the row the first attempt wrote, not on a second one."""
     username = await _seed_role_user(db_session, "super_admin", branch.id)
@@ -99,7 +101,9 @@ async def test_the_same_key_twice_pays_once(
 
 
 async def test_two_different_keys_are_two_payments(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The negative arm: the guard must not turn every repeat into a no-op."""
     username = await _seed_role_user(db_session, "super_admin", branch.id)

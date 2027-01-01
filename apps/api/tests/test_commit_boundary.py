@@ -55,7 +55,9 @@ _UNPLANT = (
 
 @pytest.fixture
 async def admin(  # noqa: F811 - the fixture shadows the import of the same name, by design
-    client: httpx.AsyncClient, db_session: AsyncSession, branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_config); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_config); the import is how pytest gets it, the name here is how the test asks for it
 ):  # type: ignore[no-untyped-def]
     username = await _seed_user(db_session, "super_admin", branch.id)
     csrf = await _login(client, username)

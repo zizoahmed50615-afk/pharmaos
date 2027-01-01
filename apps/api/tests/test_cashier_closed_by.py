@@ -1,15 +1,16 @@
 """A CLOSED DRAWER SAYS WHO CLOSED IT, ON EVERY READ THAT SAYS WHEN.
 
-`closed_by` has been on the row since the first cash_sessions migration, the ORM carries it, and the close path
-writes it - but every read payload is built by hand and each one carried `closed_at` with no name beside it. So
-the row knew who closed the till and the product could not say, and the two-till conflict state could not exist.
+`closed_by` has been on the row since the first cash_sessions migration, the ORM carries it, and the
+close path writes it - but every read payload is built by hand and each one carried `closed_at` with
+no name beside it. So the row knew who closed the till and the product could not say, and the
+two-till conflict state could not exist.
 
-Four reads carry `closed_at`, so four are asserted here: the session list (one joined query for the whole page),
-the till's own Z report (one lookup for its sessions), the post-close block, and the router's session payload
-(which needs no query at all, because the actor on a close IS the closer).
+Four reads carry `closed_at`, so four are asserted here: the session list (one joined query for the
+whole page), the till's own Z report (one lookup for its sessions), the post-close block, and the
+router's session payload (which needs no query at all, because the actor on a close IS the closer).
 
-The last test needs no database: `_session_json` is a pure function over a session row, and it is the one that
-every session payload goes through.
+The last test needs no database: `_session_json` is a pure function over a session row, and it is
+the one that every session payload goes through.
 """
 
 import datetime as dt

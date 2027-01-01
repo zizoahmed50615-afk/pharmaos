@@ -149,9 +149,7 @@ async def test_the_cost_cannot_be_recovered_from_what_is_left(
     assert data["total_amount"] is None
     quantities = [Decimal(line["quantity"]) for line in data["lines"]]
     assert sum(quantities) == Decimal("2.000")
-    money_left = [
-        value for value in (data["total_amount"], *[ln["amount"] for ln in data["lines"]])
-    ]
+    money_left = [data["total_amount"], *(ln["amount"] for ln in data["lines"])]
     assert all(value is None for value in money_left)
     assert all(line["unit_cost"] is None for line in data["lines"])
 

@@ -121,7 +121,8 @@ BINDINGS: dict[str, dict[str, object]] = {
             "test_every_document_kind_can_be_allocated_by_the_one_numbering_function",
             "test_the_supplier_statement_matches_the_ledger_to_the_piastre",
             "test_the_customer_statement_matches_the_ledger_to_the_piastre",
-        ],    },
+        ],
+    },
     "10": {
         "file": "part-10.json",
         "requires": [
@@ -177,6 +178,7 @@ PROOFS: dict[str, list[str]] = {
     ],
     "10": ["tests/test_launch_gate.py"],
 }
+
 
 #: The junit file a measurement must be reproducible from. The evidence JSON carries this file's
 #: sha256, and the gate re-derives the passed list from it, so a hand-edited evidence file stops
@@ -257,15 +259,11 @@ def _assertion_failures(measurement: dict[str, object]) -> list[str]:
             failures.append(f"{name}: not an expected/actual pair")
             continue
         if str(pair["expected"]) != str(pair["actual"]):
-            failures.append(
-                f"{name}: expected {pair['expected']!r}, measured {pair['actual']!r}"
-            )
+            failures.append(f"{name}: expected {pair['expected']!r}, measured {pair['actual']!r}")
     return failures
 
 
-def evaluate_part(
-    condition: Condition, *, evidence_dir: Path = EVIDENCE_DIR
-) -> Row:
+def evaluate_part(condition: Condition, *, evidence_dir: Path = EVIDENCE_DIR) -> Row:
     """One part's verdict, from the evidence that exists right now."""
     part = condition.part
 
@@ -341,26 +339,30 @@ def evaluate_part(
     # across a commit is the shape of a record that measured something else.
     measured_sha = str(measurement.get("git_sha") or "")
     here_sha = _tree_sha()
-    if measured_sha and here_sha and measured_sha != here_sha:
-        # THE RECORD MOVING IS NOT THE CODE MOVING. Recording writes the evidence into the working
-        # tree, so committing it necessarily moves HEAD one commit past the sha the file names -
-        # an equality test therefore makes a COMMITTED certification impossible and passes only in
-        # a dirty checkout, which certifies one person's working copy and nothing anyone can read
-        # later. What matters is whether the code that produced the numbers changed: if the only
-        # difference between the measured commit and this one is the record itself, the
-        # measurement still describes this tree.
-        if _code_changed_between(measured_sha, here_sha):
-            return Row(
-                part=part,
-                condition=condition.text,
-                verdict=NOT_MEASURED,
-                evidence=f"evidence/launch/{binding['file']} (measured at {measured_sha[:12]})",
-                detail=(
-                    "NOT MEASURED FOR THIS TREE: the evidence was recorded at "
-                    f"{measured_sha[:12]}, this tree is {here_sha[:12]}, and the code changed in "
-                    "between. Re-record it here."
-                ),
-            )
+    # THE RECORD MOVING IS NOT THE CODE MOVING. Recording writes the evidence into the working
+    # tree, so committing it necessarily moves HEAD one commit past the sha the file names -
+    # an equality test therefore makes a COMMITTED certification impossible and passes only in
+    # a dirty checkout, which certifies one person's working copy and nothing anyone can read
+    # later. What matters is whether the code that produced the numbers changed: if the only
+    # difference between the measured commit and this one is the record itself, the
+    # measurement still describes this tree.
+    if (
+        measured_sha
+        and here_sha
+        and measured_sha != here_sha
+        and _code_changed_between(measured_sha, here_sha)
+    ):
+        return Row(
+            part=part,
+            condition=condition.text,
+            verdict=NOT_MEASURED,
+            evidence=f"evidence/launch/{binding['file']} (measured at {measured_sha[:12]})",
+            detail=(
+                "NOT MEASURED FOR THIS TREE: the evidence was recorded at "
+                f"{measured_sha[:12]}, this tree is {here_sha[:12]}, and the code changed in "
+                "between. Re-record it here."
+            ),
+        )
 
     source = str(measurement.get("source", "unstated"))
 
@@ -396,7 +398,7 @@ def evaluate_part(
     # THE PASSED LIST COMES FROM THE JUNIT, NOT FROM THE JSON.
     derived_passed, derived_failed = _junit_outcomes(junit) if junit.is_file() else ([], [])
     if junit.is_file():
-        extra = sorted(set(str(n) for n in claimed) - set(derived_passed))
+        extra = sorted({str(n) for n in claimed} - set(derived_passed))
         if extra:
             return Row(
                 part=part,
@@ -409,7 +411,7 @@ def evaluate_part(
                 ),
                 measured=True,
             )
-        missing = sorted(set(derived_passed) - set(str(n) for n in claimed))
+        missing = sorted(set(derived_passed) - {str(n) for n in claimed})
         if missing:
             return Row(
                 part=part,
@@ -440,7 +442,8 @@ def evaluate_part(
                     condition=condition.text,
                     verdict=RED,
                     evidence=f"evidence/launch/{junit.name}",
-                    detail="named proof(s) contributed no testcase to the run: " + ", ".join(silent),
+                    detail="named proof(s) contributed no testcase to the run: "
+                    + ", ".join(silent),
                     measured=True,
                 )
 
@@ -462,7 +465,8 @@ def evaluate_part(
             condition=condition.text,
             verdict=RED,
             evidence=source,
-            detail="failed in the run that produced this file: " + ", ".join(str(n) for n in failed),
+            detail="failed in the run that produced this file: "
+            + ", ".join(str(n) for n in failed),
             measured=True,
         )
 
@@ -589,7 +593,11 @@ def _tree_sha() -> str:
     import subprocess
 
     out = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=False
+        ["git", "rev-parse", "HEAD"],  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
     )
     return out.stdout.strip()
 
@@ -599,7 +607,9 @@ def _junit_outcomes(path: Path) -> tuple[list[str], list[str]]:
     import xml.etree.ElementTree as ET
 
     try:
-        tree = ET.parse(path)
+        tree = ET.parse(  # noqa: S314 - parses the run's own JUnit XML, written by this run, not untrusted input
+            path
+        )  # noqa: S314 - parses the run's own JUnit XML, written by this run, not untrusted input
     except (OSError, ET.ParseError):
         return [], []
     passed: list[str] = []
@@ -622,8 +632,8 @@ def _code_changed_between(base: str, head: str) -> bool:
     """
     import subprocess
 
-    out = subprocess.run(
-        [
+    out = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
+        [  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
             "git",
             "diff",
             "--name-only",
@@ -648,7 +658,9 @@ def _junit_cases(path: Path) -> list[dict[str, str]]:
     import xml.etree.ElementTree as ET
 
     try:
-        tree = ET.parse(path)
+        tree = ET.parse(  # noqa: S314 - parses the run's own JUnit XML, written by this run, not untrusted input
+            path
+        )  # noqa: S314 - parses the run's own JUnit XML, written by this run, not untrusted input
     except (OSError, ET.ParseError):
         return []
     return [dict(case.attrib) for case in tree.iter("testcase")]

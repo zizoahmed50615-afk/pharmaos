@@ -88,7 +88,9 @@ async def _return(
 
 
 async def test_a_first_return_records_nothing_before_it_and_its_own_quantity_now(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Nothing had come back, so quantity_previous is 0 — the number the cap subtracted."""
     invoice_id, item_id = await _a_sale_of(db_session, actor, branch, "3")
@@ -102,7 +104,9 @@ async def test_a_first_return_records_nothing_before_it_and_its_own_quantity_now
 
 
 async def test_a_second_return_records_the_first_return_as_previous_not_zero(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The heart of it: what the second return knew, on the second return's own row.
 
@@ -138,7 +142,9 @@ async def test_a_second_return_records_the_first_return_as_previous_not_zero(
 
 
 async def test_one_return_split_across_conditions_records_the_pair_on_each_line(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """One return, two lines, one invoice line: each row records the same previous, its own now.
 
@@ -169,7 +175,9 @@ async def test_one_return_split_across_conditions_records_the_pair_on_each_line(
 
 
 async def test_a_refused_over_return_writes_no_line_and_the_cap_still_decides(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The columns are a record, not a second cap.
 
@@ -196,7 +204,9 @@ async def test_a_refused_over_return_writes_no_line_and_the_cap_still_decides(
 
 
 async def test_a_row_written_without_the_pair_is_null_and_the_columns_have_no_default(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """NULL means "not recorded" — the honest value for a return that predates the columns.
 
@@ -249,7 +259,9 @@ async def test_a_row_written_without_the_pair_is_null_and_the_columns_have_no_de
 
 
 async def test_half_a_pair_is_refused_by_the_database(
-    db_session: AsyncSession, actor: User, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7), branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_returns_m7); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """One column without the other is a sentence nobody can read, so the row is refused."""
     # Two sold, one back: the line still has room, so the row below is refused by the pair

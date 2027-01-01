@@ -424,10 +424,12 @@ async def test_a_healthy_device_reports_both_allowlists_and_the_last_apply(
         "in_registry_not_admitted": [],
     }
     assert data["change_blocked"] is None
-    # THE NEWEST APPLY, and the addresses are what proves it: the first apply admitted TILL_ONE and the
+    # THE NEWEST APPLY, and the addresses are what proves it: the first apply admitted TILL_ONE and
+    # the
     # second admitted both, so [TILL_ONE, TILL_TWO] can only come from the second. Both rows were
     # written in one request, so this assertion was a coin flip until last_apply broke its tie on
-    # chain_seq - the action alone could not tell the two apart, because both are till.gateway_applied.
+    # chain_seq - the action alone could not tell the two apart, because both are
+    # till.gateway_applied.
     assert data["last_apply"]["action"] == "till.gateway_applied"
     assert data["last_apply"]["addresses"] == [TILL_ONE, TILL_TWO]
     assert data["last_apply"]["reloaded"] is True

@@ -90,7 +90,8 @@ class LicenseKeyRing:
             """ What changes is the sentence and the
         details - the file is not damaged, the build is behind, and here is the release"""
             """ that reads it.
-        """ )
+        """
+        )
         key = self._keys.get(kid)
         if key is None:
             from pharmaos_api.licensing.key_schedule import unknown_kid_details, unknown_kid_message

@@ -1,10 +1,10 @@
 """Activation on a machine whose data directory does not exist yet.
 
-A fresh machine has no PHARMAOS_DATA_DIR until something creates it, and the first activation is exactly
-when the dev keystore is first written. `_dev_set` called mkdir() without parents=True, so that first write
-raised FileNotFoundError and the activation route answered E-SYS-001 500 - a stack trace where a licensing
-answer belongs. The store now creates its own path, and this test proves it by activating against a path
-that does not exist and has no parent either.
+A fresh machine has no PHARMAOS_DATA_DIR until something creates it, and the first activation is
+exactly when the dev keystore is first written. `_dev_set` called mkdir() without parents=True, so
+that first write raised FileNotFoundError and the activation route answered E-SYS-001 500 - a stack
+trace where a licensing answer belongs. The store now creates its own path, and this test proves it
+by activating against a path that does not exist and has no parent either.
 """
 
 from datetime import UTC, datetime, timedelta

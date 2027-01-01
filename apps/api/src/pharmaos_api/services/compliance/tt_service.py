@@ -470,11 +470,11 @@ async def record_dispense_lines(
 ) -> int:
     """Write one dispense-log row per dispensed line (no commit).
 
-    Runs INSIDE the sale transaction, so a sale and its dispense record are
-    written or rolled back together. Counts what was scanned from the pack
-    serials actually linked to this invoice — the same rows the outbox will
-    report — so the log cannot claim a scan the report does not have.
- Returns the number of rows written.
+       Runs INSIDE the sale transaction, so a sale and its dispense record are
+       written or rolled back together. Counts what was scanned from the pack
+       serials actually linked to this invoice — the same rows the outbox will
+       report — so the log cannot claim a scan the report does not have.
+    Returns the number of rows written.
     """
     lines = [i for i in items if i is not None]
     if not lines:

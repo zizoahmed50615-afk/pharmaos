@@ -108,7 +108,13 @@ async def _exchange(
     )
 
 
-async def _sellable(db: AsyncSession, branch: Branch, env: Env) -> Decimal:  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+async def _sellable(
+    db: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    env: Env,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> (
+    Decimal
+):  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     stock = await inventory_service.get_sellable_stock_map(
         db, branch_id=branch.id, medication_ids=[uuid.UUID(env.ids["med_id"])]
     )
@@ -116,7 +122,9 @@ async def _sellable(db: AsyncSession, branch: Branch, env: Env) -> Decimal:  # n
 
 
 async def test_equal_value_exchange_moves_no_money(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -192,7 +200,9 @@ async def test_equal_value_exchange_moves_no_money(
 
 
 async def test_cheaper_replacement_refunds_only_the_difference(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -225,7 +235,9 @@ async def test_cheaper_replacement_refunds_only_the_difference(
 
 
 async def test_more_expensive_replacement_is_paid_at_the_counter(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
@@ -275,7 +287,9 @@ async def test_more_expensive_replacement_is_paid_at_the_counter(
 
 
 async def test_exchange_of_a_credit_sale_is_refused(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -303,7 +317,9 @@ async def test_exchange_of_a_credit_sale_is_refused(
 
 
 async def test_a_missing_difference_payment_books_nothing(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -333,7 +349,9 @@ async def test_a_missing_difference_payment_books_nothing(
 
 
 async def test_exchange_needs_both_sides(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
@@ -346,7 +364,9 @@ async def test_exchange_needs_both_sides(
 
 
 async def test_the_trade_in_tender_cannot_be_forged(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """`exchange` is not a client-tenderable method: only the exchange flow sets it."""
     env = await _env(client, db_session, branch)
@@ -363,7 +383,9 @@ async def test_the_trade_in_tender_cannot_be_forged(
 
 
 async def test_returning_more_than_was_sold_books_nothing(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -381,7 +403,9 @@ async def test_returning_more_than_was_sold_books_nothing(
 
 
 async def test_exchange_permission_tier(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """An exchange is a return AND a sale: it needs both grants."""
     env = await _env(client, db_session, branch)
@@ -419,7 +443,9 @@ async def test_exchange_permission_tier(
 
 
 async def test_an_exchange_without_a_key_is_refused_before_it_books_anything(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The key is the thing that makes a retry land on the movement it already made.
 
@@ -453,7 +479,9 @@ async def test_an_exchange_without_a_key_is_refused_before_it_books_anything(
 
 
 async def test_the_same_exchange_key_replays_and_a_changed_body_conflicts(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     branch_id = branch.id
@@ -493,7 +521,9 @@ async def test_the_same_exchange_key_replays_and_a_changed_body_conflicts(
 
 
 async def test_an_exchange_line_must_say_what_condition_it_came_back_in(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """No condition, no exchange: the field has no server-side default any more."""
     env = await _env(client, db_session, branch)
@@ -516,7 +546,9 @@ async def test_an_exchange_line_must_say_what_condition_it_came_back_in(
 
 
 async def test_the_exchange_stores_the_condition_the_pharmacist_gave(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A damaged trade-in is stored as damaged, held, and never sellable again.
 
@@ -554,7 +586,9 @@ async def test_the_exchange_stores_the_condition_the_pharmacist_gave(
 
 
 async def test_a_retry_that_changes_a_lines_condition_is_a_new_request(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The condition is part of the idempotency fingerprint.
 

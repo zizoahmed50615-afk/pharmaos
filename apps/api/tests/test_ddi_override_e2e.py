@@ -129,7 +129,7 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
         (
             await db_session.execute(
                 text(
-                    "select id, event_type, actor_id, delegate_id, payload, fingerprint, invoice_id, "
+                    "select id, event_type, actor_id, delegate_id, payload, fingerprint, invoice_id, "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                     "created_at from ddi_audit_log "
                     "where event_type = 'DDI_OVERRIDE_GRANTED' and branch_id = :branch"
                 ),

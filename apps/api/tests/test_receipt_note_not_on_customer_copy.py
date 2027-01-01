@@ -18,7 +18,10 @@ from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  #
 
 
 async def test_the_customer_receipt_has_no_compliance_note_but_the_sale_response_does(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api), cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    cashier,  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)

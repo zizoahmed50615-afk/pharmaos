@@ -95,7 +95,9 @@ async def _settlement(db: AsyncSession, branch_id: uuid.UUID, supplier_id: uuid.
 
 
 async def test_a_payment_settles_its_own_branch_not_the_older_debt_next_door(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Branch B's invoice is older, and the payment is taken in A: B must stay owed.
 

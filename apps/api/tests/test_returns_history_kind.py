@@ -44,7 +44,14 @@ async def _plain_return(
     return rep.json()["data"]
 
 
-async def _history(client: httpx.AsyncClient, env: Env, branch: Branch, **params: object) -> dict:  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+async def _history(
+    client: httpx.AsyncClient,
+    env: Env,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    **params: object,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> (
+    dict
+):  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     rep = await client.get(
         LIST, params={"branch_id": str(branch.id), **params}, headers={"X-CSRF-Token": env.csrf}
     )
@@ -53,7 +60,13 @@ async def _history(client: httpx.AsyncClient, env: Env, branch: Branch, **params
 
 
 @pytest.fixture
-async def world(client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch) -> dict:  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+async def world(
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> (
+    dict
+):  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     """One plain return and one exchange, in the same branch, from two sales."""
     env = await _env(client, db_session, branch)
 
@@ -80,7 +93,9 @@ async def world(client: httpx.AsyncClient, db_session: AsyncSession, branch: Bra
 
 
 async def test_a_return_only_says_so_and_an_exchange_says_what_it_became(
-    client: httpx.AsyncClient, world: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    world: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The kind is on the row, and an exchange carries the invoice it was exchanged into."""
     body = await _history(client, world["env"], branch, limit=50)
@@ -112,7 +127,9 @@ async def test_a_return_only_says_so_and_an_exchange_says_what_it_became(
 
 
 async def test_the_history_answers_the_questions_a_manager_asks(
-    client: httpx.AsyncClient, world: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    world: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Each filter narrows to the same population the unfiltered list holds."""
     everything = await _history(client, world["env"], branch, limit=50)
@@ -148,7 +165,9 @@ async def test_the_history_answers_the_questions_a_manager_asks(
 
 
 async def test_an_unknown_kind_is_refused_rather_than_ignored(
-    client: httpx.AsyncClient, world: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    world: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A filter the product does not understand must not silently return everything."""
     rep = await client.get(

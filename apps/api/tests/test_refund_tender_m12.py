@@ -30,7 +30,9 @@ from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a 
 
 
 async def test_probe_a_cash_refund_cannot_pay_out_store_credit(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     cust = await new_customer(db_session, name=f"عميل {uuid.uuid4().hex[:6]}")
@@ -124,7 +126,9 @@ async def test_probe_a_cash_refund_cannot_pay_out_store_credit(
 
 
 async def test_a_partial_return_splits_the_refund_in_proportion(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Half the sale comes back: half of the credit and half of the cash.
 

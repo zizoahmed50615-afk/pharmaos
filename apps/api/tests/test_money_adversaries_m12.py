@@ -54,7 +54,9 @@ async def _other_branch(session: AsyncSession) -> Branch:
 
 
 async def test_a_return_cannot_land_on_another_branch(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The attack: sell in branch A, then have the return recorded while B is the open branch.
 
@@ -132,7 +134,9 @@ async def test_a_return_cannot_land_on_another_branch(
 
 
 async def test_a_purchase_return_cannot_be_posted_for_units_the_lot_does_not_hold(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The attack: return the same delivery twice - draft a second return against a lot
     whose units have already gone back.
@@ -196,7 +200,9 @@ async def test_a_purchase_return_cannot_be_posted_for_units_the_lot_does_not_hol
 
 
 async def test_a_tender_that_rounds_cannot_short_the_invoice(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The attack: hand over a tender with a third decimal, and let the rounding do the work.
 

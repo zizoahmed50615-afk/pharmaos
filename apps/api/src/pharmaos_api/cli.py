@@ -401,14 +401,14 @@ def _backup_restore(backup_file: Path, pgdata: Path, live_port: int, staging_por
 def _encoding_refusal(dsn: str) -> str | None:
     """The reason this database cannot be migrated, or None if it can.
 
-    WHY THIS EXISTS, and why it sits at the top of migrate rather than at the migration that
-    noticed. 20261210001200_arabic_search_variants converts text between encodings, and on a
-    cluster whose database is not UTF8 it fails with "conversion between UTF8 and SQL_ASCII is
-    not supported" - after 72 migrations have already been applied. The documented docker path
-    is UTF8 and never meets this; a pharmacy restoring onto a hand-built cluster meets a
-    half-migrated database and a message about a conversion, which is an incident rather than a
-    message. A precondition that fails at step zero is a sentence somebody can act on.
- Two queries, and it writes nothing.
+       WHY THIS EXISTS, and why it sits at the top of migrate rather than at the migration that
+       noticed. 20261210001200_arabic_search_variants converts text between encodings, and on a
+       cluster whose database is not UTF8 it fails with "conversion between UTF8 and SQL_ASCII is
+       not supported" - after 72 migrations have already been applied. The documented docker path
+       is UTF8 and never meets this; a pharmacy restoring onto a hand-built cluster meets a
+       half-migrated database and a message about a conversion, which is an incident rather than a
+       message. A precondition that fails at step zero is a sentence somebody can act on.
+    Two queries, and it writes nothing.
     """
     import asyncio
 

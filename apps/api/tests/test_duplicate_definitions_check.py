@@ -103,7 +103,13 @@ def test_the_parse_message_names_the_file_the_interpreter_could_not_read(tmp_pat
         "def first[T](value: T) -> T:\n    return value\n", encoding="utf-8"
     )
     result = _run(tmp_path)
-    if sys.version_info >= (3, 12):
+    if (
+        sys.version_info  # noqa: UP036 - the branch documents the version floor; the interpreter cannot be older than 3.12 here
+        >= (  # noqa: UP036 - the branch documents the version floor; the interpreter cannot be older than 3.12 here
+            3,
+            12,
+        )
+    ):  # noqa: UP036 - the branch documents the version floor; the interpreter cannot be older than 3.12 here
         pytest.skip("this interpreter parses PEP 695 syntax, so it cannot stand in for an old one")
     assert result.returncode == 2
     assert "modern.py: cannot parse:" in result.stdout

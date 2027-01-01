@@ -507,9 +507,13 @@ def _urllib_transport(timeout: float):
         # ETA configuration, and `file:` or a custom scheme must never reach urlopen.
         if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
             raise ValueError(f"ETA transport refuses a non-http(s) URL scheme: {url!r}")
-        request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310 - scheme allowlist above
+        request = urllib.request.Request(  # noqa: S310 - scheme allowlist above
+            url, data=body, headers=headers, method=method
+        )
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme allowlist above
+            with urllib.request.urlopen(  # noqa: S310 - scheme allowlist above
+                request, timeout=timeout
+            ) as response:
                 return response.status, dict(response.headers), response.read().decode("utf-8")
         except urllib.error.HTTPError as error:  # 4xx/5xx still carry a body
             return error.code, dict(error.headers or {}), error.read().decode("utf-8", "replace")

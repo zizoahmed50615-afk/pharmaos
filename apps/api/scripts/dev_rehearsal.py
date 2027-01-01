@@ -1,13 +1,14 @@
 """The development entrypoint: the one process allowed to trust a key we hold.
 
-Why this file exists at all: the rehearsal key used to sit inside VENDOR_LICENSE_PUBLIC_KEYS behind a comment
-saying it must never reach the release branch, and the comment was the only enforcement. The key now lives in
-licensing/dev_keys.py, and this is the only thing that imports it - so the trust is a property of THIS process,
-which either starts this way or does not.
+Why this file exists at all: the rehearsal key used to sit inside VENDOR_LICENSE_PUBLIC_KEYS behind
+a comment saying it must never reach the release branch, and the comment was the only enforcement.
+The key now lives in licensing/dev_keys.py, and this is the only thing that imports it - so the
+trust is a property of THIS process, which either starts this way or does not.
 
-A production process refuses: PHARMAOS_ENV=production makes trust_rehearsal_key raise before anything boots.
+A production process refuses: PHARMAOS_ENV=production makes trust_rehearsal_key raise before
+anything boots.
 
-    cd apps/api && PHARMAOS_ENV=development python scripts/dev_rehearsal.py
+cd apps/api && PHARMAOS_ENV=development python scripts/dev_rehearsal.py
 """
 
 from __future__ import annotations

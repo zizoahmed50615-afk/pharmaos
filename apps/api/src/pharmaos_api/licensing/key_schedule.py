@@ -28,7 +28,8 @@ The second names the version the build IS and says the file came after it - the 
 release number was never measured, because naming a version nobody wrote down is the same defect"""
     """ as
 calling the file invalid: a plausible sentence that is not true.
-""" )
+"""
+)
 
 from __future__ import annotations
 
@@ -67,7 +68,8 @@ def unknown_kid_message(kid: str, *, version: str | None = None) -> str:
         """ mirrored by the
     activation screen in both languages. The words are asserted by tests in both places, because a
     message that says the file is broken is a defect and not copy.
-    """ )
+    """
+    )
     build = version or build_version()
     readable = trusted_from(kid)
     if readable is not None:

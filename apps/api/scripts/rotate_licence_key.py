@@ -1,27 +1,26 @@
 #!/usr/bin/env python
 """Plan and package a licence-key rotation as a BRIDGE release.
 
-A rotation is two releases. The bridge adds the new licence kid to the trust set and still signs with the
-old one; it is packaged with the OLD update key, because the devices that need it are exactly the ones
-that do not trust anything new. The release after the bridge may sign with the new kid.
+A rotation is two releases. The bridge adds the new licence kid to the trust set and still signs
+with the old one; it is packaged with the OLD update key, because the devices that need it are
+exactly the ones that do not trust anything new. The release after the bridge may sign with the new
+kid.
 
-This tool refuses the one-release version of that plan (see licensing/key_rotation.py for why a joint
-rotation bricks a device) and produces the two artifacts the bridge release needs:
+This tool refuses the one-release version of that plan (see licensing/key_rotation.py for why a
+joint rotation bricks a device) and produces the two artifacts the bridge release needs:
 
-  * a rewritten `vendor_key.py` with both kids trusted and the signing kid unchanged, and
-  * the bridge package's signed manifest, signed with the update key the previous release already accepts.
+* a rewritten `vendor_key.py` with both kids trusted and the signing kid unchanged, and * the bridge
+package's signed manifest, signed with the update key the previous release already accepts.
 
-Usage:
-  python scripts/rotate_licence_key.py \\
-      --previous-ref origin/main \\
-      --new-licence-kid 4e7a1b02 --new-licence-public-key C:\\keys\\next-licence.pub.pem \\
-      --old-update-key-file C:\\keys\\pharmaos-update-key.pem --old-update-kid 3f9a1c2d \\
-      --version 1.2.0 --build 20261221120000 --min-from-version 1.1.0 \\
-      --schema-version 20261221120000 --package-dir dist --file PharmaOS-Setup-1.2.0.exe \\
-      --out-vendor-key build/vendor_key.py --out-manifest dist/1.2.0.manifest.json
+Usage: python scripts/rotate_licence_key.py \\ --previous-ref origin/main \\ --new-licence-kid
+4e7a1b02 --new-licence-public-key C:\\keys\\next-licence.pub.pem \\ --old-update-key-file
+C:\\keys\\pharmaos-update-key.pem --old-update-kid 3f9a1c2d \\ --version 1.2.0 --build
+20261221120000 --min-from-version 1.1.0 \\ --schema-version 20261221120000 --package-dir dist --file
+PharmaOS-Setup-1.2.0.exe \\ --out-vendor-key build/vendor_key.py --out-manifest
+dist/1.2.0.manifest.json
 
-  # the release after the bridge: sign with the new kid, no --new-licence-kid
-  python scripts/rotate_licence_key.py --previous-ref v1.2.0 --signing-licence-kid 4e7a1b02 ...
+# the release after the bridge: sign with the new kid, no --new-licence-kid python
+scripts/rotate_licence_key.py --previous-ref v1.2.0 --signing-licence-kid 4e7a1b02 ...
 
 Every refusal names the two releases involved and what to do instead.
 """
@@ -52,14 +51,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--new-licence-public-key", default=None, help="PEM file of the kid being introduced"
     )
-    parser.add_argument("--new-update-kid", default=None, help="the update kid being introduced, if any")
+    parser.add_argument(
+        "--new-update-kid", default=None, help="the update kid being introduced, if any"
+    )
     parser.add_argument("--new-update-public-key", default=None, help="PEM file of that update kid")
     parser.add_argument(
         "--signing-licence-kid",
         default=None,
         help="the release after the bridge: sign with this kid, already trusted by --previous-ref",
     )
-    parser.add_argument("--old-update-key-file", required=True, help="private half of the OLD update key")
+    parser.add_argument(
+        "--old-update-key-file", required=True, help="private half of the OLD update key"
+    )
     parser.add_argument("--old-update-kid", required=True, help="kid of the OLD update key")
     parser.add_argument("--version", required=True)
     parser.add_argument("--build", required=True)
@@ -68,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--schema-version", required=True)
     parser.add_argument("--package-dir", required=True)
     parser.add_argument("--file", action="append", required=True)
-    parser.add_argument("--out-vendor-key", required=True, help="where to write the bridge vendor_key.py")
+    parser.add_argument(
+        "--out-vendor-key", required=True, help="where to write the bridge vendor_key.py"
+    )
     parser.add_argument("--out-manifest", default=None)
     args = parser.parse_args(argv)
 
@@ -85,8 +90,8 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"refusing to sign the bridge: update kid {args.old_update_kid} is not one that "
             f"{previous.ref} (PharmaOS {previous.version or 'unversioned'}) accepts "
-            f"({', '.join(sorted(previous.update_kids)) or 'none'}). The bridge is only a route forward if "
-            "the device in the field can verify it, so it has to be signed with a key that release already "
+            f"({', '.join(sorted(previous.update_kids)) or 'none'}). The bridge is only a route forward if "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+            "the device in the field can verify it, so it has to be signed with a key that release already "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             "trusts.",
             file=sys.stderr,
         )
@@ -108,29 +113,39 @@ def main(argv: list[str] | None = None) -> int:
         if refusal is not None:
             print(refusal, file=sys.stderr)
             return 3
-        print(f"accepted: {previous.ref} already trusts {args.signing_licence_kid}, so this release signs with it.")
+        print(
+            f"accepted: {previous.ref} already trusts {args.signing_licence_kid}, so this release signs with it."  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+        )
         return 0
 
     if not args.new_licence_kid or not args.new_licence_public_key:
-        print("refusing to plan a rotation: --new-licence-kid and --new-licence-public-key are required", file=sys.stderr)
+        print(
+            "refusing to plan a rotation: --new-licence-kid and --new-licence-public-key are required",  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+            file=sys.stderr,
+        )
         return 2
 
     # The joint case is refused HERE, before any artifact exists.
     joint = key_rotation.rotation_refusal(
         previous, current, signing_update_kid=args.new_update_kid or args.old_update_kid
     )
-    if args.new_update_kid is not None and joint is not None and "AND the update signing key" in joint:
+    if (
+        args.new_update_kid is not None
+        and joint is not None
+        and "AND the update signing key" in joint
+    ):
         print(joint, file=sys.stderr)
         return 3
-    licence_refusal = key_rotation.rotation_refusal(
-        previous, current, signing_update_kid=None
-    )
-    if licence_refusal is not None and not args.signing_licence_kid:
-        # Expected: the tree already names the new kid as its signing kid. The bridge is what fixes that,
-        # so the plan is only refused when the tree's signing kid is NOT the one being introduced.
-        if current.signing_licence_kid != args.new_licence_kid:
-            print(licence_refusal, file=sys.stderr)
-            return 3
+    licence_refusal = key_rotation.rotation_refusal(previous, current, signing_update_kid=None)
+    # Expected: the tree already names the new kid as its signing kid. The bridge is what fixes
+    # that, so the plan is only refused when the tree's signing kid is NOT the one being introduced.
+    if (
+        licence_refusal is not None
+        and not args.signing_licence_kid
+        and current.signing_licence_kid != args.new_licence_kid
+    ):
+        print(licence_refusal, file=sys.stderr)
+        return 3
 
     try:
         plan = key_rotation.bridge_plan(
@@ -160,7 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     out_vendor_key.parent.mkdir(parents=True, exist_ok=True)
     out_vendor_key.write_text(bridged, encoding="utf-8")
 
-    key = serialization.load_pem_private_key(Path(args.old_update_key_file).read_bytes(), password=None)
+    key = serialization.load_pem_private_key(
+        Path(args.old_update_key_file).read_bytes(), password=None
+    )
     if not isinstance(key, Ed25519PrivateKey):
         print("the update key must be Ed25519", file=sys.stderr)
         return 2
@@ -181,7 +198,9 @@ def main(argv: list[str] | None = None) -> int:
         else Path(args.package_dir) / f"{args.version}.manifest.json"
     )
     out_manifest.parent.mkdir(parents=True, exist_ok=True)
-    out_manifest.write_text(json.dumps(json.loads(signed), indent=2, ensure_ascii=False), encoding="utf-8")
+    out_manifest.write_text(
+        json.dumps(json.loads(signed), indent=2, ensure_ascii=False), encoding="utf-8"
+    )
 
     print(plan.note)
     print(f"wrote {out_vendor_key} (bridge trust set, signing kid {plan.signing_licence_kid})")
@@ -197,13 +216,13 @@ def _pem_from_source(source: str, kid: str) -> str:
     start = source.find(f'"{kid}"')
     if start < 0:
         raise key_rotation.RotationError(
-            f"this tree has no public key for {kid}; the bridge has to keep the retiring key in its trust "
+            f"this tree has no public key for {kid}; the bridge has to keep the retiring key in its trust "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             "set, so bake it before planning the rotation"
         )
     quote = source.find('"""', start)
     if quote < 0:
         raise key_rotation.RotationError(
-            f"the entry for {kid} in vendor_key.py is not a triple-quoted PEM; the bridge cannot copy it"
+            f"the entry for {kid} in vendor_key.py is not a triple-quoted PEM; the bridge cannot copy it"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
         )
     end = source.find('"""', quote + 3)
     return source[quote + 3 : end]

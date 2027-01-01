@@ -117,7 +117,9 @@ async def _payment_rows(db_session: AsyncSession, supplier_id: uuid.UUID) -> lis
 
 
 async def test_a_cheque_moves_nothing_until_it_clears(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The payable is the ledger's, and the cheque is not in it.
 
@@ -141,7 +143,9 @@ async def test_a_cheque_moves_nothing_until_it_clears(
 
 
 async def test_the_statement_shows_both_numbers_and_says_which_is_which(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """Balance from the ledger, cheques from their own table, and the third figure computed."""
     env = await _env(client, db_session, branch)
@@ -161,7 +165,9 @@ async def test_the_statement_shows_both_numbers_and_says_which_is_which(
 
 
 async def test_clearing_writes_exactly_one_payment_row_and_links_it(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """One cleared cheque, one payment row, and the invariant counted in both directions."""
     env = await _env(client, db_session, branch)
@@ -214,7 +220,9 @@ async def test_clearing_writes_exactly_one_payment_row_and_links_it(
 
 
 async def test_a_bounce_before_clearing_writes_nothing(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """Nothing was ever taken off, so nothing is put back - and the row says why and when."""
     env = await _env(client, db_session, branch)
@@ -236,7 +244,9 @@ async def test_a_bounce_before_clearing_writes_nothing(
 
 
 async def test_a_bounce_after_clearing_reverses_and_keeps_both(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The payment stays on the record and a reversing row sits beside it, with its actor.
 
@@ -268,7 +278,9 @@ async def test_a_bounce_after_clearing_reverses_and_keeps_both(
 
 
 async def test_the_database_refuses_the_three_erasures(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The rule survives a second writer: no delete, no way back, no re-pointed clearing row."""
     env = await _env(client, db_session, branch)
@@ -305,7 +317,9 @@ async def test_the_database_refuses_the_three_erasures(
 
 
 async def test_a_bounced_cheque_leaves_the_order_owed_again(
-    client, db_session: AsyncSession, branch: Branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The orders list and the supplier balance must answer one fact, not two.
 

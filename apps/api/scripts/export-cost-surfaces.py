@@ -16,7 +16,7 @@ sys.path.insert(0, str(API))
 
 from tests.cost_surfaces import walk_cost_surfaces  # noqa: E402
 
-from pharmaos_api.main import app
+from pharmaos_api.main import app  # noqa: E402 - sys.path is set above, before the project imports
 from pharmaos_api.services.financial_redaction import FINANCIAL_PERMISSION  # noqa: E402
 
 OUT = API / "tests" / "cost_surface_ratchet.json"
@@ -31,9 +31,11 @@ STATUS = {
     "GET /api/v1/inventory/price-checks": "probed",
     "GET /api/v1/inventory/batches": "probed",
     "GET /api/v1/inventory/expiry-alerts": "probed",
-    # REFUSED, NOT PROBED, AND THE REFUSAL IS THE PROOF. A caller without reports.financial cannot reach
+    # REFUSED, NOT PROBED, AND THE REFUSAL IS THE PROOF. A caller without reports.financial cannot
+    # reach
     # the listing at all (403), and the rows are additionally passed through hide_cost_fields, so a
-    # relaxation of the permission does not hand the numbers back. The probe states it in EXPECTED_REFUSED.
+    # relaxation of the permission does not hand the numbers back. The probe states it in
+    # EXPECTED_REFUSED.
     "GET /api/v1/catalog/price-below-cost": f"refused: 403 without {FINANCIAL_PERMISSION}",
     "GET /api/v1/reports/inventory/expiry-waste": "refused: 403 without reports.inventory",
     "GET /api/v1/reports/profit-loss": "refused: 403 without reports.*",
@@ -44,7 +46,7 @@ STATUS = {
     # receipt as a pharmacist and walks every money value in the body, so it proves the blanking
     # rather than the intent.
     "POST /api/v1/purchases/orders/{po_id}/receive": (
-        "covered: tests/test_financial_cost_gate.py::test_purchase_order_receiving_keeps_working_but_hides_cost reads the receive response as a pharmacist and walks every money value in the body, so the delivery document's line costs are proved blank rather than assumed: routers/purchases.py passes the receipt through financial_redaction with _RECEIPT_COST_FIELDS"
+        "covered: tests/test_financial_cost_gate.py::test_purchase_order_receiving_keeps_working_but_hides_cost reads the receive response as a pharmacist and walks every money value in the body, so the delivery document's line costs are proved blank rather than assumed: routers/purchases.py passes the receipt through financial_redaction with _RECEIPT_COST_FIELDS"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "PATCH /api/v1/inventory/batches/{batch_id}": "covered: test_financial_cost_gate",
     "POST /api/v1/inventory/batches/{batch_id}/adjust": "covered: test_financial_cost_gate",
@@ -57,41 +59,41 @@ STATUS = {
     "POST /api/v1/purchases/orders/{po_id}/cancel": "covered: test_financial_cost_gate",
     # The purchase-return family: the proof is the HTTP body read as a pharmacist (purchases.view
     # without the financial permission) and the branch-manager control beside it.
-    "GET /api/v1/purchases/returns/{purchase_return_id}": "covered: test_a_pharmacist_reads_the_return_without_its_cost",
-    "POST /api/v1/purchases/returns": "covered: test_a_pharmacist_reads_the_return_without_its_cost",
-    "POST /api/v1/purchases/returns/{purchase_return_id}/post": "covered: test_a_pharmacist_reads_the_return_without_its_cost",
-    "POST /api/v1/purchases/returns/{purchase_return_id}/cancel": "covered: test_a_pharmacist_reads_the_return_without_its_cost",
+    "GET /api/v1/purchases/returns/{purchase_return_id}": "covered: test_a_pharmacist_reads_the_return_without_its_cost",  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+    "POST /api/v1/purchases/returns": "covered: test_a_pharmacist_reads_the_return_without_its_cost",  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+    "POST /api/v1/purchases/returns/{purchase_return_id}/post": "covered: test_a_pharmacist_reads_the_return_without_its_cost",  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+    "POST /api/v1/purchases/returns/{purchase_return_id}/cancel": "covered: test_a_pharmacist_reads_the_return_without_its_cost",  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     # The purchasing surfaces this evening's work added. Their proofs are written here verbatim so a
     # regeneration reproduces them instead of refusing.
     "GET /api/v1/purchases/orders/{po_id}/receipts": (
-        "covered: tests/test_financial_cost_gate.py::test_the_delivery_documents_lines_hide_their_cost_from_a_pharmacist reads the receipts list over HTTP as a pharmacist and walks every money value in the body, and as a manager for the contrast"
+        "covered: tests/test_financial_cost_gate.py::test_the_delivery_documents_lines_hide_their_cost_from_a_pharmacist reads the receipts list over HTTP as a pharmacist and walks every money value in the body, and as a manager for the contrast"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "GET /api/v1/purchases/plan": (
-        "covered: tests/test_purchase_plan.py::test_the_plan_blanks_money_for_a_pharmacist_and_shows_it_to_a_manager reads GET /api/v1/purchases/plan over HTTP as a pharmacist and as a manager: routers/purchase_plan.py passes every line through redact_fields with _PLAN_COST_FIELDS, so the money is blanked by the one rule in services/financial_redaction.py"
+        "covered: tests/test_purchase_plan.py::test_the_plan_blanks_money_for_a_pharmacist_and_shows_it_to_a_manager reads GET /api/v1/purchases/plan over HTTP as a pharmacist and as a manager: routers/purchase_plan.py passes every line through redact_fields with _PLAN_COST_FIELDS, so the money is blanked by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "GET /api/v1/reports/analytics/invoices/{invoice_id}": (
-        f"test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no {FINANCIAL_PERMISSION} gets null; a branch manager gets the number)"
+        f"test: tests/test_analytics_drill.py::test_the_invoice_detail_withholds_cost_from_a_caller_who_may_not_see_it (a role with reports.sales and no {FINANCIAL_PERMISSION} gets null; a branch manager gets the number)"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "GET /api/v1/reports/inventory/oversell/lines": (
-        f"tests/test_oversell_lines_route_redaction.py reads the body over HTTP as a pharmacist (reports.inventory, no {FINANCIAL_PERMISSION}) and as a branch manager: the pharmacist's rows carry no unit_cost key at all, the manager's do"
+        f"tests/test_oversell_lines_route_redaction.py reads the body over HTTP as a pharmacist (reports.inventory, no {FINANCIAL_PERMISSION}) and as a branch manager: the pharmacist's rows carry no unit_cost key at all, the manager's do"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "GET /api/v1/transfers": (
-        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "GET /api/v1/transfers/{transfer_id}": (
-        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "POST /api/v1/transfers": (
-        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "POST /api/v1/transfers/{transfer_id}/cancel": (
-        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "POST /api/v1/transfers/{transfer_id}/receive": (
-        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
     "POST /api/v1/transfers/{transfer_id}/send": (
-        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"
+        f"tests/test_branch_transfer.py::test_a_cashier_reads_the_transfer_without_its_cost reads GET /api/v1/transfers over HTTP as a cashier (inventory.view, no {FINANCIAL_PERMISSION}) and asserts unit_cost is None, while test_the_cost_a_transfer_carries_follows_the_financial_permission holds the same rule at the service boundary: routers/transfers.py passes include_cost=can_see_financial(session, actor), so every transfer route redacts by the one rule in services/financial_redaction.py"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     ),
 }
 

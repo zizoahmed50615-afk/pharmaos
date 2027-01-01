@@ -520,7 +520,10 @@ async def _read_on_a_new_connection(sql: str, **params: object) -> list[dict[str
 
 
 async def test_a_purchase_return_draft_answers_200_from_a_route(
-    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The service tests called `create_draft` with a plain session, so nothing ever
     exercised the route. It called session.commit() inside the request, which
@@ -546,7 +549,10 @@ async def test_a_purchase_return_draft_answers_200_from_a_route(
 
 
 async def test_a_write_off_answers_200_from_a_route(
-    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The same defect on the write-off route: a 500 with every unit of the test suite
     green, because the suite called the service and never the route."""
@@ -588,7 +594,11 @@ async def test_a_write_off_answers_200_from_a_route(
 
 
 async def test_a_failure_after_a_purchase_return_leaves_no_draft_behind(
-    client, db_session: AsyncSession, seeded_user: dict, branch, monkeypatch: pytest.MonkeyPatch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    monkeypatch: pytest.MonkeyPatch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The service now flushes and the route boundary commits once, so a failure after
     the service returns takes the draft with it. Before this, the draft was committed
@@ -629,7 +639,10 @@ async def test_a_failure_after_a_purchase_return_leaves_no_draft_behind(
 
 
 async def test_an_expired_write_off_answers_200_with_its_figures(
-    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The expired route, for the same reason as the damaged one: it now flushes and the
     boundary commits, and the body has to carry the figures it read after that flush.
@@ -676,7 +689,10 @@ async def test_an_expired_write_off_answers_200_with_its_figures(
 
 
 async def test_a_retried_damaged_write_off_does_not_destroy_the_stock_twice(
-    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """A DOUBLE-CLICK DESTROYS THE STOCK TWICE ON THE BOOKS.
 
@@ -726,7 +742,10 @@ async def test_a_retried_damaged_write_off_does_not_destroy_the_stock_twice(
 
 
 async def test_a_retried_expired_write_off_does_not_destroy_the_stock_twice(
-    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    client,
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The same defect on the expired write-off: the count shrinks on every call."""
     _, batch_id = await _supplier_and_batch(

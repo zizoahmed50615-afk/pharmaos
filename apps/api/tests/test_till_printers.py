@@ -644,7 +644,7 @@ async def test_a_failed_test_on_a_tills_printer_leaves_the_row_that_says_it_fail
                 await fresh.execute(
                     text(
                         "SELECT metadata FROM audit_logs"
-                        " WHERE action = 'printer.test_printed' AND chain_seq > :s ORDER BY chain_seq"
+                        " WHERE action = 'printer.test_printed' AND chain_seq > :s ORDER BY chain_seq"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                     ).bindparams(s=seal)
                 )
             )

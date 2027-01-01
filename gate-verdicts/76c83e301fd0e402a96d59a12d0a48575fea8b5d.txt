@@ -1,0 +1,33 @@
+76c83e301fd0e402a96d59a12d0a48575fea8b5d
+verdict: green
+red: none
+red tests: none named in the log
+skipped: 17
+
+# Written 2027-01-01T12:58:44.186763+00:00 by the run that completed the sweep on this commit: 237 green, 0 red, 237 of 237 chunks with a result.
+# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
+# something - and it is what the suite's freshness test reads, because that test asks
+# whether the gate ran recently, not whether it passed. The register's stricter question
+# (is the certified sha HEAD) stays with gate-api-last-green.txt, which only a full green
+# sweep can write.
+# 17 test(s) skipped at runtime in that run. A skipped test is not a passed test: the chunk counts green and the assertion inside it did not run.
+# The gate named the chunks: api gate: SKIPPED, NOT MEASURED: 17 test(s) in chunk(s) 2, 5, 74, 78, 209, 218 - a chunk that skipped is a chunk that measured less than its count says
+# The tests that did not run, named by the gate itself:
+#   tests/catalog/test_integration_pipeline.py:66: يحتاج PHARMAOS_TEST_DSN: يهاجر قاعدة حقيقية ويشغّل خط الأنابيب مرتين. الملفان من fixtures/ داخل المستودع، فلا يحتاج مسارًا خارجيًا
+#   tests/catalog/test_integration_pipeline.py:140: يحتاج PHARMAOS_TEST_DSN: يهاجر قاعدة حقيقية ويشغّل خط الأنابيب مرتين. الملفان من fixtures/ داخل المستودع، فلا يحتاج مسارًا خارجيًا
+#   tests/catalog/test_integration_pipeline.py:149: يحتاج PHARMAOS_TEST_DSN: يهاجر قاعدة حقيقية ويشغّل خط الأنابيب مرتين. الملفان من fixtures/ داخل المستودع، فلا يحتاج مسارًا خارجيًا
+#   tests/test_staff_summary.py:308: the IAM patch is in this tree
+#   the absence case does not apply
+#   tests/test_till_client_certificate_handshake.py:101: set CADDY_BIN to a caddy binary to run the handshake
+#   tests/catalog/test_parse_inventory.py:34: يثبّت أرقام تصدير الصيدلية الحقيقي من PHARMAOS_TEST_INVENTORY (raw_rows 33374، with_scientific_name 9961، real_gtin 2653، placeholder_gtin 30721)، وملف اصطناعي لا يقيسها؛ الملف الحقيقي لا يدخل المستودع
+#   tests/catalog/test_parse_inventory.py:48: يثبّت أرقام تصدير الصيدلية الحقيقي من PHARMAOS_TEST_INVENTORY (raw_rows 33374، with_scientific_name 9961، real_gtin 2653، placeholder_gtin 30721)، وملف اصطناعي لا يقيسها؛ الملف الحقيقي لا يدخل المستودع
+#   tests/catalog/test_review_queue.py:155: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:166: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:175: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:215: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:257: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_source_evidence_kind.py:28: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_source_evidence_kind.py:46: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_source_evidence_kind.py:59: يحتاج PHARMAOS_TEST_DSN
+#   tests/test_ddi_service.py:223: the approved DDI dataset is not in this tree: /app/outputs/ddi-free-source-20261113/normalized-v0.3.0/manifest.json does not exist, so this gate cannot measure the loader against the shipped pairs. Build or copy the dataset to run it.
+#   tests/test_duplicate_definitions_check.py:107: this interpreter parses PEP 695 syntax, so it cannot stand in for an old one

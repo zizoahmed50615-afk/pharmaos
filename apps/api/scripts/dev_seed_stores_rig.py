@@ -152,7 +152,7 @@ def paced_login(username: str, password: str) -> httpx.Response:
     # window out once rather than dying with the seed half done. Twice, then it is a real refusal.
     for attempt in range(3):
         _LOGIN_SLOTS.append(time.time())
-        LOGIN_LOG.write_text(json.dumps(_LOGIN_SLOTS))
+        LOGIN_LOG.write_text(json.dumps(_LOGIN_SLOTS), encoding="utf-8")
         r = httpx.post(
             f"{API}/api/v1/auth/login", json={"username": username, "password": password}
         )
@@ -168,7 +168,7 @@ def paced_login(username: str, password: str) -> httpx.Response:
 
 
 def save_known_passwords() -> None:
-    STATE_PATH.write_text(json.dumps(KNOWN_PASSWORDS))
+    STATE_PATH.write_text(json.dumps(KNOWN_PASSWORDS), encoding="utf-8")
 
 
 # THE PASSWORD A ROLE ENDS UP WITH, AFTER THE CHANGE THE PRODUCT MAKES IT MAKE. An administrator-set
@@ -198,14 +198,14 @@ LOGIN_WINDOW_SECONDS = 60.0
 # Wall-clock seconds, not monotonic ones: monotonic does not survive the process.
 LOGIN_LOG = Path(os.environ.get("DEV_LOGIN_LOG", "/tmp/rig-logins.json"))
 _LOGIN_SLOTS: list[float] = (
-    [float(t) for t in json.loads(LOGIN_LOG.read_text())] if LOGIN_LOG.exists() else []
+    [float(t) for t in json.loads(LOGIN_LOG.read_text(encoding="utf-8"))] if LOGIN_LOG.exists() else []
 )
 
 # THE PASSWORD EACH ACCOUNT WAS LAST LEFT ON, so a re-run spends ONE login per user instead of
 # guessing: a guess is not free, it is a slot out of five. Lost with the sandbox like everything
 # else here, which is why the flag is still read from the product rather than remembered.
 STATE_PATH = Path(os.environ.get("DEV_RIG_STATE", "/tmp/rig-state.json"))
-KNOWN_PASSWORDS: dict[str, str] = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
+KNOWN_PASSWORDS: dict[str, str] = json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.exists() else {}
 
 
 def login_ready(username: str, admin_password: str) -> dict[str, str]:
@@ -410,7 +410,7 @@ def main() -> None:
     sessions = {"owner": owner}
     for username, role, _ in ROLES:
         sessions[role] = login_ready(username, ROLE_PASSWORD)
-    TOKENS_PATH.write_text(json.dumps(sessions))
+    TOKENS_PATH.write_text(json.dumps(sessions), encoding="utf-8")
     print(f"tokens for {sorted(sessions)} written to {TOKENS_PATH}")
 
 

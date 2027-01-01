@@ -241,7 +241,7 @@ def test_the_fixture_is_the_recorders_own_output(tmp_path: Path) -> None:
         "2026-12-29T10:00:00",
         ["24 (FAILED tests/test_a.py::test_one)", "117 (FAILED tests/test_b.py::test_two)"],
     )
-    text = (tmp_path / f"{SHA_A}.txt").read_text()
+    text = (tmp_path / f"{SHA_A}.txt").read_text(encoding="utf-8")
     red = next(line for line in text.splitlines() if line.startswith("red: "))
     assert (
         red == "red: 24 (FAILED tests/test_a.py::test_one), 117 (FAILED tests/test_b.py::test_two)"

@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text)
+    out.write_text(text, encoding="utf-8")
     print(
         f"claimed {args.sha[:12]} for run {args.run_id}: {out} expires at "
         f"{parse_claim(text)['expires_at']}"

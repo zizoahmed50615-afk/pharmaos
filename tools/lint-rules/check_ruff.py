@@ -123,7 +123,7 @@ def main() -> int:
             "files": counts,
         }
         args.write_ratchet.parent.mkdir(parents=True, exist_ok=True)
-        args.write_ratchet.write_text(json.dumps(payload, indent=2) + "\n")
+        args.write_ratchet.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         print(f"wrote {args.write_ratchet} with {total} finding(s) in {len(counts)} file(s)")
         return 0
 
@@ -132,7 +132,7 @@ def main() -> int:
               "one only with --write-ratchet.", file=sys.stderr)
         return 2
 
-    recorded = json.loads(args.ratchet.read_text())
+    recorded = json.loads(args.ratchet.read_text(encoding="utf-8"))
     expected: dict[str, int] = recorded.get("files", {})
     expected_total = int(recorded.get("_meta", {}).get("total", sum(expected.values())))
 

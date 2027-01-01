@@ -53,7 +53,7 @@ def test_clock_error_has_no_code_because_it_has_no_producer() -> None:
     assert not hasattr(ErrorCode, "LICENSE_CLOCK_DISAGREES")
     # The population is the module's own code table, not a hand-written list: a code that survives
     # anywhere in errors.py is a code a screen can render again.
-    assert "E-LIC-013" not in pathlib.Path(errors.__file__).read_text()
+    assert "E-LIC-013" not in pathlib.Path(errors.__file__).read_text(encoding="utf-8")
 
 
 def test_clock_ahead_sentence_names_the_cure() -> None:

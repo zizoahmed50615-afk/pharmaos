@@ -33,7 +33,7 @@ if not root.is_dir():
     raise SystemExit(1)
 names = {}; bases = {}; methods = {}
 for p in root.rglob('*.py'):
-    try: t = ast.parse(p.read_text())
+    try: t = ast.parse(p.read_text(encoding="utf-8"))
     except SyntaxError: continue
     for n in ast.walk(t):
         if isinstance(n, ast.ClassDef):
@@ -61,7 +61,7 @@ problems=[]
 handlers=0
 reads=0
 for p in sorted(root.rglob('*.py')):
-    try: t = ast.parse(p.read_text())
+    try: t = ast.parse(p.read_text(encoding="utf-8"))
     except SyntaxError: continue
     for fn in [n for n in ast.walk(t) if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef))]:
         for arg in fn.args.args:

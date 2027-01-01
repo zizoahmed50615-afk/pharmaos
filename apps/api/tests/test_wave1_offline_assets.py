@@ -226,7 +226,7 @@ def test_a_source_file_with_a_remote_host_is_reported(tmp_path: Path) -> None:
     """The walker and the scan together, on a tree small enough to know the answer."""
     src = tmp_path / "src" / "lib"
     src.mkdir(parents=True)
-    (src / "bundle.ts").write_text("const api = 'https://api.pharmaos.example/v1';\n")
+    (src / "bundle.ts").write_text("const api = 'https://api.pharmaos.example/v1';\n", encoding="utf-8")
     assert _offenders(_files((tmp_path / "src",)))
 
 
@@ -237,8 +237,8 @@ def test_a_test_file_is_not_in_the_population(tmp_path: Path) -> None:
     nested = tmp_path / "src" / "__tests__"
     lib.mkdir(parents=True)
     nested.mkdir(parents=True)
-    (lib / "login-submit.test.ts").write_text("const u = 'http://till.local:3100/login';\n")
-    (lib / "other.spec.tsx").write_text("const u = 'http://till.local:3100/login';\n")
-    (nested / "helper.ts").write_text("const u = 'http://till.local:3100/login';\n")
-    (lib / "login-submit.ts").write_text("export const base = 'http://127.0.0.1:8000';\n")
+    (lib / "login-submit.test.ts").write_text("const u = 'http://till.local:3100/login';\n", encoding="utf-8")
+    (lib / "other.spec.tsx").write_text("const u = 'http://till.local:3100/login';\n", encoding="utf-8")
+    (nested / "helper.ts").write_text("const u = 'http://till.local:3100/login';\n", encoding="utf-8")
+    (lib / "login-submit.ts").write_text("export const base = 'http://127.0.0.1:8000';\n", encoding="utf-8")
     assert [path.name for path in _files((tmp_path / "src",))] == ["login-submit.ts"]

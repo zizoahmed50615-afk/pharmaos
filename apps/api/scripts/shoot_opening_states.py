@@ -53,7 +53,7 @@ SUPPLIER_NAME = "مورد الأرصدة الافتتاحية"
 
 
 def _session(tokens: Path, role: str, api: str) -> httpx.Client:
-    sessions = json.loads(tokens.read_text())
+    sessions = json.loads(tokens.read_text(encoding="utf-8"))
     pair = sessions[role]
     client = httpx.Client(timeout=20.0, base_url=api)
     client.cookies.set("pharmaos_access", pair["access"])

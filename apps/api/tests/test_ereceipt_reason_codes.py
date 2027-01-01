@@ -44,7 +44,7 @@ class _Row:
 
 
 def codes_written_by_the_service() -> set[str]:
-    source = SERVICE.read_text()
+    source = SERVICE.read_text(encoding="utf-8")
     found = set(re.findall(r'_record_reason\(\s*row,\s*"([a-z_]+)"', source))
     found |= set(re.findall(r'_reason_columns\("([a-z_]+)"', source))
     return found

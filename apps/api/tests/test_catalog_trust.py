@@ -679,7 +679,7 @@ async def test_the_catalog_summary_adds_up(
 
 def test_every_gap_code_the_view_can_report_is_known_to_the_service() -> None:
     """The view's codes and the service's vocabulary cannot drift apart."""
-    sql = _MIGRATION.read_text("utf-8")
+    sql = _MIGRATION.read_text("utf-8", encoding="utf-8")
     declared = set(re.findall(r"THEN '([a-z_.]+)'", sql))
     known = {code for codes in coverage.GAP_CODES.values() for code in codes}
     assert declared == known, (

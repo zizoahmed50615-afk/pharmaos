@@ -30,7 +30,7 @@ def workflow_push_paths() -> list[str]:
     """
     The push trigger's paths, from the workflow text: the positives, not the negations.
     """
-    text = WORKFLOW.read_text()
+    text = WORKFLOW.read_text(encoding="utf-8")
     push = text.split("\n  push:", 1)
     assert len(push) == 2, "gate-image.yml has no push trigger"
     block = push[1].split("\n  pull_request:", 1)[0]
@@ -62,7 +62,7 @@ def test_the_record_paths_are_excluded_from_the_trigger_and_from_the_reader():
     either list moves without the other, a record commit starts paying for a run - or the row starts
     claiming one was measured.
     """
-    text = WORKFLOW.read_text()
+    text = WORKFLOW.read_text(encoding="utf-8")
     negations = {e[1:] for e in re.findall(r"^\s*-\s*'(![^']+)'", text, re.M)}
     # SUBSET, NOT EQUALITY: the reader knows a third record - the contrast record - which this
     # workflow's trigger has no business excluding, because the contrast record is not a path the

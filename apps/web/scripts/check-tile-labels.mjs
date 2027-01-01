@@ -109,6 +109,23 @@ function declaredArabic() {
 }
 
 const bundled = bundledFonts();
+// THE FONT BYTES ARE PINNED HERE, BEFORE THE BROWSER, SO A DRIFT IS A RED IN A SECOND RATHER THAN A
+// REFUSAL IN 66. The bundled face is half of what a label width means (the other half is the Chromium
+// version, pinned by tools/ci/pin-chromium.sh); it was only ever compared AFTER the 66-second sweep, as
+// one key of the environment record, so a tree that swapped its font answered "not measured" instead of
+// "the face changed". A refusal is the right answer when the machine cannot be trusted to have measured
+// the product; it is the wrong answer when the tree itself changed, because that is a defect in the diff
+// and it is readable from the bytes. 9f833bdc7002f8a0 is the record in tile-labels-env.json.
+const BUNDLED_FONT_BYTES = '9f833bdc7002f8a0';
+if (bundled.hash !== BUNDLED_FONT_BYTES) {
+  console.error(
+    `FAIL  labels: the bundled font bytes are ${bundled.hash ?? 'none (no .woff2/.ttf/.otf under src/app or public)'} ` +
+      `but every recorded label width was measured against ${BUNDLED_FONT_BYTES}. A width measured in a ` +
+      'different face is not a width of this label. Restore the font, or re-measure deliberately and ' +
+      'change this pin and tile-labels-env.json in the same commit, saying why the face changed.',
+  );
+  process.exit(1);
+}
 const declaredFamily = declaredArabic();
 if (!declaredFamily) {
   console.log(

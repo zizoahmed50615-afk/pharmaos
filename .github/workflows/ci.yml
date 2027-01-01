@@ -1109,7 +1109,18 @@ jobs:
             python3 apps/api/scripts/gate_last_green.py > /tmp/verdict.txt 2>&1 || status=$?
             if [ "$status" -eq 0 ]; then
               cat /tmp/verdict.txt
-              echo "the API gate's certificate covers ${JUDGED_SHA}: the tree has been measured"
+              # THE SENTENCE SAYS WHICH OF THE TWO GREENS THIS IS, BECAUSE THEY ARE NOT THE SAME CLAIM. A
+              # certificate that names this sha and a certificate for an ancestor whose apps/api tree is
+              # byte-identical are both a green - and this check's NAME says "a completed certificate names
+              # this commit", which in the carried case is not true. Measured on 60aa8b2, 1 Jan 2027: the
+              # reader answered "CARRIED certified at 4cb0597fa865 ... both resolve to 75a6e2f6c588" and this
+              # job then printed "the API gate's certificate covers 60aa8b2...", a claim nobody made. The
+              # reader's own first word already distinguishes the two, so quote it instead of flattening it.
+              if head -1 /tmp/verdict.txt | grep -q '^CARRIED'; then
+                echo "the API gate's certificate is CARRIED for ${JUDGED_SHA}, not its own: no certificate names this commit. The line above names the certified ancestor and the tree id both sides resolve to, so this green is about the same ${API_SUBTREE:-apps/api} code rather than about a certificate that names ${JUDGED_SHA}."
+              else
+                echo "the API gate's certificate names ${JUDGED_SHA}: the tree has been measured"
+              fi
               exit 0
             fi
             first="$(head -1 /tmp/verdict.txt)"

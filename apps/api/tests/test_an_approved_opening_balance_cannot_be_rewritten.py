@@ -95,18 +95,25 @@ async def test_an_approved_balance_cannot_be_rewritten(
 ) -> None:
     balance_id = await _approved(db_session, actor, branch)
 
-    for column, value in (
-        ("total_amount", "9999.00"),
-        ("lines", "'[]'::JSONB"),
-        ("switch_date", "DATE '2020-01-01'"),
-        ("status", "'draft'"),
-    ):
+    # Each probe is a whole statement, scoped to the row this test seeded: the shared-state scan
+    # (scripts/check-test-isolation.py) reads a statement's literal text, and an interpolated one
+    # hides its own WHERE from it.
+    probes = (
+        (
+            "total_amount",
+            "UPDATE opening_balances SET total_amount = 9999.00 WHERE id = :i",
+        ),
+        ("lines", "UPDATE opening_balances SET lines = '[]'::JSONB WHERE id = :i"),
+        (
+            "switch_date",
+            "UPDATE opening_balances SET switch_date = DATE '2020-01-01' WHERE id = :i",
+        ),
+        ("status", "UPDATE opening_balances SET status = 'draft' WHERE id = :i"),
+    )
+    for column, statement in probes:
         with pytest.raises(DBAPIError) as refused:
             async with db_session.begin_nested():
-                await db_session.execute(
-                    text(f"UPDATE opening_balances SET {column} = {value} WHERE id = :i"),  # noqa: S608
-                    {"i": balance_id},
-                )
+                await db_session.execute(text(statement), {"i": balance_id})
         assert "append-only" in str(refused.value), (
             f"opening_balances accepted an UPDATE of {column}: {refused.value}"
         )

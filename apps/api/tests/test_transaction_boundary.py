@@ -107,7 +107,7 @@ _COMMIT_BOUNDARIES = {
 async def test_a_failure_after_a_write_leaves_nothing_behind(
     db_session: AsyncSession,
     branch,  # noqa: F811 (shadows the fixture of the same name)
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 (parameter shadows an imported pytest fixture name)
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The sale writes its invoice, items and movements, then fails building the
@@ -171,7 +171,7 @@ async def test_a_failure_after_a_write_leaves_nothing_behind(
 async def test_a_service_that_commits_inside_a_request_is_refused(
     db_session: AsyncSession,
     branch,  # noqa: F811 (shadows the fixture of the same name)
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 (parameter shadows an imported pytest fixture name)
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The guard bites: plant a commit where a service runs, watch the request fail.
@@ -227,7 +227,7 @@ async def test_the_request_session_refuses_a_commit_and_allows_a_flush() -> None
 
 
 async def test_a_request_rolls_back_when_the_route_raises(
-    db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:
     """Drive the dependency itself: flush is visible, the raise is not.
 
@@ -520,7 +520,7 @@ async def _read_on_a_new_connection(sql: str, **params: object) -> list[dict[str
 
 
 async def test_a_purchase_return_draft_answers_200_from_a_route(
-    client, db_session: AsyncSession, seeded_user: dict, branch
+    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:  # type: ignore[no-untyped-def]
     """The service tests called `create_draft` with a plain session, so nothing ever
     exercised the route. It called session.commit() inside the request, which
@@ -546,7 +546,7 @@ async def test_a_purchase_return_draft_answers_200_from_a_route(
 
 
 async def test_a_write_off_answers_200_from_a_route(
-    client, db_session: AsyncSession, seeded_user: dict, branch
+    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:  # type: ignore[no-untyped-def]
     """The same defect on the write-off route: a 500 with every unit of the test suite
     green, because the suite called the service and never the route."""
@@ -588,7 +588,7 @@ async def test_a_write_off_answers_200_from_a_route(
 
 
 async def test_a_failure_after_a_purchase_return_leaves_no_draft_behind(
-    client, db_session: AsyncSession, seeded_user: dict, branch, monkeypatch: pytest.MonkeyPatch
+    client, db_session: AsyncSession, seeded_user: dict, branch, monkeypatch: pytest.MonkeyPatch  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:  # type: ignore[no-untyped-def]
     """The service now flushes and the route boundary commits once, so a failure after
     the service returns takes the draft with it. Before this, the draft was committed
@@ -629,7 +629,7 @@ async def test_a_failure_after_a_purchase_return_leaves_no_draft_behind(
 
 
 async def test_an_expired_write_off_answers_200_with_its_figures(
-    client, db_session: AsyncSession, seeded_user: dict, branch
+    client, db_session: AsyncSession, seeded_user: dict, branch  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:  # type: ignore[no-untyped-def]
     """The expired route, for the same reason as the damaged one: it now flushes and the
     boundary commits, and the body has to carry the figures it read after that flush.

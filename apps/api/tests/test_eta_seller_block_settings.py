@@ -144,7 +144,7 @@ async def test_the_seller_block_is_stored_and_read_back(
 
 
 async def test_a_complete_seller_block_lets_enrollment_succeed(
-    client: httpx.AsyncClient, db_session: AsyncSession, eta_device: None
+    client: httpx.AsyncClient, db_session: AsyncSession, eta_device: None  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:
     """The point of the whole change: a manager can now actually enroll a branch.
 

@@ -98,7 +98,7 @@ async def _seed_search_catalog(db_session: Any) -> int:
 
 
 async def _drive(
-    client: httpx.AsyncClient, db_session: Any, branch: Any
+    client: httpx.AsyncClient, db_session: Any, branch: Any  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> dict[str, dict[str, int]]:
     env = await _env(client, db_session, branch)
     # The precondition, asserted before anything is measured: if the catalog is not in the
@@ -195,7 +195,7 @@ async def _drive(
 
 
 async def test_no_route_costs_more_queries_than_its_baseline(
-    client: httpx.AsyncClient, db_session: Any, branch: Any
+    client: httpx.AsyncClient, db_session: Any, branch: Any  # noqa: F811 (parameter shadows an imported pytest fixture name)
 ) -> None:
     measured, statements = await _drive(client, db_session, branch)
 

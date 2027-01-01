@@ -86,11 +86,29 @@ $check = Invoke-Native -FilePath $Python -Label 'generate_sbom --check' -Timeout
 if ($check.Code -eq 0) { Pass 'generate_sbom.py --check (pins and lockfile agree)' }
 else { Fail "generate_sbom.py --check exited $($check.Code) (its output is above)" }
 
+# THE DRIFT IS COMPARED, NOT OVERWRITTEN. This gate was named "SBOM drift" and could not fail: it
+# regenerated the document and printed PASS whatever the committed copy said. Measured 1 Jan 2027 - the
+# committed SBOM was generated on 19 Dec 2026 and carried 1242 components while the lockfile resolved
+# 1366, so three weeks of dependency movement had produced no red anywhere. The document is deterministic
+# (its timestamp is the commit date), so a difference between the committed copy and the regenerated one
+# is a difference about this tree, not about when the gate ran.
+$committedSbom = Join-Path $ApiDir 'pharmaos-sbom.cdx.json'
+$beforeSbom = if (Test-Path $committedSbom) { Get-Content -Raw -LiteralPath $committedSbom } else { '' }
 $write = Invoke-Native -FilePath $Python -Label 'generate_sbom --out' -TimeoutSeconds 300 -WorkingDirectory $ApiDir -Arguments @(
     'scripts/generate_sbom.py', '--out', 'pharmaos-sbom.cdx.json', '--pretty'
 )
-if ($write.Code -eq 0) { Pass 'pharmaos-sbom.cdx.json written' }
-else { Fail "generate_sbom.py --out exited $($write.Code)" }
+if ($write.Code -ne 0) {
+    Fail "generate_sbom.py --out exited $($write.Code)"
+} else {
+    $afterSbom = Get-Content -Raw -LiteralPath $committedSbom
+    if ($beforeSbom -eq $afterSbom) {
+        Pass 'pharmaos-sbom.cdx.json is what this tree resolves (no drift)'
+    } else {
+        $beforeCount = if ($beforeSbom) { @((($beforeSbom | ConvertFrom-Json).components)).Count } else { 0 }
+        $afterCount = @((($afterSbom | ConvertFrom-Json).components)).Count
+        Fail "the committed SBOM does not describe this tree: $beforeCount component(s) committed, $afterCount resolved from the lockfile. Regenerate it in the commit that moves the dependency: python scripts/generate_sbom.py --out pharmaos-sbom.cdx.json --pretty"
+    }
+}
 
 # ------------------------------------------------------- the advisory scan
 Step 'gate 3: dependency advisory scan (OSV, report-only as in ci.yml)'

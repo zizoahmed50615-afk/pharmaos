@@ -103,7 +103,8 @@ def _ereceipt_note(state: str | None) -> str | None:
     Nothing to say once the authority has the document (accepted, validated). A branch that is not
     on ETA is NOT one of the silent cases: "not enrolled" is a fact about the paper's validity that
     a reader has to be able to see, so it gets its own sentence - with the tax number's absence
-    folded into it when that is also true, because one cause gets one sentence. A missing reference and a missing QR each get their own
+    folded into it when that is also true, because one cause gets one sentence. A missing reference
+    and a missing QR each get their own
     sentence, because they are different problems and the person holding the paper can act on
     only one of them. Everything else is "not sent yet" - which is true of pending, failed and
     unconfirmed alike.

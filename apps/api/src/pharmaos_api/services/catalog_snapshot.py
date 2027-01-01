@@ -48,7 +48,8 @@ CATEGORIES: dict[str, str] = {
                    'icu_locale', datlocale,
                    'acl', datacl::text,
                    'settings', (SELECT coalesce(jsonb_agg(jsonb_build_array(
-                                     coalesce(r.rolname, '<all>'), s.setconfig) ORDER BY 1), '[]'::jsonb)
+                                     coalesce(r.rolname, '<all>'), s.setconfig) ORDER BY 1),
+                                     '[]'::jsonb)
                                   FROM pg_db_role_setting s
                                   LEFT JOIN pg_roles r ON r.oid = s.setrole
                                  WHERE s.setdatabase IN (0, (SELECT oid FROM pg_database
@@ -99,7 +100,8 @@ CATEGORIES: dict[str, str] = {
                    'generated', a.attgenerated::text,
                    'collation', CASE WHEN a.attcollation <> 0
                         THEN (SELECT quote_ident(cn.nspname) || '.' || quote_ident(co.collname)
-                                FROM pg_collation co JOIN pg_namespace cn ON cn.oid = co.collnamespace
+                                FROM pg_collation co JOIN pg_namespace cn ON cn.oid =
+                                co.collnamespace
                                WHERE co.oid = a.attcollation) END,
                    'acl', a.attacl::text,
                    'storage', a.attstorage::text,
@@ -178,7 +180,8 @@ CATEGORIES: dict[str, str] = {
          ORDER BY 1
     """,
     "functions": """
-        SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS key,
+        SELECT n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) ||
+        ')' AS key,
                jsonb_build_object(
                    'kind', p.prokind::text,
                    'language', l.lanname,
@@ -212,9 +215,11 @@ CATEGORIES: dict[str, str] = {
                    'cache', s.seqcache,
                    'cycle', s.seqcycle,
                    'owner_table', CASE WHEN d.refobjid <> 0
-                        THEN (SELECT quote_ident(dn.nspname) || '.' || quote_ident(dc.relname) || '.' || a.attname
+                        THEN (SELECT quote_ident(dn.nspname) || '.' || quote_ident(dc.relname) ||
+                        '.' || a.attname
                                 FROM pg_class dc JOIN pg_namespace dn ON dn.oid = dc.relnamespace
-                                JOIN pg_attribute a ON a.attrelid = dc.oid AND a.attnum = d.refobjsubid
+                                JOIN pg_attribute a ON a.attrelid = dc.oid AND a.attnum =
+                                d.refobjsubid
                                WHERE dc.oid = d.refobjid) END,
                    'last_value', (SELECT last_value FROM pg_sequences ps
                                    WHERE ps.schemaname = n.nspname AND ps.sequencename = c.relname),
@@ -229,7 +234,8 @@ CATEGORIES: dict[str, str] = {
          ORDER BY 1
     """,
     "default_acl": """
-        SELECT coalesce(r.rolname, '<all>') || '.' || coalesce(n.nspname, '<all>') || '.' || d.defaclobjtype::text AS key,
+        SELECT coalesce(r.rolname, '<all>') || '.' || coalesce(n.nspname, '<all>') || '.' ||
+        d.defaclobjtype::text AS key,
                jsonb_build_object('acl', d.defaclacl::text) AS payload
           FROM pg_default_acl d
           LEFT JOIN pg_roles r ON r.oid = d.defaclrole
@@ -249,7 +255,8 @@ CATEGORIES: dict[str, str] = {
                jsonb_build_object(
                    'permissive', p.polpermissive,
                    'command', p.polcmd::text,
-                   'roles', (SELECT coalesce(jsonb_agg(coalesce(r.rolname, 'public') ORDER BY 1), '[]'::jsonb)
+                   'roles', (SELECT coalesce(jsonb_agg(coalesce(r.rolname, 'public') ORDER BY 1),
+                   '[]'::jsonb)
                                FROM unnest(p.polroles) AS pr(role_oid)
                                LEFT JOIN pg_roles r ON r.oid = pr.role_oid),
                    'using', pg_get_expr(p.polqual, p.polrelid),
@@ -264,10 +271,12 @@ CATEGORIES: dict[str, str] = {
         SELECT n.nspname || '.' || t.typname AS key,
                jsonb_build_object(
                    'kind', t.typtype::text,
-                   'base_type', CASE WHEN t.typtype = 'd' THEN format_type(t.typbasetype, t.typtypmod) END,
+                   'base_type', CASE WHEN t.typtype = 'd' THEN format_type(t.typbasetype,
+                   t.typtypmod) END,
                    'not_null', CASE WHEN t.typtype = 'd' THEN t.typnotnull END,
                    'default', CASE WHEN t.typtype = 'd' THEN t.typdefault END,
-                   'enum_labels', (SELECT coalesce(jsonb_agg(e.enumlabel ORDER BY e.enumsortorder), '[]'::jsonb)
+                   'enum_labels', (SELECT coalesce(jsonb_agg(e.enumlabel ORDER BY e.enumsortorder),
+                   '[]'::jsonb)
                                      FROM pg_enum e WHERE e.enumtypid = t.oid),
                    'owner', pg_get_userbyid(t.typowner),
                    'acl', t.typacl::text

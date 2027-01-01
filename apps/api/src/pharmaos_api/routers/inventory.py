@@ -240,8 +240,10 @@ class InventoryRowData(BaseModel):
     stock_disagrees: bool
     #: THE BATCH THE TILL WOULD DISPENSE FIRST, or null when no batch is recorded.
     #:
-    #: This field is why the list can draw «كود التشغيلة» in every row. The service selects it, but a
-    #: `response_model` STRIPS anything it does not declare - so without this line the SQL is dead and
+    #: This field is why the list can draw «كود التشغيلة» in every row. The service selects it, but
+    #: a
+    #: `response_model` STRIPS anything it does not declare - so without this line the SQL is dead
+    #: and
     #: the column renders «بدون كود تشغيلة» on every row of a real install while the fixture, which
     #: bypasses the router, renders codes. That is the shape of a defect no frame can show.
     batch_code: str | None

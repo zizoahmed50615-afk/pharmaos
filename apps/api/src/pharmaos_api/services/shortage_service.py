@@ -47,7 +47,8 @@ _CLOSED = ("received", "unavailable", "cancelled")
 # ------------------------------ helpers ------------------------------
 
 # HOW CLOSE THE CUSTOMER'S WORDS ARE TO THE CATALOGUE'S NAME. Not equality: Arabic spelling variants
-# (أ/ا, ة/ه, ى/ي), a brand next to its generic, and a customer's shorthand all fail a strict compare on
+# (أ/ا, ة/ه, ى/ي), a brand next to its generic, and a customer's shorthand all fail a strict compare
+# on
 # rows that are right. Below this floor the link needs the pharmacist to say so out loud.
 _LINK_MATCH_FLOOR = 0.6
 
@@ -104,7 +105,8 @@ def _shortage_dict(s: ShortageItem, *, redact_pii: bool = False) -> dict[str, ob
         "notes": s.notes,
         # THE CATALOGUE ITEM THIS ROW POINTS AT, when there is one. A pharmacist reading a row that
         # was typed from a customer's words needs to see which product it was linked to - the row's
-        # own name_text is what was said, not what it became, and the two are only the same string by
+        # own name_text is what was said, not what it became, and the two are only the same string
+        # by
         # accident. Filled by _attach_medication_names; None means "not looked up", not "unlinked".
         "medication_name": None,
     }
@@ -208,7 +210,8 @@ async def _attach_medication_names(
     """Fill `medication_name` on a page of rows with ONE query.
 
     The alternative - a lazy load per row - is a fifty-row list costing fifty lookups, and the join
-    the list already does is a raw one that does not carry the name. A row whose item was deleted from
+    the list already does is a raw one that does not carry the name. A row whose item was deleted
+    from
     the catalogue keeps its id and gets None here: the link is still the fact, the name is not.
     """
     ids = sorted({str(r["medication_id"]) for r in rows if r.get("medication_id")})
@@ -330,7 +333,8 @@ async def patch_shortage(
     previous_medication_id = item.medication_id
     link_score: float | None = None
     if medication_sent and medication_id is None:
-        # An explicit null is an UNLINK, and only an explicit null is. The wrong link a pharmacist makes
+        # An explicit null is an UNLINK, and only an explicit null is. The wrong link a pharmacist
+        # makes
         # in the picker has to be reversible, or the first mistake is permanent.
         item.medication_id = None
     elif medication_id is not None:
@@ -438,24 +442,32 @@ async def create_catalogue_item_for_shortage(
 ) -> dict[str, object]:
     """Make an uncountable shortage countable: put the requested name in the catalogue, then link it.
 
-    A shortage written from a free-text name is the pharmacy saying "a customer asked for something we
-    do not stock". Until now the only route out of that state was to leave the screen, create the item
+    A shortage written from a free-text name is the pharmacy saying "a customer asked for something
+    we
+    do not stock". Until now the only route out of that state was to leave the screen, create the
+    item
     on the inventory screen, come back, and search for it - which is the screen admitting the row is
-    someone else's job. This does both acts in one, from the row that holds the evidence: the name the
+    someone else's job. This does both acts in one, from the row that holds the evidence: the name
+    the
     customer actually said.
 
     THE NAME IS THE CUSTOMER'S WORDS, not a normalised version. «فيتامين د» typed at the counter is
-    data - it is what the next customer will ask for - so it goes into the catalogue exactly as it was
+    data - it is what the next customer will ask for - so it goes into the catalogue exactly as it
+    was
     recorded, in both name fields, and nothing is invented to fill them. The item therefore has no
-    pack size, no price and no stock, and a medicine with no stock cannot be sold: the till has nothing
-    to add to a cart. That is the "held" state this product already has for an incomplete item, and it
-    is why this route must never default a pack size - an invented pack size is a catalogue entry that
+    pack size, no price and no stock, and a medicine with no stock cannot be sold: the till has
+    nothing
+    to add to a cart. That is the "held" state this product already has for an incomplete item, and
+    it
+    is why this route must never default a pack size - an invented pack size is a catalogue entry
+    that
     will be sold.
 
     A NAME ALREADY IN THE CATALOGUE IS LINKED, NOT DUPLICATED. The comparison is the catalogue's own
     identity function (name_key, maintained by the ORM from trade_name) plus the folded Arabic name,
     so the same medicine entered twice becomes one item and the pharmacist completes one row instead
-    of four drafts. Linking still runs the ordinary mismatch check: a link made from a typed name is a
+    of four drafts. Linking still runs the ordinary mismatch check: a link made from a typed name is
+    a
     guess until the check agrees, and when it does not agree this route has done the wrong thing and
     must say so rather than override it.
     """
@@ -540,7 +552,8 @@ async def create_catalogue_item_for_shortage(
         }
 
     # The same link a pharmacist would make by hand: the mismatch check runs, the audit row records
-    # the previous value and the score, and an explicit refusal here means the catalogue entry and the
+    # the previous value and the score, and an explicit refusal here means the catalogue entry and
+    # the
     # customer's words disagree - which the caller has to see, not have overridden for it.
     row = await patch_shortage(
         session,
@@ -575,7 +588,8 @@ async def _merge_into(
     own words, its requester and a note naming the row it became, so "where did this customer's
     request go" has an answer on the screen rather than only in the log.
 
-    `suppress_auto_resync` is set on the absorbed row for the same reason a manual close sets it: the
+    `suppress_auto_resync` is set on the absorbed row for the same reason a manual close sets it:
+    the
     auto-sync must not resurrect a row that was deliberately folded into another.
     """
     survivor.ask_count = (survivor.ask_count or 1) + (absorbed.ask_count or 1)

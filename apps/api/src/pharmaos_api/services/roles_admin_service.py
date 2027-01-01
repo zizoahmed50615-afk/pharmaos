@@ -40,14 +40,19 @@ _CODE = re.compile(r"^[a-z][a-z0-9_]{2,49}$")
 #: THE RESOLVED-CODE GUARD IS GONE, AND IT WENT IN THE COMMIT THAT EXPIRED IT.
 #:
 #: It existed because the client gated on a static table keyed by the role's code, so a custom code
-#: answered "no" to every check while the API, which gates on role_permissions rows, allowed the calls:
-#: a silent divergence, and the API refused the code unless the caller acknowledged it. The client now
-#: gates on the EFFECTIVE PERMISSION SET the server returns (deps.effective_permission_codes, carried on
+#: answered "no" to every check while the API, which gates on role_permissions rows, allowed the
+#: calls:
+#: a silent divergence, and the API refused the code unless the caller acknowledged it. The client
+#: now
+#: gates on the EFFECTIVE PERMISSION SET the server returns (deps.effective_permission_codes,
+#: carried on
 #: login and /auth/me, installed by setEffectivePermissions), so a custom code works and the warning
-#: became a false statement. A guard whose premise expires must be removed in the commit that expires it,
+#: became a false statement. A guard whose premise expires must be removed in the commit that
+#: expires it,
 #: or it becomes a lie the next person trusts.
 #:
-#: The format check stays: a code is still lowercase letters, digits and underscores, because it is an
+#: The format check stays: a code is still lowercase letters, digits and underscores, because it is
+#: an
 #: identifier and not prose.
 
 #: How many names a role card shows before it just says "and N more".

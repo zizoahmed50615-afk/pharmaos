@@ -78,7 +78,8 @@ class SaleFacts:
     """The facts the catalogue list shows beside a row, all optional.
 
     `packaging_id` is the level `selling_price` was read from. The sheet's price cell writes a new
-    price version against that level, so the cell has to name the record it edits: without it a write
+    price version against that level, so the cell has to name the record it edits: without it a
+    write
     would have to re-read the whole packaging list first and guess which level the column showed.
     """
 
@@ -106,8 +107,10 @@ def default_sale_price_subquery(*, medication_ids: Collection[uuid.UUID] | None 
         select(
             MedicationPackaging.medication_id.label("medication_id"),
             MedicationPackaging.selling_price.label("selling_price"),
-            # The level the price came from travels with the price. A caller that edits a price needs the
-            # row it is editing, and re-deriving it from the same ORDER BY in a second place is how the
+            # The level the price came from travels with the price. A caller that edits a price
+            # needs the
+            # row it is editing, and re-deriving it from the same ORDER BY in a second place is how
+            # the
             # price a screen shows and the price it writes come to be two different levels.
             MedicationPackaging.id.label("packaging_id"),
         )
@@ -195,10 +198,14 @@ async def shelf_map(
 ) -> dict[str, str | None]:
     """Each medication's shelf slot at one branch, for one page of the catalogue.
 
-    `branch_inventory` has no ORM model - it is read and written by raw SQL in inventory_service - so
-    this is one statement for the whole page rather than a query per row, and it is scoped to the branch
-    whose stock the same page is showing. A product with no row keeps None and the column says the slot
-    is not recorded; a slot is a physical place, and "we do not know where this is" is not "it is nowhere".
+    `branch_inventory` has no ORM model - it is read and written by raw SQL in inventory_service -
+    so
+    this is one statement for the whole page rather than a query per row, and it is scoped to the
+    branch
+    whose stock the same page is showing. A product with no row keeps None and the column says the
+    slot
+    is not recorded; a slot is a physical place, and "we do not know where this is" is not "it is
+    nowhere".
     """
     ids = list(dict.fromkeys(medication_ids))
     if not ids:
@@ -248,8 +255,10 @@ def with_sale_facts(
         merged["selling_price"] = None if price is None else str(price)
         merged["primary_barcode"] = None if found is None else found.primary_barcode
         merged["selling_packaging_id"] = None if found is None else found.packaging_id
-        # THE SHELF IS THIS BRANCH'S SLOT, and absent is not empty: a product with no branch_inventory row
-        # has no slot recorded, which the screen says in words. A None here is "not recorded"; a slot that
+        # THE SHELF IS THIS BRANCH'S SLOT, and absent is not empty: a product with no
+        # branch_inventory row
+        # has no slot recorded, which the screen says in words. A None here is "not recorded"; a
+        # slot that
         # was cleared is also None, and the two read the same to a pharmacist who has to put the box
         # somewhere, so the column states the absence either way.
         merged["shelf_location"] = None if shelf is None else shelf.get(med_id)

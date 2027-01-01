@@ -116,8 +116,10 @@ class RevocationNotice:
 def validate_revocation_container(raw: bytes) -> dict[str, Any]:
     """The notice's shape, judged WITHOUT a key and without touching the machine.
 
-    Same reason as validate_license_container in payload.py: the route asked the device for its hardware identity
-    before it parsed the body, and on a machine with no OS keyring that raises 503 - so a junk body was answered
+    Same reason as validate_license_container in payload.py: the route asked the device for its
+    hardware identity
+    before it parsed the body, and on a machine with no OS keyring that raises 503 - so a junk body
+    was answered
     "keystore unavailable" instead of "this is not a revocation notice".
     """
     if len(raw) > MAX_NOTICE_BYTES:

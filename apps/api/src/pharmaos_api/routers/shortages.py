@@ -47,7 +47,8 @@ class CreateShortageIn(BaseModel):
     source: str = Field(pattern="^(manual|customer_request)$")
     medication_id: uuid.UUID | None = None
     # A LINK THAT DISAGREES WITH WHAT THE CUSTOMER SAID IS A HUMAN DECISION, NOT A REFUSAL. When the
-    # chosen item's names do not match name_text, the route answers 422 with the score and the names;
+    # chosen item's names do not match name_text, the route answers 422 with the score and the
+    # names;
     # the pharmacist can then say so, and the override is recorded with the actor and the score.
     override_name_mismatch: bool = False
     name_text: str | None = Field(default=None, max_length=255)
@@ -72,8 +73,10 @@ class PatchShortageIn(BaseModel):
     customer_phone: str | None = Field(default=None, max_length=30)
     notes: str | None = Field(default=None, max_length=300)
     # THE OVERRIDE BELONGS HERE, NOT ONLY ON CREATE. A PATCH cannot change name_text, but it is the
-    # only route that can set medication_id on a row that already exists - so the link that disagrees
-    # with the customer's words happens HERE, not at creation, and this is where the pharmacist reads
+    # only route that can set medication_id on a row that already exists - so the link that
+    # disagrees
+    # with the customer's words happens HERE, not at creation, and this is where the pharmacist
+    # reads
     # the score and says "link it anyway". Without this field the handler read an attribute that did
     # not exist, and every PATCH - status change, link, cancel - answered 500.
     override_name_mismatch: bool = False
@@ -289,9 +292,12 @@ async def patch_shortage(
     enforce_csrf(request)
     from decimal import Decimal
 
-    # ABSENT IS NOT NULL. `medication_id: UUID | None = None` cannot tell "the caller did not send this
-    # field" from "the caller sent null", so a PATCH that omits it would read as an unlink and a PATCH
-    # that means to unlink would read as an omission. Same defect the tax profile and the settings PUT
+    # ABSENT IS NOT NULL. `medication_id: UUID | None = None` cannot tell "the caller did not send
+    # this
+    # field" from "the caller sent null", so a PATCH that omits it would read as an unlink and a
+    # PATCH
+    # that means to unlink would read as an omission. Same defect the tax profile and the settings
+    # PUT
     # were fixed for; the route now reads the field set before the service sees anything.
     sent = body.model_dump(exclude_unset=True)
     return success_envelope(
@@ -325,7 +331,8 @@ async def create_item(
     """The name the customer said goes into the catalogue and the row is linked to it, in one act.
 
     The alternative - send the pharmacist to the inventory screen and ask them to come back - is the
-    shortages screen saying the row is somebody else's job. It is not: the row is the only place that
+    shortages screen saying the row is somebody else's job. It is not: the row is the only place
+    that
     holds the customer's own words.
     """
     enforce_csrf(request)

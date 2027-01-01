@@ -66,7 +66,8 @@ _LINE_WIDTH = raster.GRID_COLUMNS  # 44 characters at Font A fill the paper's 52
 #: Font A is a fixed cell, so the paper's 24-dot inset is exactly two cells. A run printed as bytes
 #: is placed by the PRINTER's alignment, which knows nothing about our grid - it right-aligns to its
 #: own edge. Padding the run with the inset in cells is what puts the ASCII path on the same grid as
-#: the raster path: right-aligned text ends at 576 - 24 with two trailing spaces, left-aligned starts
+#: the raster path: right-aligned text ends at 576 - 24 with two trailing spaces, left-aligned
+#: starts
 #: at 24 with two leading, and centred is centred because the padding is symmetric.
 _INSET_CELLS = raster.PAPER_INSET // raster.CELL_WIDTH  # 2
 
@@ -323,7 +324,8 @@ class _LineRenderer:
         if mode is TextMode.PLAIN:
             # Placed on the receipt's grid by padding, because the printer aligns a byte run to its
             # own edge and knows nothing about our 24-dot inset. Without this the sheet had two
-            # right-align implementations: the raster rows ended at 550 and the ASCII date line at 573.
+            # right-align implementations: the raster rows ended at 550 and the ASCII date line at
+            # 573.
             placed = _place_on_grid(value, self.align)
             self._record(mode)
             self.lines.append(RenderedLine(placed, mode))

@@ -2460,9 +2460,11 @@ async def list_inventory(
                        ) AS selling_price,
                        -- THE BATCH CODE, IN THE ROW, ALWAYS. «في المخزون المفروض كود التشغيلة يكون
                        -- ظاهر دائما»: until now the only place a batch code was drawn was the
-                       -- batches modal, which is exactly the "behind a panel" state he was objecting
+                       -- batches modal, which is exactly the "behind a panel" state he was
+                       objecting
                        -- to. This is the batch the till would dispense first - the same restriction
-                       -- the availability subquery above uses (active, not deleted, something left to
+                       -- the availability subquery above uses (active, not deleted, something left
+                       to
                        -- give) - ordered by expiry, because the first box off the shelf is the one
                        -- with the shortest life. NULL means no batch is recorded, which the screen
                        -- must say out loud rather than leaving a cell blank: a blank cell reads as
@@ -3427,7 +3429,8 @@ async def oversell_variance_lines(
     # Decimal rounds HALF EVEN, so a row at unit cost 4.1650 printed 4.16 while the total counted
     # 4.17: ten such rows put the summary a tenth of a pound above the column it summarises, on the
     # screen whose whole job is to be the number somebody trusts. Summing products in SQL can never
-    # agree with the cells - it is a different convention in a different engine, and matching the two
+    # agree with the cells - it is a different convention in a different engine, and matching the
+    # two
     # by hand is a promise that the next change to either one breaks. So the total is built from the
     # same values the rows print: rounded once, in one place, half up, which is also what a reader
     # gets multiplying the two cells in front of them. It equals its cells by construction.
@@ -3954,7 +3957,8 @@ async def shelf_contents(
     the quantity, the expiry and the status that a person standing at the shelf actually needs.
 
     The answer is honest about that gap in its own shape: every row is a BATCH of a medicine that is
-    RECORDED on this slot, which is not the same as this batch being on this slot. The screen says so
+    RECORDED on this slot, which is not the same as this batch being on this slot. The screen says
+    so
     in words, and the field is named `basis` so a caller cannot mistake the grain.
     """
     code = normalize_shelf_location(shelf)

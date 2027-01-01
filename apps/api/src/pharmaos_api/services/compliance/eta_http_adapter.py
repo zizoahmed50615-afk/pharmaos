@@ -5,7 +5,8 @@ whose hash is the receipt's uuid. This module only does what needs the network: 
 document into a submission body, sends it, and asks the authority what it decided.
 
 Everything here follows the Egyptian Tax Authority's own published SDK:
-  https://sdk.invoicing.eta.gov.eg/ereceiptapi/01-authenticate-pos/   (client credentials + POS headers)
+  https://sdk.invoicing.eta.gov.eg/ereceiptapi/01-authenticate-pos/   (client credentials + POS
+  headers)
   https://sdk.invoicing.eta.gov.eg/ereceiptapi/02-submit-receipt/     (POST, 202, accepted/rejected)
   https://sdk.invoicing.eta.gov.eg/ereceiptapi/03-get-receipt-details/(the verdict)
   https://sdk.invoicing.eta.gov.eg/apigovernance/                     (429/503 and Retry-After)

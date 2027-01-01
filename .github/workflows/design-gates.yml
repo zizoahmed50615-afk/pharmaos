@@ -273,9 +273,10 @@ jobs:
       # 972f1907 and deb0b067 were all cancelled by the next push, each after 3 to 25 minutes of work, and
       # each cancellation looks exactly like a night on which nothing was measured.
       #
-      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it
-      # ends deliberately, with a sentence naming both shas, and every work step below is skipped. A skip
-      # WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
+      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it says
+      # so, with a sentence naming both shas, and the work below still runs - a superseded tree's rows are what
+      # let a reader see whether a flake moved, and the record it publishes carries was_tip_at_publication. A
+      # skip WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
       # not look the same in a log. The tip: everything runs as before.
       #
       # THE PUSH TRIGGER IS NOT THE FLOOR. On a branch that is pushed continuously every push-triggered run
@@ -297,7 +298,7 @@ jobs:
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped register run is a fact about the tree, a cancelled one is a silence" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}. This job still runs and still publishes its rows - the record carries was_tip_at_publication - and it is pinned to the recorded browser like any other run, because a row measured in the wrong browser is not a row. It does not certify the tip." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # A gate that reads history needs history: check:migration-immutability compares each migration with
       # the commit that created it and passes in a shallow clone because it finds nothing to compare.
@@ -443,8 +444,16 @@ jobs:
       # 159.0.8154.112 while the rest of the fleet stayed on .58, and check:labels refused a verdict on the
       # rolled one. A candidate list answers "is there a browser" when the question is "is there THE
       # browser", so the version is installed and verified instead, and a job that cannot get it stops.
+      # NO CONDITION ON THIS STEP, AND THAT IS THE FIX. It carried
+      # `if: steps.relevance.outputs.current == 'true'` until 1 Jan 2027, so a run whose tip moved between the
+      # workflow-level relevance job and this job skipped its pin and then measured anyway - every step below
+      # runs regardless - in whatever browser the image shipped. Measured on 015dcda (run 53150117344, quarter
+      # b): step 2 said the tip had moved, this step skipped, check:labels recorded "Google Chrome
+      # 159.0.8154.112" against the recorded "Google Chrome for Testing 159.0.8154.112" and correctly REFUSED
+      # with exit 2 - which a reader sees as a finding about the tree. A superseded run still publishes its
+      # rows, so it must still be pinned. A run that must not measure is a run whose job is skipped, not one
+      # that measures half-armed.
       - name: The browser the rendered gates attach to, pinned to a named version
-        if: steps.relevance.outputs.current == 'true'
         shell: bash
         run: bash tools/ci/pin-chromium.sh
 
@@ -597,9 +606,10 @@ jobs:
       # 972f1907 and deb0b067 were all cancelled by the next push, each after 3 to 25 minutes of work, and
       # each cancellation looks exactly like a night on which nothing was measured.
       #
-      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it
-      # ends deliberately, with a sentence naming both shas, and every work step below is skipped. A skip
-      # WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
+      # So the run asks whether its sha is still the tip before it spends half an hour. Not the tip: it says
+      # so, with a sentence naming both shas, and the work below still runs - a superseded tree's rows are what
+      # let a reader see whether a flake moved, and the record it publishes carries was_tip_at_publication. A
+      # skip WE chose is a fact about the tree; a cancellation is an absence of information, and the two must
       # not look the same in a log. The tip: everything runs as before.
       #
       # THE PUSH TRIGGER IS NOT THE FLOOR. On a branch that is pushed continuously every push-triggered run
@@ -621,7 +631,7 @@ jobs:
             echo "RELEVANT  ${GITHUB_SHA} is the tip of ${GITHUB_REF_NAME}" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "SKIPPED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}; a skipped register run is a fact about the tree, a cancelled one is a silence" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SUPERSEDED  this run would have tested ${GITHUB_SHA}, which ${tip} superseded on ${GITHUB_REF_NAME}. This job still runs and still publishes its rows - the record carries was_tip_at_publication - and it is pinned to the recorded browser like any other run, because a row measured in the wrong browser is not a row. It does not certify the tip." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # A gate that reads history needs history: check:migration-immutability compares each migration with
       # the commit that created it and passes in a shallow clone because it finds nothing to compare.

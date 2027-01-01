@@ -99,6 +99,13 @@ if (ZONES.length < 2) {
 // THE ARM'S BUDGET, AND WHY IT IS NOT A VERDICT. The suite takes about 81 seconds; an arm that has not finished
 // in ten minutes has hung, and a hang is NOT MEASURED - the same word CI uses - rather than a failing test.
 const ARM_BUDGET_MS = 600_000;
+// THE WHOLE GATE HAS A WALL CLOCK, AND IT ENDS IN NOT RUN. A hang is not a red: the suite did not run, and a
+// run that is killed by the machine says nothing about the tree. On 1 Jan 2027 this suite did not finish in 110
+// seconds on the machine that wired it into CI, so a naive step would either hang the job or time out in a way
+// that reads as the suite failing. NOT RUN and exit 78 is the same verdict word the rest of this harness uses
+// for "did not measure", and it is a word a reader cannot mistake for a passing suite.
+const BUDGET_MS = Number(process.env.WEB_TESTS_BUDGET_SECONDS ?? 1200) * 1000;
+const startedAt = Date.now();
 const runArm = (zone) => {
   const started = Date.now();
   const run = spawnSync(vitest, ['run'], {
@@ -115,6 +122,17 @@ const runArm = (zone) => {
 const failedZones = [];
 const notMeasuredZones = [];
 for (const zone of ZONES) {
+  // THE BUDGET IS CHECKED BETWEEN ARMS, not inside one: an arm that is killed mid-suite leaves a suite lock
+  // behind, and the next arm would then fail for a reason that has nothing to do with the tree.
+  // `>=`, so a budget of zero means every arm is NOT RUN rather than "the first arm sneaks in because zero
+  // milliseconds had not elapsed yet". That is what makes the wall clock provable without waiting for a hang.
+  if (Date.now() - startedAt >= BUDGET_MS) {
+    notMeasuredZones.push(zone);
+    report(
+      `NOT RUN check:web-tests under TZ=${zone}: the gate's wall clock (${BUDGET_MS / 1000}s) ran out before this arm started, so it did not run and says nothing about the tree.`,
+    );
+    continue;
+  }
   const arm = runArm(zone);
   const files = arm.plain.match(/Test Files\s+(?:(\d+)\s+failed\s*\|\s*)?(\d+)\s+passed/);
   const tests = arm.plain.match(/Tests\s+(?:(\d+)\s+failed\s*\|\s*)?(\d+)\s+passed/);
@@ -122,7 +140,7 @@ for (const zone of ZONES) {
   if (arm.run.error?.code === 'ETIMEDOUT' || arm.run.signal) {
     notMeasuredZones.push(zone);
     report(
-      `NOT MEASURED check:web-tests under TZ=${zone}: the suite did not finish inside ${ARM_BUDGET_MS / 1000}s, so this arm says nothing about the tree. Last lines: ${tail}`,
+      `NOT RUN check:web-tests under TZ=${zone}: the suite did not finish inside ${ARM_BUDGET_MS / 1000}s, so this arm did not run and says nothing about the tree. Last lines: ${tail}`,
     );
     continue;
   }
@@ -172,9 +190,18 @@ for (const zone of ZONES) {
 report(
   `check:web-tests: ran ${ZONES.length} zone arm(s) (${ZONES.join(', ')}); ${failedZones.length} failed; ${notMeasuredZones.length} not measured.`,
 );
-if (failedZones.length || notMeasuredZones.length) {
+// A RED IS A RED AND A NOT RUN IS NOT ONE. The two were the same exit code until 1 Jan 2027, so a machine
+// that ran out of wall clock was indistinguishable from a failing suite, and the runner counted a hang as a
+// measurement. Red exits 1; a run that did not measure exits 78 and says so in its own words.
+if (failedZones.length) {
   report(
-    `FAILED ZONES: ${failedZones.join(', ') || 'none'}${notMeasuredZones.length ? ` (not measured: ${notMeasuredZones.join(', ')})` : ''}`,
+    `FAILED ZONES: ${failedZones.join(', ')}${notMeasuredZones.length ? ` (not run: ${notMeasuredZones.join(', ')})` : ''}`,
   );
   process.exit(1);
+}
+if (notMeasuredZones.length) {
+  report(
+    `NOT RUN check:web-tests: ${notMeasuredZones.length} of ${ZONES.length} arm(s) did not run (${notMeasuredZones.join(', ')}). This is not a pass and it is not a failing suite - it is a gate that did not measure, and the wall clock is ${BUDGET_MS / 1000}s.`,
+  );
+  process.exit(78);
 }

@@ -82,10 +82,19 @@ jobs:
   # reason: a false green tells a release it was covered, and that is worse than a false red.
   #
   # The noise objection - "turning every legitimate supersession red would teach everyone to ignore red" - was
-  # written when every supersession would have gone red. Since the concurrency group above became per-branch,
-  # a run still PENDING when the next push lands is cancelled by GitHub and never reaches this job, so what
-  # fails here is only a run that started and was then superseded. Its title is SUPERSEDED and its summary
-  # says NO VERDICT: the red is a statement about coverage, not about the code.
+  # written when every supersession would have gone red. It is not the situation: the group above is per
+  # COMMIT, not per branch, and that is the measured fix of 29 Dec 2026 (run 52633529505 was cancelled with no
+  # job at all when the next push entered a per-branch group). So a superseded run is NOT cancelled by GitHub
+  # on the way in - it starts, finds the tip has moved, and reaches this job, which is exactly why failing it
+  # is the honest label rather than noise. Its title is SUPERSEDED and its summary says NO VERDICT: the red is
+  # a statement about coverage, not about the code.
+  #
+  # WHAT BOUNDS THE QUEUE IS NOT THIS LINE. It is tools/preflight/push-guard.sh, which refuses a push that
+  # would cancel an in-flight design run; a concurrency group can only ever destroy the run it is meant to
+  # protect. And the register's silence on 1 Jan 2027 (nothing published since 2ffbce4 at 05:08:41Z) was
+  # runner capacity, not this group: run 53106625993 sat `queued` - waiting for a runner - from 07:25:07Z for
+  # over twenty minutes, with the scheduled run 53108125176 `pending` behind it in the group. One pending
+  # behind one queued is what the group permits, and both were on the same sha fe0608b.
   # AND THE NIGHTLY IS EXEMPT, ON THE TRIGGER AND NOT ON THE JOB. A push run exists to certify the tip that
   # push produced; if the tip moved before it got a runner, it has nothing left to certify and NO VERDICT is
   # the truth. A scheduled run exists for the opposite reason - to guarantee that some tree is measured at

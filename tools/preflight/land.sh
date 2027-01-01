@@ -80,6 +80,9 @@ SKIPPED=()
 # so a step that went red stopped the shell before it printed - and a chain that dies at step 11 says nothing
 # about steps 1 to 10 or about what it never reached. That is the same defect as step 6 hiding steps 7 to 12,
 # one level up: the report has to survive the failure it is reporting.
+# A COUNT AND ITS NOUN, because a summary that prints "0 step(s), 0 entr(y|ies)" reads like a script talking
+# to itself, and this chain's output gets quoted in reports. Tested at 0, 1 and 2.
+plural() { if [ "$1" -eq 1 ]; then echo "$2"; else echo "$3"; fi; }
 print_land_summary() {
   local rc=$?
   # COUNT STEPS, NOT ENTRIES. Step 7 has two halves and both can abstain, so a count over the entries said
@@ -100,9 +103,9 @@ print_land_summary() {
   else
     echo "   passed:  not counted - the chain stopped at exit $rc, so the steps after it did not run"
   fi
-  echo "   not run: $not_run_steps step(s), ${#NOT_RUN[@]} entr(y|ies)"
+  echo "   not run: $not_run_steps $(plural "$not_run_steps" step steps)"
   for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
-  echo "   skipped: $skipped_steps step(s), ${#SKIPPED[@]} entr(y|ies)"
+  echo "   skipped: $skipped_steps $(plural "$skipped_steps" step steps)"
   for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
   if [ "$not_run_steps" -gt 0 ]; then
     echo "   NOT AN ALL-CLEAR: $not_run_steps step(s) did not run, and a step that did not run has not passed."

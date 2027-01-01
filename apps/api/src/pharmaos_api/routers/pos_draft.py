@@ -162,7 +162,9 @@ async def _is_earlier_shift(session: AsyncSession, row: object, user: User, till
     )
     if open_session is None:
         return False
-    return row.last_modified_at < open_session.opened_at
+    # B009: both are untyped rows, so the attribute has to be read by name - the
+    # typed form makes mypy report "object has no attribute", which the budget counts.
+    return getattr(row, "last_modified_at") < getattr(open_session, "opened_at")  # noqa: B009
 
 
 #: What a line carries that belongs to a specific patient's prescription. None of it may

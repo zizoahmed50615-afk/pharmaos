@@ -64,7 +64,23 @@ MSG="${1:?usage: land.sh <commit-message-file>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
-PYTHON="${PYTHON:-python3}"
+# EXPORTED, BECAUSE TWO OF THIS CHAIN'S STEPS RUN THEIR COMMANDS IN A CHILD SHELL. run-invariant-guards.sh
+# hands each line to `bash -c`, so a PYTHON that is only a shell variable in this script arrives there empty:
+# the guard that compares the suite manifest with the tree became `bash: line 1: : command not found`, failed,
+# and aborted the chain at step 7 - on every tree, including main, so steps 8 to 12 have not been running
+# there either. The same variable is what step 8's pytest and step 5's black read. One export, three steps.
+export PYTHON="${PYTHON:-python3}"
+
+# WHETHER A DATABASE IS PRESENT IS SAID BEFORE THE FIRST STEP, NOT DISCOVERED AT STEP 6. A reader who
+# knows the run has no database knows which three steps below cannot measure anything, and does not read
+# their silence as a pass.
+NOT_RUN=()
+SKIPPED=()
+if [ -n "${TEST_DATABASE_URL:-}" ]; then
+  echo "land: database: TEST_DATABASE_URL is set - every step can run"
+else
+  echo "land: database: none - steps 6, 7 (its migration half) and 8 cannot measure anything here; the summary at the end names them and refuses to call the run an all-clear"
+fi
 
 # THE CLUSTER'S BINARIES ON PATH, because the tests expect them there. gate_environment resolves
 # initdb, pg_dump and the rest from PATH, so a gate that runs a touched test file in a different
@@ -94,6 +110,7 @@ if echo "$CHANGED" | grep -qE "^.. (apps/web/|tools/|packages/|eslint\.config\.m
   ( cd apps/web && node ../../tools/design-rules/check-copy-register.mjs )
 else
   echo "== 2/12 web: eslint, tsc, i18n, copy register - SKIPPED, nothing under apps/web, tools or packages changed"
+  SKIPPED+=("2 web: eslint, tsc, i18n, copy register - the batch touched nothing under apps/web, tools or packages")
 fi
 
 # EVERY LANGUAGE WITH A LINTER GETS A STEP, AND A LANGUAGE WITH NO LINTER SAYS SO RATHER THAN PASSING.
@@ -145,10 +162,20 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
     export PHARMAOS_QA_PORT
   fi
   echo "== 6/12 lane handoff (database, port $PHARMAOS_QA_PORT)"
-  bash tools/preflight/lane-handoff.sh
 else
   echo "== 6/12 lane handoff (no TEST_DATABASE_URL: the touched tests will report NOT RUN)"
-  bash tools/preflight/lane-handoff.sh
+fi
+# 78 IS NOT RUN, NOT FAILURE. The two are different and the chain used to conflate them: under `set -e` a
+# bare call aborted the land at 78, so steps 7 to 12 never ran - including step 7's own branch written to
+# report that it could not migrate. A check that cannot run has not passed; it has abstained, and an
+# abstention is recorded and carried, not turned into a silent stop.
+HANDOFF_RC=0
+bash tools/preflight/lane-handoff.sh || HANDOFF_RC=$?
+if [ "$HANDOFF_RC" -eq 78 ]; then
+  NOT_RUN+=("6 lane handoff - two of its six checks need a database and abstained")
+elif [ "$HANDOFF_RC" -ne 0 ]; then
+  echo "land: lane handoff failed (exit $HANDOFF_RC)" >&2
+  exit 1
 fi
 
 # THE BATCH'S OWN MIGRATIONS, BEFORE ITS OWN TESTS. On 2026-12-25 a batch that ADDED a migration
@@ -167,6 +194,7 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
   }
 else
   echo "   no database: the batch's own migrations are NOT RUN, and the commit says so"
+  NOT_RUN+=("7 the batch's own migrations - no database to apply them to")
 fi
 # THE GUARDS WHOSE SUBJECT IS A PAIR OF FILES. A batch that breaks the pair cannot touch the guard,
 # so the touched-tests step below can never be the population for these. The list is a file with the
@@ -188,6 +216,11 @@ if [ -n "$TOUCHED_TESTS" ] && [ -n "${TEST_DATABASE_URL:-}" ]; then
   ( cd apps/api && "$PYTHON" -m pytest $(echo "$TOUCHED_TESTS" | sed 's#^apps/api/##') -q )
 else
   echo "   no touched suite file to run (or no database): NOT RUN, and the commit says so"
+  if [ -n "${TEST_DATABASE_URL:-}" ]; then
+    SKIPPED+=("8 the touched Python tests - the batch touched no test file")
+  else
+    NOT_RUN+=("8 the touched Python tests - no database")
+  fi
 fi
 
 # THE ANALYZER THAT DECIDED WHICH TESTS TO RUN KNEW ONE LANGUAGE, AND THE OTHER SUITE HAD NO STEP AT ALL.
@@ -205,6 +238,7 @@ echo "== 9/12 the UI test files this batch touched (vitest, no database needed)"
 UI_TESTS="$(echo "$CHANGED" | awk '{print $2}' | grep -E '^(apps/web|packages/ui)/.*\.test\.tsx?$' | while read -r f; do [ -f "$f" ] && echo "$f"; done || true)"
 if [ -z "$UI_TESTS" ]; then
   echo "   no touched UI test file: nothing to run, and the commit says so"
+  SKIPPED+=("9 the touched UI tests - the batch touched no UI test file")
 else
   WEB_TESTS="$(printf '%s\n' "$UI_TESTS" | grep -E '^apps/web/' | sed 's#^apps/web/##' || true)"
   UI_PKG_TESTS="$(printf '%s\n' "$UI_TESTS" | grep -E '^packages/ui/' | sed 's#^packages/ui/##' || true)"
@@ -251,12 +285,29 @@ git add -A
 # command anywhere else. SKIP_CHEAP_GATES=1 is for a batch whose only content is a message amend.
 if [ "${SKIP_CHEAP_GATES:-0}" = "1" ]; then
   echo "== 11/12 the cheap gate set: SKIPPED by SKIP_CHEAP_GATES=1"
+  SKIPPED+=("11 the cheap gate set - SKIP_CHEAP_GATES=1 was set")
 else
   echo "== 11/12 the cheap gate set (tsc, i18n, copy, permissions, three-states, manifest, contract, black)"
   PHARMAOS_PYTHON="$PYTHON" bash "$ROOT/tools/preflight/pre-push.sh" || {
     echo "FAIL  a cheap gate is red; fix them in ONE commit rather than pushing to find the next one"
     exit 1
   }
+fi
+
+# THE SUMMARY NAMES WHAT DID NOT RUN, AND A RUN THAT SKIPPED A STEP IS NOT AN ALL-CLEAR. A run that ends
+# "9 of 12 passed, 3 not run" is the honest output; a run that ends green because the three that could not
+# run were never reached is the defect this repository spent a night finding in other people's gates.
+NOT_RUN_COUNT="${#NOT_RUN[@]}"
+SKIPPED_COUNT="${#SKIPPED[@]}"
+PASSED_COUNT=$((12 - NOT_RUN_COUNT - SKIPPED_COUNT))
+echo "== land summary"
+echo "   passed:  $PASSED_COUNT of 12"
+echo "   not run: $NOT_RUN_COUNT"
+for entry in "${NOT_RUN[@]}"; do echo "     - $entry"; done
+echo "   skipped: $SKIPPED_COUNT"
+for entry in "${SKIPPED[@]}"; do echo "     - $entry"; done
+if [ "$NOT_RUN_COUNT" -gt 0 ]; then
+  echo "   NOT AN ALL-CLEAR: $NOT_RUN_COUNT step(s) did not run, and a step that did not run has not passed."
 fi
 
 echo "== 12/12 commit, push, confirm"
@@ -278,4 +329,4 @@ GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
   git push -q https://github.com/zizoahmed50615-afk/pharmaos "HEAD:refs/heads/${BRANCH}"
 GIT_ASKPASS="${GIT_ASKPASS:-/tmp/ap.sh}" GIT_TERMINAL_PROMPT=0 \
   git ls-remote https://github.com/zizoahmed50615-afk/pharmaos "refs/heads/${BRANCH}"
-echo "landed $SHA on $BRANCH"
+echo "landed $SHA on $BRANCH - $PASSED_COUNT of 12 passed, $NOT_RUN_COUNT not run, $SKIPPED_COUNT skipped"

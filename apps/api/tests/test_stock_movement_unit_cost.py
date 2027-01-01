@@ -88,11 +88,33 @@ async def _movement(
     ).scalar_one()
 
 
+async def _coverage(session: AsyncSession) -> dict[str, tuple[int, int, int]]:
+    """The coverage view, for the three movement types this file cares about."""
+    return {
+        row.reason: (row.movements, row.with_cost, row.without_cost)
+        for row in (
+            await session.execute(
+                text(
+                    "SELECT reason, movements, with_cost, without_cost "
+                    "FROM stock_movement_cost_coverage WHERE reason = ANY(:types)"
+                ),
+                {"types": ["purchase_in", "sale_out", "expiry_writeoff"]},
+            )
+        )
+    }
+
+
 async def test_the_receipt_movement_carries_the_batch_cost_and_the_rest_stay_null(
     db_session: AsyncSession,
 ) -> None:
     branch = await _branch(db_session)
     medication = await _medication(db_session)
+
+    # THE VIEW SPANS THE WHOLE TABLE, SO THIS TEST MEASURES WHAT IT ADDED. Absolute counts passed
+    # on a clean database and failed the second time the same suite ran against the same one: 172
+    # purchase_in movements against an expected 2. A test that only passes on a fresh database
+    # fails for the next person, and the numbers it asserts are not about this test at all.
+    before = await _coverage(db_session)
 
     # THE PROVABLE ONE: the purchase_in movement that created this batch, from a purchase order.
     priced = await _batch(db_session, branch, medication, "12.5000")
@@ -119,36 +141,26 @@ async def test_the_receipt_movement_carries_the_batch_cost_and_the_rest_stay_nul
             )
         ).all()
     )
-    assert costs[receipt] == Decimal(
-        "12.5000"
-    ), "the receipt movement takes the batch's own receipt cost"
+    assert costs[receipt] == Decimal("12.5000"), "the receipt takes the batch's own cost"
     for movement, what in (
         (sale, "a sale from the same batch"),
         (writeoff, "an expiry writeoff"),
         (manual, "a receipt with no purchase order behind it"),
     ):
-        assert (
-            costs[movement] is None
-        ), f"{what} must stay NULL rather than be given a plausible number"
+        assert costs[movement] is None, f"{what} stays NULL, not a plausible number"
 
     # AND THE REMAINDER IS COUNTED, NOT HIDDEN: every movement is in the coverage view, by its own
     # type.
-    coverage = {
-        row.reason: (row.movements, row.with_cost, row.without_cost)
-        for row in (
-            await db_session.execute(
-                text(
-                    "SELECT reason, movements, with_cost, without_cost "
-                    "FROM stock_movement_cost_coverage WHERE reason = ANY(:types)"
-                ),
-                {"types": ["purchase_in", "sale_out", "expiry_writeoff"]},
-            )
-        )
-    }
-    assert coverage["purchase_in"][0] == 2, "both purchase_in movements are counted"
-    assert coverage["purchase_in"][1] == 1 and coverage["purchase_in"][2] == 1
-    assert coverage["sale_out"] == (1, 0, 1)
-    assert coverage["expiry_writeoff"] == (1, 0, 1)
+    after = await _coverage(db_session)
+
+    def added(reason: str) -> tuple[int, int, int]:
+        was = before.get(reason, (0, 0, 0))
+        now = after.get(reason, (0, 0, 0))
+        return (now[0] - was[0], now[1] - was[1], now[2] - was[2])
+
+    assert added("purchase_in") == (2, 1, 1), "both purchase_in movements are counted"
+    assert added("sale_out") == (1, 0, 1)
+    assert added("expiry_writeoff") == (1, 0, 1)
 
 
 async def test_a_batch_with_two_receipts_is_not_priced_from_one_of_them(
@@ -203,9 +215,7 @@ async def test_the_backfill_writes_nothing_the_second_time_and_the_guard_is_back
     second = (
         await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
     ).scalar_one()
-    assert (
-        second == 0
-    ), f"the second run wrote {second} row(s); the backfill must not be an edit path"
+    assert second == 0, f"the second run wrote {second}; a backfill is not an edit path"
 
     cost = (
         await db_session.execute(

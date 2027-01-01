@@ -164,6 +164,13 @@ class ProfitLossSummaryData(BaseModel):
     # ever received it. Caught by the response-key audit on the gate (run 53185980306, chunk 183):
     # "GET /api/v1/reports/profit-loss: drops `data.summary.stock_loss_unpriced_writeoffs`".
     stock_loss_unpriced_writeoffs: dict[str, int | str] | None = None
+    # THE FLAG BELONGS ON THE FIGURE THAT INHERITED THE GAP. `operating_profit` is computed from
+    # `stock_loss`, so an unpriced write-off makes it higher than the truth by an unknown amount -
+    # and a reader who reads the profit line and not the loss line would never know. The service has
+    # emitted this flag since the operating-profit exclusion landed; the model did not declare it,
+    # so the flag stopped at the route (run 53198692382, chunk 183: "drops
+    # `data.summary.operating_profit_excludes_unpriced_writeoffs`").
+    operating_profit_excludes_unpriced_writeoffs: bool | None = None
     stock_loss_note: str | None = None
     # NO ZERO LINE (5.4/5.5): a month with no drawer difference carries neither key, so nobody is
     # shown 0.00 beside the profit and left to wonder what it means. `cash_difference_sessions`

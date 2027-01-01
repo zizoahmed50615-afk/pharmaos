@@ -268,6 +268,56 @@ describe('formatApiErrorMessage puts the code and the Arabic screen first', () =
     expect(formatApiErrorMessage({ code: 'E-VAL-001' })).toBe(t('errors.E-VAL-001'));
   });
 
+  it('says the figures a refusal carries, in Arabic, when the server wrote English', () => {
+    // A REFUSAL THAT KNOWS THE SHELF FIGURE AND SAYS «بيانات غير صالحة». The API sends the numbers in
+    // `details` and its own sentence in English; on an Arabic screen the English sentence loses, and
+    // before this the dictionary's generic line was all that was left (measured on 990c966, 31 Dec 2026,
+    // role="alert" inside the approve dialog at 390).
+    setI18nLocale('ar');
+    const said = formatApiErrorMessage({
+      code: 'E-VAL-001',
+      message: 'This stock figure does not match the shelves on 2026-12-30.',
+      details: {
+        reason: 'opening_stock_mismatch',
+        switch_date: '2026-12-30',
+        shelf: '3000.00',
+        recorded: '4000.00',
+        difference: '1000.00',
+      },
+    });
+    expect(said).toContain('3000.00');
+    expect(said).toContain('4000.00');
+    expect(said).toContain('1000.00');
+    expect(said).toContain('2026-12-30');
+    expect(said).not.toBe(t('errors.E-VAL-001'));
+
+    const capital = formatApiErrorMessage({
+      code: 'E-VAL-001',
+      message: 'This capital figure does not match the operational balances.',
+      details: {
+        reason: 'opening_capital_mismatch',
+        expected: '5800.00',
+        recorded: '6300.00',
+        difference: '500.00',
+      },
+    });
+    expect(capital).toContain('5800.00');
+    expect(capital).toContain('6300.00');
+
+    const unsigned = formatApiErrorMessage({
+      code: 'E-VAL-001',
+      message: 'This capital figure cannot be approved yet.',
+      details: { reason: 'opening_capital_unapproved_sides', sides: ['customer', 'supplier'] },
+    });
+    expect(unsigned).toContain(t('opening.side_customer'));
+    expect(unsigned).toContain(t('opening.side_supplier'));
+
+    // WITHOUT THE FIGURES THE GENERIC LINE IS STILL THE ANSWER - the new branch is not a blanket rewrite.
+    expect(
+      formatApiErrorMessage({ code: 'E-VAL-001', details: { reason: 'something_else' } }),
+    ).toBe(t('errors.E-VAL-001'));
+  });
+
   it('never returns a raw code or a literal key for a bare error', () => {
     setI18nLocale('ar');
     const message = formatApiErrorMessage(new Error('boom'));

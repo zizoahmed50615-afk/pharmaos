@@ -344,8 +344,8 @@ async def post(
             (
                 await session.execute(
                     text(
-                        "SELECT id, quantity, held_quantity, status FROM medication_batches"
-                        " WHERE id = :b FOR UPDATE"
+                        "SELECT id, quantity, held_quantity, status, purchase_price, cost_source"
+                        " FROM medication_batches WHERE id = :b FOR UPDATE"
                     ).bindparams(b=item["batch_id"])
                 )
             )
@@ -403,6 +403,13 @@ async def post(
                 branch_id=header["branch_id"],
                 batch_id=item["batch_id"],
                 movement_type="return_out",
+                # WHAT THE RETURNED UNITS COST, not what the supplier is being charged for them: the
+                # batch's own price, and None when nobody recorded where that price came from.
+                unit_cost=(
+                    None
+                    if batch["cost_source"] == "unknown"
+                    else Decimal(str(batch["purchase_price"]))
+                ),
                 quantity_delta=-quantity,
                 reference_type="return",
                 reference_id=return_id,

@@ -135,8 +135,49 @@ _UPDATABLE_FIELDS = (
 
 CATALOG_IMPORT_MAX_BYTES = 25 * 1024 * 1024
 CATALOG_IMPORT_MAX_ROWS = 60_000
+# AN .xlsx IS A ZIP, AND THE BYTE CAP ABOVE CANNOT SEE WHAT IT UNPACKS TO. A 1.6 MB workbook can
+# declare gigabytes of uncompressed members, and openpyxl expands all of it inside this process —
+# on the counter PC that runs a pharmacy's till, that is the till dying mid-import, not a slow
+# import. So the ceiling is checked on the zip CENTRAL DIRECTORY, before any member is read and
+# before openpyxl is handed anything. Where the numbers come from: a real 33,374-row catalogue
+# export measures 1.59 MB compressed and 23.7 MB uncompressed over 9 members (the live file the
+# row-cap test already names), so a workbook at the 60,000-row cap above tops out near 43 MB —
+# 256 MB is ~6x that, wide enough that no genuine export can reach it and tight enough that a
+# bomb cannot hide under it. 200 members is ~22x the real file's 9.
+CATALOG_IMPORT_MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
+CATALOG_IMPORT_MAX_ZIP_MEMBERS = 200
 _BATCH = 1000
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def check_workbook_archive(raw: bytes) -> None:
+    """Refuse a workbook whose unpacked size is not what its byte size suggests.
+
+    Reads the zip central directory only — NOT ONE MEMBER IS DECOMPRESSED — so a decompression
+    bomb is refused before openpyxl allocates anything for it. The limits live beside the byte and
+    row caps above because they are one contract: what this importer accepts.
+
+    Raises ValueError with a sentence the import screen shows to the pharmacist; the caller turns
+    it into a 422 the way it already does for every other unreadable file."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            members = archive.infolist()
+    except (zipfile.BadZipFile, ValueError) as e:
+        raise ValueError("This file is not a valid .xlsx workbook.") from e
+    total = sum(member.file_size for member in members)
+    if (
+        len(members) > CATALOG_IMPORT_MAX_ZIP_MEMBERS
+        or total > CATALOG_IMPORT_MAX_UNCOMPRESSED_BYTES
+    ):
+        raise ValueError(
+            f"This workbook holds {total // (1024 * 1024):,} MB of data across "
+            f"{len(members):,} parts, more than the "
+            f"{CATALOG_IMPORT_MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB this import accepts. "
+            "Split it into smaller files and import them one after another."
+        )
+
 
 # Keep the import contract aligned with the medication table. These values
 # must be validated before matching/inserting; truncating a match key can
@@ -1221,6 +1262,9 @@ async def import_catalog(
                 expiry_date=p["batch"]["expiry_date"],
                 quantity=p["batch"]["quantity"],
                 purchase_price=p["batch"]["purchase_price"],
+                # AN IMPORT FILE IS A PERSON'S FIGURE. Whatever the file says, a human compiled it
+                # and there is no supplier document behind the number the tree can point at.
+                cost_source="manual",
                 reference_type="catalog_import",
                 # THE MOVEMENT NAMES THE IMPORT THAT WROTE IT. Without this the row says "some
                 # catalogue import did this" and nothing more, so "reverse import N" cannot find

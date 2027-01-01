@@ -1221,11 +1221,21 @@ async def create_sale(
             # written after invoice_item ids resolve, below.
             if scan.controlled_substance:
                 pending_controlled.append((pending_items[-1], line_prescription_id))
+            from pharmaos_api.services.inventory_service import (
+                movement_unit_cost as _movement_cost,
+            )
+
             pending_movements.append(
                 StockMovement(
                     branch_id=branch_id,
                     batch_id=batch.id,
                     movement_type="sale_out",
+                    # THE COST THE UNITS CARRIED AS THEY LEFT, frozen here because the movement is
+                    # append-only. None when the batch's cost has no recorded provenance. The import
+                    # is local because this module does not import inventory_service at module
+                    # level - it takes it inside the functions that need it, and a name imported in
+                    # one branch of a function is local to the whole of it.
+                    unit_cost=_movement_cost(batch),
                     quantity_delta=-slice_qty,
                     reference_type="invoice",
                     created_by=cashier.id,

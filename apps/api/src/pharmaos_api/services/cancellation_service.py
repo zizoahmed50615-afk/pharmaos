@@ -179,6 +179,9 @@ async def _restore_stock(
                 branch_id=invoice.branch_id,
                 batch_id=batch.id,
                 movement_type="sale_cancelled",
+                # The units come back at what they cost when they went out: the batch's own cost,
+                # with None when its provenance is unrecorded.
+                unit_cost=inventory_service.movement_unit_cost(batch),
                 quantity_delta=item.qty_smallest,
                 reference_type="invoice",
                 reference_id=invoice.id,

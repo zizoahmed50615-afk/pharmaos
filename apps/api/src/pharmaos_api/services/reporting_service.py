@@ -636,18 +636,27 @@ async def profit_loss_report(
     #
     # The movement's own unit_cost is the primary source, because it is the cost at the moment
     # value moved (20270101010000); the batch price is the fallback for movements that predate the
-    # column. Where the effective cost is absent OR ZERO the write-off is NAMED - counted, with its
-    # quantity and its batches - rather than folded into the sum as nothing. Zero is the reachable
-    # case, not NULL: medication_batches.purchase_price is NOT NULL and stock_movements.batch_id is
-    # NOT NULL under a NO ACTION foreign key, so a write-off always joins a batch that always has a
-    # price; what it may not have is a price that was ever entered, and a lot received at 0.00 - an
-    # opening balance with no invoice - is worth 0.00 in this sum and says nothing to the reader
-    # about stock that went in the bin.
+    # column. Where the effective cost is NULL the write-off is NAMED - counted, with its quantity
+    # and its batches - rather than folded into the sum as nothing.
+    #
+    # NULL IS NOW A STATE THE TREE CAN WRITE (20270101030000). Before that column, a lot with no
+    # invoice carried 0.00 like any other price and the write-off was worth 0.00 in this sum with
+    # nothing to say about it; the interim rule named a zero, which also named a genuine free lot -
+    # a false alarm. Now the movement carries NULL exactly when the batch's cost_source is
+    # 'unknown', and a zero a person asserted stays a zero and stays silent.
     loss_row = (await session.execute(text("""
                 WITH loss AS (
                   SELECT
                     -sm.quantity_delta AS qty,
-                    COALESCE(sm.unit_cost, mb.purchase_price) AS cost,
+                    -- THE FALLBACK IS ONLY AS GOOD AS ITS PROVENANCE. The batch's price stands in
+                    -- for a movement that predates the column only when the batch says where that
+                    -- price came from; an 'unknown' batch has no price anyone recorded, and using
+                    -- its figure would put a placeholder back into a money report as if it were a
+                    -- cost - which is the defect this line exists to end.
+                    COALESCE(
+                      sm.unit_cost,
+                      CASE WHEN mb.cost_source <> 'unknown' THEN mb.purchase_price END
+                    ) AS cost,
                     mb.id AS batch_id
                   FROM stock_movements sm
                   JOIN medication_batches mb ON mb.id = sm.batch_id
@@ -660,14 +669,12 @@ async def profit_loss_report(
                     SUM(qty * cost) FILTER (WHERE cost IS NOT NULL),
                     0
                   ) AS valued,
-                  COUNT(*) FILTER (WHERE cost IS NULL OR cost = 0) AS unpriced_movements,
+                  COUNT(*) FILTER (WHERE cost IS NULL) AS unpriced_movements,
                   COALESCE(
-                    SUM(qty) FILTER (WHERE cost IS NULL OR cost = 0),
+                    SUM(qty) FILTER (WHERE cost IS NULL),
                     0
                   ) AS unpriced_quantity,
-                  COUNT(DISTINCT batch_id) FILTER (
-                    WHERE cost IS NULL OR cost = 0
-                  ) AS unpriced_batches
+                  COUNT(DISTINCT batch_id) FILTER (WHERE cost IS NULL) AS unpriced_batches
                 FROM loss
                 """).bindparams(b=branch_id, f=date_from, t=date_to))).one()
     stock_loss = _q2(Decimal(str(loss_row.valued)))
@@ -903,11 +910,20 @@ async def profit_loss_report(
             **(
                 {
                     "stock_loss_unpriced_writeoffs": unpriced_writeoffs,
+                    # THE FLAG GOES ON THE FIGURE THAT INHERITED THE GAP, NOT ONLY ON THE INPUT.
+                    # stock_loss is a SUM over the rows that could be priced, so an unpriced
+                    # write-off is ignored by it and the number reads healthy while being smaller
+                    # than the truth. operating_profit is computed from that number
+                    # (gross_profit - expenses_total - stock_loss - cash_differences), so it is
+                    # higher than the truth by the same unknown amount - and a reader who reads
+                    # the profit line and not the loss line would never know.
+                    "operating_profit_excludes_unpriced_writeoffs": True,
                     "stock_loss_note": (
                         f"{unpriced_writeoffs['movements']} write-off movement(s) in this range "
-                        "carry no recorded cost - no unit_cost on the movement and no purchase "
-                        "price on the batch, or a price of zero - so they add nothing to "
-                        "stock_loss: the stock left the shelf and its value is not in the books"
+                        "carry no recorded cost - no unit_cost on the movement, and no purchase "
+                        "price the batch can vouch for - so they add nothing to stock_loss and "
+                        "operating_profit is higher than the truth by an unknown amount: the stock "
+                        "left the shelf and its value is not in the books"
                     ),
                 }
                 if unpriced_writeoffs["movements"]

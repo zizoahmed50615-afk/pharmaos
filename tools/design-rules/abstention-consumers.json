@@ -21,12 +21,14 @@
         {
           "file": ".github/workflows/ci.yml",
           "consumes": "red-with-a-reason",
-          "why": "the step pins mypy 2.2.0 in the line above the call, so a 78 here means the pin drifted; a typing budget compared across two checkers is a number about the tools, and the run must stop rather than pass unmeasured"
+          "why": "the step pins mypy 2.2.0 in the line above the call, so a 78 here means the pin drifted; a typing budget compared across two checkers is a number about the tools, and the run must stop rather than pass unmeasured",
+          "rule": "not a red only when the pin above it has drifted: the step installs mypy 2.2.0 so the budget and the checker are the same instrument, and if that pin moves the comparison is between two checkers and must stop"
         },
         {
           "file": "tools/preflight/ci-local.sh",
           "consumes": "red-with-a-reason",
-          "why": "the caller runs the gate only behind `if \"$PY\" -c 'import fastapi, mypy'`, so a 78 means the pre-check and the gate disagree about the same interpreter; the run helper marks that FAIL and the run must stop"
+          "why": "the caller runs the gate only behind `if \"$PY\" -c 'import fastapi, mypy'`, so a 78 means the pre-check and the gate disagree about the same interpreter; the run helper marks that FAIL and the run must stop",
+          "rule": "not a red only when the interpreter pre-check and the gate disagree about the same interpreter; the caller runs the gate behind `if \"$PY\" -c 'import fastapi, mypy'`, so a 78 means two instruments contradict each other"
         }
       ]
     },
@@ -56,7 +58,8 @@
         {
           "file": "tools/preflight/check-touched.sh",
           "consumes": "red-with-a-reason",
-          "why": "its 78 means node could not parse a gate file at all; the touched-files runner marks a non-zero FAIL and a gate whose source does not parse is a red about the tree, not an abstention about the runner"
+          "why": "its 78 means node could not parse a gate file at all; the touched-files runner marks a non-zero FAIL and a gate whose source does not parse is a red about the tree, not an abstention about the runner",
+          "rule": "not a red only when node could not parse the gate's own source at all, which is a defect in the gate rather than an abstention about the runner; there is no tree on which an unparseable gate is a not-measured"
         }
       ]
     },
@@ -68,7 +71,8 @@
         {
           "file": ".github/workflows/ci.yml",
           "consumes": "red-with-a-reason",
-          "why": "the step installs the interpreter and sets PG_HOME, so a 78 means the activation path cannot be exercised on the runner at all; the row refuses a verdict and the job must stop rather than report one"
+          "why": "the step installs the interpreter and sets PG_HOME, so a 78 means the activation path cannot be exercised on the runner at all; the row refuses a verdict and the job must stop rather than report one",
+          "rule": "not a red only when the runner has no interpreter at the declared floor; the step installs one and sets PG_HOME, so a 78 means the activation path could not be exercised at all and the job must stop"
         },
         {
           "file": ".github/workflows/release-record.yml",
@@ -85,12 +89,14 @@
         {
           "file": ".github/workflows/ci.yml",
           "consumes": "red-with-a-reason",
-          "why": "the script's own sentence: 'This is a red, not a skip: an unmeasured schema/ORM comparison cannot pass' - the abstention is declared to be a red by the instrument itself"
+          "why": "the script's own sentence: 'This is a red, not a skip: an unmeasured schema/ORM comparison cannot pass' - the abstention is declared to be a red by the instrument itself",
+          "rule": "the instrument's own rule: an unmeasured schema/ORM comparison cannot pass, so a 78 is a red unless an interpreter with sqlalchemy exists - and this job installs one"
         },
         {
           "file": "tools/preflight/invariant-guards.txt",
           "consumes": "red-with-a-reason",
-          "why": "same instrument, same declared meaning: run-invariant-guards marks a non-zero FAIL and land.sh stops at step 7, which is what an unmeasured schema/ORM comparison is for"
+          "why": "same instrument, same declared meaning: run-invariant-guards marks a non-zero FAIL and land.sh stops at step 7, which is what an unmeasured schema/ORM comparison is for",
+          "rule": "the instrument's own rule: an unmeasured schema/ORM comparison cannot pass; the land chain runs it where an interpreter with sqlalchemy must already exist, so a 78 means the environment lost it"
         }
       ]
     },
@@ -132,7 +138,8 @@
         {
           "file": ".github/workflows/design-gates.yml",
           "consumes": "red-with-a-reason",
-          "why": "a 78 means there was no record, or one that does not parse, or one with no rows; the publish did not happen and the job must not end green about a ref it never wrote"
+          "why": "a 78 means there was no record, or one that does not parse, or one with no rows; the publish did not happen and the job must not end green about a ref it never wrote",
+          "rule": "not a red only when the publish did happen; a ref written from nothing is a claim about a run that did not happen, so there is no tree on which this abstention is anything but a failed publish"
         }
       ]
     },
@@ -156,7 +163,8 @@
         {
           "file": "tools/preflight/push.sh",
           "consumes": "red-with-a-reason",
-          "why": "push.sh reads PIPESTATUS, names the exit code and refuses to push; pre-land's 78 is its rig guard, and pushing a tree the wrapper could not measure is exactly what the wrapper exists to stop"
+          "why": "push.sh reads PIPESTATUS, names the exit code and refuses to push; pre-land's 78 is its rig guard, and pushing a tree the wrapper could not measure is exactly what the wrapper exists to stop",
+          "rule": "not a red only when the rig guard can measure; push.sh refuses to push a tree the wrapper could not measure, and pushing anyway is the defect the wrapper exists to stop"
         }
       ]
     },

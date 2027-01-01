@@ -38,7 +38,7 @@
  *
  * Exit: 0 every abstention has a consuming caller, 1 a gap, 2 the registry is missing or unreadable.
  */
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, relative, basename, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -219,6 +219,23 @@ function check({ censusMap, registry, sitesOf }) {
       if (typeof c.why !== 'string' || c.why.trim().length < 20) {
         problems.push(`${rel} -> ${c.file}: the verdict needs a sentence saying why it is right`);
       }
+      // A DELIBERATE RED MUST NAME THE RULE, NOT THE REASON. "red-with-a-reason, because it should be red"
+      // satisfies a registry that records decisions and launders them: the abstention is then a red by
+      // decision instead of by accident, and the guard has been taught to accept exactly what it exists to
+      // catch. So a red row has to state the condition under which this abstention is NOT a red - a rule a
+      // reader can test against the tree, rather than an excuse a reader cannot.
+      if (c.consumes === 'red-with-a-reason') {
+        const rule = typeof c.rule === 'string' ? c.rule.trim() : '';
+        if (rule.length < 40) {
+          problems.push(
+            `${rel} -> ${c.file}: a red verdict must state the rule - the condition under which this abstention is NOT a red - not only the reason it is one`,
+          );
+        } else if (!/\b(when|if|unless|cannot|must)\b/.test(rule)) {
+          problems.push(
+            `${rel} -> ${c.file}: the rule "${rule.slice(0, 60)}..." names no condition (when / if / unless / cannot / must); a sentence that only asserts the red is an excuse, not a rule`,
+          );
+        }
+      }
     }
     const sites = sitesOf(rel);
     const seen = new Set();
@@ -304,6 +321,49 @@ if (argv.includes('--plant')) {
                   file: 'tools/x/b.sh',
                   consumes: 'handled',
                   why: 'captured the code and recorded the not-measured',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      1,
+    ],
+    [
+      'a red verdict with no rule fails',
+      {
+        ...clean,
+        registry: {
+          scripts: [
+            {
+              ...clean.registry.scripts[0],
+              callers: [
+                {
+                  file: 'tools/x/b.sh',
+                  consumes: 'red-with-a-reason',
+                  why: 'the caller marks a non-zero as FAIL and stops the run here',
+                },
+              ],
+            },
+          ],
+        },
+      },
+      1,
+    ],
+    [
+      'a red verdict whose rule names no condition fails',
+      {
+        ...clean,
+        registry: {
+          scripts: [
+            {
+              ...clean.registry.scripts[0],
+              callers: [
+                {
+                  file: 'tools/x/b.sh',
+                  consumes: 'red-with-a-reason',
+                  why: 'the caller marks a non-zero as FAIL and stops the run here',
+                  rule: 'it is a red because it should be a red and the caller stops the run',
                 },
               ],
             },

@@ -88,6 +88,21 @@ async def _movement(
     ).scalar_one()
 
 
+@pytest.fixture(autouse=True)
+async def _the_backfill_has_no_backlog(db_session: AsyncSession) -> None:
+    """Settle the table-wide backlog before the test, so its own call can only move its own rows.
+
+    ``backfill_stock_movement_unit_cost()`` is TABLE-WIDE, and the API gate runs 237 chunks against
+    one database. Rows other chunks left unpriced were therefore still there when these tests called
+    it, and both of the figures below were the chunk's backlog rather than this test's rows - run
+    53168047692, chunk 210, in the assertions' own words: "assert 75 == 0" and
+    "assert (2, 76, -74) == (2, 1, 1)". Settling first is what makes every assertion in this file a
+    statement about what THIS test added, which is the rule the gate's chunk isolation states and
+    the rule this file broke twice.
+    """
+    await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
+
+
 async def _priced_for(session: AsyncSession, batch_ids: list[uuid.UUID]) -> int:
     """How many movements of THESE batches carry a cost - the only population this test owns.
 

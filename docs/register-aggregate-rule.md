@@ -158,3 +158,18 @@ The self-test now tries the three cases neither lane tried before: a register wh
 verdict must not be right by accident just because the union proof above it refused the empty record
 first. The success line of that self-test, on the branch that carries all of this, is
 `verdict self-test: 13/13 checks passed`.
+### Amendment 3, 1 January 2027: a guard's exemption is a claim, and a directory prefix is the widest claim it can make
+
+Same defect class as the aggregate above, one level down: a green that answers a narrower question than its name.
+
+What happened. tools/guards/secret-scan.py reported 0 findings over the tree and the history. gitleaks 8.30.1, default rules, no allowlist, on the same tree at `869b078`, reported 19 findings in 11 files. The difference is not the tool: the guard's own `secret_assignment` pattern matches all five of the values that matter, and the guard could not see them because `tools/guards/secret-allow.json` exempts `^apps/web/harness/` as a prefix. The five harness role passwords live in that path. The guard whose entire job was to find them reported zero.
+
+The numbers. The allowlist has six entries. Three are directory prefixes, and together they exempt 985 of the 3,108 tracked files (31.7%): `^apps/api/tests/` 601 files, `^apps/web/harness/` 183 files, `^apps/web/src/.*\.test\.tsx?$` 201 files. With the allowlist ignored, the guard's own seven patterns find 16 hits inside those paths today: the five harness passwords, ten fixture-shaped strings in `apps/api/tests/`, and one in `apps/web/src/app/(app)/my-settings/page.render.test.tsx:43`.
+
+The requirement.
+
+1. An exemption names an exact value, or an exact file at an exact commit. A directory prefix is not an exemption: it is a standing permission for files that do not exist yet, and it cannot be reviewed because its contents are not in it.
+2. If a directory exemption survives at all, its reason must be checkable by the scan itself, in the way `secret-allow.json` already requires a reason to exist.
+3. The staleness rule fails when the reason is satisfied, not only when the file is gone. `^tools/dev/capture-seed\.sh` says "DECIDED 26 Dec: this entry is temporary ... and this line goes when it does". The rig now generates a per-run password and commits none (`tools/dev/capture-seed.sh:38-43`), so the reason is satisfied and the entry is still exempting a whole file. A rule that only notices a deleted file lets a permission outlive its justification indefinitely.
+4. A zero is reported with the instrument: the pattern set, the paths covered, and the count of files excluded. The guard has seven patterns (PEM block, PLKEY1, AKIA, gh*, xox*, AIza, and a quoted password/secret/token assignment of 12+ characters); 8 of gitleaks' 19 sit in paths no exemption covers and are invisible to the guard by rule, not by exemption. Narrowing the exemption alone does not make the zero mean what it says.
+5. The plant proves the exemption is gone, in every path that was exempted, not only the smallest: a known-bad value committed under `apps/api/tests/`, under `apps/web/harness/`, and in `tools/dev/capture-seed.sh` must each fail the scan, and removing them must return it to zero. A plant only in the harness path would have proved the 183-file exemption while the 601-file one stayed.

@@ -1,0 +1,24 @@
+d06bc347b03472ebb1bca7f85c81ef68caa800c8
+# Recorded by the CI run that certified this commit, at 2027-01-01T09:57:14Z.
+# The gate's own closing line, verbatim: api gate: COMPLETE - 237 of 237 chunks pass, 15 skipped
+# The first line is the commit and nothing else. The notes below it are not part of the
+# sha; a reader that takes the whole file as a sha is reading prose as a commit.
+# 15 test(s) skipped at runtime in this sweep - counted green by chunk and not run by test.
+# The chunks that skipped: api gate: SKIPPED, NOT MEASURED: 15 test(s) in chunk(s) 2, 5, 74, 78, 209, 218 - a chunk that skipped is a chunk that measured less than its count says
+# The tests that did not run, named by the gate itself:
+#   tests/catalog/test_integration_pipeline.py:56: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
+#   tests/catalog/test_integration_pipeline.py:130: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
+#   tests/catalog/test_integration_pipeline.py:139: يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY
+#   tests/test_staff_summary.py:308: the IAM patch is in this tree
+#   the absence case does not apply
+#   tests/test_till_client_certificate_handshake.py:101: set CADDY_BIN to a caddy binary to run the handshake
+#   tests/catalog/test_parse_inventory.py:24: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية
+#   tests/catalog/test_parse_inventory.py:37: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية
+#   tests/catalog/test_parse_inventory.py:43: يحتاج PHARMAOS_TEST_INVENTORY إلى ملف الصيدلية
+#   tests/catalog/test_review_queue.py:127: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:138: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:147: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:187: يحتاج PHARMAOS_TEST_DSN
+#   tests/catalog/test_review_queue.py:229: يحتاج PHARMAOS_TEST_DSN
+#   tests/test_ddi_service.py:223: the approved DDI dataset is not in this tree: /app/outputs/ddi-free-source-20261113/normalized-v0.3.0/manifest.json does not exist, so this gate cannot measure the loader against the shipped pairs. Build or copy the dataset to run it.
+#   tests/test_duplicate_definitions_check.py:107: this interpreter parses PEP 695 syntax, so it cannot stand in for an old one

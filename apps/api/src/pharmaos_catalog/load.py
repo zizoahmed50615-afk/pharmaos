@@ -127,7 +127,8 @@ def ensure_source(conn: psycopg2.extensions.connection, source: dict[str, Any]) 
                 parser_version = EXCLUDED.parser_version,
                 document_sha256 = EXCLUDED.document_sha256,
                 retrieved_at = EXCLUDED.retrieved_at,
-                notes_ar = EXCLUDED.notes_ar
+                notes_ar = EXCLUDED.notes_ar,
+                evidence_kind = EXCLUDED.evidence_kind
             """,
             {"evidence_kind": "document", **source},
         )

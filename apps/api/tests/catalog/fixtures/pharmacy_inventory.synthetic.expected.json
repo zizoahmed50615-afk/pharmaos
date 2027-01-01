@@ -1,0 +1,13 @@
+{
+  "note": "ملف اصطناعي، لا صفّ فيه من تصدير الصيدلية الحقيقي. أرقامه مثبَّتة من الملف نفسه: أي تغيّر في الشكل أو في التصنيف يُسقط الاختبار. ملف الصيدلية الحقيقي له ذهبيّه منفصل (pharmacy_inventory.expected.json) ولا يدخل المستودع.",
+  "raw_rows": 11,
+  "with_scientific_name": 4,
+  "real_gtin": 4,
+  "placeholder_gtin": 1,
+  "item_kind": {
+    "drug": 5,
+    "cosmetic": 1,
+    "non_product": 2,
+    "unknown_non_drug": 3
+  }
+}

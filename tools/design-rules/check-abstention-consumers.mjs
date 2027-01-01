@@ -173,6 +173,7 @@ function loadRegistry() {
 function check({ censusMap, registry, sitesOf }) {
   const problems = [];
   const rows = new Map();
+  const ruleSeen = new Map();
   for (const row of registry.scripts || []) {
     if (!row.path) {
       problems.push('a registry row has no path');
@@ -234,6 +235,22 @@ function check({ censusMap, registry, sitesOf }) {
           problems.push(
             `${rel} -> ${c.file}: the rule "${rule.slice(0, 60)}..." names no condition (when / if / unless / cannot / must); a sentence that only asserts the red is an excuse, not a rule`,
           );
+        } else if (rule.split(/\s+/).length < 10) {
+          problems.push(
+            `${rel} -> ${c.file}: the rule is ${rule.split(/\s+/).length} words; a rule states the condition in a sentence, because a phrase can name a condition without saying what would make it true`,
+          );
+        }
+        // TWO CONDITIONS CANNOT SHARE ONE RULE. The realistic failure is not a rule that says nothing - the
+        // keyword check catches that - it is the ninth call site getting a red with the eighth one's rule
+        // pasted in: the keyword check passes, and the registry states one condition about two different
+        // callers, which reads as a decision and is a copy. Uniqueness is what makes this field one that has
+        // to be thought about rather than one that has to be filled.
+        if (ruleSeen.has(rule)) {
+          problems.push(
+            `${rel} -> ${c.file}: this rule is the same text as the one for ${ruleSeen.get(rule)}; two different conditions cannot share one rule`,
+          );
+        } else {
+          ruleSeen.set(rule, `${rel} -> ${c.file}`);
         }
       }
     }
@@ -290,6 +307,46 @@ if (argv.includes('--plant')) {
     sitesOf: () => [{ file: 'tools/x/b.sh', line: 3 }],
   };
   const cases = [
+    [
+      'two reds sharing one rule fail',
+      {
+        ...clean,
+        censusMap: new Map([
+          ['tools/x/a.mjs', [10]],
+          ['tools/x/c.mjs', [4]],
+        ]),
+        registry: {
+          scripts: [
+            {
+              ...clean.registry.scripts[0],
+              callers: [
+                {
+                  file: 'tools/x/b.sh',
+                  consumes: 'red-with-a-reason',
+                  why: 'the caller marks a non-zero as FAIL and stops the run here',
+                  rule: 'not a red only when the interpreter pre-check and the gate disagree about the same interpreter',
+                },
+              ],
+            },
+            {
+              path: 'tools/x/c.mjs',
+              abstains: true,
+              why: 'abstains when the interpreter is absent',
+              callers: [
+                {
+                  file: 'tools/x/b.sh',
+                  consumes: 'red-with-a-reason',
+                  why: 'the caller marks a non-zero as FAIL and stops the run here',
+                  rule: 'not a red only when the interpreter pre-check and the gate disagree about the same interpreter',
+                },
+              ],
+            },
+          ],
+        },
+        sitesOf: () => [{ file: 'tools/x/b.sh', line: 3 }],
+      },
+      1,
+    ],
     ['a clean tree passes', clean, 0],
     [
       'an abstaining script nobody declared fails',

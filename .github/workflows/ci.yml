@@ -1148,3 +1148,46 @@ jobs:
             echo "sweeps of ${JUDGED_SHA} still in flight: ${inflight}; waiting ${wait_seconds}s"
             sleep "$wait_seconds"
           done
+
+  # THE SET THAT REACHES A PHARMACY, INSTALLED BY SOMEBODY.
+  #
+  # docs/dependency-policy.md: "The installer installs it with `pip install --require-hashes -r
+  # requirements.lock`". Every other job in this file installs the API with `pip install -e apps/api`,
+  # which resolves the transitive graph fresh from PyPI - so the locked set, the one that ships, has
+  # never been installed by a gate. Measured 1 Jan 2027: six pins in the lock were behind what a fresh
+  # resolution gives (annotated-types, anyio, pypdfium2, python-dotenv, pyyaml, starlette), and nothing
+  # could have gone red about it, because the lock is not what any gate installs.
+  #
+  # This is not a test of the code. It is the one question the lock itself can answer: does the
+  # installer's own command still install, hash for hash, today. A red here means the shipped set does
+  # not resolve - either a pin has gone or a hash no longer matches - and the fix is to regenerate the
+  # lock on a machine with network, not to loosen this job.
+  the-lock-the-installer-ships:
+    name: The lock the installer ships installs with --require-hashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The installer's own command, against the lock as committed
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet --upgrade pip
+          if python -m pip install --require-hashes --no-input -r apps/api/requirements.lock; then
+            installed=$(python -m pip freeze | wc -l)
+            echo "the shipped lock installs: every pin resolved and every hash matched ($installed distributions)"
+          else
+            echo "::error title=the shipped lock does not install::apps/api/requirements.lock is the set the installer ships (docs/dependency-policy.md) and pip refused it. Either a pin no longer resolves or a hash no longer matches. Regenerate with 'uv pip compile pyproject.toml --universal --generate-hashes --python-version 3.12 -o requirements.lock' on a machine with network, then land the regenerated lock; do not loosen this job."
+            exit 1
+          fi
+      - name: The lock is not empty and not a single pin
+        run: |
+          set -euo pipefail
+          pinned=$(grep -cE '^[A-Za-z0-9]' apps/api/requirements.lock || true)
+          echo "requirements.lock pins $pinned distribution(s)"
+          if [ "$pinned" -lt 20 ]; then
+            echo "::error title=the lock looks wrong::$pinned pins is fewer than the API's own dependency set, so this job installed almost nothing and its green would mean nothing"
+            exit 1
+          fi

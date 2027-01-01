@@ -20,7 +20,7 @@ from pharmaos_license_cli.keys import (
 )
 from pharmaos_license_cli.ledger import append_entry, expiring_soon, issued_numbers, read_entries
 from pharmaos_license_cli.payload import LicensePayloadV1 as CliPayload
-from pharmaos_license_cli.payload import next_license_id, now_utc
+from pharmaos_license_cli.payload import next_license_id
 
 api_payload = pytest.importorskip(
     "pharmaos_api.licensing.payload", reason="cross-vectors need the API package installed"
@@ -144,7 +144,13 @@ def test_ledger_roundtrip_and_numbering(tmp_path: Path) -> None:
     assert issued_numbers(read_entries(ledger)) == [1]
     append_entry(ledger, {**entry, "license_id": "LIC-2026-000002"})
     # the next id continues from the largest issued number
-    assert next_license_id(now_utc(), issued_numbers(read_entries(ledger))) == "LIC-2026-000003"
+    # THE CLOCK IS AN ARGUMENT, NOT THE CALENDAR. This read `now_utc()`, so the expected year came from
+    # the machine and the test went red at 00:00 UTC on 1 Jan 2027 with "assert 'LIC-2027-000003' ==
+    # 'LIC-2026-000003'" - a red about the date, in the first CI run after midnight, on a tree that
+    # had not changed. The property under test is that the next id continues from the largest issued
+    # number, so the date is fixed here and the year in the assertion is the fixture's own.
+    issued_at = datetime(2026, 10, 5, tzinfo=UTC)
+    assert next_license_id(issued_at, issued_numbers(read_entries(ledger))) == "LIC-2026-000003"
 
 
 def test_expiring_soon_filters() -> None:

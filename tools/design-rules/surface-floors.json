@@ -7,6 +7,14 @@
     "floor": 3,
     "why": "floats over the page and carries controls; the edge is what stops it merging with what it covers"
   },
+  "opening | the opening balance card | light": {
+    "floor": 1.2,
+    "why": "grouping container: in light a hairline plus elevation carries it; in dark there is no elevation, so the edge is all there is"
+  },
+  "opening | the status pill | light": {
+    "floor": 3,
+    "why": "a control: the state is carried by its ring, and a fill that matches the card erases the state"
+  },
   "status-band | a home tile | light": {
     "floor": 3,
     "why": "a link target: the tile IS the control, and its edge is how a reader finds it on the page"
@@ -18,6 +26,14 @@
   "popover | the popover panel | dark": {
     "floor": 3,
     "why": "floats over the page and carries controls; the edge is what stops it merging with what it covers"
+  },
+  "opening | the opening balance card | dark": {
+    "floor": 3,
+    "why": "grouping container: in light a hairline plus elevation carries it; in dark there is no elevation, so the edge is all there is"
+  },
+  "opening | the status pill | dark": {
+    "floor": 3,
+    "why": "a control: the state is carried by its ring, and a fill that matches the card erases the state"
   },
   "status-band | a home tile | dark": {
     "floor": 3,

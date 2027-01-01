@@ -83,6 +83,23 @@ line that loads it - never an installer (`skills/find-skills/SKILL.md`).
   siblings) in the same commit as the change that moved it.
 - Do not add `--no-verify` to a gate. Do not author holdout content.
 
+## The skills a remediation task loads
+
+Load these in this order before an audit, a remediation or a merge. They are files in this tree, not advice,
+and `skills/README.md` says what each owns and which existing skill it defers to.
+
+1. `skills/pharmaos-pr-merge-gates/SKILL.md` - before a branch, a commit, a pull request or a merge.
+2. `skills/pharmaos-audit-remediation/SKILL.md` - at the start of a findings task, before the first edit.
+3. `skills/pharmaos-testing-static-analysis/SKILL.md` - before a test, a refactor or a lint fix.
+4. `skills/pharmaos-fastapi-security/SKILL.md` - before a router, auth, permissions, an upload or logging.
+5. `skills/pharmaos-postgres-migrations/SKILL.md` - before any schema, seed, model or heavy-query change.
+6. `skills/pharmaos-money-pos-invariants/SKILL.md` - before invoices, payments, returns, stock, sessions or a
+   financial report.
+
+Four more load only when the touched files require it - catalog import, the Arabic RTL frontend, the Windows
+installer and licensing, and secrets and history - and each is written when the files it covers are first
+touched (`skills/README.md`).
+
 ## Where the rules live
 
 | What | File |

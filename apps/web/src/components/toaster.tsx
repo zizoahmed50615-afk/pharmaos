@@ -38,12 +38,24 @@ export function Toaster() {
         '--toast-height',
         `${Math.round(el.getBoundingClientRect().height)}px`,
       );
-    apply();
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    // THE BAND IS THE HEIGHT PLUS THE STACK'S OWN MARGIN, and the shell reserves the BAND, not the height.
+    // A reservation of the height alone still leaves the 16px gap's worth of content under the toast.
+    const applyBand = () =>
+      root.style.setProperty(
+        '--toast-band',
+        `${Math.round(el.getBoundingClientRect().height) + 24}px`,
+      );
+    const applyBoth = () => {
+      apply();
+      applyBand();
+    };
+    applyBoth();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(applyBoth);
     ro?.observe(el);
     return () => {
       ro?.disconnect();
       root.style.removeProperty('--toast-height');
+      root.style.removeProperty('--toast-band');
     };
   }, [toasts.length]);
 

@@ -17,6 +17,13 @@ export interface ConfirmDialogProps {
   pending?: boolean;
   /** Default true: irreversible actions confirm with the danger button. */
   danger?: boolean;
+  /**
+   * WHAT WENT WRONG, SAID IN THE DIALOG THAT ASKED. A confirmation whose refusal arrives as a toast in
+   * the opposite corner leaves the dialog sitting there unchanged, and the person reads the panel as
+   * "nothing happened" - or as "the button is broken". The caller formats the sentence (it owns the
+   * language) and this primitive renders it above the actions, announced, and stays open.
+   */
+  error?: React.ReactNode;
 }
 
 /**
@@ -36,15 +43,25 @@ export function ConfirmDialog({
   cancelLabel,
   pending,
   danger = true,
+  error,
 }: ConfirmDialogProps) {
   return (
     // No closeLabel: the footer below already carries the dismiss action, and the
     // Modal's own rule says a dialog with a footer dismiss does not need a second
     // one. Rendered here it also sat at the same x as the x of whatever dialog
     // opened it, so two identical glyphs closed two different things.
-    <Modal open={open} onClose={onClose} title={title} className="max-w-md">
+    // WHILE THE CONFIRMED MUTATION RUNS, THE DIALOG IS NOT DISMISSIBLE BY ANY EXIT. Escape or a backdrop
+    // click during a running approval would close the panel while the answer is still in flight, and the
+    // person would be left with no statement about whether the thing they confirmed happened. That is a
+    // narrower rule than "a destructive dialog cannot be dismissed": it applies only while `pending`.
+    <Modal open={open} onClose={onClose} title={title} className="max-w-md" dismissible={!pending}>
       <div className="space-y-4">
         <div className="text-sm leading-relaxed text-ink">{message}</div>
+        {error ? (
+          <p role="alert" className="text-sm leading-6 text-danger">
+            {error}
+          </p>
+        ) : null}
         {/* THE ACTIONS DECLARE THEMSELVES, ONCE FOR EVERY CONFIRM DIALOG IN THE PRODUCT.
             check:dialog-reach scores only a container carrying data-dialog-actions; without it a panel with
             controls and no declared bar is a FAIL, and without the marker the check cannot tell a dialog whose

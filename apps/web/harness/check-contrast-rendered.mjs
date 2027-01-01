@@ -80,6 +80,18 @@ const STATES = {
   // The drawer's own content, on the isolated stage, with the long sheet open. Until this state
   // existed the drawer's text had never been contrast-checked at all: the sweep only ever read a
   // page's default state, and a drawer is not in it.
+  opening: [
+    { name: 'default', suffix: '', min: 5 },
+    // THE DISABLED CONTROL, REACHED RATHER THAN ASSERTED. The reverse dialog's submit is disabled until a
+    // reason is typed, so this state renders the one disabled primary on the screen. Without it the
+    // extended rule had nothing to measure here and item 7 was a computed pair rather than a pixel.
+    {
+      name: 'reverse-dialog',
+      suffix: '&click=%5Bdata-opening-reverse-open%5D',
+      min: 4,
+      hook: '[role="dialog"]',
+    },
+  ],
   designStage: [
     { name: 'drawer-open', suffix: '&drawer=long', min: 8 },
     // R1.12: the popover's own content against the PANEL's surface, which is the one place it differs

@@ -225,8 +225,20 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The step names the gate, because the register reads the workflows for gate names and a step that ran
-      # something nameless would leave the ceiling where it was - which is the proof this wiring happened.
+      # THE CREDIT COMES FROM THE INVOCATION LINE, NOT FROM THE STEP'S LABEL. Measured on 1 Jan 2027: stripping
+      # the gate's name out of the step label still credited the gate, and keeping the label while replacing the
+      # body with `echo` put the run-nowhere counter back to 14 and exited 1. The counter reads the command that
+      # runs and maps it through package.json; a label that names a gate and a body that does not is the
+      # "gate name inside an echo" defect this repository has already paid for once. So the line below calls the
+      # script by its path, and the path is what the counter and the abstention census both read.
+      # THE PLANTS RUN ON A MACHINE, BEFORE THE MEASUREMENT. Without this step the gate's own self-test is a
+      # claim nobody executes: nothing in the tree passed --self-test, so the green on the real tree came from
+      # the one-summary-per-arm condition under which the first-match parser was green too - a green that cannot
+      # tell the fix from the bug it fixed.
+      - name: The parser's plants, in each direction
+        working-directory: apps/web
+        run: node ../../tools/design-rules/check-web-tests.mjs --self-test
+
       - name: check:web-tests, with a clock that ends in NOT RUN rather than a hang
         working-directory: apps/web
         env:

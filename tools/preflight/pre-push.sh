@@ -127,6 +127,13 @@ fi
 web_here=()
 for f in "${WEB_CHANGED[@]:-}"; do [ -f "$ROOT/$f" ] && web_here+=("$f"); done
 if [ "${#web_here[@]}" -gt 0 ]; then WEB_CHANGED=("${web_here[@]}"); else WEB_CHANGED=(); fi
+# THE SECOND SUITE'S POPULATION, THE SAME WAY: the files whose change means packages/ui's tests are worth
+# running. Without it the widened row would still be gated on apps/web alone and a change that touches only
+# packages/ui would report "OK (no ... file)" - the same narrower-than-its-name answer, one level down.
+mapfile -t UI_PKG_CHANGED < <(cd "$ROOT" && git ls-files ':(glob)packages/ui/src/**/*.ts' ':(glob)packages/ui/src/**/*.tsx')
+ui_here=()
+for f in "${UI_PKG_CHANGED[@]:-}"; do [ -f "$ROOT/$f" ] && ui_here+=("$f"); done
+if [ "${#ui_here[@]}" -gt 0 ]; then UI_PKG_CHANGED=("${ui_here[@]}"); else UI_PKG_CHANGED=(); fi
 run() {  # run <label> <dir> <command...>
   local label="$1" dir="$2"; shift 2
   check "$label"
@@ -456,19 +463,29 @@ fi
 # runs every web test, and the count on the line is vitest's own.
 if want web; then
 check "web tests (whole suite)"
-if [ "${#WEB_CHANGED[@]}" -eq 0 ]; then
-  echo "OK (no apps/web/src or apps/web/scripts file $WEB_SCOPE)"
+# "WHOLE SUITE" MEANT ONE PACKAGE'S SUITE. This row ran `npx vitest run` inside apps/web and called that the
+# whole suite, while packages/ui carries ten .test.tsx files with their own vitest.config.ts - run by CI's
+# recursive `pnpm test` and by nothing here. A name wider than its population, in the tool that guards the
+# push. Both suites now run, with the same `vitest run` each package's own `test` script uses, and the two
+# packages that have a test script are the whole JS test population: apps/web and packages/ui are the only
+# workspace members with one, so CI's turbo run reaches exactly these two.
+if [ "${#WEB_CHANGED[@]}" -eq 0 ] && [ "${#UI_PKG_CHANGED[@]}" -eq 0 ]; then
+  echo "OK (no apps/web/src, apps/web/scripts or packages/ui/src file $WEB_SCOPE)"
 else
-  if ( cd "$WEB" && npx vitest run ) >/tmp/pre-push-web-vitest.log 2>&1; then
+  if ( cd "$WEB" && npx vitest run ) >/tmp/pre-push-web-vitest.log 2>&1 &&
+     ( cd "$ROOT/packages/ui" && npx vitest run ) >/tmp/pre-push-ui-vitest.log 2>&1; then
     # The count comes from vitest's own summary line, with the colour codes stripped: a grep that
     # misses it must say it did not parse the count, never that no test file imports the change -
     # a change to i18n.ts or layout.tsx is imported by nearly every test, and the first version of
     # this line printed "no test file imports the change" after running the whole suite green.
     web_tests=$(sed 's/\x1b\[[0-9;]*m//g' /tmp/pre-push-web-vitest.log | grep -E '^ +Tests +[0-9]' | tail -1 | tr -s ' ')
-    echo "OK (${web_tests:-ran green, summary line not parsed})"
+    ui_tests=$(sed 's/\x1b\[[0-9;]*m//g' /tmp/pre-push-ui-vitest.log | grep -E '^ +Tests +[0-9]' | tail -1 | tr -s ' ')
+    echo "OK (apps/web ${web_tests:-ran green, summary line not parsed}; packages/ui ${ui_tests:-ran green, summary line not parsed})"
   else
-    echo "FAIL (the web suite is red)"
-    grep -E "FAIL |AssertionError|Tests +[0-9]" /tmp/pre-push-web-vitest.log | tail -8
+    echo "FAIL (a JS test suite is red - apps/web or packages/ui, named below)"
+    grep -E "FAIL |AssertionError|Tests +[0-9]" /tmp/pre-push-web-vitest.log | tail -6
+    echo "  -- packages/ui:"
+    grep -E "FAIL |AssertionError|Tests +[0-9]" /tmp/pre-push-ui-vitest.log | tail -6
     fail=1; hard=1
   fi
 fi

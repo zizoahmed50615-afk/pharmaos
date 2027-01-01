@@ -112,7 +112,7 @@ def start_api() -> None:
         "PHARMAOS_DATA_DIR": os.environ.get("PHARMAOS_DATA_DIR", "/tmp/rigdata"),
         "PHARMAOS_ENV": "development",
     }
-    log = open("/tmp/dev-seed-api.log", "a")  # noqa: SIM115 - owned by the child for its life
+    log = open("/tmp/dev-seed-api.log", "a", encoding="utf-8")  # noqa: SIM115 - owned by the child for its life
     subprocess.Popen(
         [PY, "scripts/dev_server.py", "--port", API.rsplit(":", 1)[-1]],
         cwd=API_DIR,

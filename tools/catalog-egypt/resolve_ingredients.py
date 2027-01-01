@@ -111,16 +111,16 @@ def main() -> None:
     args = parser.parse_args()
 
     if os.path.exists(args.cache):
-        with open(args.cache) as handle:
+        with open(args.cache, encoding="utf-8") as handle:
             cache = json.load(handle)
     else:
         cache = {}
     if os.path.exists(args.token_matches):
-        with open(args.token_matches) as handle:
+        with open(args.token_matches, encoding="utf-8") as handle:
             done_local = json.load(handle)
     else:
         done_local = {}
-    with open(args.tokens) as handle:
+    with open(args.tokens, encoding="utf-8") as handle:
         token_rows = json.load(handle)
     counts: Counter[str] = Counter({item["token"]: item["products"] for item in token_rows})
     todo = [
@@ -142,7 +142,7 @@ def main() -> None:
         for t, res in ex.map(work, todo):
             cache[t] = res
             results[t] = res
-    with open(args.cache, "w") as handle:
+    with open(args.cache, "w", encoding="utf-8") as handle:
         json.dump(cache, handle, indent=0)
     hits = {k: v for k, v in results.items() if v}
     print(f"resolved {len(hits)}/{len(todo)} in {time.time()-t0:.0f}s")

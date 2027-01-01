@@ -10,10 +10,10 @@ This guard exists because the same call is easy to write again: 95 of them were 
 Windows run found the first. It reads Python source with `ast`, so it sees the call rather than a line that looks
 like one, and it names the file and the line.
 
-WHAT IT DOES NOT SEE, stated rather than implied: it reads `read_text` and `write_text` only. A text-mode
-`open()` without an encoding is the same defect and a larger population; it is not in this guard because the
-guard's first job is to be trusted, and a noisy gate is one people learn to skip. `PYTHONUTF8=1` in the Windows
-harness covers the rest until this guard is widened on purpose.
+IT ALSO READS `open()`. A text-mode open without an encoding is the same defect, so the guard measures it in
+the same pass rather than leaving it as a gap in a comment: on the tree it was widened on there were 5, against 95
+read_text/write_text calls, and all 5 are fixed. Binary modes are not this guard's business and are skipped by the
+mode, not by the function name.
 
 Exit 1 for a finding, 2 for a population of zero - a clean sweep of nothing is not a pass.
 """
@@ -44,6 +44,24 @@ def scan_source(source: str) -> list[tuple[int, str]]:
         if not isinstance(node, ast.Call):
             continue
         method = getattr(node.func, "attr", None)
+        if method is None and isinstance(node.func, ast.Name) and node.func.id == "open":
+            mode = None
+            if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
+                mode = node.args[1].value
+            for keyword in node.keywords:
+                if keyword.arg == "mode" and isinstance(keyword.value, ast.Constant):
+                    mode = keyword.value.value
+            if mode is None:
+                mode = "r"
+            if isinstance(mode, str) and "b" in mode:
+                continue  # binary: the codec is not a question
+            if any(keyword.arg == "encoding" for keyword in node.keywords):
+                continue
+            if any(keyword.arg is None for keyword in node.keywords):
+                found.append((node.lineno, "open(**kwargs)"))
+                continue
+            found.append((node.lineno, f"open({mode!r})"))
+            continue
         if method not in METHODS:
             continue
         if any(keyword.arg == "encoding" for keyword in node.keywords):
@@ -68,16 +86,23 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.plant:
-        violations = 'from pathlib import Path\n\ntext = Path("a.txt").read_text()\nPath("b.txt").write_text("x")\n'
+        violations = (
+            'from pathlib import Path\n\n'
+            'text = Path("a.txt").read_text()\n'
+            'Path("b.txt").write_text("x")\n'
+            'with open("c.txt") as handle:\n    pass\n'
+            'with open("d.bin", "rb") as handle:\n    pass\n'
+        )
         clean = (
             'from pathlib import Path\n\ntext = Path("a.txt").read_text(encoding="utf-8")\n'
             'Path("b.txt").write_text("x", encoding="utf-8")\n'
         )
         caught = scan_source(violations)
         missed = scan_source(clean)
-        ok = len(caught) == 2 and missed == []
+        # Three violations, and the binary open is NOT one of them: that is the mode arm being proved too.
+        ok = len(caught) == 3 and missed == []
         print(
-            f"plant: two violations found ({len(caught)}), the compliant source is clean ({len(missed)})"
+            f"plant: three violations found ({len(caught)}), the compliant source is clean ({len(missed)})"
             if ok
             else f"plant FAILED: found {caught} in the violating source and {missed} in the clean one"
         )
@@ -125,7 +150,7 @@ def main() -> int:
             f"so they were not scanned: {', '.join(unreadable[:5])}"
         )
         return 2
-    print(f"check:text-encoding: {scanned} Python file(s) scanned, every read_text/write_text names an encoding")
+    print(f"check:text-encoding: {scanned} Python file(s) scanned, every read_text/write_text and every text-mode open() names an encoding")
     return 0
 
 

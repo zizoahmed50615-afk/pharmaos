@@ -177,6 +177,107 @@ async def test_a_summary_account_refuses_a_posting_at_both_boundaries(db_session
     await db_session.rollback()
 
 
+async def test_the_database_holds_the_key_the_foreign_key_and_the_line_checks(
+    db_session: AsyncSession,
+):
+    """FIN-B01: uniqueness, the foreign keys and the CHECKs are the database's, not the service's.
+
+    The service proves each of these with a sentence; this test proves the same rules with nothing
+    but the schema watching. A rule that exists only in a service is a rule with a second way
+    around it, and the second way is a fix in SQL at 2am.
+    """
+    journal_id = (
+        await db_session.execute(text("SELECT id FROM gl_journals WHERE code = 'GEN'"))
+    ).scalar_one()
+
+    # ONE ENTRY PER DOCUMENT, refused by uq_gl_entries_source and not by a lookup that ran first.
+    source = uuid.uuid4()
+    await db_session.execute(
+        text(
+            "INSERT INTO gl_journal_entries (journal_id, entry_date, status, source_type, "
+            "source_id) VALUES (:j, DATE '2027-01-01', 'draft', 'invoice', :s)"
+        ),
+        {"j": journal_id, "s": source},
+    )
+    with pytest.raises(DBAPIError) as duplicate:
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_entries (journal_id, entry_date, status, source_type, "
+                "source_id) VALUES (:j, DATE '2027-01-01', 'draft', 'invoice', :s)"
+            ),
+            {"j": journal_id, "s": source},
+        )
+    assert "uq_gl_entries_source" in str(duplicate.value), str(duplicate.value)
+    await db_session.rollback()
+
+    entry_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_entries (journal_id, entry_date, status) "
+                "VALUES (:j, DATE '2027-01-01', 'draft') RETURNING id"
+            ),
+            {"j": journal_id},
+        )
+    ).scalar_one()
+
+    # A LINE POINTS AT A REAL ACCOUNT. Nothing in the schema lets it point at nothing.
+    with pytest.raises(DBAPIError) as no_account:
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_lines (entry_id, line_no, account_id, debit, credit) "
+                "VALUES (:e, 1, :a, 10, 0)"
+            ),
+            {"e": entry_id, "a": uuid.uuid4()},
+        )
+    assert "account" in str(no_account.value) and "does not exist" in str(no_account.value), str(
+        no_account.value
+    )
+    await db_session.rollback()
+
+    entry_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_entries (journal_id, entry_date, status) "
+                "VALUES (:j, DATE '2027-01-01', 'draft') RETURNING id"
+            ),
+            {"j": journal_id},
+        )
+    ).scalar_one()
+    cash_id = (await _account(db_session, CASH)).id
+
+    # A LINE IS ONE SIDE, and it is never negative. Both are CHECKs on the row.
+    with pytest.raises(DBAPIError) as two_sides:
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_lines (entry_id, line_no, account_id, debit, credit) "
+                "VALUES (:e, 1, :a, 10, 10)"
+            ),
+            {"e": entry_id, "a": cash_id},
+        )
+    assert "chk_gl_lines_one_side" in str(two_sides.value), str(two_sides.value)
+    await db_session.rollback()
+
+    entry_id = (
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_entries (journal_id, entry_date, status) "
+                "VALUES (:j, DATE '2027-01-01', 'draft') RETURNING id"
+            ),
+            {"j": journal_id},
+        )
+    ).scalar_one()
+    with pytest.raises(DBAPIError) as negative:
+        await db_session.execute(
+            text(
+                "INSERT INTO gl_journal_lines (entry_id, line_no, account_id, debit, credit) "
+                "VALUES (:e, 1, :a, -10, 0)"
+            ),
+            {"e": entry_id, "a": cash_id},
+        )
+    assert "chk_gl_lines_non_negative" in str(negative.value), str(negative.value)
+    await db_session.rollback()
+
+
 async def test_one_document_posts_once(db_session: AsyncSession):
     """FIN-B05: the idempotency key is the document, not a string the caller invents."""
     source = uuid.uuid4()

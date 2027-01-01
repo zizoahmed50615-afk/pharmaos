@@ -476,6 +476,16 @@ fi
 # 200, loaded every chunk, logged nothing and never mounted. It runs whether or not a web file changed,
 # because the failure is a property of the tree.
 check "app serves and mounts"
+# REQUIRES: BUILD. The row serves the product from this tree with `next dev`, so on a worktree that has never
+# built the app it fails with "ENOENT ... .next/dev/server/pages/_app/build-manifest.json" - a red about a
+# missing artefact, not about the tree. That was the fourth instance in one night of a check reporting a
+# precondition as a defect (the register reader's 78, the land chain's step 6, the guard list's database), so
+# it is declared here, where the row lives, and recorded as NOT RUN rather than fixed by making the chain
+# build the app: a chain that builds is a chain nobody runs on a small change.
+if [ ! -d "$WEB/.next" ]; then
+  echo "NOT RUN (requires: build - this worktree has no apps/web/.next, and the row serves the product from this tree)"
+  NOTRUN=1
+else
 ( cd "$WEB" && npm run -s check:app-serves ) >/tmp/pre-push-serve.log 2>&1
 serve_rc=$?
 if [ "$serve_rc" -eq 0 ]; then
@@ -491,6 +501,7 @@ else
   echo "FAIL (the product could not be served and mounted - the state is named above)"
   tail -4 /tmp/pre-push-serve.log
   fail=1
+fi
 fi
 fi
 

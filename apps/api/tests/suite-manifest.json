@@ -232,6 +232,7 @@
     "test_gate_records_are_dated.py",
     "test_gate_verdict_is_carried.py",
     "test_gl_chart_and_journals.py",
+    "test_gl_posting_map.py",
     "test_hardening_m11.py",
     "test_hardening_m8.py",
     "test_harness_contract.py",
@@ -804,7 +805,8 @@
       "test_cookie_secure_guard.py"
     ],
     [
-      "test_cheques_under_collection.py"
+      "test_cheques_under_collection.py",
+      "test_gl_posting_map.py"
     ],
     [
       "test_collection_across_branches.py",
@@ -1338,6 +1340,7 @@
       "test_gate_claim.py",
       "test_gate_external_chunks.py",
       "test_gl_chart_and_journals.py",
+      "test_gl_posting_map.py",
       "test_invoice_cancellation.py",
       "test_keyring_read_has_a_deadline.py",
       "test_license_activation_fresh.py",

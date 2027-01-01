@@ -114,7 +114,9 @@ def test_a_workbook_without_the_quantity_column_is_a_format_error_not_a_key_erro
     ws = wb.active
     ws.title = "Inventory_Import"
     ws.append(columns)
-    ws.append(["S1", "TEST DRUG 5 MG", "صنف", "TESTINE", "M", "CLASS", "ORAL", "6221048100123", 10.0])
+    ws.append(
+        ["S1", "TEST DRUG 5 MG", "صنف", "TESTINE", "M", "CLASS", "ORAL", "6221048100123", 10.0]
+    )
     path = tmp_path / "no_quantity.xlsx"
     wb.save(path)
     with pytest.raises(SourceFormatChangedError) as raised:

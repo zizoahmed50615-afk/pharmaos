@@ -158,7 +158,7 @@ def ledger(dsn: str) -> list[str]:
 
 
 def first_difference(a: list[str], b: list[str]) -> str:
-    for i, (x, y) in enumerate(zip(a, b)):
+    for i, (x, y) in enumerate(zip(a, b, strict=False)):
         if x != y:
             return f"line {i + 1}: upgraded {x!r} / head {y!r}"
     if len(a) != len(b):
@@ -246,7 +246,7 @@ def main() -> int:
 
                 dsn_b = asyncio.run(recreate(dsn, b_name))
                 run_migrations(dsn_b, migrations_dir=migrations)
-                led_b = ledger(dsn_b)
+                ledger(dsn_b)
 
                 schema_a, schema_b = schema_lines(dsn_a), schema_lines(dsn_b)
                 why = first_difference(schema_a, schema_b)

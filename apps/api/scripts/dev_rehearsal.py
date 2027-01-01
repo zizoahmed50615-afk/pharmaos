@@ -21,7 +21,11 @@ os.environ.setdefault("PHARMAOS_ENV", "development")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "devtools"))
 
 from dev_keys import trust_rehearsal_key  # noqa: E402 - dev-only module, outside the package
-from pharmaos_api.licensing.vendor_key import VENDOR_LICENSE_PUBLIC_KEYS, vendor_key_ring  # noqa: E402
+
+from pharmaos_api.licensing.vendor_key import (  # noqa: E402
+    VENDOR_LICENSE_PUBLIC_KEYS,
+    vendor_key_ring,
+)
 
 
 def main() -> int:

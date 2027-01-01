@@ -27,7 +27,11 @@ from pharmaos_api.models import (
 )
 from pharmaos_api.services import cashier_service, inventory_service
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_pos_api import _login, _make_pos_med, _seed_role_user  # noqa: F401 - imported so pytest can resolve the fixture by name
+from tests.test_pos_api import (  # noqa: F401 - imported so pytest can resolve the fixture by name
+    _login,
+    _make_pos_med,
+    _seed_role_user,
+)
 from tests.test_receivables_w2 import (  # noqa: F401  (fixtures + helpers)
     Env,
     _customer,

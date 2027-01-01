@@ -38,8 +38,8 @@ MIGRATIONS = REPO / "supabase" / "migrations"
 
 sys.path.insert(0, str(API / "src"))
 
-from pharmaos_api.models import Base  # noqa: E402  (import after sys.path)
 import pharmaos_api.models  # noqa: E402,F401  (imports every model module)
+from pharmaos_api.models import Base  # noqa: E402  (import after sys.path)
 
 CREATE = re.compile(
     r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)\s*\(", re.I

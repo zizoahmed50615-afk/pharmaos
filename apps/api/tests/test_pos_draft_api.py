@@ -39,6 +39,7 @@ from pharmaos_api.models import (
     Till,
     User,
 )
+from pharmaos_api.services import pos_draft_service as svc
 from tests.device_state_support import clear_tills
 from tests.session_rollback_probe import session_that_must_roll_back
 from tests.test_pos_api import _seed_role_user

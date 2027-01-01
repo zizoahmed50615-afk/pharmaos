@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 # The claim's writer and its reader share one parser: two parsers would drift, and a claim the reader
@@ -421,7 +422,7 @@ def _newest_ref_verdict(repo: Path, head: str, now: dt.datetime) -> tuple[bool, 
     if best is None:
         return None
     stamped, sha, body = best
-    hours = (now - stamped.astimezone(dt.timezone.utc)).total_seconds() / 3600
+    hours = (now - stamped.astimezone(dt.UTC)).total_seconds() / 3600
     colour = ""
     reds = ""
     for line in body.splitlines()[1:]:
@@ -585,7 +586,7 @@ def verdict(
     claim = claim_of(repo, head)
     if claim is not None:
         expires = _claim_expiry(claim)
-        now = dt.datetime.now(dt.timezone.utc)
+        now = dt.datetime.now(dt.UTC)
         # A CLAIM CAN OUTLIVE THE TIP, AND THEN IT IS IN FLIGHT ABOUT THE WRONG TREE. Measured 30 Dec 2026:
         # run 52761534162's relevance job passed at 13:40:39, its gate job started at 13:45:31, and the tip
         # moved at 13:43:02 - so the ref showed a claim for a sha the release had already left, reading as
@@ -656,7 +657,7 @@ def freshness(repo: Path, *, now: dt.datetime | None = None) -> tuple[bool, str]
     head = _git(repo, "rev-parse", "HEAD")
     if not head:
         return False, "cannot establish which commit this is: no git, or no checkout."
-    current = now or dt.datetime.now(dt.timezone.utc)
+    current = now or dt.datetime.now(dt.UTC)
     if not _ref_present(repo):
         return False, (
             f"the ref {RECORD_REF} is not in this clone, so the gate's verdict cannot be read and this "

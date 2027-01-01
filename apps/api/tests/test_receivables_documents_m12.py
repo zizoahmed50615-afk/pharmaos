@@ -20,7 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch
 from pharmaos_api.services import receivables_service, return_service
-from tests.customer_support import new_customer  # noqa: F401 - imported so pytest can resolve the fixture by name
+from tests.customer_support import (
+    new_customer,  # noqa: F401 - imported so pytest can resolve the fixture by name
+)
 from tests.test_receivables_w2 import (
     _customer,
     _env,

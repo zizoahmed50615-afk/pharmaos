@@ -124,7 +124,7 @@ def main() -> int:
     # What each file imports from another test module, so a call to an imported name can be
     # followed to the definition the file actually means.
     imported: dict[pathlib.Path, dict[str, pathlib.Path]] = {}
-    import_re = re.compile(r"^\s*from\s+(?:tests\.)?(test_[A-Za-z0-9_]+)\s+import\s+([^\n(]+|\()", re.MULTILINE)
+    re.compile(r"^\s*from\s+(?:tests\.)?(test_[A-Za-z0-9_]+)\s+import\s+([^\n(]+|\()", re.MULTILINE)
     for path, tree in modules.items():
         mapping: dict[str, pathlib.Path] = {}
         for node in ast.walk(tree):
@@ -233,7 +233,7 @@ def main() -> int:
         print("      refused with E-CSH-005 and whatever they assert about it is not tested:")
         for name in offenders:
             print(f"  {name}")
-        print(f"      Open the session first - call drawer_support.open_drawer or")
+        print("      Open the session first - call drawer_support.open_drawer or")
         print(f"      open_drawer_for_username, post {SESSION_ROUTE}, or take a")
         print("      fixture that does - or write a '# sale-session-ok: <reason>' comment")
         print("      in the file beside the test that sells.")

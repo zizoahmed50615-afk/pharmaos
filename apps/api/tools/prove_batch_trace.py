@@ -1,11 +1,15 @@
-import asyncio, uuid
+import asyncio
 import datetime as _dtmod
+import uuid
+
 if not hasattr(_dtmod, 'UTC'):
-    _dtmod.UTC = _dtmod.timezone.utc
-from decimal import Decimal
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
-from sqlalchemy import text
+    _dtmod.UTC = _dtmod.UTC
 import sys
+from decimal import Decimal
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
 sys.path.insert(0, '/tmp/work/apps/api/src')
 
 DDL = """
@@ -41,7 +45,7 @@ async def main():
             await s.execute(text("insert into invoice_items values (:i,:v,:m,:bt,:q,:q)"), {'i': uuid.uuid4(), 'v': inv, 'm': med, 'bt': bat, 'q': Decimal(q)})
         await s.commit()
 
-        from pharmaos_api.services.inventory_service import trace_lot_forward, trace_batch_forward
+        from pharmaos_api.services.inventory_service import trace_batch_forward, trace_lot_forward
         lot = await trace_lot_forward(s, branch_id=b1, batch_number='LOT-9')
         print('LOT TRACE batches:', lot['totals']['batches'], 'invoices:', lot['totals']['invoices'],
               'with_customer:', lot['totals']['with_customer'], 'walk_in:', lot['totals']['walk_in'])

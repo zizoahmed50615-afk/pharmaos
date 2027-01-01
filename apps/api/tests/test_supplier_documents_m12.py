@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.models import Branch
+from pharmaos_api.models import User as UserModel
 from pharmaos_api.services import (
     purchase_return_service,
     purchase_service,

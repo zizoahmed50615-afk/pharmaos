@@ -72,11 +72,16 @@ _MD_PATH = re.compile(r"`([A-Za-z0-9_./-]+\.md)(?::\d+)?`")
 
 def tracked_markdown() -> list[str]:
     """Every markdown file git tracks, so a new document cannot arrive outside the population."""
+    # A DEADLINE, BECAUSE A CHILD WITH NONE IS A SILENCE RATHER THAN A FAILURE. The suite's
+    # test_no_unbounded_subprocess refuses a subprocess call here without timeout=, and it was
+    # right: this call is the one place the test shells out, and a git that hangs would hang the
+    # suite instead of failing it.
     out = subprocess.run(  # noqa: S603 - fixed argv, no shell, the repository's own git
         ["git", "-C", str(REPO), "ls-files", "*.md"],
         capture_output=True,
         text=True,
         check=False,
+        timeout=60,
     )
     if out.returncode != 0 or not out.stdout.strip():
         raise AssertionError(

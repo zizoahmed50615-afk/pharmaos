@@ -24,7 +24,9 @@ genuinely reworded) go in ACCEPTED with the reason, keyed by file and by a hash 
 the base value - so the entry dies when the string it excused does.
 
 Usage: check-string-constants.py [--base REF] [--self-test]
-Exit 0 clean, 1 on a changed string, 2 when it cannot measure (no git, no base).
+Exit 0 clean, 1 on a changed string, 78 when it cannot measure (no git, no base).
+78 is this repository's abstention code - the same one check:api-types uses when mypy is
+absent - so a caller that treats an abstention as a pass is the defect the register counts.
 """
 
 from __future__ import annotations
@@ -119,10 +121,12 @@ def _git(*args: str) -> str:
         text=True,
     )
     if result.returncode != 0:
-        raise SystemExit(
+        print(
             f"check-string-constants: NOT RUN - git {' '.join(args)} failed: "
-            f"{result.stderr.strip()}"
+            f"{result.stderr.strip()}",
+            file=sys.stderr,
         )
+        raise SystemExit(78)
     return result.stdout
 
 
@@ -137,10 +141,12 @@ def _base_ref(explicit: str | None) -> str:
     try:
         return _git("rev-parse", "HEAD^").strip()
     except SystemExit:
-        raise SystemExit(
+        print(
             "check-string-constants: NOT RUN - no base ref (no origin/main, no main, no parent); "
-            "pass --base"
-        ) from None
+            "pass --base",
+            file=sys.stderr,
+        )
+        raise SystemExit(78) from None
 
 
 def main() -> int:

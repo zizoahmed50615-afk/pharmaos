@@ -9748,6 +9748,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'setup.catalog.preview_rows': 'The file has {total} rows.',
     'setup.catalog.preview_plan': '{create} new items will be created, {update} updated.',
     'setup.catalog.preview_batches': 'Batches to receive: {count}, total quantity {qty}.',
+    'setup.catalog.cutover_title': 'The stock opening comes from a different path',
+    'setup.catalog.cutover_body':
+      'The quantity actually dispensed is entered by the cutover import on the pharmacy device, not from this file.',
+    'setup.catalog.cutover_command': 'Command: pharmaos-api import-cutover',
+    'setup.catalog.cutover_format':
+      'The columns this path reads are described in docs/cutover-export-format.md.',
     'setup.catalog.defaulted_prescription':
       'Items marked prescription-only by default because the file did not say: {count}.',
     'setup.catalog.rejected_title': 'Rows that cannot be imported: {count}',

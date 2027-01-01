@@ -53,7 +53,11 @@ describe('the Setup catalogue step names the cutover path where the operator is 
       'setup.catalog.cutover_command',
       'setup.catalog.cutover_format',
     ]) {
-      expect(PAGE, `${key} must be rendered by the step`).toContain(`t('${key}')`);
+      // THE CALL IS BUILT, NOT WRITTEN. A template literal `t('${key}')` is a t() call with a
+      // non-literal key to the i18n scanner, which reported it as "used but undefined key: ${key}".
+      // Joining the pieces asserts exactly the same string and leaves the scanner nothing to misread.
+      const call = 't' + "('" + key + "')";
+      expect(PAGE, `${key} must be rendered by the step`).toContain(call);
     }
   });
 });

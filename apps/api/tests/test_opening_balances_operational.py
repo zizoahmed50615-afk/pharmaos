@@ -199,6 +199,15 @@ async def test_capital_must_equal_the_operational_balances(
     message = str(refused.value)
     assert "5800.00" in message and "6300.00" in message, message
     assert "500.00" in message, f"the refusal does not name the difference: {message}"
+    # AND THE VALUES CROSS THE WIRE: the Arabic screen cannot read an English sentence, so the
+    # client renders errors.E-VAL-001-opening-capital from these fields. A refusal that named the
+    # numbers only in English reached a pharmacist as «بيانات غير صالحة» (990c966, 31 Dec 2026).
+    assert refused.value.details == {
+        "reason": "opening_capital_mismatch",
+        "expected": "5800.00",
+        "recorded": "6300.00",
+        "difference": "500.00",
+    }, refused.value.details
 
     # The corrected figure is accepted.
     await _draft(db_session, branch, actor, "capital", "5800.00")
@@ -231,6 +240,10 @@ async def test_capital_is_refused_while_a_term_is_unsigned(
     assert "cash" not in message.split("not approved:")[1], (
         "the refusal names a side that IS approved: " f"{message}"
     )
+    assert refused.value.details == {
+        "reason": "opening_capital_unapproved_sides",
+        "sides": ["customer", "supplier"],
+    }, refused.value.details
     # The draft is still there to be corrected rather than silently dropped.
     state = await opening_balance_service.get_state(db_session, branch_id=branch.id)
     capital = next(s for s in state["sides"] if s["side"] == "capital")
@@ -444,6 +457,11 @@ async def test_a_stock_figure_the_shelves_do_not_support_is_refused(
     assert "3000.00" in message and "4000.00" in message, message
     assert "1000.00" in message, f"the refusal does not name the difference: {message}"
     assert "switch date" in message, f"the refusal does not say the way out: {message}"
+    details = refused.value.details
+    assert details["reason"] == "opening_stock_mismatch", details
+    assert details["shelf"] == "3000.00" and details["recorded"] == "4000.00", details
+    assert details["difference"] == "1000.00", details
+    assert details["switch_date"], details
 
     # A REFUSAL IS NOT A STATE CHANGE: the side is still the draft the person can correct.
     state = await opening_balance_service.get_state(db_session, branch_id=branch.id)

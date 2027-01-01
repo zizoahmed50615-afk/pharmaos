@@ -35,6 +35,7 @@ from pharmaos_api.services import catalog_completeness_service as completeness
 from pharmaos_api.services import catalog_identity_service as identity_service
 from pharmaos_api.services import catalog_pipeline as pipeline
 from pharmaos_api.services import catalog_price_service as price_service
+from pharmaos_api.services.catalog_io_service import check_workbook_archive
 from pharmaos_api.services.catalog_pipeline import support as pipeline_support
 from pharmaos_api.services.catalog_pipeline.review import ReviewDecision
 
@@ -162,6 +163,7 @@ def _rows_from_workbook(raw: bytes, filename: str) -> list[dict[str, Any]]:
     """
     from openpyxl import load_workbook
 
+    check_workbook_archive(raw)
     workbook = load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
     if not workbook.sheetnames:
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422, message="The workbook has no sheets.")

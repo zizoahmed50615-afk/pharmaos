@@ -470,6 +470,17 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-PRV-004': 'لا توجد موافقة سارية لهذا الغرض لسحبها',
     'errors.E-PRV-005': 'إصدار الإشعار غير معروف على هذا الجهاز. حدّث التطبيق ثم أعد المحاولة',
     'errors.E-VAL-001': 'بيانات غير صالحة، راجع الحقول',
+    // A REFUSAL THAT KNOWS THE NUMBERS SAYS THEM. The API sends the shelf value, the recorded figure and
+    // the difference in `details`; the sentence is here because the API writes English and this screen is
+    // Arabic. Without these three, a refusal that knew the shelf figure reached a pharmacist as
+    // «بيانات غير صالحة، راجع الحقول» - measured on 990c966, 31 Dec 2026, role="alert" inside the approve
+    // dialog at 390.
+    'errors.E-VAL-001-opening-stock':
+      'رقم المخزون لا يطابق الرفوف في {date}: الرفوف كانت تساوي {shelf} بالتكلفة ذلك اليوم، والمسودة تقول {recorded} (الفرق {difference}). صحّح الرقم، أو غيّر تاريخ التحويل إذا أُخذ الجرد في يوم آخر، ثم اعتمد.',
+    'errors.E-VAL-001-opening-capital':
+      'رقم رأس المال لا يطابق الأرصدة التشغيلية: النقد + المخزون + العملاء − الموردون يساوي {expected}، والمسودة تقول {recorded} (الفرق {difference}). صحّح رقم رأس المال أو الجانب الذي يخالفه، ثم اعتمد.',
+    'errors.E-VAL-001-opening-capital-sides':
+      'لا يمكن اعتماد رأس المال بعد: رأس المال مجموع أربعة أرقام موقّعة، وهذه غير معتمدة: {sides}. اعتمدها أولًا ثم اعتمد رأس المال.',
     'errors.E-VAL-002': 'النص يحتوي على حروف لا يمكن طباعتها. احذفها ثم أعد المحاولة',
     'errors.E-VAL-003':
       'يجب أن يتكوّن رقم التسجيل الضريبي من 9 أرقام كما هو موضح على البطاقة الضريبية',
@@ -3263,6 +3274,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.switch_date': 'تاريخ التشغيل',
     'opening.reversal_reason': 'سبب العكس',
     'opening.approve': 'اعتماد الرصيد',
+    'opening.fix_figure': 'إغلاق وتصحيح الرقم',
     'opening.approve_confirm_title': 'اعتماد الرصيد؟',
     'opening.approve_confirm':
       'بعد الاعتماد يدخل هذا المبلغ في حسابات الفرع، ولا يمكن إزالته إلا بقيد عكسي.',
@@ -5710,6 +5722,12 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'errors.E-PRV-004': 'There is no live consent for this purpose to withdraw',
     'errors.E-PRV-005': 'This device does not know that notice version — update the app and retry',
     'errors.E-VAL-001': 'Invalid data — review the fields',
+    'errors.E-VAL-001-opening-stock':
+      'This stock figure does not match the shelves on {date}: they were worth {shelf} at cost that day and this draft says {recorded} (difference {difference}). Correct the figure, or change the switch date if the count was taken on another day, then approve.',
+    'errors.E-VAL-001-opening-capital':
+      'This capital figure does not match the operational balances: cash + stock + customers − suppliers is {expected} and this draft says {recorded} (difference {difference}). Correct the capital figure, or the side it disagrees with, then approve.',
+    'errors.E-VAL-001-opening-capital-sides':
+      'This capital figure cannot be approved yet: capital is the sum of four signed figures and these are not approved: {sides}. Approve them, then approve capital.',
     'errors.E-VAL-002':
       'This text contains control characters that cannot be printed — remove them and try again',
     'errors.E-VAL-003': 'The tax registration number must be 9 digits, as shown on the tax card.',
@@ -8444,6 +8462,7 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'opening.switch_date': 'Switch date',
     'opening.reversal_reason': 'Reversal reason',
     'opening.approve': 'Approve balance',
+    'opening.fix_figure': 'Close and correct the figure',
     'opening.approve_confirm_title': 'Approve this balance?',
     'opening.approve_confirm':
       'Once approved, this amount is part of the branch accounts and can only be undone by a reversal document.',
@@ -10615,6 +10634,43 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
         const marker = ' Missing: ';
         const index = serverText.indexOf(marker);
         if (index >= 0) return `${localized} (${serverText.slice(index + marker.length)})`;
+      }
+      // A REFUSAL THAT KNOWS THE NUMBERS SAYS THEM. The API's opening-balance refusals carry the figures in
+      // `details` and write their own sentence in English; the Arabic screen used to drop both and print
+      // «بيانات غير صالحة، راجع الحقول» over a refusal that knew the shelf value (measured on 990c966,
+      // 31 Dec 2026, role="alert" inside the approve dialog at 390). The values cross the wire; the sentence
+      // is the dictionary's. It comes AFTER the Arabic-server rule above, so a refusal that spoke Arabic
+      // still wins.
+      if (code === 'E-VAL-001') {
+        const details =
+          typeof err.details === 'object' && err.details !== null && !Array.isArray(err.details)
+            ? (err.details as Record<string, unknown>)
+            : {};
+        const said = (key: string) =>
+          typeof details[key] === 'string' ? (details[key] as string) : '';
+        const reason = said('reason');
+        if (reason === 'opening_stock_mismatch' && said('shelf') && said('recorded')) {
+          return t('errors.E-VAL-001-opening-stock', {
+            date: said('switch_date'),
+            shelf: said('shelf'),
+            recorded: said('recorded'),
+            difference: said('difference'),
+          });
+        }
+        if (reason === 'opening_capital_mismatch' && said('expected') && said('recorded')) {
+          return t('errors.E-VAL-001-opening-capital', {
+            expected: said('expected'),
+            recorded: said('recorded'),
+            difference: said('difference'),
+          });
+        }
+        if (reason === 'opening_capital_unapproved_sides' && Array.isArray(details.sides)) {
+          const sides = (details.sides as unknown[])
+            .filter((side): side is string => typeof side === 'string')
+            .map((side) => t(`opening.side_${side}`))
+            .join('، ');
+          if (sides) return t('errors.E-VAL-001-opening-capital-sides', { sides });
+        }
       }
       return localized;
     }

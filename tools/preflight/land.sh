@@ -199,7 +199,15 @@ fi
 # THE GUARDS WHOSE SUBJECT IS A PAIR OF FILES. A batch that breaks the pair cannot touch the guard,
 # so the touched-tests step below can never be the population for these. The list is a file with the
 # reason beside each line, so adding an invariant is adding a line rather than editing this chain.
-bash tools/preflight/run-invariant-guards.sh || exit 1
+# THE INVARIANT GUARDS ARE A STEP OF THEIR OWN AND THEY CAN ABSTAIN TOO. A guard that declares it needs a
+# database, on a tree without one, exits 78 from its runner: recorded here and carried, exactly like step 6.
+INV_RC=0
+bash tools/preflight/run-invariant-guards.sh || INV_RC=$?
+if [ "$INV_RC" -eq 78 ]; then
+  NOT_RUN+=("7 the cross-file invariant guards - one of them needs a database and abstained")
+elif [ "$INV_RC" -ne 0 ]; then
+  exit 1
+fi
 
 # THE STEP'S NAME NOW SAYS WHICH TESTS IT RUNS AND WHEN IT CANNOT. It was "6/9 the suite files this batch
 # touched", which read as "the batch's tests ran" while two conditions made it run nothing: no database,

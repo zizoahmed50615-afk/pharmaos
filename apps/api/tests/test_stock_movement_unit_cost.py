@@ -1,8 +1,12 @@
-"""The movement carries the cost at the moment value moved, and the report counts what it could not price.
+"""The movement carries the cost at the moment value moved, and the report counts what it could not
+price.
 
-TWO DIRECTIONS, WHICH IS THE WHOLE POINT OF THE ROW. A movement whose cost is provable gets it; a movement
-whose cost is not provable keeps NULL and appears in stock_movement_cost_coverage by reason, rather than being
-silently zeroed. The rule itself lives in one place - backfill_stock_movement_unit_cost() - and this test calls
+TWO DIRECTIONS, WHICH IS THE WHOLE POINT OF THE ROW. A movement whose cost is provable gets it; a
+movement
+whose cost is not provable keeps NULL and appears in stock_movement_cost_coverage by reason, rather
+than being
+silently zeroed. The rule itself lives in one place - backfill_stock_movement_unit_cost() - and this
+test calls
 that function rather than restating it, so the test and the product cannot drift apart.
 """
 
@@ -32,7 +36,8 @@ async def _medication(session: AsyncSession) -> uuid.UUID:
     return (
         await session.execute(
             text(
-                "INSERT INTO medications (trade_name, trade_name_ar) VALUES (:t, 'دواء') RETURNING id"
+                "INSERT INTO medications (trade_name, trade_name_ar) "
+                "VALUES (:t, 'دواء') RETURNING id"
             ),
             {"t": f"med-{uuid.uuid4().hex[:6]}"},
         )
@@ -45,10 +50,16 @@ async def _batch(
     return (
         await session.execute(
             text(
-                "INSERT INTO medication_batches (branch_id, medication_id, batch_number, expiry_date, "
-                "quantity, purchase_price) VALUES (:b, :m, :n, CURRENT_DATE + 200, 10, :p) RETURNING id"
+                "INSERT INTO medication_batches (branch_id, medication_id, batch_number, "
+                "expiry_date, quantity, purchase_price) "
+                "VALUES (:b, :m, :n, CURRENT_DATE + 200, 10, :p) RETURNING id"
             ),
-            {"b": branch, "m": medication, "n": f"b-{uuid.uuid4().hex[:6]}", "p": Decimal(price)},
+            {
+                "b": branch,
+                "m": medication,
+                "n": f"b-{uuid.uuid4().hex[:6]}",
+                "p": Decimal(price),
+            },
         )
     ).scalar_one()
 
@@ -87,7 +98,8 @@ async def test_the_receipt_movement_carries_the_batch_cost_and_the_rest_stay_nul
     priced = await _batch(db_session, branch, medication, "12.5000")
     receipt = await _movement(db_session, branch, priced, "purchase_in", "purchase_order")
 
-    # THE ONES THAT ARE NOT: a sale from the same batch, an expiry writeoff, and a receipt with no purchase
+    # THE ONES THAT ARE NOT: a sale from the same batch, an expiry writeoff, and a receipt with no
+    # purchase
     # order behind it (a manual goods-in, which is how an opening balance arrives).
     sale = await _movement(db_session, branch, priced, "sale_out", "invoice")
     writeoff = await _movement(db_session, branch, priced, "expiry_writeoff", "system")
@@ -107,15 +119,20 @@ async def test_the_receipt_movement_carries_the_batch_cost_and_the_rest_stay_nul
             )
         ).all()
     )
-    assert costs[receipt] == Decimal("12.5000"), "the receipt movement takes the batch's own receipt cost"
+    assert costs[receipt] == Decimal(
+        "12.5000"
+    ), "the receipt movement takes the batch's own receipt cost"
     for movement, what in (
         (sale, "a sale from the same batch"),
         (writeoff, "an expiry writeoff"),
         (manual, "a receipt with no purchase order behind it"),
     ):
-        assert costs[movement] is None, f"{what} must stay NULL rather than be given a plausible number"
+        assert (
+            costs[movement] is None
+        ), f"{what} must stay NULL rather than be given a plausible number"
 
-    # AND THE REMAINDER IS COUNTED, NOT HIDDEN: every movement is in the coverage view, by its own type.
+    # AND THE REMAINDER IS COUNTED, NOT HIDDEN: every movement is in the coverage view, by its own
+    # type.
     coverage = {
         row.reason: (row.movements, row.with_cost, row.without_cost)
         for row in (
@@ -134,8 +151,11 @@ async def test_the_receipt_movement_carries_the_batch_cost_and_the_rest_stay_nul
     assert coverage["expiry_writeoff"] == (1, 0, 1)
 
 
-async def test_a_batch_with_two_receipts_is_not_priced_from_one_of_them(db_session: AsyncSession) -> None:
-    """The narrowed rule's own negative: two purchase_in movements on one batch cannot both be priced from
+async def test_a_batch_with_two_receipts_is_not_priced_from_one_of_them(
+    db_session: AsyncSession,
+) -> None:
+    """The narrowed rule's own negative: two purchase_in movements on one batch cannot both be
+    priced from
     the batch's single current column, so neither is. That is the guess the row refused to write."""
     branch = await _branch(db_session)
     medication = await _medication(db_session)
@@ -156,3 +176,48 @@ async def test_a_batch_with_two_receipts_is_not_priced_from_one_of_them(db_sessi
         ).all()
     )
     assert costs[first] is None and costs[second] is None
+
+
+async def test_the_backfill_writes_nothing_the_second_time_and_the_guard_is_back_on(
+    db_session: AsyncSession,
+) -> None:
+    """THE TWO THINGS THAT KEEP A ONE-TIME WRITE FROM BECOMING AN EDIT PATH.
+
+    The migration suspends trg_stock_movements_no_update for one statement. If it did not come back,
+    every
+    later UPDATE on this table would be allowed and the append-only rule would be gone - a guard
+    switched off
+    by the thing that was supposed to use it. And if the backfill could write over an existing
+    value, it would
+    be a way to revise history. Both are asserted here rather than trusted.
+    """
+    branch = await _branch(db_session)
+    medication = await _medication(db_session)
+    priced = await _batch(db_session, branch, medication, "4.2500")
+    receipt = await _movement(db_session, branch, priced, "purchase_in", "purchase_order")
+
+    first = (
+        await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
+    ).scalar_one()
+    assert first == 1
+    second = (
+        await db_session.execute(text("SELECT backfill_stock_movement_unit_cost()"))
+    ).scalar_one()
+    assert (
+        second == 0
+    ), f"the second run wrote {second} row(s); the backfill must not be an edit path"
+
+    cost = (
+        await db_session.execute(
+            text("SELECT unit_cost FROM stock_movements WHERE id = :i"), {"i": receipt}
+        )
+    ).scalar_one()
+    assert cost == Decimal("4.2500")
+
+    # THE GUARD IS BACK ON, in the product's own words.
+    with pytest.raises(Exception) as refused:
+        await db_session.execute(
+            text("UPDATE stock_movements SET unit_cost = 1 WHERE id = :i"), {"i": receipt}
+        )
+    assert "financial rows are append-only" in str(refused.value)
+    await db_session.rollback()

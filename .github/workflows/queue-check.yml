@@ -77,6 +77,13 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+        with:
+          # THE TOUCHED-FILE FORMAT GATE NEEDS A BASE. At depth 1 there is no merge base with
+          # origin/main, and the step fell back to the merge commit's own file list - which in a
+          # shallow checkout is every file, so it failed on 243 files the branch never touched
+          # (run 53106594736, job 164451061683). Full history gives the gate its subject; the
+          # same reason and the same fix as the check:migration-immutability checkout in ci.yml.
+          fetch-depth: 0
       # Free space, every run. A hosted runner starts with a fixed disk and a job that
       # fills it fails in a post step; here it costs a second and names the number.
       - name: Free space on the runner

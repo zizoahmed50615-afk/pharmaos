@@ -611,6 +611,12 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The API lint pass's touched-file format gate needs a base: at depth 1 there is no
+          # merge base with origin/main, and its fallback reads the merge commit's whole file
+          # list, which failed on 243 files a branch never touched (run 53106594736, job
+          # 164451061683). Same reason as the migration-immutability checkout above.
+          fetch-depth: 0
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'

@@ -64,10 +64,26 @@ if [ -n "$base" ]; then
   echo "-- base: merge-base with origin/main ($(git rev-parse --short "$base"))"
   mapfile -t touched < <(git diff --name-only --diff-filter=ACMR "$base" -- src tests \
     | grep -E '\.py$' | sed 's#^apps/api/##' || true)
-else
-  echo "-- base: HEAD itself (no merge base with origin/main in this checkout)"
-  mapfile -t touched < <(git show --name-only --pretty=format: HEAD -- src tests \
+elif git rev-parse -q --verify HEAD^1 >/dev/null 2>&1 && [ "$(git rev-list --parents -n1 HEAD | wc -w)" -ge 3 ]; then
+  # A PR MERGE COMMIT WITH NO MERGE BASE: the first parent is the base it was merged into,
+  # so the diff against it is the branch's own change. This arm exists because the shallow
+  # checkout in CI produced a merge commit whose own file list was every file in the tree,
+  # and the gate then failed on 243 files nobody had touched.
+  echo "-- base: HEAD^1 of the merge commit (no merge base with origin/main in this checkout)"
+  mapfile -t touched < <(git diff --name-only --diff-filter=ACMR HEAD^1 HEAD -- src tests \
     | grep -E '\.py$' | sed 's#^apps/api/##' || true)
+elif git rev-parse -q --verify HEAD^ >/dev/null 2>&1; then
+  echo "-- base: HEAD^ (no merge base with origin/main in this checkout)"
+  mapfile -t touched < <(git diff --name-only --diff-filter=ACMR HEAD^ HEAD -- src tests \
+    | grep -E '\.py$' | sed 's#^apps/api/##' || true)
+else
+  echo "-- NOT MEASURED: this checkout has no merge base with origin/main and no parent commit,"
+  echo "   so the touched-file set cannot be derived. Fetch history (fetch-depth: 0) rather than"
+  echo "   letting the gate pass without measuring: a lint pass that skips a tool is the defect"
+  echo "   this file exists to remove."
+  failed+=("4/4 ruff format --check on touched files")
+  status=1
+  touched=()
 fi
 if [ "${#touched[@]}" -eq 0 ]; then
   echo "-- PASS: no python file under src/ or tests/ differs from the base"

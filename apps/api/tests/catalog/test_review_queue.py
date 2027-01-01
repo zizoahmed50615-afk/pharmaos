@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import uuid
 
@@ -38,12 +39,12 @@ def _seed_source(conn) -> None:
             INSERT INTO ref.source (
                 source_id, title, publisher, retrieved_at, document_sha256,
                 licence, rights_basis, dataset_version, review_status, evidence_kind
-            ) VALUES (%s, 'TEST SOURCE', 'test', NULL, NULL,
-                      'test', 'permission_pending', 'test', 'proposed',
-                      'human_verification')
+            ) VALUES (%s, 'TEST SOURCE', 'test', now(), %s,
+                      'test', 'permission_pending', 'test', 'proposed', 'document')
             ON CONFLICT (source_id) DO NOTHING
         """,
-            (TEST_SOURCE_ID,),
+            # بصمة نصّ العلامة نفسها، لا بصمة وثيقة: هذا صفّ اختبار لا ادّعاء عن ملف.
+            (TEST_SOURCE_ID, hashlib.sha256(b"synthetic test source").hexdigest()),
         )
     conn.commit()
 

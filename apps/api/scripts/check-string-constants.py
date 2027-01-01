@@ -133,11 +133,25 @@ def _git(*args: str) -> str:
 def _base_ref(explicit: str | None) -> str:
     if explicit:
         return explicit
-    for candidate in ("origin/main", "main"):
+    # THE NEWEST CANDIDATE WINS, NOT THE FIRST ONE THAT EXISTS. A clone whose origin/main is
+    # behind the local main (or behind commits already merged upstream) makes the base older than
+    # work that is not yours, and every one of those upstream commits then reads as a change this
+    # branch made. Measured here: a stale origin/main made this gate report a docstring paragraph
+    # that arrived from a merge as this branch's change.
+    best: tuple[str, int] | None = None
+    for candidate in ("origin/main", "main", "FETCH_HEAD"):
         try:
-            return _git("merge-base", "HEAD", candidate).strip()
+            sha = _git("rev-parse", "--verify", candidate).strip()
         except SystemExit:
             continue
+        stamp = int(_git("show", "-s", "--format=%ct", sha).strip() or 0)
+        if best is None or stamp > best[1]:
+            best = (candidate, stamp)
+    if best is not None:
+        try:
+            return _git("merge-base", "HEAD", best[0]).strip()
+        except SystemExit:
+            pass
     try:
         return _git("rev-parse", "HEAD^").strip()
     except SystemExit:

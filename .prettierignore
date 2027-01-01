@@ -9,6 +9,10 @@ supabase/migrations
 # Authoritative spec documents — never reformatted by tooling.
 pharmaos.md
 CLAUDE.md
+# The plan record the roadmap executes against. Its Arabic tables are aligned by hand and prettier
+# reflows every one of them (measured 1 Jan 2027: 645 changed lines on docs/erp-plan-v5.md alone), which
+# would bury a correction inside a reformat of a closed record. Same rule as the two above.
+docs/erp-plan-v5.md
 
 # Generated, not hand-written: reformatting these comes back wrong the next time
 # they are regenerated, and the diff would be noise in a review of real source.

@@ -38,7 +38,9 @@ import {
 // THE SLICE NAMES, declared here because --list reads them before the run path does.
 const QUARTERS = ['a', 'b', 'c', 'd'];
 const HERE = dirname(fileURLToPath(import.meta.url));
-const WEB = process.env.PHARMAOS_WEB_ROOT ? resolve(process.env.PHARMAOS_WEB_ROOT) : resolve(HERE, '..');
+const WEB = process.env.PHARMAOS_WEB_ROOT
+  ? resolve(process.env.PHARMAOS_WEB_ROOT)
+  : resolve(HERE, '..');
 const pkg = JSON.parse(readFileSync(join(WEB, 'package.json'), 'utf8'));
 const chain = pkg.scripts?.['check:all'];
 if (!chain) {
@@ -94,7 +96,8 @@ if (process.argv.includes('--list')) {
   const quarterSize = Math.ceil(steps.length / QUARTERS.length);
   const quarterIndex = wantQuarter === null ? -1 : QUARTERS.indexOf(wantQuarter);
   const cutAt = Math.ceil(steps.length / 2);
-  const listFrom = quarterIndex === -1 ? (wantHalf === 'b' ? cutAt : 0) : quarterIndex * quarterSize;
+  const listFrom =
+    quarterIndex === -1 ? (wantHalf === 'b' ? cutAt : 0) : quarterIndex * quarterSize;
   const listTo =
     quarterIndex === -1
       ? wantHalf === 'a'
@@ -366,6 +369,16 @@ function proveVerdictArm() {
   const dir = join(WEB, 'scripts', '__fixtures__', 'register');
   const red = QUARTERS.map((q) => join(dir, 'red', `register-${q}.json`));
   const pass = QUARTERS.map((q) => join(dir, 'pass', `register-${q}.json`));
+  // THE ROW COUNT IS COUNTED FROM THE FIXTURES, NOT TYPED. It was typed as 91 in three assertions, and on
+  // 1 Jan 2027 that made this self-test red on every run: c12ed97 put check:probe-files at the head of
+  // check:all, the fixture kept 91 rows, and the union proof refused with "IN NEITHER: check:probe-files".
+  // A typed count turns "a gate was added" into "the plant is broken", which is the one failure a plant
+  // must never report as its own.
+  const fixtureRows = QUARTERS.reduce(
+    (n, q) =>
+      n + JSON.parse(readFileSync(join(dir, 'pass', `register-${q}.json`), 'utf8')).steps.length,
+    0,
+  );
   const run = (args, env, scriptPath = process.argv[1]) => {
     const r = spawnSync(process.execPath, [scriptPath, ...args], {
       encoding: 'utf8',
@@ -387,14 +400,26 @@ function proveVerdictArm() {
   };
 
   // THE MEASURED COLUMN'S OWN READING, both words it has ever been printed with, and silence.
-  const mRuns = measuredOf('28 page-state-width rows: 28 measured and 0 measured nothing; 1637 runs checked, 0 findings');
-  const mLines = measuredOf('28 page-state-width rows: 28 measured and 0 measured nothing; 1637 lines checked, 0 findings');
+  const mRuns = measuredOf(
+    '28 page-state-width rows: 28 measured and 0 measured nothing; 1637 runs checked, 0 findings',
+  );
+  const mLines = measuredOf(
+    '28 page-state-width rows: 28 measured and 0 measured nothing; 1637 lines checked, 0 findings',
+  );
   const mFiles = measuredOf('Migration guard OK - checked 263 forward SQL file(s)');
   const mSilent = measuredOf('ok');
   check('measured reads "N runs checked"', mRuns && mRuns.value === 1637, JSON.stringify(mRuns));
-  check('measured reads "N lines checked"', mLines && mLines.value === 1637, JSON.stringify(mLines));
+  check(
+    'measured reads "N lines checked"',
+    mLines && mLines.value === 1637,
+    JSON.stringify(mLines),
+  );
   check('measured reads a file count', mFiles && mFiles.value === 263, JSON.stringify(mFiles));
-  check('a row that printed no number stores null, not zero', mSilent === null, JSON.stringify(mSilent));
+  check(
+    'a row that printed no number stores null, not zero',
+    mSilent === null,
+    JSON.stringify(mSilent),
+  );
 
   // P5, the plant's own failure mode: no fixture is not a pass.
   const missing = run(['--verdict', join(dir, 'red', 'register-no-such-quarter.json')]);
@@ -418,7 +443,9 @@ function proveVerdictArm() {
   check('the red fixture exits 1', redRun.code === 1, `exit ${redRun.code}`);
   check(
     'it names exactly four non-PASS rows and one declared abstention',
-    /91 row\(s\) from 4 record\(s\) - 4 not PASS, 0 could not be measured, 1 declared not applicable/.test(redRun.out),
+    new RegExp(
+      `${fixtureRows} row\\(s\\) from 4 record\\(s\\) - 4 not PASS, 0 could not be measured, 1 declared not applicable`,
+    ).test(redRun.out),
     redRun.out.trim().split('\n').slice(-2).join(' | '),
   );
   for (const label of ['FAIL', 'NOT RUN', 'HUNG', 'ABSTAINED, undeclared']) {
@@ -434,7 +461,9 @@ function proveVerdictArm() {
   check('the all-pass fixture exits 0', passRun.code === 0, `exit ${passRun.code}`);
   check(
     'it names zero red rows and zero abstentions',
-    /91 row\(s\) from 4 record\(s\) - 0 not PASS, 0 could not be measured, 0 declared not applicable/.test(passRun.out),
+    new RegExp(
+      `${fixtureRows} row\\(s\\) from 4 record\\(s\\) - 0 not PASS, 0 could not be measured, 0 declared not applicable`,
+    ).test(passRun.out),
     passRun.out.trim().split('\n').slice(-2).join(' | '),
   );
 
@@ -462,7 +491,9 @@ function proveVerdictArm() {
   // that abstains on every row produces 91 minus the declared rows. Asserting "91" would have made this
   // self-test fail the moment a declaration was added - and, worse, would have made the declared rows look
   // like abstentions again.
-  const abstainMatch = allAbstain.out.match(/NOT MEASURED: (\d+) abstentions exceeds the declared budget of 3/);
+  const abstainMatch = allAbstain.out.match(
+    /NOT MEASURED: (\d+) abstentions exceeds the declared budget of 3/,
+  );
   const declaredCount = Object.keys(envDeclaration.gates).length;
   check(
     'a register where every row abstains is NOT MEASURED, not a pass',
@@ -471,8 +502,8 @@ function proveVerdictArm() {
   );
   check(
     'and the rows declared not measurable here are not counted as abstentions',
-    Boolean(abstainMatch) && Number(abstainMatch[1]) === 91 - declaredCount,
-    `abstentions ${abstainMatch?.[1]} vs 91 - ${declaredCount} declared`,
+    Boolean(abstainMatch) && Number(abstainMatch[1]) === fixtureRows - declaredCount,
+    `abstentions ${abstainMatch?.[1]} vs ${fixtureRows} - ${declaredCount} declared`,
   );
 
   let seen = 0;
@@ -493,7 +524,8 @@ function proveVerdictArm() {
   ]);
   check(
     `a register one row over the budget of ${ABSTENTION_BUDGET} is NOT MEASURED`,
-    justOverBudget.code === 78 && /NOT MEASURED: 4 abstentions exceeds the declared budget of 3/.test(justOverBudget.out),
+    justOverBudget.code === 78 &&
+      /NOT MEASURED: 4 abstentions exceeds the declared budget of 3/.test(justOverBudget.out),
     `exit ${justOverBudget.code}`,
   );
 
@@ -504,18 +536,31 @@ function proveVerdictArm() {
   const oneUnmeasured = run([
     '--verdict',
     ...writeVariant('one-unmeasured', (steps) =>
-      steps.map((row, i) => (i === 0 ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row)),
+      steps.map((row, i) =>
+        i === 0 ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row,
+      ),
     ),
   ]);
   check(
     'a row at 78 makes the aggregate NOT MEASURED (78), not a red',
-    oneUnmeasured.code === 78 && /NOT MEASURED: \d+ row\(s\) in the merged record could not be measured/.test(oneUnmeasured.out),
+    oneUnmeasured.code === 78 &&
+      /NOT MEASURED: \d+ row\(s\) in the merged record could not be measured/.test(
+        oneUnmeasured.out,
+      ),
     `exit ${oneUnmeasured.code}`,
   );
   check(
     'and its sentence does not call the row a red',
-    !/not a pass .*red row/.test(oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' ')),
-    oneUnmeasured.out.split('\n').filter((l) => l.startsWith('NOT MEASURED')).join(' | '),
+    !/not a pass .*red row/.test(
+      oneUnmeasured.out
+        .split('\n')
+        .filter((l) => l.startsWith('NOT MEASURED'))
+        .join(' '),
+    ),
+    oneUnmeasured.out
+      .split('\n')
+      .filter((l) => l.startsWith('NOT MEASURED'))
+      .join(' | '),
   );
   // THE CASE THAT BLOCKED A COMPLETED VERDICT ON 31 DEC 2026, both directions. check:app-serves is declared
   // measurable_in ["local"]; on run 52931165302 its quarter recorded "1 not measurable in ci" and the
@@ -525,18 +570,29 @@ function proveVerdictArm() {
   const declaredAt78 = run([
     '--verdict',
     ...writeVariant('declared-at-78', (steps) =>
-      steps.map((row) => (row.step === 'check:app-serves' ? { ...row, code: 78, first_line: 'NOT RUN (the authenticated arm needs a signing key)' } : row)),
+      steps.map((row) =>
+        row.step === 'check:app-serves'
+          ? { ...row, code: 78, first_line: 'NOT RUN (the authenticated arm needs a signing key)' }
+          : row,
+      ),
     ),
   ]);
   check(
     'a row at 78 whose gate is declared not measurable here leaves "0 could not be measured"',
     /0 could not be measured/.test(declaredAt78.out),
-    declaredAt78.out.split('\n').filter((l) => l.startsWith('verdict:')).join(' | '),
+    declaredAt78.out
+      .split('\n')
+      .filter((l) => l.startsWith('verdict:'))
+      .join(' | '),
   );
   check(
     'and it is counted as not measurable in ci, by name',
-    /1 not measurable in ci/.test(declaredAt78.out) && /NOT MEASURABLE HERE\s+quarter a\s+check:app-serves/.test(declaredAt78.out),
-    declaredAt78.out.split('\n').filter((l) => l.includes('app-serves')).join(' | '),
+    /1 not measurable in ci/.test(declaredAt78.out) &&
+      /NOT MEASURABLE HERE\s+quarter a\s+check:app-serves/.test(declaredAt78.out),
+    declaredAt78.out
+      .split('\n')
+      .filter((l) => l.includes('app-serves'))
+      .join(' | '),
   );
   check(
     'and the aggregate is not refused over it',
@@ -548,12 +604,17 @@ function proveVerdictArm() {
   const undeclaredAt78 = run([
     '--verdict',
     ...writeVariant('undeclared-at-78', (steps) =>
-      steps.map((row) => (row.step === 'check:money' ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' } : row)),
+      steps.map((row) =>
+        row.step === 'check:money'
+          ? { ...row, code: 78, first_line: 'NOT MEASURED  no browser' }
+          : row,
+      ),
     ),
   ]);
   check(
     'a row at 78 on a gate measurable here still makes the aggregate NOT MEASURED',
-    undeclaredAt78.code === 78 && /1 row\(s\) in the merged record could not be measured/.test(undeclaredAt78.out),
+    undeclaredAt78.code === 78 &&
+      /1 row\(s\) in the merged record could not be measured/.test(undeclaredAt78.out),
     `exit ${undeclaredAt78.code}`,
   );
   const empty = run(['--verdict', ...writeVariant('empty', () => [])]);
@@ -570,7 +631,8 @@ function proveVerdictArm() {
   // in the temp directory would import a path that is not there - which made this plant fail for a reason
   // that had nothing to do with the refusal it is proving. The specifier is rewritten to the absolute URL
   // of the real module, so the mutant differs from the original in exactly one thing: the refusal.
-  const sharedModule = new URL('../../../tools/design-rules/register-rows.mjs', import.meta.url).href;
+  const sharedModule = new URL('../../../tools/design-rules/register-rows.mjs', import.meta.url)
+    .href;
   const mutated = source
     .replace(/[ \t]*\/\/ <verdict-refusal>[\s\S]*?\/\/ <\/verdict-refusal>\n/, '')
     .replace("'../../../tools/design-rules/register-rows.mjs'", JSON.stringify(sharedModule));
@@ -612,7 +674,9 @@ if (verdictIdx !== -1) {
     process.exit(2);
   }
   const labels =
-    records.length === 4 ? QUARTERS.map((q) => `quarter ${q}`) : records.map((_, i) => `record ${i + 1}`);
+    records.length === 4
+      ? QUARTERS.map((q) => `quarter ${q}`)
+      : records.map((_, i) => `record ${i + 1}`);
   const read = readVerdictRecords(records, labels);
   if (read.code !== 0) {
     console.log(read.lines[0]);
@@ -1027,7 +1091,7 @@ function proveTally(verbose) {
   const R = 'this-run';
   const cases = [
     {
-      what: 'an old run\'s red for a step that printed a pass line in this run is not this run\'s verdict',
+      what: "an old run's red for a step that printed a pass line in this run is not this run's verdict",
       records: [
         { step: 'check:x', run: 'older-run', code: 1 },
         { step: 'check:x', run: R, code: 0 },
@@ -1073,7 +1137,9 @@ function proveTally(verbose) {
 // register whose tally cannot tell this run's records from an older run's refuses to report a verdict
 // at all. That is the difference between a fix and a patch.
 if (proveTally(process.argv.includes('--tally-self-test')) > 0) {
-  console.error('check register: the tally self-test failed - no verdict is trustworthy, so none is printed');
+  console.error(
+    'check register: the tally self-test failed - no verdict is trustworthy, so none is printed',
+  );
   process.exit(1);
 }
 if (process.argv.includes('--tally-self-test')) process.exit(0);
@@ -1148,12 +1214,15 @@ function proveReason(wantOutput) {
       console.error(`  reason self-test FAIL: ${name} -> ${JSON.stringify(got)}`);
     }
   }
-  if (wantOutput) console.log(`reason self-test: ${cases.length - bad}/${cases.length} cases passed`);
+  if (wantOutput)
+    console.log(`reason self-test: ${cases.length - bad}/${cases.length} cases passed`);
   return bad;
 }
 
 if (proveReason(process.argv.includes('--reason-self-test')) > 0) {
-  console.error('check register: the reason self-test failed - a red would be reported without its reason');
+  console.error(
+    'check register: the reason self-test failed - a red would be reported without its reason',
+  );
   process.exit(1);
 }
 if (process.argv.includes('--reason-self-test')) process.exit(0);
@@ -1164,7 +1233,10 @@ if (process.argv.includes('--reason-self-test')) process.exit(0);
 // "N lines checked" after it, so a pattern accepting one word would have matched a different number in the
 // same output. Both words are accepted, and the self-test carries a case for each.
 function measuredOf(said) {
-  const lines = String(said).split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = String(said)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
   for (const line of lines) {
     const m =
       line.match(/(\d[\d,]*)\s+(?:forward\s+)?(?:SQL\s+)?files?\b/i) ??
@@ -1474,7 +1546,9 @@ for (const s of progress.steps) {
   if (s.run === RUN_ID) thisRun.set(s.step, s);
 }
 const runSteps = [...thisRun.values()];
-const failed = runSteps.filter((s) => s.code !== 0 && s.code !== 2 && s.code !== 69 && s.code !== 78);
+const failed = runSteps.filter(
+  (s) => s.code !== 0 && s.code !== 2 && s.code !== 69 && s.code !== 78,
+);
 const declared = steps.length;
 // THE REGISTER'S OWN DENOMINATOR, ON EVERY RUN. "63 declared, 63 ran, 5 failed" is a sentence a
 // reader can check; "the register is complete" is one they cannot. Before this, a red step ended the

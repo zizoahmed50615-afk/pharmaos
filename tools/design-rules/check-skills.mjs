@@ -46,7 +46,8 @@
  *
  * PLANT: `--plant` appends a synthetic finding; the gate must exit 1 on it.
  * SELF-TEST: `--self-test` builds eleven throwaway trees with known answers and requires every one.
- * POPULATION: no SKILL.md anywhere is exit 2, not a pass - an empty tree is not a clean tree.
+ * POPULATION: no SKILL.md anywhere is exit 1, not a pass - an empty tree is not a clean tree (it was exit 2, "measured
+ * nothing", until check:gate-subjects refused the gate on 1 Jan 2027 for reporting a clean tree from an empty one).
  *
  * Usage: node tools/design-rules/check-skills.mjs [--plant] [--self-test] [--root <dir>]
  */
@@ -110,8 +111,16 @@ walk(ROOT, (p) => {
 // THE POPULATION IS A FACT ON EVERY RUN. A gate that walks a tree and says nothing when the tree is
 // missing is the defect check:gate-subjects exists for; this one refuses instead of passing.
 if (skillFiles.length === 0) {
-  console.error(`FAIL  skills: no SKILL.md under ${ROOT} - this check measured nothing`);
-  process.exit(2);
+  // RED, NOT AN ABSTENTION. This arm exited 2 - "measured nothing" - and check:gate-subjects refused the gate
+  // on 1 Jan 2027 for it: a walk that finds nothing reported a clean tree from an empty one. The distinction
+  // that matters here is not "could not run" but "counted zero", and zero is the finding: this product ships
+  // skills, so a tree with none is a tree whose skills are all missing. Exit 1, and the sentence names the
+  // directory it found nothing in.
+  console.error(
+    `FAIL  skills: no SKILL.md under ${ROOT} - this check walked the tree and found no skill, so it would ` +
+      'report a clean tree from an empty one',
+  );
+  process.exit(1);
 }
 
 const findings = [];
@@ -274,6 +283,17 @@ if (existsSync(SKILLS_DIR)) {
         (entry) => entry.isDirectory() && existsSync(join(SKILLS_DIR, entry.name, 'SKILL.md')),
       )
       .map((entry) => entry.name);
+    // AND ZERO FOLDERS UNDER skills/ IS A RED TOO, named so a reader (and check:gate-subjects, which reads
+    // this source) can see the empty case guarded by the population it guards: the walk above produces
+    // `folders`, and a skills directory that exists and holds no skill folder is the same empty tree one
+    // level down.
+    if (folders.length === 0) {
+      console.error(
+        `FAIL  skills: ${relative(ROOT, SKILLS_DIR) || SKILLS_DIR} exists and holds no folder with a ` +
+          'SKILL.md, so this check has nothing to judge there',
+      );
+      process.exit(1);
+    }
     indexChecked = folders.length;
     for (const folder of folders) {
       if (sectionNames.has(folder)) continue;
@@ -377,7 +397,7 @@ if (argv.includes('--self-test')) {
     ['name != folder', mismatch, 1],
     ['missing reference', missingPath, 1],
     ['unreachable script', orphan, 1],
-    ['no SKILL.md at all', empty, 2],
+    ['no SKILL.md at all', empty, 1],
     ['index names every skill', indexed, 0],
     ['skill with no section', unindexed, 1],
     ['section with no skill', phantom, 1],

@@ -108,6 +108,10 @@ TODO="$(python3 -c "import json;print(' '.join(str(i) for i in json.load(open('$
 
 export PYTHONPATH="$API_DIR/src${PYTHONPATH:+:$PYTHONPATH}"
 export TEST_DATABASE_URL="$DSN"
+# The catalog review-queue tests skip on a missing PHARMAOS_TEST_DSN, not on a
+# missing database: without this line they report "skipped" in every chunk and the
+# totals cannot tell that apart from a pass. Same DSN, same variable the tests read.
+export PHARMAOS_TEST_DSN="$DSN"
 
 # THE SERVER BINARIES, OR NO RUN. Without them on PATH the cluster tests do not fail -
 # they SKIP, with a module-level skipif that reads "needs PostgreSQL server binaries",

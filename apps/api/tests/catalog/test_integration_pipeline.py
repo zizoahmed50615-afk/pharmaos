@@ -7,18 +7,28 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 
 psycopg2 = pytest.importorskip("psycopg2")
 
 DSN = os.environ.get("PHARMAOS_TEST_DSN")
-OTC_PDF = os.environ.get("PHARMAOS_TEST_OTC_PDF")
-INVENTORY = os.environ.get("PHARMAOS_TEST_INVENTORY")
+# الملفان موجودان في المستودع: قائمة OTC المنزَّلة، وملف مخزون اصطناعي لا صفّ
+# فيه من تصدير الصيدلية. المتغيّران يتجاوزانهما عند الحاجة، وغيابهما لم يكن سببًا
+# للتخطّي - كان يترك اختبارًا كاملًا لا يعمل في أي مكان.
+_FIXTURES = Path(__file__).resolve().parent / "fixtures"
+OTC_PDF = os.environ.get("PHARMAOS_TEST_OTC_PDF") or str(_FIXTURES / "otc_list_pages_1_2.pdf")
+INVENTORY = os.environ.get("PHARMAOS_TEST_INVENTORY") or str(
+    _FIXTURES / "pharmacy_inventory.synthetic.xlsx"
+)
 
 pytestmark = pytest.mark.skipif(
-    not (DSN and OTC_PDF and INVENTORY),
-    reason="يحتاج PHARMAOS_TEST_DSN و PHARMAOS_TEST_OTC_PDF و PHARMAOS_TEST_INVENTORY",
+    not DSN,
+    reason=(
+        "يحتاج PHARMAOS_TEST_DSN: يهاجر قاعدة حقيقية ويشغّل خط الأنابيب مرتين. "
+        "الملفان من fixtures/ داخل المستودع، فلا يحتاج مسارًا خارجيًا"
+    ),
 )
 
 

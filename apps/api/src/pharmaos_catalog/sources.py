@@ -30,6 +30,7 @@ EDA_OTC = {
         "permission_pending ولا تدخل إصدارًا منشورًا قبل موافقة مكتوبة."
     ),
     "parser_version": "otc-1.0.0",
+    "evidence_kind": "document",
 }
 
 PHARMACY_INVENTORY = {
@@ -48,6 +49,7 @@ PHARMACY_INVENTORY = {
         "كمية) لا تُستورد: هذا تصدير مخزون يُستورد ككتالوج لا كمخزون."
     ),
     "parser_version": "inventory-1.0.0",
+    "evidence_kind": "document",
 }
 
 
@@ -67,6 +69,8 @@ EDA_EDDB_MANUAL = {
         "اتخذه وعلى أي أساس. الحقوق كما هي في قائمة EDA: permission_pending."
     ),
     "parser_version": "manual-1.0.0",
+    # لا ملف يُبصم ولا وقت تنزيل: الدليل قرار صيدلي، ووقته وفاعله على سجل القرار.
+    "evidence_kind": "human_verification",
 }
 
 

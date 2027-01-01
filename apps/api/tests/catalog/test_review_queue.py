@@ -37,12 +37,13 @@ def _seed_source(conn) -> None:
             """
             INSERT INTO ref.source (
                 source_id, title, publisher, retrieved_at, document_sha256,
-                licence, rights_basis, dataset_version, review_status
-            ) VALUES (%s, 'TEST SOURCE', 'test', now(), %s,
-                      'test', 'permission_pending', 'test', 'proposed')
+                licence, rights_basis, dataset_version, review_status, evidence_kind
+            ) VALUES (%s, 'TEST SOURCE', 'test', NULL, NULL,
+                      'test', 'permission_pending', 'test', 'proposed',
+                      'human_verification')
             ON CONFLICT (source_id) DO NOTHING
         """,
-            (TEST_SOURCE_ID, "0" * 64),
+            (TEST_SOURCE_ID,),
         )
     conn.commit()
 

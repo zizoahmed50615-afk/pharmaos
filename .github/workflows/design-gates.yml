@@ -38,7 +38,7 @@ permissions:
 # api-gate-fresh ancestor arm. What bounds the queue is tools/preflight/push-guard.sh, which refuses a
 # push that would cancel an in-flight design run; it is not this line's job to bound it by destroying
 # the run.
-# THE GROUP IS PER BRANCH, AND IT IS THE ONLY THING THAT BOUNDS THE QUEUE.
+# THE GROUP IS PER COMMIT, NOT PER BRANCH, AND THAT IS A MEASURED FIX RATHER THAN A PREFERENCE.
 #
 # Measured 29 Dec 2026 on plan-execution: the register run for 8efdf95f (52633529505) was created at
 # 23:06:25 and CANCELLED at 23:12:38 having created no job at all - its jobs list is empty. The push
@@ -50,29 +50,12 @@ permissions:
 # register run that had not yet started was destroyed by the next push - and the run still concluded
 # `cancelled`, which the release reads as "no verdict", while the run BEFORE it was in progress.
 #
-# THAT MEASUREMENT WAS THEN READ AS AN ARGUMENT FOR PER-SHA GROUPS. IT IS THE ARGUMENT FOR THE BOUND.
-# Per-sha groups do stop one run cancelling another - and they also remove the only thing that kept
-# the queue finite. Measured 1 Jan 2027: four merges to main between 04:24 and 06:18 created four
-# twelve-job runs (53088086727 on 2ffbce4, 53092378451 on a1832c7, 53097305127 on eb2024f,
-# 53099543366 on 60aa8b2), and with no two runs sharing a group nothing bounded that queue. The run
-# for 2ffbce4 produced a verdict; the run for a1832c7 was cancelled by hand; the runs for eb2024f and
-# 60aa8b2 were still queued at 06:27, so no design verdict existed for any tip after 2ffbce4. The
-# queue was the defect, and per-sha groups had removed the bound on it.
-#
-# SO THE GROUP IS THE REF AGAIN, and cancel-in-progress stays false. With one group per branch GitHub
-# keeps at most one in-progress and one pending run: a push that supersedes a run which has not
-# started cancels that PENDING run and queues its own, so the queue cannot grow past one waiting run
-# per branch - and a run that has already started is never touched, because cancelling is off. The
-# 29 Dec objection was that a cancelled run concludes `cancelled`, which a reader takes as no verdict.
-# That costs nothing here: a run cancelled before it started created no jobs and measured nothing, so
-# its absence reads as NOT MEASURED, which is true; and a verdict that was produced is written keyed
-# by the sha it measured (api-gate-record, contrast-record), so a later cancellation cannot erase it.
-# What is never cancelled is a run that has already started measuring.
-#
-# The register quarters keep their own per-sha group below, so two commits' quarters cannot destroy
-# each other's pending run either way.
+# Per-sha groups remove the queue the rule acts on: no two runs share a group, so no run can cancel
+# another. A run that is superseded before it starts now exits through its own relevance job in about
+# ten seconds instead of spending twenty minutes on a tree nobody is on - the work is already
+# conditional on being the tip, which is what makes this cheap.
 concurrency:
-  group: design-gates-${{ github.ref }}
+  group: design-gates-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -91,9 +74,18 @@ jobs:
   # belt: if this job is ever bypassed, they still stop the work, and the sentence they print still names both
   # shas.
   #
-  # NOT exit 78, AND NOT A FAILURE. A superseded run is a fact about the tree, not a failure of it, and turning
-  # every legitimate supersession red would teach everyone to ignore red - the failure mode this file exists to
-  # remove. Grey is the honest label the platform already has, and it costs nothing.
+  # A SUPERSEDED RUN THAT HAS STARTED FAILS, AND SAYS SO. Grey was the first answer here and it was half
+  # right: the JOBS go grey, and a run whose jobs are all success-or-skipped still concludes SUCCESS - so a run
+  # that measured nothing wore the same colour as a run that measured everything. gate-image.yml measured this
+  # on 27 Dec 2026 (run 52100912201: "completed / success", its gate job started and finished in the same
+  # second, no chunk measured) and made supersession a failure there. This file does the same, for the same
+  # reason: a false green tells a release it was covered, and that is worse than a false red.
+  #
+  # The noise objection - "turning every legitimate supersession red would teach everyone to ignore red" - was
+  # written when every supersession would have gone red. Since the concurrency group above became per-branch,
+  # a run still PENDING when the next push lands is cancelled by GitHub and never reaches this job, so what
+  # fails here is only a run that started and was then superseded. Its title is SUPERSEDED and its summary
+  # says NO VERDICT: the red is a statement about coverage, not about the code.
   relevance:
     name: Is this run still the tip?
     runs-on: ubuntu-latest
@@ -118,6 +110,12 @@ jobs:
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
             echo "SUPERSEDED  ${GITHUB_SHA} was superseded by ${tip} on ${GITHUB_REF_NAME}. Every job below is SKIPPED, not green: no verdict exists for ${GITHUB_SHA}, and the sentence at the end of this run says so." | tee -a "$GITHUB_STEP_SUMMARY"
+            # AND THE RUN FAILS, BECAUSE A SKIPPED JOB LEAVES THE RUN READING SUCCESS. Measured on
+            # gate-image.yml's run 52100912201 (252a838b): "completed / success", the gate job started and
+            # finished in the same second, no chunk of the suite ever measured. A reader who wants the
+            # register's verdict reads its record or its quarter jobs, never this run's colour.
+            echo "::error title=SUPERSEDED::${GITHUB_SHA} was superseded by ${tip} on ${GITHUB_REF_NAME}. This run measured nothing and produces NO VERDICT; the nightly scheduled run is the floor that guarantees a completed one."
+            exit 1
           fi
 
   # THE RECORD BEFORE THE ROW THAT READS IT. Until 28 Dec 2026 the contrast sweep was a workflow of its

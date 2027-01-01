@@ -1435,6 +1435,16 @@ input[type='date']::-webkit-calendar-picker-indicator {
 
 /* The sheet ceilings and the code tracking, as classes so a component names the decision rather
    than a number. */
+/* THE TOAST'S BAND, AS A CLASS RATHER THAN AN INLINE STYLE.
+   The toaster publishes --toast-band at run time (its measured height plus its margin), so the value
+   cannot be a Tailwind step - but an inline `style` on the shell is an [Inline Spacing Style] finding,
+   and a Tailwind arbitrary value would spend the one accepted slot this file already holds for
+   p-[var(--page-margin)]. Naming the decision here keeps the shell free of both, and the fallback is
+   in the rule: with no toast mounted the band is 0 and the scroll area is the whole column. */
+.toast-band {
+  padding-bottom: var(--toast-band, 0px);
+}
+
 .sheet-max-h {
   max-height: var(--sheet-max-h);
 }

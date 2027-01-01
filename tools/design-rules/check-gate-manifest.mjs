@@ -46,16 +46,6 @@ const GATE = join(ROOT, 'apps/web/scripts/gate.mjs');
  * decision that the check does not matter.
  */
 const NOT_IN_RUNNER = {
-  // THE GUIDE'S TWO SECTIONS, 1 JAN 2027. It takes a document and the two section markers it asserts, so a
-  // row of check:all would run it with no arguments and it would exit 2 about its own usage - a gate that
-  // cannot be a row is declared here with its command, which is what this list is for. It runs as a step of
-  // ci.yml's lint job through its npm alias, `check:doc-sections`, and its plant is recorded in
-  // gates-can-fail.json and plant-audit.json (both directions, 31 Dec 2026).
-  'check:doc-sections':
-    "node tools/design-rules/check-doc-sections.mjs docs/user-guide-ar.md 'استيراد الكتالوج' 'استيراد الافتتاحية' - " +
-    'asserts that the catalogue path and the cutover path are two sections of the guide, each with a body, ' +
-    'in that order, and that the catalogue section never uses the word for a balance. Takes its document and ' +
-    'its two markers as arguments, so it cannot be a row of check:all; invoked by name in ci.yml.',
   // THE ABSTENTION CENSUS, 1 JAN 2027. It is outside the runner because the population it audits - every
   // workflow step and shell script that names a tools/ script which documents an exit-78 abstention -
   // includes the runner's own callers, and a gate about a caller read from inside the caller is the shape
@@ -277,13 +267,6 @@ if (process.argv.includes('--self-test')) {
 // live; leaving a directory out of it is the same defect as walking a missing one.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules', 'tools'];
 const declaredManual = {
-  // THE GUIDE'S TWO SECTIONS, DECLARED BY FILE AS WELL AS BY NAME - this list is keyed by file, the one
-  // above by gate name, and a gate needs both. See the NOT_IN_RUNNER entry for why it cannot be a row.
-  'tools/design-rules/check-doc-sections.mjs':
-    "node tools/design-rules/check-doc-sections.mjs docs/user-guide-ar.md 'استيراد الكتالوج' 'استيراد الافتتاحية' - " +
-    'asserts the guide keeps the catalogue path and the cutover path as two sections, each with a body, in ' +
-    'that order, and that the catalogue section never uses the word for a balance. Runs as a ci.yml step ' +
-    'through its npm alias check:doc-sections; takes arguments, so it cannot be a runner row.',
   // DECLARED OUTSIDE THE RUNNER, 1 JAN 2027. It runs as a step of ci.yml's database-free job because its
   // subject is the whole tree's wiring - every script under tools/ that documents an abstention, and every
   // workflow step and shell script that names one - and a row inside the runner would be a gate about the

@@ -20,7 +20,11 @@
  */
 import { readFileSync } from 'node:fs';
 
-const [doc, first, second] = process.argv.slice(2);
+// DEFAULTS, SO THE ROW CAN RUN WITH NO ARGUMENTS. The gate is a row of check:all (see gate.mjs) because a
+// check that only runs from a case arm in ci.yml runs on some machines and not others; the ci.yml arm still
+// passes its own document and markers, which override these.
+const [doc = 'docs/user-guide-ar.md', first = 'استيراد الكتالوج', second = 'استيراد الافتتاحية'] =
+  process.argv.slice(2);
 if (!doc || !first || !second) {
   console.log('usage: check-doc-sections.mjs <doc> <first-heading> <second-heading>');
   process.exit(2);

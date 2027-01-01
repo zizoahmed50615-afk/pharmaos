@@ -555,3 +555,52 @@ async def test_a_total_that_moved_under_the_cart_is_refused(
         expected_total=invoice.total,
     )
     assert confirmed.total == invoice.total
+
+
+async def test_a_timezone_change_between_two_sales_cannot_split_the_number_from_the_day(
+    db_session: AsyncSession, branch: Branch, cashier: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The December probe, run: change the device zone between two sales.
+
+    The defect it caught was two clocks for one document - the invoice number's day
+    resolved in Python from settings.device_timezone, the day reports group by taken
+    from created_at at the connection's zone, which keeps the OLD zone after the setting
+    changes. That produced INV-20261221-0008 followed by INV-20261220-0001 on the same
+    calendar day, and every report from then on disagreed with the numbers.
+
+    Two zones far enough apart that their calendar dates differ for most of the day, so
+    a second clock would show up rather than hide behind a coincidence.
+    """
+    ids = await make_pos_med(db_session)
+    await _stock_tablets(db_session, branch.id, ids["med_id"], 20)
+
+    # A DAY THAT IS NOT THE HOST'S, so a second clock cannot hide behind a coincidence: the
+    # machine running this test is in EET, which is the same calendar date as Cairo for most of
+    # the day, and a first version of this test passed against a deliberately broken number
+    # allocator for exactly that reason.
+    sentinel = dt.date(2026, 3, 1)
+    monkeypatch.setattr(sales_service, "pharmacy_today", lambda *a, **k: sentinel)
+
+    from pharmaos_api.config import get_settings
+
+    invoices = []
+    for zone in ("Africa/Cairo", "Pacific/Kiritimati"):
+        monkeypatch.setattr(get_settings(), "device_timezone", zone)
+        invoices.append(
+            await sales_service.create_sale(
+                db_session,
+                branch_id=branch.id,
+                lines=[SaleLine(quantity=Decimal(1), barcode=ids["barcode"])],
+                cashier=cashier,
+            )
+        )
+
+    for invoice in invoices:
+        assert invoice.business_day == sentinel, invoice.business_day
+        # The number carries the stored day, not a day computed somewhere else.
+        assert invoice.invoice_number.split("-")[1] == invoice.business_day.strftime("%Y%m%d"), (
+            f"{invoice.invoice_number} does not carry the stored business_day "
+            f"{invoice.business_day.isoformat()}"
+        )
+    # And the two documents are still consecutive in the same series, whatever the zone did.
+    assert invoices[1].invoice_number.endswith("0002"), invoices[1].invoice_number

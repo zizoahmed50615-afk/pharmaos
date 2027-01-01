@@ -117,7 +117,7 @@ function Get-QaDevPins {
     # The pins priming adds on top of the lock: the dev toolchain and the licence
     # CLI's own cryptography and pydantic.
     return @(
-        'pytest==9.1.1', 'pytest-asyncio==1.4.0', 'ruff==0.15.21', 'black==26.5.1',
+        'pytest==9.1.1', 'pytest-asyncio==1.4.0', 'ruff==0.15.21', 'black==26.10.1',
         'mypy==2.2.0', 'types-psycopg2==2.9.21.20261206', 'zxing-cpp==3.2.2', 'numpy==2.5.5',
         'cryptography==49.0.0', 'pydantic==2.13.4'
     )

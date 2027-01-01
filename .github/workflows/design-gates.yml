@@ -1081,9 +1081,20 @@ jobs:
         run: |
           set -uo pipefail
           record="${REGISTER_RECORD:-}"
+          # NO RECORD MEANS NOT MEASURED, NOT PUBLISHED-NOTHING. This branch used to print a sentence and exit 0,
+          # so a step named "Publish the row table to the register-record ref" reported success on a run where
+          # nothing was published - measured 1 Jan 2027 on run 53106625993, job 164501091254, step 15: "no merged
+          # record was written, so there is no row table to publish - the union proof above says why", exit 0,
+          # while register-record stayed where it was. A green step whose name asserts a publication is the same
+          # defect as a gate that cannot fail: the run says one thing and the world says another.
+          #
+          # The register's own vocabulary for this is 78 NOT MEASURED, which 21 files in this tree already speak
+          # and check-abstention-consumers declares; renaming the step would leave the run saying the same thing
+          # in different words. So the abstention is spoken here and the aggregate has to carry it by name.
           if [ -z "$record" ] || [ ! -f "$record" ]; then
-            echo "no merged record was written, so there is no row table to publish - the union proof above says why"
-            exit 0
+            echo "NOT MEASURED  nothing was published: no merged record was written, so there is no row table to publish - the union proof above says why"
+            echo "::error title=register-not-measured::the row table was not published: no merged record exists, so this step abstained with exit 78 and the aggregate must carry that abstention rather than read this job as a publish"
+            exit 78
           fi
           # THE RECORD SAYS WHETHER IT WAS THE TIP WHEN IT WAS PUBLISHED, AND THE ANSWER STOPS BEING A GATE.
           #

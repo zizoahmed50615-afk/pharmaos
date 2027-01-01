@@ -25,6 +25,7 @@ verdict that cannot be read must not be mistaken for a passing one.
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
 import shutil
 import subprocess
@@ -53,7 +54,11 @@ FRESH_HOURS = 24
 # The gate now also writes one record per measured commit on a ref it owns, keyed by the sha the run
 # measured, and these readers consult it. A verdict names a commit; it does not need to be attached to
 # a moving branch to be readable.
-RECORD_REF = "api-gate-record"
+# THE REF IS A PARAMETER SO A PROOF CAN USE A THROWAWAY ONE. The fixture that proves the reader must not
+# write to the ref every other reader reads: on 31 Dec 2026 a proof wrote a fabricated verdict to
+# refs/heads/api-gate-record while a design run was reading it, and nothing corrupted only because that
+# run died in its relevance job. PHARMAOS_RECORD_REF lets the proof point at its own ref instead.
+RECORD_REF = os.environ.get("PHARMAOS_RECORD_REF", "api-gate-record")
 RECORD_DIR = "gate-verdicts"
 
 # THE RECORD PATHS A COMMIT MAY CARRY, AND NOTHING ELSE - FROZEN 28 DEC 2026. This list can now only
@@ -145,8 +150,65 @@ def _ref_written_at(repo: Path, name: str) -> dt.datetime | None:
         return None
 
 
+# WHAT A CERTIFICATE IS, DEFINED ONCE, AND IT IS A NAME AND A BODY.
+#
+# This used to be a filename test: anything ending .green.txt counted. The record keeps BOTH files for a red
+# run, and a .green.txt whose body says "verdict: red" - by a bad write, a renamed file, or a hand - passed
+# every row that reads the ref. The verifier found the hole twice: first in check:api-gate-fresh's
+# certificateFor, and then here, in the reader the row actually uses for this path.
+#
+# The rules are the check's rules, in one place: no "THIS IS NOT A CERTIFICATE", no "verdict: red", no
+# "red: <something>" (but "red: none" is a green certificate's own line), and an empty or unreadable body is
+# not a certificate either - a zero-byte file used to crash this reader with
+# "TypeError: Cannot read properties of undefined (reading 'trim')", and a refusal that arrives as a crash is
+# not a refusal.
+RED_LINE = re.compile(r"^\s*red:\s*(?!none\b)\S", re.IGNORECASE | re.MULTILINE)
+RED_VERDICT = re.compile(r"^\s*verdict:\s*red\b", re.IGNORECASE | re.MULTILINE)
+
+
+def states_red(text: str | None) -> bool:
+    """Does this .txt state a red verdict in its own words, or name red findings?
+
+    THE TRIGGER IS THE BODY'S SENTENCE, NOT THE ABSENCE OF A CERTIFICATE. The recorder writes <sha>.txt
+    for every completed run and every one of them carries "THIS IS NOT A CERTIFICATE" - sampled on
+    425dc1e3, fa447943 and ab73375e, while the .green.txt does not. So "a .txt that is not a green
+    certificate" was also true of a .txt whose own line says "verdict: green": measured by the verifier
+    on be6910fb, where the row printed "its own line says 'verdict: green': a red verdict on this sha" -
+    a safe conclusion in a sentence that contradicts itself, and a reader would quote it back.
+    A .txt that merely is not a certificate is not a red verdict; it falls through to the arms that
+    already answer for it (a claim, "no verdict found yet", or no certificate at all).
+    """
+    if not text or not text.strip():
+        return False
+    return bool(RED_VERDICT.search(text) or RED_LINE.search(text))
+
+
+def is_green_certificate(text: str | None) -> tuple[bool, str]:
+    """Is this body a green certificate? The second element says why not, in words a reader can act on."""
+    if text is None:
+        return False, "the file could not be read"
+    body = text.strip()
+    if not body:
+        return False, "the file is empty, and an empty certificate says nothing"
+    low = body.lower()
+    if "this is not a certificate" in low:
+        return False, "the file says in its own words that it is not a certificate"
+    if RED_VERDICT.search(body):
+        return False, "the file's own verdict line says red"
+    if RED_LINE.search(body):
+        return False, "the file names red findings"
+    return True, ""
+
+
 def _ref_green_names(repo: Path) -> list[str]:
-    return [n for n in _ref_names(repo) if n.endswith(".green.txt")]
+    names = []
+    for n in _ref_names(repo):
+        if not n.endswith(".green.txt"):
+            continue
+        ok, _why = is_green_certificate(_ref_record(repo, n))
+        if ok:
+            names.append(n)
+    return names
 
 
 def _ref_verdict_names(repo: Path) -> list[str]:
@@ -262,13 +324,14 @@ def _nearest_same_api(repo: Path, head: str, limit: int = 400) -> tuple[str | No
     # stopping there would answer "no record at all" while the gate's last word on that exact code is three
     # commits back. The walk keeps going while the tree matches and the record does not.
     same_tree = 0
+    greens = {name.removesuffix(".green.txt") for name in _ref_green_names(repo)}
     for sha in (line.strip() for line in listed.splitlines()):
         if not sha:
             continue
         if _subtree_id(repo, sha) != want:
             continue
         same_tree += 1
-        if certified_on_the_record_ref(repo, sha):
+        if sha in greens:
             return sha, "a CERTIFICATE, so this code has passed the gate"
         verdict_text = _ref_record(repo, f"{sha}.txt")
         if verdict_text:
@@ -308,9 +371,19 @@ def certified_ancestor_with_same_api(repo: Path, head: str) -> tuple[str | None,
     if head_trees is None:
         return None, f"the measured trees could not be resolved at {head[:12]}"
     listing = _git(repo, "rev-list", "--max-count=400", head) or ""
+    # THE REF IS LISTED ONCE FOR THE WHOLE WALK, AND IT WAS LISTED ONCE PER ANCESTOR UNTIL 31 DEC 2026.
+    # Measured on 29d780c: one _ref_green_names() costs ~315 ms on this repository (one `ls-tree -r` plus a
+    # `git show` per .green.txt), certified_on_the_record_ref() calls it every time, and this loop runs to
+    # 400 ancestors - about two minutes to answer one question. Both callers bound this process at 60
+    # seconds (check-api-gate-fresh.mjs's spawnSync, and the verdict job's poll), so on exactly the tree the
+    # row exists to judge - apps/api changed, no certificate yet - the reader was killed and the row printed
+    # `FAIL the API gate's verdict could not be read (spawnSync python3 ETIMEDOUT)`: a sentence about the
+    # instrument, in the register, about a tree nothing had said anything wrong about. The set is built once
+    # here; the answer is the same and the cost is one listing instead of four hundred.
+    greens = {name.removesuffix(".green.txt") for name in _ref_green_names(repo)}
     skipped = 0
     for sha in listing.split():
-        if sha == head or not certified_on_the_record_ref(repo, sha):
+        if sha == head or sha not in greens:
             continue
         if _measured_tree_ids(repo, sha) == head_trees:
             return sha, str(skipped)
@@ -375,7 +448,10 @@ def _ref_present(repo: Path) -> bool:
 
 
 def verdict(
-    repo: Path, *, claim_of: "Callable[[Path, str], dict[str, str] | None]" = _claim_for
+    repo: Path,
+    *,
+    claim_of: "Callable[[Path, str], dict[str, str] | None]" = _claim_for,
+    head: str | None = None,
 ) -> tuple[str, str]:
     """THE REGISTER'S QUESTION, ASKED OF THE REF. ('green' | 'carried' | 'red', sentence).
 
@@ -384,8 +460,14 @@ def verdict(
       b. if not, is HEAD's PARENT certified on the ref, and is HEAD's whole diff record paths?
     Nothing here reads the branch copy of the record. That file has not been written since the writer moved
     to the ref, so reading it is reading a two-day-old answer to a question about today's tree.
+
+    WHICH COMMIT "HEAD" IS, IS THE CALLER'S TO SAY (head=, or --sha on the command line). Until 31 Dec 2026
+    it was always git HEAD, and on a pull_request checkout HEAD is refs/pull/N/merge - a commit no sweep ever
+    certifies - so a reader asking about the branch head got an answer about the merge commit. The default is
+    still HEAD, because that is the right subject on a push and every existing caller keeps its meaning.
     """
-    head = _git(repo, "rev-parse", "HEAD")
+    if head is None:
+        head = _git(repo, "rev-parse", "HEAD")
     if not head:
         return "red", "cannot establish which commit this is: no git, or no checkout."
     if not _ref_present(repo):
@@ -435,6 +517,44 @@ def verdict(
     # own control could not tell from working code - measured here at 21:08 EET, when the arms passed and
     # the row still answered red because verdict() was called without the argument.
     touched, changed = _touches_measured_path(repo, head)
+    # A CLAIM OUTRANKS "NOT TRIGGERED", AND IT DID NOT UNTIL 31 DEC 2026. c3a1108 is a commit whose diff
+    # touches no measured path - apps/web, packages/ui, tools/design-rules - and it had BOTH a claim on the
+    # record ref and a gate run in progress, and this function returned "not triggered" before it ever
+    # looked at the claim. So the row read "no verdict found yet" about a tree that was being measured at
+    # that moment, and no fix in the caller could change it: the answer was decided here.
+    # A RED VERDICT ON THE RECORD IS A STATED RED, AND IT OUTRANKS EVERY UNASKED QUESTION. The record keeps
+    # <sha>.txt for a completed run whatever it concluded; this reader rejected a red .txt as a certificate
+    # and then answered "no verdict found yet", which every caller reads as silence - so a tokenless run
+    # called a red tree "waiting". Measured by the verifier on f3845ae6: the .txt says "verdict: red", its
+    # run concluded failure, and the row exited 78. Now the file is read as what it is.
+    verdict_name = f"{head}.txt"
+    if verdict_name in _ref_names(repo):
+        verdict_body = _ref_record(repo, verdict_name)
+        if states_red(verdict_body):
+            first = next(
+                (ln.strip() for ln in verdict_body.splitlines() if ln.strip().lower().startswith("verdict:")),
+                "no verdict line",
+            )
+            return (
+                "red",
+                f"the record holds {RECORD_DIR}/{verdict_name} for {head[:12]} and its own line says {first!r}: "
+                f"a red verdict on this sha, so this row is RED and not waiting - a stated red outranks any "
+                f"question the runs API could not answer. {why}.",
+            )
+
+    early_claim = claim_of(repo, head)
+    if early_claim is not None:
+        early_expiry = _claim_expiry(early_claim)
+        if early_expiry is not None and dt.datetime.now(dt.timezone.utc) < early_expiry:
+            return (
+                "pending",
+                f"A CERTIFICATE IS BEING PRODUCED FOR THIS SHA: run {early_claim['run_id']} claimed "
+                f"{head[:12]} at {early_claim.get('written_at', 'an unrecorded time')} and has not finished, so "
+                f"{RECORD_DIR}/{head}.green.txt is not written yet and this row is NOT MEASURED rather than red "
+                f"- the claim expires at {early_claim['expires_at']}, and a claim that outlives its own ceiling "
+                f"with no certificate beside it is red again. (The commit's own diff touches none of the "
+                f"measured paths, which is why this answer comes from the claim rather than from the diff.)",
+            )
     if touched is False:
         ancestor, said = _nearest_same_api(repo, head)
         if ancestor:
@@ -501,6 +621,19 @@ def verdict(
             f"{claim.get('expires_at', 'an unrecorded time')}. A run that claimed this sha and never "
             "produced a verdict is red, not in flight: a claim that stays pending for ever is worse than "
             f"a red because it looks like work. {why}.{stamp_note}",
+        )
+    # A FILE THAT IS NAMED LIKE A CERTIFICATE AND IS NOT ONE IS SAID OUT LOUD, not folded into "absent".
+    # Otherwise a red verdict filed under .green.txt reads exactly like a tree nobody has measured yet, and
+    # the caller cannot apply the rule that a stated red outranks an unasked question.
+    filed = f"{head}.green.txt"
+    if filed in _ref_names(repo):  # present, whatever its body says - _ref_record returns "" for absent
+        filed_body = _ref_record(repo, filed)
+        _ok, _why = is_green_certificate(filed_body)
+        return (
+            "red",
+            f"the ref {RECORD_REF} holds {RECORD_DIR}/{filed} for {head[:12]} and it is NOT A CERTIFICATE: "
+            f"{_why}. A verdict that names this sha and does not say green is a red about this tree, whatever "
+            f"the file is called; {why}.",
         )
     return (
         "red",
@@ -689,6 +822,22 @@ def self_test() -> int:
         state_cert, _ = verdict(repo, claim_of=lambda _r, _s: stale)
         arm_cert = state_cert == "green"
 
+        # THE NAME IS NOT THE CERTIFICATE, PROVED IN BOTH DIRECTIONS. Three bodies under the name
+        # .green.txt: one that says red, one that is empty, and one that is a real certificate. The row must
+        # answer red, red and green - and the empty one must answer, not crash.
+        green_ok, _ = is_green_certificate("verdict: green\nred: none\napi gate: COMPLETE - 234 of 234 chunks pass")
+        red_named_green, why_red_named_green = is_green_certificate("verdict: red\nred: 2\n")
+        empty_ok, why_empty = is_green_certificate("")
+        notcert_ok, why_notcert = is_green_certificate("THIS IS NOT A CERTIFICATE\n")
+        unreadable_ok, why_unreadable = is_green_certificate(None)
+        body_arms = (
+            ("a .green.txt whose body says red is not a certificate", not red_named_green, True),
+            ("an empty .green.txt is not a certificate, and it does not crash", not empty_ok, True),
+            ("a .green.txt that says it is not a certificate is not one", not notcert_ok, True),
+            ("an unreadable body is not a certificate", not unreadable_ok, True),
+            ("a real certificate body is one", green_ok, True),
+        )
+
         # THE FOURTH STATE, AND ITS OTHER HALF. A commit that changes nothing the gate measures, on top of an
         # API tree nobody certified, will never get a run of its own: the row must say that rather than "no
         # certificate", which reads as a run that is late. The second arm is the one that proves the state is
@@ -714,6 +863,51 @@ def self_test() -> int:
             and "WHAT TO DO" in sentence_t
             and "will ever exist" not in sentence_t
         )
+        # A RED VERDICT ON THE RECORD IS A STATED RED AND NOT SILENCE, and it needs no token: this is the
+        # arm that would have caught the hole the verifier found on f3845ae6, where a .txt saying "verdict:
+        # red" was rejected as a certificate and the reader then answered "no verdict found yet".
+        rec_before = git(tmp, "rev-parse", RECORD_REF).strip()
+        head_now = git(tmp, "rev-parse", "HEAD").strip()
+        git(tmp, "checkout", "-q", RECORD_REF)
+        Path(tmp, RECORD_DIR).mkdir(exist_ok=True)
+        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(f"{head_now}\nverdict: red\nred: 2\n")
+        git(tmp, "add", "-A")
+        git(tmp, "commit", "-qm", "a red verdict for a commit no measured path matches")
+        git(tmp, "checkout", "-q", "-")
+        state_rv, sentence_rv = verdict(repo, claim_of=lambda _r, _s: None)
+        arm_rv = state_rv == "red" and "verdict: red" in sentence_rv
+        git(tmp, "update-ref", RECORD_REF, rec_before)
+
+        # AND THE OTHER DIRECTION OF THE SAME ARM, which is the one the verifier found on be6910fb: a .txt
+        # whose own line says "verdict: green", with no .green.txt beside it, is NOT a red verdict - it is
+        # a .txt that is not a certificate, and it belongs to the arms that already answer for that. The
+        # body below is be6910fb's, verbatim, including the "THIS IS NOT A CERTIFICATE" header that made
+        # "not a green certificate" true of it.
+        rec_before_gv = git(tmp, "rev-parse", RECORD_REF).strip()
+        # THE RECORD COMMIT IS BUILT DETACHED AND THE REF IS MOVED TO IT EXPLICITLY. Committing on the
+        # branch left the branch where it was when the previous arm had rewound it, so this arm's file
+        # never reached the ref and the arm passed for the wrong reason - a self-test that does not put
+        # its own fixture where the reader looks is measuring the fixture's absence.
+        git(tmp, "checkout", "-q", "--detach", RECORD_REF)
+        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(
+            f"{head_now}\nverdict: green\nred: none\nred tests: none named in the log\nskipped: 15\n"
+            "# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said\n"
+        )
+        git(tmp, "add", "-A")
+        git(tmp, "commit", "-qm", "a green verdict that is not a certificate, for the same commit")
+        git(tmp, "update-ref", RECORD_REF, "HEAD")
+        git(tmp, "checkout", "-q", "-")
+        assert f"{head_now}.txt" in git(tmp, "ls-tree", "--name-only", f"{RECORD_REF}:{RECORD_DIR}").split(), (
+            "the fixture's own .txt did not reach the ref: this arm would pass by measuring nothing"
+        )
+        state_gv, sentence_gv = verdict(repo, claim_of=lambda _r, _s: None)
+        arm_gv = (
+            state_gv == "not triggered"
+            and "NO VERDICT FOUND YET" in sentence_gv
+            and "a red verdict on this sha" not in sentence_gv
+        )
+        git(tmp, "update-ref", RECORD_REF, rec_before_gv)
+
         git(tmp, "reset", "-q", "--hard", certified)
         Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 6\n")
         git(tmp, "add", "-A")
@@ -743,6 +937,13 @@ def self_test() -> int:
         ),
         ("no claim at all: RED, and it says both files are absent", arm_n, True),
         ("a certificate beside a stale claim: GREEN, the certificate wins", arm_cert, True),
+        ("a red verdict on the record for a commit no measured path matches: RED, naming its own line", arm_rv, True),
+        (
+            "a green .txt that is not a certificate, with no .green.txt: NOT TRIGGERED, not called a red verdict",
+            arm_gv,
+            True,
+        ),
+        *body_arms,
         (
             "a commit no measured path matches: NOT TRIGGERED, saying no verdict was FOUND YET",
             arm_t,
@@ -776,7 +977,18 @@ if __name__ == "__main__":
         # documented interface with no caller is an interface nobody has tried. Measured 30 Dec 2026.
         state = None
     else:
-        state, sentence = verdict(root)
+        # THE SUBJECT CAN BE NAMED, so a caller whose question is about a commit that is not its checkout
+        # (check-api-gate-fresh.mjs under JUDGED_SHA, on a pull_request run) asks about that commit instead of
+        # about the merge ref. --sha defaults to HEAD, which is what every caller had before 31 Dec 2026.
+        subject = None
+        if "--sha" in sys.argv:
+            i = sys.argv.index("--sha")
+            if i + 1 < len(sys.argv):
+                subject = sys.argv[i + 1].strip()
+            if not subject or not SHA.match(subject):
+                print(f"NOT MEASURED  --sha takes a 40-character lowercase commit, not {subject!r}")
+                sys.exit(78)
+        state, sentence = verdict(root, head=subject)
         ok = state in ("green", "carried")
         # "not triggered" reads as NOT TRIGGERED, and it is not green: the name says which of the four answers
         # this is, the exit code says what it is worth.

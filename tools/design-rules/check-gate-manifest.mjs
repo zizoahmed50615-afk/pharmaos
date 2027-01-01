@@ -256,6 +256,19 @@ if (process.argv.includes('--self-test')) {
 // live; leaving a directory out of it is the same defect as walking a missing one.
 const CHECK_DIRS = ['apps/web/harness', 'apps/web/scripts', 'tools/design-rules', 'tools'];
 const declaredManual = {
+  // THE REGISTER'S FRESHNESS ROW, DECLARED OUTSIDE THE RUNNER BY FILE FOR THE SAME REASON check:populations IS:
+  // it reads the register-record ref and asks GitHub for the branch tip. In the runner (no fetched ref, no
+  // token) it could only answer "the ref is not in this clone" on every push. It runs as a step of
+  // design-gates.yml's register job, after the refs are fetched. Added 31 Dec 2026 with the ruling that made
+  // the aggregate publish a superseded measurement: the record says whether it was the tip when it was
+  // published, and this row is the reader that decides certification from that field.
+  'tools/design-rules/check-register-fresh.mjs':
+    'node tools/design-rules/check-register-fresh.mjs [--tip <sha>] [--ref register-record] - ' +
+    'reads register/<tip>.json on register-record and refuses to certify the tip when the record says ' +
+    'was_tip_at_publication=false, when its measured_sha is not the tip, or when it holds no rows; abstains ' +
+    '78 when there is no record for the tip yet or the tip could not be read at publication time. Runs in ' +
+    'design-gates.yml\'s register job, which fetches the ref; it cannot be a row of check:all because the ' +
+    'runner has neither the ref nor a token.',
   // DECLARED OUTSIDE THE RUNNER, BY FILE, FOR THE SAME REASON ITS GATE NAME IS: it reads the register's
   // merged record. Added 31 Dec 2026, the first run after #26 merged, when the manifest reported this file
   // as "in neither the runner, a CI step, nor the declared manual list" - the gate-name entry above was

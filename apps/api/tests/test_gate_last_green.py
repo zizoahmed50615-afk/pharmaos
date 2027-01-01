@@ -29,13 +29,14 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from gate_last_green import freshness  # noqa: E402 - the module the register also runs
+from gate_last_green import freshness, states_red  # noqa: E402 - the module the register also runs
 
 SCRIPT = REPO / "apps" / "api" / "scripts" / "gate_last_green.py"
 RECORD = REPO / "apps" / "api" / "scripts" / "gate-api-last-green.txt"
@@ -433,3 +434,181 @@ def test_the_documented_freshness_command_answers_instead_of_crashing() -> None:
     printed = completed.stdout.strip()
     assert printed, "the command printed nothing at all"
     assert "verdict" in printed, printed
+
+
+# THE FIXTURE PROOF LIVES IN THE TREE, NOT IN A COMMIT MESSAGE.
+#
+# PHARMAOS_RECORD_REF lets the reader be pointed at a ref other than `api-gate-record`, so the
+# record-ref arms can be proved without writing a fabricated verdict to the ref every gate reads.
+# Until 31 Dec 2026 the name appeared exactly once in the tree - its own definition - and the proof
+# that it worked was a command pasted into a commit message: nobody could re-run it from the
+# repository, and a proof that cannot be re-run is a claim. These tests run it.
+#
+# THE REF NAME IS GUARDED. A test that created and deleted `refs/heads/probe-record` would delete a
+# real branch of that name if one ever existed, and a branch is a place people keep work. Every
+# fixture ref lives under `refs/heads/pharmaos-test/` with a random suffix, and the helper refuses
+# any name outside that namespace or any name that already exists.
+TEST_REF_PREFIX = "pharmaos-test/"
+
+
+def _assert_ref_free(repo: Path, name: str) -> None:
+    """Refuse a fixture ref name that could be somebody's branch."""
+    assert name.startswith(TEST_REF_PREFIX), (
+        f"refusing {name!r}: a fixture ref must live under {TEST_REF_PREFIX} "
+        "so it can never be a real branch"
+    )
+    assert not name.startswith(
+        "refs/"
+    ), f"refusing {name!r}: pass a short branch name, not a full ref"
+    existing = subprocess.run(  # noqa: S603 - fixed binary, fixed arguments
+        ["git", "for-each-ref", "--format=%(refname)", f"refs/heads/{name}"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout.strip()
+    assert existing == "", f"refusing {name!r}: a ref of that name already exists ({existing})"
+
+
+def _fixture_git(repo: Path, *args: str) -> str:
+    """Run git in the fixture repository and return its stdout.
+
+    Named apart from the module's own `_git` on purpose: this file has two helpers that run git, one
+    in the repository and one in a throwaway fixture, and a shared name made the later definition
+    shadow the earlier - so every earlier call changed meaning without a line of it being edited.
+    The duplicate-definitions gate refused to certify the tree over it on 31 Dec 2026.
+    """
+    return subprocess.run(  # noqa: S603 - fixed binary, arguments from the test
+        ["git", "-c", "user.email=t@local", "-c", "user.name=t", *args],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    ).stdout.strip()
+
+
+def _ancestor_repo(tmp: Path) -> tuple[Path, str]:
+    """A throwaway repository shaped like the one the reader expects, and the sha to measure.
+
+    Named apart from `_fixture_repo` for the same reason `_fixture_git` is named apart from `_git`:
+    the two were merged under one name, this one takes a path and returns a pair while the other
+    takes a record age and returns a path, and Python binds the later definition - so the earlier
+    tests called this one with a keyword it does not accept. The duplicate-definitions gate caught
+    the `_git` half of the collision; running the file caught this half.
+    """
+    script_dir = tmp / "apps" / "api" / "scripts"
+    script_dir.parent.mkdir(parents=True)
+    # THE WHOLE SCRIPTS DIRECTORY, not only the reader: it imports its siblings by path
+    # (write_gate_claim), so a fixture that copied one file died with ModuleNotFoundError before it
+    # measured anything - which is how this test first failed.
+    shutil.copytree(SCRIPT.parent, script_dir, ignore=shutil.ignore_patterns("__pycache__"))
+    # every measured path has to exist at the base commit, or the ancestor comparison cannot resolve
+    # a tree id and answers "cannot answer" rather than the thing the arm was built to test.
+    (script_dir / "keep.py").write_text("keep = 1\n")
+    (tmp / "Dockerfile.gate").write_text("FROM scratch\n")
+    (tmp / ".github" / "workflows").mkdir(parents=True)
+    (tmp / ".github" / "workflows" / "gate-image.yml").write_text("name: gate\n")
+    (tmp / "supabase" / "migrations").mkdir(parents=True)
+    (tmp / "supabase" / "migrations" / "0001_init.sql").write_text("select 1;\n")
+    (tmp / "gate-verdicts").mkdir()
+    (tmp / "gate-verdicts" / ".keep").write_text("")
+    (tmp / "code.py").write_text("x = 1\n")
+    _fixture_git(tmp, "init", "-q", "-b", "main")
+    _fixture_git(tmp, "add", "-A")
+    _fixture_git(tmp, "commit", "-qm", "base")
+    return tmp, _fixture_git(tmp, "rev-parse", "HEAD")
+
+
+def _run_reader(repo: Path, record_ref: str | None) -> subprocess.CompletedProcess[str]:
+    env = dict(os.environ)
+    if record_ref is None:
+        env.pop("PHARMAOS_RECORD_REF", None)
+    else:
+        env["PHARMAOS_RECORD_REF"] = record_ref
+    return subprocess.run(  # noqa: S603 - the reader at a path this test built
+        [sys.executable, str(repo / "apps" / "api" / "scripts" / "gate_last_green.py")],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+        env=env,
+    )
+
+
+def test_the_record_ref_override_reads_a_fixture_ref_and_never_the_real_one(tmp_path: Path) -> None:
+    """A red verdict on a throwaway ref is read as red, and `api-gate-record` is never written.
+
+    Two arms, and the second is what makes the first mean anything: the SAME repository, with the
+    override removed, must answer that the real ref is not in this clone. Without that control, a
+    reader that ignored the override and happened to find nothing would look identical to one that
+    honoured it.
+    """
+    repo, sha = _ancestor_repo(tmp_path)
+    name = f"{TEST_REF_PREFIX}record-probe-{uuid.uuid4().hex[:12]}"
+    _assert_ref_free(repo, name)
+
+    _fixture_git(repo, "checkout", "-q", "-b", name)
+    (repo / "gate-verdicts" / f"{sha}.txt").write_text(f"{sha}\nverdict: red\nred: 2\n")
+    _fixture_git(repo, "add", "-A")
+    _fixture_git(repo, "commit", "-qm", "a red verdict on the fixture ref")
+    _fixture_git(repo, "checkout", "-q", "main")
+
+    with_override = _run_reader(repo, name)
+    assert with_override.returncode == 1, (
+        with_override.returncode,
+        with_override.stdout,
+        with_override.stderr,
+    )
+    assert with_override.stdout.startswith("RED"), with_override.stdout
+    assert "verdict: red" in with_override.stdout, with_override.stdout
+    assert name in with_override.stdout, with_override.stdout
+
+    without_override = _run_reader(repo, None)
+    assert without_override.returncode == 1, (without_override.returncode, without_override.stdout)
+    assert "not in this clone" in without_override.stdout, without_override.stdout
+
+    # THE REAL REF IS NEVER TOUCHED, and no ref outside the fixture namespace exists: the test wrote
+    # to a ref it made and to nothing else.
+    refs = _fixture_git(repo, "for-each-ref", "--format=%(refname)").split()
+    assert f"refs/heads/{name}" in refs, refs
+    assert "refs/heads/api-gate-record" not in refs, refs
+    strays = [r for r in refs if r not in ("refs/heads/main", f"refs/heads/{name}")]
+    assert strays == [], strays
+
+
+def test_the_fixture_ref_guard_refuses_a_branch_that_is_not_a_fixture(tmp_path: Path) -> None:
+    """The guard is what stops a future edit from deleting somebody's branch.
+
+    A name outside the fixture namespace is refused, and so is a fixture-shaped name that already
+    exists. Both refusals are asserted here, because a guard nobody has seen refuse is a guard that
+    may be decoration.
+    """
+    repo, _sha = _ancestor_repo(tmp_path)
+    with pytest.raises(AssertionError):
+        _assert_ref_free(repo, "api-gate-record")
+    with pytest.raises(AssertionError):
+        _assert_ref_free(repo, "refs/heads/pharmaos-test/full-ref")
+
+    taken = f"{TEST_REF_PREFIX}record-probe-taken"
+    _fixture_git(repo, "branch", taken)
+    with pytest.raises(AssertionError):
+        _assert_ref_free(repo, taken)
+
+
+def test_a_green_verdict_txt_is_not_a_red_verdict() -> None:
+    """The red-verdict arm fires on the .txt's own sentence, not on a missing certificate.
+
+    Every .txt the recorder writes carries "THIS IS NOT A CERTIFICATE", so "not a green
+    certificate" was true of a .txt whose own line says "verdict: green" - measured by the verifier
+    on be6910fb, where the row printed "its own line says 'verdict: green': a red verdict on this
+    sha". The bodies below are the four shapes that matter.
+    """
+    green = "be6910fb\nverdict: green\nred: none\nskipped: 15\n# THIS IS NOT A CERTIFICATE\n"
+    assert states_red(green) is False
+    assert states_red("abc\nverdict: red\nred: 2\n") is True
+    assert states_red("abc\nverdict: green\nred: chunk-17\n") is True, "a named red is a red"
+    assert states_red("") is False
+    assert states_red(None) is False

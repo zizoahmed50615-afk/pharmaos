@@ -87,6 +87,13 @@ class StockMovement(MandatoryColumnsMixin, IdempotentMovementMixin, Base):
     # expired | damaged, on expiry_writeoff movements only (20261218000600). The report
     # groups by this; `reason` stays the sentence a person wrote and is never parsed.
     writeoff_cause: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    #: COST AT THE MOMENT VALUE MOVED (20270101010000), in the movement's own currency.
+    #: Written once and never revised, because this table is append-only. NULL means no
+    #: priced source was available for this movement - an expiry writeoff, a stocktake
+    #: adjustment, an opening balance with no invoice - and that NULL is reported by reason
+    #: rather than defaulted, zeroed or averaged: a number that was guessed is a lie that
+    #: survives every future reconciliation.
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
 
 
 class CashSession(MandatoryColumnsMixin, IdempotentMovementMixin, Base):

@@ -772,6 +772,15 @@ jobs:
             exit 1
           fi
           echo "both API source guards measured their population and passed"
+      # A SCRIPT THAT DOCUMENTS AN ABSTENTION NEEDS A CALLER THAT CONSUMES IT. Amendment 4 to
+      # docs/register-aggregate-rule.md, 1 Jan 2027, after two instruments in one night documented four
+      # answers and had a caller that read two: check-register-fresh.mjs's 78 killed all four quarter jobs of
+      # design run 53072036417 before they measured a row, and lane-handoff.sh's 78 stopped land.sh at step 6.
+      # This runs the census in tools/design-rules/abstention-consumers.json against the tree: an undeclared
+      # abstaining script, an undeclared call site, a stale row or a verdict with no reason is a red here.
+      - name: Every abstention under tools/ has a caller that consumes it
+        run: npm run -s check:abstention-consumers
+
       - name: The API's typing ratchet (check:api-types)
         env:
           PHARMAOS_API_PYTHON: ${{ env.pythonLocation }}/bin/python

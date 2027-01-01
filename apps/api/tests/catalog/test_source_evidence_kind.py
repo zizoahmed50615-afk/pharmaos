@@ -46,15 +46,13 @@ def test_the_manual_verification_source_exists_after_the_migrations(conn):
 def test_a_document_source_without_a_sha256_is_refused(conn):
     """القيد الذي يمنع الرجوع إلى قيمة مصطنعة: مصدر وثيقة بلا بصمة يُرفض."""
     with conn.cursor() as cur, pytest.raises(psycopg2.errors.CheckViolation):
-        cur.execute(
-            """
+        cur.execute("""
                 INSERT INTO ref.source (
                     source_id, title, publisher, retrieved_at, document_sha256,
                     licence, rights_basis, dataset_version, evidence_kind
                 ) VALUES ('test_doc_no_sha', 'x', 'x', now(), NULL,
                           'unknown', 'permission_pending', 'test', 'document')
-                """
-        )
+                """)
     conn.rollback()
 
 

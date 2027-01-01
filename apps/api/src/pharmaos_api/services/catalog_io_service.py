@@ -178,6 +178,7 @@ def check_workbook_archive(raw: bytes) -> None:
             "Split it into smaller files and import them one after another."
         )
 
+
 # Keep the import contract aligned with the medication table. These values
 # must be validated before matching/inserting; truncating a match key can
 # create a different medication and can make the insert result impossible to

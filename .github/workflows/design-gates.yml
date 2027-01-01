@@ -89,6 +89,30 @@ jobs:
   # is the honest label rather than noise. Its title is SUPERSEDED and its summary says NO VERDICT: the red is
   # a statement about coverage, not about the code.
   #
+  # AND THE NIGHTLY IS NOT A FLOOR AT A QUIET HOUR: IT IS A MEASUREMENT OF A BUSY ONE. Every scheduled
+  # workflow in this repository runs hours late, and the lateness is in created_at - before the run exists -
+  # so it is GitHub's scheduler, not our trigger and not the queue. Measured across twelve fires in five
+  # workflows on three nights, delay = created_at minus the cron's own minute, all times UTC:
+  #
+  #   clock-boundary (23:55): 03:48:44 52673943192 +3h53m44s | 03:55:33 52897378646 +4h00m33s |
+  #                           04:07:49 53086352210 +4h12m49s
+  #   gate-image     (00:30): 06:56:48 52698769860 +6h26m48s | 06:58:32 52919771416 +6h28m32s |
+  #                           07:24:10 53106529120 +6h54m10s
+  #   design-gates   (00:45): 07:24:01 52923091194 +6h39m01s | 07:39:35 53108125176 +6h54m35s
+  #   contrast       (01:40): 08:39:57 52713726751 +6h59m57s | 08:36:09 52932554924 +6h56m09s
+  #   mobile-android (02:17): 09:17:22 52719541162 +7h00m22s | 09:22:19 52938895006 +7h05m19s
+  #
+  # So the design nightly is not a 02:45 Cairo run. It lands about 09:24 to 09:39 Cairo, inside morning push
+  # traffic, which is why on 1 Jan 2027 it arrived as a duplicate behind a push run for the same sha
+  # fe0608b (53108125176 pending behind 53106625993 queued). The exemption below and the queue bound matter
+  # more than they looked when this was assumed to run at night.
+  #
+  # HYPOTHESIS, NOT CAUSE, ONE CASE: design-gates' 30 Dec 00:45 fire produced no run at all, and this cron
+  # had been on main for about ninety minutes by then (8f98a4b, 2026-12-30T01:15:50+02:00 = 23:15:50Z on
+  # 29 Dec, ninety minutes before the 00:45Z fire) while a sibling cron in the same window did fire. A
+  # plausible reading is that GitHub snapshots the schedule ahead of the fire and a cron added inside that
+  # window misses that day. One observation, so it is recorded as a hypothesis and not as the cause.
+  #
   # WHAT BOUNDS THE QUEUE IS NOT THIS LINE. It is tools/preflight/push-guard.sh, which refuses a push that
   # would cancel an in-flight design run; a concurrency group can only ever destroy the run it is meant to
   # protect. And the register's silence on 1 Jan 2027 (nothing published since 2ffbce4 at 05:08:41Z) was

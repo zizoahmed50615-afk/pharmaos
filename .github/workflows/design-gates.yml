@@ -1045,9 +1045,16 @@ jobs:
         run: |
           set -uo pipefail
           record="${REGISTER_RECORD:-}"
+          # THE SAME ABSTENTION AS THE PUBLISH STEP BELOW, FOR THE SAME REASON. This step is named "The aggregate
+          # and the publisher classify every row the same way", and with no merged record it classified nothing
+          # and reported success - measured 1 Jan 2027 on run 53106625993, job 164501091254: "no merged record was
+          # written, so there is nothing for the two readers to disagree about; the union proof above says why",
+          # exit 0. A comparison step that compared nothing has not passed; it abstained. 78 NOT MEASURED is the
+          # register's word for that, so the aggregate has to carry it instead of reading this job as agreement.
           if [ -z "$record" ] || [ ! -f "$record" ]; then
-            echo "no merged record was written, so there is nothing for the two readers to disagree about; the union proof above says why"
-            exit 0
+            echo "NOT MEASURED  nothing was compared: no merged record was written, so the two readers had no rows to disagree about - the union proof above says why"
+            echo "::error title=register-not-measured::the readers did not agree or disagree: no merged record exists, so this step abstained with exit 78 and the aggregate must carry that abstention rather than read this job as agreement"
+            exit 78
           fi
           # BY ITS GATE NAME, so the manifest can see that this CI step runs a gate the tree declares:
           # "the CI step names a gate the runner does not have" was one of the two findings the manifest

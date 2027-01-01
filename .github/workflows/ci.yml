@@ -687,6 +687,19 @@ jobs:
           fi
           exit $status
 
+      - name: docs/lint-debt.md matches the measurement
+        # THE DOCUMENT IS GENERATED, AND THIS STEP IS WHAT COMPARES IT. Its only guard used to be two
+        # commands a person ran by hand, and nothing in the tree referenced the file, so its first
+        # version carried three numbers that were wrong: "the newly measured surface 404, 17 files"
+        # where 404 was 720 minus a baseline rather than a measurement of that surface, a per-rule
+        # table of eleven rules summing 399 where the measurement had twenty summing 407, and a file
+        # count that disagreed with its own next paragraph. The generator is
+        # apps/api/scripts/lint_debt_report.py; --write is for the commit that moves a number, and
+        # this --check fails naming the first line that differs.
+        run: |
+          cd apps/api
+          python scripts/lint_debt_report.py --check
+
       # THE API'S OWN TYPING RATCHET, WHICH NOTHING IN CI RAN. mypy strict has been configured in
       # apps/api/pyproject.toml for months and invoked by hand; check-api-types.mjs is the ratchet that
       # turns it into a gate, with a recorded debt and a budget, and until 28 Dec 2026 it was named in no

@@ -340,6 +340,13 @@ jobs:
             exit 1
           fi
           echo "all ${#ran[@]} gates the register does not run passed"
+      # A SELF-TEST NOBODY RUNS IS A SELF-TEST THAT PROVES NOTHING. check:web-tests carries six plants - two
+      # summaries read as two, one as one, a failed arm's numbers, no summary, an all-skipped package, and a
+      # passing package beside an all-skipped one - and until 1 Jan 2027 the only thing that ran them was a
+      # person typing --self-test. The row said so: "wire --self-test into something that runs". This is that
+      # something, in a required job, so the plants are executed on every push rather than remembered.
+      - name: the web-test parser's plants, executed rather than remembered
+        run: node tools/design-rules/check-web-tests.mjs --self-test
       # POWERSHELL PARSES ITSELF, AND THIS STEP ASSERTS ITS OWN TOOL. Forty-two .ps1 files in this repository -
       # the installer among them - and nothing parsed any of them: prettier formats them and no analyzer exists
       # here. [Parser]::ParseFile reports syntax errors as error records without running the file, the same shape

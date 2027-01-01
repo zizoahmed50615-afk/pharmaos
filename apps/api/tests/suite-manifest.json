@@ -1,6 +1,8 @@
 {
  "files": [
   "catalog/test_alarm.py",
+  "test_a_purchase_return_cannot_take_held_stock.py",
+  "test_an_approved_opening_balance_cannot_be_rewritten.py",
   "catalog/test_integration_pipeline.py",
   "catalog/test_match.py",
   "catalog/test_normalize.py",
@@ -570,6 +572,8 @@
  "chunks": [
   [
    "catalog/test_alarm.py",
+   "test_a_purchase_return_cannot_take_held_stock.py",
+   "test_an_approved_opening_balance_cannot_be_rewritten.py",
    "catalog/test_integration_pipeline.py",
    "catalog/test_match.py",
    "catalog/test_normalize.py",

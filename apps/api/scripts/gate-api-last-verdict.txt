@@ -1,10 +1,10 @@
-3c91dfcae42ef308890f01002defb85f39661ae1
+88f40faceed8bec2cabb0f71075968aafaa4265d
 verdict: green
 red: none
 red tests: none named in the log
 skipped: 18
 
-# Written 2027-01-01T12:23:11.402160+00:00 by the run that completed the sweep on this commit: 237 green, 0 red, 237 of 237 chunks with a result.
+# Written 2027-01-01T12:27:15.122972+00:00 by the run that completed the sweep on this commit: 237 green, 0 red, 237 of 237 chunks with a result.
 # THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said
 # something - and it is what the suite's freshness test reads, because that test asks
 # whether the gate ran recently, not whether it passed. The register's stricter question

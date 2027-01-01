@@ -1,4 +1,8 @@
 {
+ "check:probe-files": {
+  "script": "node ../../tools/design-rules/check-probe-files.mjs",
+  "plant": "PROVEN 2026-01-01 on the #46 branch, both ways. PLANT: `git add tools/probe-real-plant.txt` then `node tools/design-rules/check-probe-files.mjs` -> exit 1, \"FAIL check-probe-files: 1 probe file(s) are tracked - a run wrote into the repository it was measuring:\" naming tools/probe-real-plant.txt, with the line \"A probe file is scratch input, nothing reads it, and it ships.\" CLEAN: `git rm --cached` that file and the same command -> exit 0, \"check-probe-files: 3121 tracked file(s) searched, no probe file among them\". `--plant` reports two fabricated paths and exits 1. NOT RUN, not a clean sweep, when git ls-files fails or returns nothing. It exists because tools/probe-land.txt reached main on #49, committed by a probe run's own step 12."
+ },
  "check:migration-count": {
   "script": "node installer/check-migration-count.mjs",
   "plant": "PROVEN 2026-12-30 on main 121be66e, twice. IN MEMORY: `node installer/check-migration-count.mjs --plant` builds four throwaway guides and requires each to be refused - one that states a count, one with no `migrate` step at all, one that names no command, and one whose count hides in a later section - and prints `PASS all 4 plants were refused, so the check measures the guide.` ON THE REAL TREE: appending `(261 ترحيل)` to the `migrate` line of installer/README.md made it exit 1 naming the stated count and the command to name instead; restoring the file made it exit 0 with `PASS ... COUNT 261 migrations in supabase/migrations on this tree.` The check cannot go green on a guide that states a count, which is the defect task 6.11 recorded."

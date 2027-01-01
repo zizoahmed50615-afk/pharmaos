@@ -902,6 +902,7 @@ def _rows_from_xlsx_bytes(raw: bytes) -> list[dict[str, str]]:
     '2027-05-31 00:00:00' strings."""
     import openpyxl
 
+    catalog_io.check_workbook_archive(raw)
     wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
     sheetnames = list(wb.sheetnames)
     chosen = items_sheet_name(sheetnames)

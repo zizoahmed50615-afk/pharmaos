@@ -36,6 +36,7 @@ from pharmaos_api.services import (
     pack_serial_service,
     receipt_price_service,
 )
+from pharmaos_api.services.catalog_io_service import check_workbook_archive
 from pharmaos_api.services.csv_safe import csv_safe
 from pharmaos_api.services.financial_redaction import (
     FINANCIAL_PERMISSION,
@@ -1168,6 +1169,7 @@ async def import_shelf_locations(
     try:
         import openpyxl
 
+        check_workbook_archive(raw)
         wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
         ws = wb.active
         iterator = ws.iter_rows(values_only=True)

@@ -49,6 +49,7 @@
   "licensing/test_the_status_vocabulary_is_one_list.py",
   "licensing/test_unknown_kid_message.py",
   "test_a_branch_manager_cannot_reprice_the_chain.py",
+  "test_gate_fresh_states.py",
   "test_a_cancellation_after_the_close_is_a_settlement.py",
   "test_a_chain_wide_price_is_the_owners_to_set.py",
   "test_a_closed_day_takes_no_expense.py",
@@ -570,6 +571,7 @@
  "chunks": [
   [
    "catalog/test_alarm.py",
+   "test_gate_fresh_states.py",
    "catalog/test_integration_pipeline.py",
    "catalog/test_match.py",
    "catalog/test_normalize.py",

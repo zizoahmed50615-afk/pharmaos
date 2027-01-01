@@ -472,6 +472,12 @@ check "web tests (whole suite)"
 if [ "${#WEB_CHANGED[@]}" -eq 0 ] && [ "${#UI_PKG_CHANGED[@]}" -eq 0 ]; then
   echo "OK (no apps/web/src, apps/web/scripts or packages/ui/src file $WEB_SCOPE)"
 else
+  # BOTH LOGS ARE TRUNCATED BEFORE EITHER ARM RUNS. The ui arm only runs when the web arm succeeds (the &&),
+  # so on a red web arm the else branch below grepped a file left by an earlier run and printed another tree's
+  # numbers under this tree's name. A misleading red rather than a false green, but a reader cannot tell them
+  # apart from the line, and a stale file is not a measurement.
+  : > /tmp/pre-push-web-vitest.log
+  : > /tmp/pre-push-ui-vitest.log
   if ( cd "$WEB" && npx vitest run ) >/tmp/pre-push-web-vitest.log 2>&1 &&
      ( cd "$ROOT/packages/ui" && npx vitest run ) >/tmp/pre-push-ui-vitest.log 2>&1; then
     # The count comes from vitest's own summary line, with the colour codes stripped: a grep that
@@ -638,5 +644,21 @@ fi
 # distinction a chain could never reach its last step on a worktree that has not built the app, which is the
 # same defect as every other one tonight: two states, one exit code.
 if [ "$hard" -ne 0 ]; then exit 1; fi
+
+# THE STAGES THIS INVOCATION COVERED, AND ONLY THOSE. The block above sets fail for an --stage all run, which
+# is what land.sh runs. A SINGLE-STAGE RUN WAS STILL EXITING 0 WHILE PRINTING ITS OWN NOT-CERTIFIED SENTENCE:
+# `pre-push.sh --stage db` with no cluster printed "NOT RUN for a missing dependency: db ... the tree is NOT
+# certified" and exited 0, so a caller that reads only the exit code - which is every caller, including the
+# hook - recorded a pass on a stage that measured nothing. The three states are the same three the sentence
+# names: never reported for this tree, recorded NOT RUN, recorded with zero check lines. A stage this call did
+# not cover is not this call's failure: `--stage tree` cannot be failed by `db` being absent, because that is
+# the one-stage-per-call workflow this file prescribes.
+if [ "$STAGE" = "all" ]; then covered="tree gates db lint web"; else covered="$STAGE"; fi
+for st in $covered; do
+  if ! stage_fresh "$st"; then fail=1
+  elif stage_red "$st"; then fail=1
+  elif stage_notrun "$st"; then fail=1
+  elif [ "$(stage_checks "$st")" -lt 1 ]; then fail=1; fi
+done
 if [ "$fail" -ne 0 ]; then exit 78; fi
 exit 0

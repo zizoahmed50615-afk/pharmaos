@@ -46,6 +46,73 @@ const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '../../apps/web');
 // the message prints is the sentence and not its formatting. It lives above the arms because every arm needs it.
 // eslint-disable-next-line no-control-regex
 const strip = (text) => text.replace(/\u001b\[[0-9;]*m/g, '');
+
+// EVERY SUMMARY, NOT THE FIRST ONE. This gate read `plain.match(...)`, which returns the FIRST match and
+// silently drops the rest. That was invisible while one package printed one summary; the push-time row now
+// runs apps/web and packages/ui, and each prints its own, so a first-match read reports apps/web's numbers as
+// if they were the whole run - a green count describing half of what it ran, which is the defect this whole
+// night has been about. The parser reads all of them, and a run that printed one summary reports one summary:
+// it never invents a second, and it never lets one stand in for two.
+const summaries = (plain) => {
+  const all = (label) =>
+    [...plain.matchAll(new RegExp(`${label}\\s+(?:(\\d+)\\s+failed\\s*\\|\\s*)?(\\d+)\\s+passed`, 'g'))].map(
+      (m) => ({ failed: m[1] === undefined ? 0 : Number(m[1]), passed: Number(m[2]) }),
+    );
+  return { files: all('Test Files'), tests: all('Tests') };
+};
+
+if (process.argv.includes('--self-test')) {
+  // A PLANT IN EACH DIRECTION. Undercount: two summaries in one run must be read as two and added, not as the
+  // first one. Overcount: one summary must be reported as one, because a parser that reports two from one
+  // claims coverage it never had.
+  const cases = [
+    {
+      name: 'two summaries are both read (undercount direction)',
+      plain: ' Test Files  201 passed (201)\n      Tests  1934 passed | 1 skipped (1935)\n Test Files  10 passed (10)\n      Tests  88 passed (88)\n',
+      want: { fileSummaries: 2, filesPassed: 211, testSummaries: 2, testsPassed: 2022 },
+    },
+    {
+      name: 'one summary is one summary (overcount direction)',
+      plain: ' Test Files  201 passed (201)\n      Tests  1934 passed | 1 skipped (1935)\n',
+      want: { fileSummaries: 1, filesPassed: 201, testSummaries: 1, testsPassed: 1934 },
+    },
+    {
+      name: 'a failed arm still reports both numbers',
+      plain: ' Test Files  1 failed | 200 passed (201)\n      Tests  3 failed | 1931 passed (1934)\n',
+      want: { fileSummaries: 1, filesPassed: 200, filesFailed: 1, testsPassed: 1931, testsFailed: 3 },
+    },
+    {
+      name: 'no summary is not a zero',
+      plain: 'No test files found, exiting with code 1\n',
+      want: { fileSummaries: 0, testSummaries: 0 },
+    },
+  ];
+  let failures = 0;
+  for (const testCase of cases) {
+    const got = summaries(testCase.plain);
+    const observed = {
+      fileSummaries: got.files.length,
+      filesPassed: got.files.reduce((total, one) => total + one.passed, 0),
+      filesFailed: got.files.reduce((total, one) => total + one.failed, 0),
+      testSummaries: got.tests.length,
+      testsPassed: got.tests.reduce((total, one) => total + one.passed, 0),
+      testsFailed: got.tests.reduce((total, one) => total + one.failed, 0),
+    };
+    const wrong = Object.entries(testCase.want).filter(([key, value]) => observed[key] !== value);
+    if (wrong.length) {
+      failures += 1;
+      report(
+        `self-test FAIL: ${testCase.name} - ${wrong.map(([key, value]) => `${key} is ${observed[key]} not ${value}`).join(', ')}`,
+      );
+    } else {
+      report(`self-test pass: ${testCase.name}`);
+    }
+  }
+  report(
+    `check:web-tests self-test: ${cases.length - failures}/${cases.length} plant(s) behaved. It reads every summary, so a run of two packages is two summaries and a run of one is one.`,
+  );
+  process.exit(failures ? 1 : 0);
+}
 // THE COUNT NAMES ITS TREE. A count without a tree is a number a reader will quote against a different one:
 // 139 files here and 132 on another lane's branch were both true, and relaying either as "the suite" was wrong
 // in both directions. The commit and the dirty marker travel with every line this gate prints.
@@ -134,8 +201,21 @@ for (const zone of ZONES) {
     continue;
   }
   const arm = runArm(zone);
-  const files = arm.plain.match(/Test Files\s+(?:(\d+)\s+failed\s*\|\s*)?(\d+)\s+passed/);
-  const tests = arm.plain.match(/Tests\s+(?:(\d+)\s+failed\s*\|\s*)?(\d+)\s+passed/);
+  const read = summaries(arm.plain);
+  const files = read.files.length
+    ? {
+        summaries: read.files.length,
+        passed: read.files.reduce((total, one) => total + one.passed, 0),
+        failed: read.files.reduce((total, one) => total + one.failed, 0),
+      }
+    : null;
+  const tests = read.tests.length
+    ? {
+        summaries: read.tests.length,
+        passed: read.tests.reduce((total, one) => total + one.passed, 0),
+        failed: read.tests.reduce((total, one) => total + one.failed, 0),
+      }
+    : null;
   const tail = arm.plain.trim().split('\n').slice(-3).join(' | ');
   if (arm.run.error?.code === 'ETIMEDOUT' || arm.run.signal) {
     notMeasuredZones.push(zone);
@@ -146,8 +226,8 @@ for (const zone of ZONES) {
   }
   if (arm.run.status !== 0) {
     failedZones.push(zone);
-    const failedFiles = files?.[1] ?? 'an unknown number of';
-    const failedTests = tests?.[1] ?? 'an unknown number of';
+    const failedFiles = files ? files.failed : 'an unknown number of';
+    const failedTests = tests ? tests.failed : 'an unknown number of';
     report(
       `FAIL check:web-tests under TZ=${zone}: the web suite exited ${arm.run.status ?? 'with no code'} - ${failedFiles} file(s) and ${failedTests} test(s) failed. Last lines: ${tail}`,
     );
@@ -180,9 +260,23 @@ for (const zone of ZONES) {
     );
     continue;
   }
+  // THE COUNT NAMES HOW MANY SUMMARIES IT READ. One number for a run of two packages is a true statement
+  // about half the run; the summary count is what tells the reader which they are looking at.
   console.log(
-    `check:web-tests under TZ=${zone}: ${files[2]} file(s) and ${tests[2]} test(s) ran and passed on ${TREE} in ${arm.seconds}s, ${tail}`,
+    `check:web-tests under TZ=${zone}: ${files.passed} file(s) and ${tests.passed} test(s) ran and passed on ${TREE} in ${arm.seconds}s from ${files.summaries} file summar(y/ies) and ${tests.summaries} test summar(y/ies), ${tail}`,
   );
+  if (files.summaries > 1) {
+    for (const [index, one] of read.files.entries()) {
+      console.log(`  summary ${index + 1}: ${one.passed} file(s) passed, ${one.failed} failed`);
+    }
+  }
+  if (files.summaries !== tests.summaries) {
+    failedZones.push(zone);
+    report(
+      `FAIL check:web-tests under TZ=${zone}: the run printed ${files.summaries} file summar(y/ies) and ${tests.summaries} test summar(y/ies), so this arm cannot pair them and will not report a total. Last lines: ${tail}`,
+    );
+    continue;
+  }
 }
 
 // THE SUMMARY NAMES THE ZONES IT DID NOT MEASURE. "3 arms ran" is a true sentence about a set that may include

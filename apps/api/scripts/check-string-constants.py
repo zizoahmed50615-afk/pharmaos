@@ -66,6 +66,53 @@ ACCEPTED: dict[tuple[str, str], str] = {
         "apps/api/src/pharmaos_api/services/inventory_service.py",
         "2a1fc81ff5b5",
     ): "a SQL comment inside the query rewrapped, tokens unchanged",
+    # RISK ROW 4: test_the_iam_sections_are_declared_absent_rather_than_faked was deleted, and
+    # these eight literals went with it. The test skipped itself whenever data["iam"] was
+    # non-empty, which it has been since the repository's first commit aa34d5e, so the condition
+    # it guarded cannot occur in this tree. A deletion is a deliberate change like any other, and
+    # it is declared here for the same reason: the entry dies with the base value it excuses, so
+    # it cannot outlive its own justification.
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "a4279eae47aa",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "8a5edab28263",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "3a6eb0790f39",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "d457e3a99392",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "4fe3cdd404ea",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "288965a1f2c8",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "f16cbc5c74f9",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "1d0eb64726b1",
+    ): 'deleted IAM-absence test: data["iam"] is never empty since aa34d5e',
+    # ... and the deleted test's own docstring. Until now a docstring had NO route: the loop below
+    # refused a dropped word sequence unconditionally, so no test could ever be deleted. The entry
+    # is the same shape as the string ones - file, hash of the base words, reason - so it dies when
+    # that docstring stops being the base. ONE DELETION, ONE DECLARATION: a second test that wants
+    # this route is a conversation, not a precedent.
+    (
+        "apps/api/tests/test_staff_summary.py",
+        "e6b9ab6fe3da",
+    ): "docstring of the deleted IAM-absence test: same condition, same date",
 }
 
 
@@ -111,6 +158,11 @@ def _compare(base_source: str, head_source: str, path: str) -> list[str]:
             problems.append(f"{path}: a string changed value: {first!r}")
     for text, count in base_docs.items():
         if head_docs.get(text, 0) < count:
+            # THE DECLARATION NAMES THE BASE WORDS, so it excuses a change to those words and
+            # reaches no further: any other docstring still fails. Same bound as the string
+            # entries above, where a declared base value is the whole scope of the declaration.
+            if (path, _hash(text)) in ACCEPTED:
+                continue
             problems.append(f"{path}: a docstring's words changed: {text[:90]!r}")
     return problems
 
@@ -342,10 +394,56 @@ SQL = """
     t
 """
 '''
+    with_doc = '''def f() -> int:
+    """A docstring whose words are about to vanish."""
+    return 1
+'''
+    without_doc = '''def f() -> int:
+    return 1
+'''
+    two_docs = '''def f() -> int:
+    """A docstring whose words are about to vanish."""
+    return 1
+
+
+def g() -> int:
+    """A different docstring, undeclared."""
+    return 2
+'''
+    one_doc_gone = '''def f() -> int:
+    """A docstring whose words are about to vanish."""
+    return 1
+
+
+def g() -> int:
+    return 2
+'''
     arms = [
         ("a reflowed docstring is not a change", not _compare(base, reflowed_doc, "x.py")),
         ("a reflowed SQL string is a change", bool(_compare(base, broken_sql, "x.py"))),
+        ("a dropped docstring is a change", bool(_compare(with_doc, without_doc, "x.py"))),
     ]
+    # BOTH DIRECTIONS OF THE DECLARATION: declaring the dropped docstring must silence it, and the
+    # declaration must reach no further than the words it names. The entry is keyed to the base
+    # text, so it cannot excuse a DIFFERENT docstring - the same bound the string entries have:
+    # what is declared is one base value, not a file and not a rule.
+    declared = ("x.py", _hash("A docstring whose words are about to vanish."))
+    ACCEPTED[declared] = "self-test"
+    try:
+        arms.append(
+            (
+                "a declared dropped docstring is not a change",
+                not _compare(with_doc, without_doc, "x.py"),
+            )
+        )
+        arms.append(
+            (
+                "a declaration for one docstring does not cover another",
+                bool(_compare(two_docs, one_doc_gone, "x.py")),
+            )
+        )
+    finally:
+        del ACCEPTED[declared]
     failures = [name for name, ok in arms if not ok]
     if failures:
         print("SELF-TEST FAILED: " + "; ".join(failures))

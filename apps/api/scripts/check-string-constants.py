@@ -182,9 +182,42 @@ def _event_base_sha() -> str | None:
     return sha if isinstance(sha, str) and sha.strip() else None
 
 
+def _event_push_base() -> str | None:
+    """The commit a push REPLACED, from the payload GitHub sends with it.
+
+    A push to main has no pull_request.base.sha, and the clone's refs are not a substitute for one.
+    On ci run 53235724636 (the push of 6045770 to main) this guard took the newest candidate ref by
+    commit date and merge-based it, which landed on 9fba6da - 916 commits behind main - and then
+    reported three days of main's own history as the pushed commit's changes: 233 strings. The
+    payload's `before` is main's previous tip, it travels with the event, and it cannot be stale in
+    the clone. A push that creates a branch sends all zeroes, which is not a base.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return None
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if payload.get("pull_request"):
+        return None
+    before = payload.get("before")
+    if isinstance(before, str) and before.strip() and before.strip("0"):
+        return before.strip()
+    return None
+
+
 def _base_ref(explicit: str | None) -> str:
     if explicit:
         return explicit
+    # A PUSH HAS ITS OWN BASE, AND IT IS NOT THE PULL REQUEST ONE. Checked before the candidate
+    # refs, because those are exactly what resolved wrongly on a push: newest-by-date can pick a ref
+    # that is not an ancestor of HEAD, and merge-base then answers with an ancestor far behind it.
+    push_sha = _event_push_base()
+    if push_sha:
+        merged = _git_quiet("merge-base", "HEAD", push_sha)
+        if merged:
+            return merged.strip()
     event_sha = _event_base_sha()
     if event_sha:
         merged = _git_quiet("merge-base", "HEAD", event_sha)

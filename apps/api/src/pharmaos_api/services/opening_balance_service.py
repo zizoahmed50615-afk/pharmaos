@@ -631,6 +631,11 @@ async def approve(
                     + ". Approve them, "
                     "then approve capital."
                 ),
+                # THE VALUES CROSS THE WIRE SO THE ARABIC SCREEN CAN SAY THEM. The API writes
+                # English and the app is Arabic, so a refusal whose only copy is this sentence
+                # reached a pharmacist as «بيانات غير صالحة» (measured on 990c966, 31 Dec 2026).
+                # The client renders errors.E-VAL-001-opening-capital-sides from these fields.
+                details={"reason": "opening_capital_unapproved_sides", "sides": unsigned},
             )
 
         # THE IDENTITY THAT MAKES THE THREE FIGURES ONE BALANCE SHEET (5.14). Capital is what the
@@ -650,6 +655,12 @@ async def approve(
                     f"(difference {_q(recorded - expected)}). Correct the capital figure, or the "
                     "side it disagrees with, then approve."
                 ),
+                details={
+                    "reason": "opening_capital_mismatch",
+                    "expected": str(expected),
+                    "recorded": str(recorded),
+                    "difference": str(_q(recorded - expected)),
+                },
             )
 
     if side == "stock":
@@ -671,6 +682,13 @@ async def approve(
                     f"(difference {_q(recorded - shelf)}). Correct the figure, or change the "
                     "switch date if the count was taken on another day, then approve."
                 ),
+                details={
+                    "reason": "opening_stock_mismatch",
+                    "switch_date": str(row["switch_date"]),
+                    "shelf": str(shelf),
+                    "recorded": str(recorded),
+                    "difference": str(_q(recorded - shelf)),
+                },
             )
 
     for line in lines if side in _PARTY_SIDES else []:

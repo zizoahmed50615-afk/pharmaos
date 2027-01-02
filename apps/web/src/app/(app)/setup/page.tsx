@@ -666,6 +666,17 @@ export default function SetupPage() {
                 A pharmacist arriving from another system has that workbook in hand and no way to
                 tell whether it fits. */}
             <p className="text-xs leading-6 text-ink-muted">{t('setup.catalog.columns')}</p>
+            {/* THE OTHER PATH, NAMED WHERE THE OPERATOR IS STANDING. A catalogue workbook fills the
+                catalogue; the stock that gets dispensed arrives through the Cutover Import, and the
+                two are one sentence apart so nobody reads a demo quantity as their opening stock. */}
+            <div className="rounded-md border border-ink-muted/30 p-3">
+              <p className="text-sm font-semibold text-ink">{t('setup.catalog.cutover_title')}</p>
+              <p className="mt-1 text-sm text-ink-muted">{t('setup.catalog.cutover_body')}</p>
+              <p className="mt-1 text-xs text-ink-muted" dir="ltr">
+                {t('setup.catalog.cutover_command')}
+              </p>
+              <p className="mt-1 text-xs text-ink-muted">{t('setup.catalog.cutover_format')}</p>
+            </div>
             {/* THE PREVIEW COMES FROM THE SAME CALL AS THE IMPORT. A dry run is this route with
                 dry_run=true, so the preview and the commit cannot disagree about what a row means;
                 the reader sees the rejections with their spreadsheet row numbers while the file is
@@ -700,7 +711,9 @@ export default function SetupPage() {
                 {preview.rejected.length > 0 && (
                   <div className="space-y-1">
                     <p className="text-sm text-danger">
-                      {t('setup.catalog.rejected_title', { count: String(preview.rejected.length) })}
+                      {t('setup.catalog.rejected_title', {
+                        count: String(preview.rejected.length),
+                      })}
                     </p>
                     <ul className="space-y-1 text-xs text-ink-muted">
                       {preview.rejected.slice(0, REJECTIONS_SHOWN).map((row) => (

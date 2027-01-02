@@ -250,6 +250,8 @@ async def send(session: AsyncSession, *, actor: User, transfer_id: uuid.UUID) ->
                 branch_id=transfer.branch_id,
                 batch_id=batch.id,
                 movement_type="transfer_out",
+                # The cost travels with the stock; the receiving batch inherits the same provenance.
+                unit_cost=inventory_service.movement_unit_cost(batch),
                 quantity_delta=-line.quantity,
                 reference_type="branch_transfer",
                 reference_id=transfer.id,
@@ -312,6 +314,11 @@ async def receive(session: AsyncSession, *, actor: User, transfer_id: uuid.UUID)
             expiry_date=source.expiry_date,
             quantity=line.quantity,
             purchase_price=line.unit_cost,
+            # THE PROVENANCE TRAVELS WITH THE COST. line.unit_cost is the sending batch's own cost,
+            # frozen at send, so the receiving batch inherits where that cost came from - a lot
+            # priced from an invoice stays 'invoice' across a branch transfer, and a lot whose cost
+            # nobody recorded stays 'unknown' instead of becoming a claim by moving.
+            cost_source=source.cost_source,
             reference_type="branch_transfer",
             reference_id=transfer.id,
             movement_type="transfer_in",

@@ -369,6 +369,10 @@ export default function OpeningBalancesPage() {
         // server's sentence in it, which is the state the round-4 frame showed as "a dialog that
         // stays open while a corner says «بيانات غير صالحة»".
         error={approveMutation.error ? formatApiErrorMessage(approveMutation.error) : null}
+        // AND THE PRIMARY STOPS OFFERING THE ACTION THAT JUST FAILED. While the refusal is on screen the
+        // fix is on the page behind this dialog, so the primary becomes the way back to it rather than a
+        // second press of the same button (see ConfirmDialog's errorPrimaryLabel).
+        errorPrimaryLabel={approveMutation.error ? t('opening.fix_figure') : undefined}
       />
 
       <Modal

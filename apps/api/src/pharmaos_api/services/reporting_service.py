@@ -625,15 +625,61 @@ async def profit_loss_report(
     # correcting a pharmacy's zone would re-file last month's write-offs and change a closed
     # month's P&L. The column is written by the model's default (pharmacy_today, the same rule a
     # sale uses) and backfilled once for the rows that predate it.
+    # A WRITE-OFF WHOSE COST IS UNKNOWN IS NAMED, NOT FOLDED INTO ZERO. The line used to value
+    # every write-off at the batch's purchase_price and COALESCE the sum to 0, so a month whose
+    # only write-offs sat on unpriced batches - an opening balance with no invoice, a batch
+    # received without a price - reported a stock loss of exactly zero. That is a wrong number in a
+    # money report, not a missing one.
+    #
+    # The movement's own unit_cost is the primary source, because it is the cost at the moment
+    # value moved (20270101010000); the batch price is the fallback for movements that predate the
+    # column. Where the effective cost is NULL the write-off is NAMED - counted, with its quantity
+    # and its batches - rather than folded into the sum as nothing.
+    #
+    # NULL IS NOW A STATE THE TREE CAN WRITE (20270101030000). Before that column, a lot with no
+    # invoice carried 0.00 like any other price and the write-off was worth 0.00 in this sum with
+    # nothing to say about it; the interim rule named a zero, which also named a genuine free lot -
+    # a false alarm. Now the movement carries NULL exactly when the batch's cost_source is
+    # 'unknown', and a zero a person asserted stays a zero and stays silent.
     loss_row = (await session.execute(text("""
-                SELECT COALESCE(SUM(-sm.quantity_delta * mb.purchase_price), 0)
-                FROM stock_movements sm
-                JOIN medication_batches mb ON mb.id = sm.batch_id
-                WHERE sm.branch_id = :b AND NOT sm.is_deleted
-                  AND sm.movement_type = 'expiry_writeoff'
-                  AND sm.business_day >= :f AND sm.business_day <= :t
-                """).bindparams(b=branch_id, f=date_from, t=date_to))).scalar_one()
-    stock_loss = _q2(Decimal(str(loss_row)))
+                WITH loss AS (
+                  SELECT
+                    -sm.quantity_delta AS qty,
+                    -- THE FALLBACK IS ONLY AS GOOD AS ITS PROVENANCE. The batch's price stands in
+                    -- for a movement that predates the column only when the batch says where that
+                    -- price came from; an 'unknown' batch has no price anyone recorded, and using
+                    -- its figure would put a placeholder back into a money report as if it were a
+                    -- cost - which is the defect this line exists to end.
+                    COALESCE(
+                      sm.unit_cost,
+                      CASE WHEN mb.cost_source <> 'unknown' THEN mb.purchase_price END
+                    ) AS cost,
+                    mb.id AS batch_id
+                  FROM stock_movements sm
+                  JOIN medication_batches mb ON mb.id = sm.batch_id
+                  WHERE sm.branch_id = :b AND NOT sm.is_deleted
+                    AND sm.movement_type = 'expiry_writeoff'
+                    AND sm.business_day >= :f AND sm.business_day <= :t
+                )
+                SELECT
+                  COALESCE(
+                    SUM(qty * cost) FILTER (WHERE cost IS NOT NULL),
+                    0
+                  ) AS valued,
+                  COUNT(*) FILTER (WHERE cost IS NULL) AS unpriced_movements,
+                  COALESCE(
+                    SUM(qty) FILTER (WHERE cost IS NULL),
+                    0
+                  ) AS unpriced_quantity,
+                  COUNT(DISTINCT batch_id) FILTER (WHERE cost IS NULL) AS unpriced_batches
+                FROM loss
+                """).bindparams(b=branch_id, f=date_from, t=date_to))).one()
+    stock_loss = _q2(Decimal(str(loss_row.valued)))
+    unpriced_writeoffs = {
+        "movements": int(loss_row.unpriced_movements or 0),
+        "quantity": str(_q2(Decimal(str(loss_row.unpriced_quantity or 0)))),
+        "batches": int(loss_row.unpriced_batches or 0),
+    }
 
     # 5c) THE DRAWER DIFFERENCES, AS THEIR OWN LINE (5.4/5.5). The frozen discrepancy on each closed
     # session was never posted anywhere: staff_service summed it, alerts raised a critical
@@ -854,8 +900,32 @@ async def profit_loss_report(
             "gross_profit": str(_q2(gross_profit)),
             "gross_margin_percent": _margin_pct(gross_profit, net_revenue),
             "expenses_total": str(_q2(expenses_total)),
-            # WHAT LEFT THE SHELF WITHOUT SELLING (5.12): expiry and damage at the batch's cost.
+            # WHAT LEFT THE SHELF WITHOUT SELLING (5.12): expiry and damage at the movement's
+            # own cost where it was recorded, the batch's price where it was not, and NAMED where
+            # neither exists - never a zero that reads like a month with no loss.
             "stock_loss": str(stock_loss),
+            **(
+                {
+                    "stock_loss_unpriced_writeoffs": unpriced_writeoffs,
+                    # THE FLAG GOES ON THE FIGURE THAT INHERITED THE GAP, NOT ONLY ON THE INPUT.
+                    # stock_loss is a SUM over the rows that could be priced, so an unpriced
+                    # write-off is ignored by it and the number reads healthy while being smaller
+                    # than the truth. operating_profit is computed from that number
+                    # (gross_profit - expenses_total - stock_loss - cash_differences), so it is
+                    # higher than the truth by the same unknown amount - and a reader who reads
+                    # the profit line and not the loss line would never know.
+                    "operating_profit_excludes_unpriced_writeoffs": True,
+                    "stock_loss_note": (
+                        f"{unpriced_writeoffs['movements']} write-off movement(s) in this range "
+                        "carry no recorded cost - no unit_cost on the movement, and no purchase "
+                        "price the batch can vouch for - so they add nothing to stock_loss and "
+                        "operating_profit is higher than the truth by an unknown amount: the stock "
+                        "left the shelf and its value is not in the books"
+                    ),
+                }
+                if unpriced_writeoffs["movements"]
+                else {}
+            ),
             # NO ZERO LINE (5.4/5.5): a month with no drawer difference carries no key at all, so a
             # reader is never shown 0.00 beside the profit and left to wonder what it means.
             **({"cash_differences": str(cash_differences)} if cash_difference_count else {}),

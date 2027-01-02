@@ -196,6 +196,55 @@ jobs:
             exit 1
           fi
 
+  # A GATE THAT RUNS ON NO MACHINE IS NOT A GATE. check:web-tests was invoked by the push-time row and by no
+  # workflow, so a tree that never pushed locally never ran it - and the register counted it as one of fourteen
+  # that run nowhere. It lives here rather than in a per-push step because it runs the suite once per clock the
+  # CI job names (three arms, ~81s each on the machine that measured it), and a slow gate in front of every push
+  # is the one people learn to bypass.
+  #
+  # THE WALL CLOCK ENDS IN NOT RUN, NOT IN A HANG. The suite did not finish in 110 seconds on the machine that
+  # wired this in, so the gate carries its own budget and exits 78 - the harness's word for "did not measure" -
+  # rather than being killed by the job. A job that hangs teaches nothing and a job that times out reads as a
+  # failing suite, which is a lie about the tree.
+  web-tests-in-a-clock:
+    name: Web tests under every clock the CI job names
+    needs: relevance
+    if: needs.relevance.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # THE CREDIT COMES FROM THE INVOCATION LINE, NOT FROM THE STEP'S LABEL. Measured on 1 Jan 2027: stripping
+      # the gate's name out of the step label still credited the gate, and keeping the label while replacing the
+      # body with `echo` put the run-nowhere counter back to 14 and exited 1. The counter reads the command that
+      # runs and maps it through package.json; a label that names a gate and a body that does not is the
+      # "gate name inside an echo" defect this repository has already paid for once. So the line below calls the
+      # script by its path, and the path is what the counter and the abstention census both read.
+      # THE PLANTS RUN ON A MACHINE, BEFORE THE MEASUREMENT. Without this step the gate's own self-test is a
+      # claim nobody executes: nothing in the tree passed --self-test, so the green on the real tree came from
+      # the one-summary-per-arm condition under which the first-match parser was green too - a green that cannot
+      # tell the fix from the bug it fixed.
+      - name: The parser's plants, in each direction
+        working-directory: apps/web
+        run: node ../../tools/design-rules/check-web-tests.mjs --self-test
+
+      - name: check:web-tests, with a clock that ends in NOT RUN rather than a hang
+        working-directory: apps/web
+        env:
+          WEB_TESTS_BUDGET_SECONDS: '1500'
+        run: node ../../tools/design-rules/check-web-tests.mjs
+
   gate-in-image:
     name: Build the gate image, prove it can, then run the gate inside it
     needs: relevance

@@ -1341,6 +1341,9 @@ async def receive(
                     Decimal("0.001"), rounding=ROUND_HALF_UP
                 ),
                 purchase_price=cost.cost_per_smallest_unit,
+                # THE PRICE CAME OFF THE SUPPLIER'S LINE. cost_per_smallest_unit is the purchase
+                # order's own cost for this receipt, so the batch can say so.
+                cost_source="invoice",
                 supplier_id=po.supplier_id,
                 reference_type="purchase_order",
                 reference_id=po.id,

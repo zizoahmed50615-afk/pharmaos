@@ -668,6 +668,8 @@ async def apply_import(
                 expiry_date=expiry,
                 quantity=quantity,
                 purchase_price=cost,
+                # Same rule as the catalogue import: the file is a person's figure.
+                cost_source="manual",
                 reference_type="pilot_import",
                 reference_id=import_job_id,  # type: ignore[arg-type]
                 shelf_location=shelf,

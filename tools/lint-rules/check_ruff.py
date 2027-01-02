@@ -10,8 +10,9 @@ workflow at all.
 
 So the count is recorded instead. The ratchet file holds the number of findings per file
 and the total, with the date, the commit and the command it was taken with. The gate
-fails when any file carries more than its recorded count, or when the total rises; a
-count that falls is written back by --write-ratchet in the same commit that fixed it.
+fails when any file carries more than its recorded count, or when the total rises, AND
+when either falls without the number being written back: a ratchet enforced only upwards
+drifts away from the tree, so the write-back is part of the fix rather than a courtesy.
 The number is the backlog, and the whole of what is left is readable in one file.
 
 F811 IS NOT STYLE. A name defined twice in one module means the second definition
@@ -26,7 +27,8 @@ USAGE
   python tools/lint-rules/check_ruff.py --write-ratchet tools/lint-rules/ruff.ratchet.json
   python tools/lint-rules/check_ruff.py --self-test
 
-Exit codes: 0 the ratchet holds, 1 a file or the total rose, 2 ruff could not run (an
+Exit codes: 0 the ratchet holds and matches, 1 a file or the total rose OR fell without a
+write-back, 2 ruff could not run (an
 unverifiable gate is not a green gate, and it says so rather than guessing).
 """
 
@@ -42,8 +44,13 @@ from typing import Any
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 API = REPO / "apps" / "api"
-TARGETS = ["src", "tests", "../../tools/catalog-egypt"]
-COMMAND = "python -m ruff check src tests ../../tools/catalog-egypt"
+# SCRIPTS IS IN THE POPULATION SINCE 1 JAN 2027, AND IT WAS NOT BEFORE. apps/api/scripts holds the
+# generators that produce the artefacts a release ships - the SBOM among them - and nothing linted it,
+# so a change there could add findings no gate would ever count. Measured the day it was added: 407
+# findings in that directory that had never been in anybody's number. The ratchet was re-taken upward by
+# exactly that population, and the reason is in the same commit.
+TARGETS = ["src", "tests", "scripts", "../../tools/catalog-egypt"]
+COMMAND = "python -m ruff check src tests scripts ../../tools/catalog-egypt"
 
 
 def collect() -> list[dict[str, Any]]:
@@ -190,6 +197,13 @@ def main() -> int:
 
     fell = [f"{path}: {count} (was {expected[path]})"
             for path, count in counts.items() if path in expected and count < expected[path]]
+    # THE RATCHET IS ENFORCED IN BOTH DIRECTIONS, because a count that only fails upwards drifts away from
+    # the tree: every fix leaves its difference available to the next regression for free, and after a week
+    # the number is a memory of an older tree rather than a property of this one. Measured 1 Jan 2027: the
+    # gate printed "below the ratchet (write it back with --write-ratchet in this commit)" and returned 0,
+    # so the sentence was advice and nothing enforced it. It is a failure now, and the write-back is the fix.
+    if total < expected_total:
+        fell.append(f"total: {total} finding(s), ratchet {expected_total}")
 
 
     print(f"ruff: {total} finding(s) in {len(counts)} file(s) - {summarise(findings)}")
@@ -207,9 +221,15 @@ def main() -> int:
         print(f"PASS  total {total} is within the ratchet of {expected_total} "
               "(no per-file map recorded yet: --write-ratchet on the shipping tree adds one)")
     if fell:
-        print("  below the ratchet (write it back with --write-ratchet in this commit):")
+        print("FAIL  ruff findings fell below the ratchet, and the number was not written back:")
         for line in fell:
             print(f"    {line}")
+        print(
+            "A ratchet that only fails upwards drifts away from the tree: the difference a fix leaves is "
+            "free room for the next regression. Write the number back with --write-ratchet in the same "
+            "commit that made it fall."
+        )
+        return 1
     return 0
 
 
@@ -237,19 +257,22 @@ def self_test() -> int:
         ("holds", {"a.py": 2, "b.py": 1}, 3, {"a.py": 2, "b.py": 1}, 3, 0),
         ("one more in a file", {"a.py": 3, "b.py": 1}, 4, {"a.py": 2, "b.py": 1}, 3, 1),
         ("a new file", {"a.py": 2, "b.py": 1, "c.py": 1}, 4, {"a.py": 2, "b.py": 1}, 3, 1),
-        ("one fewer", {"a.py": 1}, 1, {"a.py": 2}, 2, 0),
+        # THE FALL IS A FAILURE TOO, AND THIS CASE IS THE PLANT FOR IT. It used to expect 0 - "one fewer
+        # passes" - which is the shape that let a fix leave its difference free for the next regression.
+        ("one fewer, not written back", {"a.py": 1}, 1, {"a.py": 2}, 2, 1),
     ]
     bad = 0
     for name, counts, total, expected, expected_total, want in cases:
         rose = [p for p, n in counts.items() if n > expected.get(p, 0)]
-        got = 1 if rose or total > expected_total else 0
+        fell = [p for p, n in counts.items() if p in expected and n < expected[p]]
+        got = 1 if rose or total != expected_total or fell else 0
         ok = got == want
         bad += 0 if ok else 1
         print(f"  {'ok  ' if ok else 'FAIL'} {name}: exit {got}, wanted {want}")
     if bad:
         print(f"self-test FAILED on {bad} case(s)")
         return 1
-    print("self-test passed: the ratchet fails on a rise and passes on a fall")
+    print("self-test passed: the ratchet fails on a rise and on a fall that was not written back")
     return 0
 
 

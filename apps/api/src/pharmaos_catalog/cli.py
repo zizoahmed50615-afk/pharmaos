@@ -190,10 +190,13 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     cov = coverage(conn)
 
     # الطابور جزء من الإدخال: التغطية والطابور دائمًا متزامنان
+    # لا بصمة صفرية ولا وقت تنزيل مصطنع: هذا مصدر قرار بشري لا وثيقة، وصفّه يحمل
+    # evidence_kind = human_verification. القيمة "0"*64 كانت تُكتب في جدول الأنساب
+    # لتُرضي قيدًا، والقيد الآن يرفضها.
     manual = {
         **EDA_EDDB_MANUAL,
-        "document_sha256": "0" * 64,
-        "retrieved_at": now,
+        "document_sha256": None,
+        "retrieved_at": None,
         "licence_checked_at": None,
         "review_status": "proposed",
         "row_count": None,

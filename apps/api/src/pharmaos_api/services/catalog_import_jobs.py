@@ -605,6 +605,10 @@ async def reverse_import(
                 branch_id=movement.branch_id,
                 batch_id=movement.batch_id,
                 movement_type="opening_in",
+                # THE REVERSAL CARRIES THE COST IT IS REVERSING. Copying the original movement's
+                # unit_cost keeps the pair symmetric: reversing a lot that was never priced leaves
+                # no cost behind, and reversing a priced one takes that price back out.
+                unit_cost=movement.unit_cost,
                 quantity_delta=-movement.quantity_delta,
                 reference_type=movement.reference_type,
                 reference_id=job.id,

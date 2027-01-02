@@ -26,6 +26,14 @@
  * caught only where the list is walked. It also says nothing about a gate that walks a directory, guards
  * the empty case, and still measures the wrong thing.
  *
+ * AND IT JUDGES BY NAME, WHICH IS THE SHARPEST EDGE HERE. A guarded population is recognised by the name the
+ * walk assigns its result to (arm 1 reads `const <name> = readdirSync(...)`, arm 2 reads the length handed to a
+ * function whose answer an exit acts on), so a guard written on a different name than the walk assigns reads
+ * as unguarded, and renaming the walked variable would make an unguarded walker read as guarded. Found on
+ * 1 Jan 2027 when check:skills' guard on `skillFiles` was invisible because its walk assigns `folders`; the
+ * fix was a guard on the name the walk uses. So read "0 new" as "no new walker that this detector can see is
+ * unguarded", not as "no new unguarded walker".
+ *
  * USAGE
  *   node tools/design-rules/check-gate-subjects.mjs           the rule, over every check script
  *   node tools/design-rules/check-gate-subjects.mjs --audit   the list, with what each gate would print

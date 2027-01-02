@@ -112,21 +112,23 @@ def ensure_source(conn: psycopg2.extensions.connection, source: dict[str, Any]) 
                 source_id, title, publisher, document_id, source_url, published_at,
                 retrieved_at, document_sha256, licence, licence_url, licence_checked_at,
                 rights_basis, notes_ar, dataset_version, review_status,
-                row_count, parser_version
+                row_count, parser_version, evidence_kind
             ) VALUES (
                 %(source_id)s, %(title)s, %(publisher)s, %(document_id)s, %(source_url)s,
                 %(published_at)s, %(retrieved_at)s, %(document_sha256)s, %(licence)s,
                 %(licence_url)s, %(licence_checked_at)s, %(rights_basis)s, %(notes_ar)s,
-                %(dataset_version)s, %(review_status)s, %(row_count)s, %(parser_version)s
+                %(dataset_version)s, %(review_status)s, %(row_count)s, %(parser_version)s,
+                %(evidence_kind)s
             )
             ON CONFLICT (source_id) DO UPDATE SET
                 row_count = EXCLUDED.row_count,
                 parser_version = EXCLUDED.parser_version,
                 document_sha256 = EXCLUDED.document_sha256,
                 retrieved_at = EXCLUDED.retrieved_at,
-                notes_ar = EXCLUDED.notes_ar
+                notes_ar = EXCLUDED.notes_ar,
+                evidence_kind = EXCLUDED.evidence_kind
             """,
-            source,
+            {"evidence_kind": "document", **source},
         )
     conn.commit()
 

@@ -18,6 +18,7 @@ import io
 import os
 import subprocess
 import uuid
+import zipfile
 from decimal import Decimal
 from pathlib import Path
 
@@ -699,6 +700,63 @@ async def test_import_bytes_cap(admin, branch):
     )  # noqa: SLF001
     resp = await _post_import(client, csrf, branch.id, oversized, name="huge.csv")
     assert resp.status_code == 422
+
+
+def _bomb_bytes(mib: int = 300) -> bytes:
+    """A real zip that is small on the wire and enormous when opened.
+
+    Every byte is written through the deflate compressor, so the central directory records the
+    true uncompressed size (300 MB) while the file itself stays under 2 MB — which is exactly the
+    shape the byte cap cannot see."""
+    buf = io.BytesIO()
+    chunk = b"\0" * (1024 * 1024)
+    with (
+        zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive,
+        archive.open("xl/worksheets/sheet1.xml", "w") as member,
+    ):
+        for _ in range(mib):
+            member.write(chunk)
+    return buf.getvalue()
+
+
+def test_workbook_archive_accepts_a_real_catalog_and_refuses_a_bomb():
+    """The ceiling is on the UNPACKED size, read from the central directory, before openpyxl.
+
+    The normal side matters as much as the refusal: a real 33,374-row export is 23.7 MB unpacked,
+    so a limit that rejected it would break the import it protects."""
+    catalog_io.check_workbook_archive(_xlsx([_row("Legit")]))
+    bomb = _bomb_bytes()
+    assert len(bomb) < catalog_io.CATALOG_IMPORT_MAX_BYTES  # noqa: SLF001 — the byte cap misses it
+    with pytest.raises(ValueError, match="300 MB"):
+        catalog_io.check_workbook_archive(bomb)
+
+
+def test_workbook_archive_refuses_too_many_members():
+    """Member count is the second ceiling: a bomb can also be many small parts."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as archive:
+        for i in range(catalog_io.CATALOG_IMPORT_MAX_ZIP_MEMBERS + 1):  # noqa: SLF001
+            archive.writestr(f"xl/part{i}.xml", b"x")
+    with pytest.raises(ValueError, match="parts"):
+        catalog_io.check_workbook_archive(buf.getvalue())
+
+
+def test_workbook_archive_refuses_a_non_zip_with_a_pharmacist_sentence():
+    with pytest.raises(ValueError, match="not a valid .xlsx"):
+        catalog_io.check_workbook_archive(b"trade_name_en,price\n")
+
+
+async def test_import_refuses_a_workbook_that_unpacks_to_a_bomb(admin, branch):
+    """A valid zip with a valid .xlsx name and 300 MB inside: refused with a sentence, no crash.
+
+    The refusal has to happen before openpyxl is handed the bytes — on the counter PC that runs a
+    till, expanding it first is the failure, not the slow import."""
+    client, csrf = admin
+    resp = await _post_import(client, csrf, branch.id, _bomb_bytes(), name="catalog.xlsx")
+    assert resp.status_code == 422
+    message = resp.json()["error"]["message"]
+    assert "256 MB" in message
+    assert "Split it into smaller files" in message
 
 
 async def test_import_accepts_two_letter_shelf(admin, branch):

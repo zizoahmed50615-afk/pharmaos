@@ -34,7 +34,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../..');
@@ -476,11 +476,29 @@ if (PLANT) {
   ciText += '\n      - run: pnpm check:planted-root-run\n';
 }
 
+// A COMMAND IS RESOLVED AGAINST ITS OWN WORKING DIRECTORY, NOT ITS BASENAME.
+//
+// The first version of this function asked whether a script's basename appeared anywhere in a command
+// string, and two different scripts in this tree share one: apps/web/scripts/check-register.mjs and
+// tools/design-rules/check-register.mjs. A command naming either credited both, so the manifest's own
+// population could not tell two files apart - and a population check built on a resolver that cannot is a
+// more elaborate version of the bug it is meant to catch. Paths are resolved against the directories the
+// command could be running in, so the same basename in two directories is two different files, and a
+// comment naming a script still credits nothing because a comment is not a command.
+const SCRIPT_PATH = /(?:^|[\s"'`=([,])((?:\.{1,2}\/)?[\w@./-]+\.(?:mjs|cjs|js|py|sh))(?![-\w.])/g;
+const pathsIn = (command) => [...String(command).matchAll(SCRIPT_PATH)].map((m) => m[1]);
+const pathsResolveTo = (command, target, cwds) =>
+  pathsIn(command).some((path) => cwds.some((cwd) => resolve(cwd, path) === target));
 const scriptFor = (file) => {
-  const base = file.split('/').pop();
+  const target = resolve(ROOT, file);
+  const web = join(ROOT, 'apps/web');
   return (
-    Object.entries(scripts).find(([, command]) => String(command).includes(base))?.[0] ??
-    Object.entries(rootScripts).find(([, command]) => String(command).includes(base))?.[0] ??
+    Object.entries(scripts).find(([, command]) =>
+      pathsResolveTo(command, target, [web, ROOT]),
+    )?.[0] ??
+    Object.entries(rootScripts).find(([, command]) =>
+      pathsResolveTo(command, target, [ROOT, web]),
+    )?.[0] ??
     null
   );
 };
@@ -504,6 +522,278 @@ for (const file of checkFiles) {
   else if (script && rootScripts[script] && ciRuns(script)) byCi.push({ file, script });
   else unaccounted.push({ file, script });
 }
+// THE MODE IS NOT THE GATE.
+//
+// The population above is check FILES, and a check file can be accounted for, run on a machine and proven
+// able to fail while carrying a `--self-test`-style mode that nothing invokes. On 2 Jan 2027
+// `apps/web/scripts/check-register.mjs --self-test-crash` proved ten arms by hand - including the one that
+// matters, the real check:manifest row exiting 0 while its output still says MODULE_NOT_FOUND - and a grep
+// over every workflow, package.json and script in the tree found the flag at exactly one place: its own
+// definition. A mode is not a gate, so the gate population could not see it, and 139 accounted-for gates
+// agreed with each other while that proof sat unread.
+//
+// So the modes get their own population, their own accounting and their own ratchet, on the same terms as
+// the plant audit: every mode is either invoked by something that runs, or named in
+// tools/design-rules/self-test-modes-unrun.json. A mode added tomorrow with no caller fails here.
+const MODE_FLAG = /["'](--self-test[a-z0-9-]*)["']/g;
+
+// WHERE A MODE COULD BE INVOKED FROM, AND THE DIRECTORY IT WOULD RUN IN. A workflow step carries its own
+// working-directory; a package.json script runs from its package; a script that spawns another does it from
+// its own directory or the root. Comment lines are dropped before they can credit anything - the counter
+// this file already trusts had to learn the same lesson on 28 Dec 2026, when one comment moved a header
+// from 73 to 74 with no step changed.
+const modeInvocations = [];
+// A SPAWN'S ARGUMENT ARRAY IS ONE COMMAND EVEN WHEN IT IS WRITTEN OVER FIVE LINES. Splitting on newlines
+// alone reported `verify-pack.mjs --self-test` and `publish-register-record.mjs --self-test` as unrun while
+// the spawn that passes the flag sat two lines below the path - a false positive in the direction that
+// invents debt. Units are now closed only when their brackets balance, and a line that starts a comment is
+// still dropped before it can credit anything.
+const pushUnits = (text, cwds, from, joinBrackets = false) => {
+  const lines = String(text).split('\n');
+  let pending = '';
+  let depth = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (
+      !trimmed ||
+      trimmed.startsWith('#') ||
+      trimmed.startsWith('//') ||
+      trimmed.startsWith('*')
+    ) {
+      continue;
+    }
+    const unit = pending ? `${pending} ${trimmed}` : trimmed;
+    if (joinBrackets) {
+      // PARENTHESES AND BRACKETS ONLY. A brace would join a whole block into one unit, and a block that
+      // mentions the flag somewhere and a path constant somewhere else is not an invocation - that is the
+      // same "the name and the flag are in the same file" mistake at a smaller scale.
+      for (const char of trimmed) {
+        if ('(['.includes(char)) depth += 1;
+        else if (')]'.includes(char)) depth = Math.max(0, depth - 1);
+      }
+      pending = unit;
+      if (depth > 0) continue;
+      pending = '';
+    }
+    for (const piece of unit.split(/&&|\|\||;/)) {
+      if (piece.trim()) modeInvocations.push({ unit: piece.trim(), cwds, from });
+    }
+  }
+  if (pending.trim()) {
+    for (const piece of pending.split(/&&|\|\||;/)) {
+      if (piece.trim()) modeInvocations.push({ unit: piece.trim(), cwds, from });
+    }
+  }
+};
+// A COMMAND'S WORKING DIRECTORY IS NOT ONLY ITS OWN. `apps/api/scripts/gate-api.sh` runs
+// `scripts/check-xfail-reaches-assertion.py --self-test`, which resolves from apps/api, not from the
+// script's own directory and not from the root. So a caller contributes every ancestor directory up to the
+// repository root as a candidate, and nothing wider than that: a bare basename is what let two
+// check-register.mjs files be credited as one.
+const ancestorsOf = (start) => {
+  const dirs = [];
+  let dir = start;
+  for (;;) {
+    dirs.push(dir);
+    if (dir === ROOT || dir === dirname(dir)) break;
+    dir = dirname(dir);
+  }
+  return dirs;
+};
+const WORKFLOW_DIR = join(ROOT, '.github/workflows');
+let workflowNames = [];
+try {
+  workflowNames = readdirSync(WORKFLOW_DIR).filter((name) => /\.ya?ml$/.test(name));
+} catch {
+  workflowNames = [];
+}
+for (const name of workflowNames) {
+  const text = readFileSync(join(WORKFLOW_DIR, name), 'utf8');
+  let cwd = ROOT;
+  for (const line of text.split('\n')) {
+    const declared = line.match(/^\s*working-directory:\s*(.+?)\s*$/);
+    if (declared) {
+      cwd = resolve(ROOT, declared[1].replace(/^['"]|['"]$/g, ''));
+      continue;
+    }
+    pushUnits(line, [...ancestorsOf(cwd), join(ROOT, 'apps/web')], `.github/workflows/${name}`);
+  }
+}
+for (const [name, command] of Object.entries(scripts)) {
+  pushUnits(
+    String(command),
+    [...ancestorsOf(join(ROOT, 'apps/web')), ROOT],
+    `apps/web/package.json:${name}`,
+  );
+}
+for (const [name, command] of Object.entries(rootScripts)) {
+  pushUnits(String(command), [ROOT, join(ROOT, 'apps/web')], `package.json:${name}`);
+}
+
+// A SCRIPT THAT SPAWNS ANOTHER IS A CALLER, and leaving those out was the second wrong count I produced on
+// 2 Jan 2027: `verify-pack.mjs --self-test` runs from check-pack-verifier.mjs, `gate_last_green.py
+// --self-test` from check-api-gate-fresh.mjs, `register-header.mjs --self-test` from this file. A RECORD IS
+// NOT A CALLER - plant-audit.json names fifteen modes and executes none, which is the whole point of the
+// population above - so the walk reads source files only.
+// THE POPULATION IS THE TREE, NOT A LIST OF DIRECTORIES. It was seven hand-typed directories with one
+// readdirSync each, so `tools/data/check-packaging.mjs --self-test` - the newest gate in the tree, added
+// the day before - sat outside it and the gate printed a clean 59 while the tree held 60. A list a person
+// has to remember to extend is the same defect as a hard-coded count, one directory further out: the next
+// directory escapes too. So the walk decides, and an unaccounted file is a failure rather than a silence.
+const SOURCE_SKIP = new Set(['node_modules', '.next', '.git', 'dist', 'build', '__pycache__']);
+const sourceFiles = [];
+{
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (SOURCE_SKIP.has(entry.name)) continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(mjs|cjs|js|py|sh|ps1)$/.test(entry.name)) sourceFiles.push(full);
+    }
+  };
+  walk(ROOT);
+}
+const sourceTexts = new Map();
+for (const file of sourceFiles) {
+  let text = '';
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    continue;
+  }
+  sourceTexts.set(relative(ROOT, file), text);
+  pushUnits(
+    text,
+    [...ancestorsOf(dirname(file)), join(ROOT, 'apps/web')],
+    relative(ROOT, file),
+    true,
+  );
+}
+// ONE STEP OF DATAFLOW, BECAUSE A SPAWN MAY PASS A CONSTANT. `const PUBLISHER = resolve(HERE,
+// 'publish-register-record.mjs')` then `[PUBLISHER, '--self-test']` is a real invocation whose command
+// never writes the basename. One step is enough for every spawn in this tree and stops short of pretending
+// to interpret the program: an alias is followed only when its own declaration names the target.
+const aliasFor = (from, base) => {
+  const text = sourceTexts.get(from) ?? '';
+  const names = [];
+  for (const line of text.split('\n')) {
+    if (!line.includes(base)) continue;
+    const declared = line.match(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/);
+    if (declared) names.push(declared[1]);
+  }
+  return names;
+};
+
+// Every script the walk found is a candidate; nothing is admitted by being in a directory somebody
+// listed. A file that cannot be read is still a file the population has to judge, so it is kept here and
+// its read failure surfaces as "no mode found", not as an absence.
+const modeFiles = sourceFiles
+  .map((file) => relative(ROOT, file))
+  .filter((file) => /\.(mjs|cjs|js|py|sh)$/.test(file));
+const modeDefs = [];
+for (const file of modeFiles) {
+  let text = '';
+  try {
+    text = readFileSync(join(ROOT, file), 'utf8');
+  } catch {
+    continue;
+  }
+  for (const match of text.matchAll(MODE_FLAG)) {
+    if (!modeDefs.some((def) => def.file === file && def.flag === match[1])) {
+      modeDefs.push({ file, flag: match[1] });
+    }
+  }
+}
+if (PLANT) {
+  // A mode with no caller, added to the population rather than to the tree: the population must name it,
+  // and a population that named everything would fail the other direction below.
+  // `planted: true` keeps it out of the invocation scan: this file's own push line names the flag and the
+  // path, and a population that credited a plant to itself would report the one thing it must catch as
+  // wired. A planted mode is unrun by construction.
+  modeDefs.push({
+    file: 'apps/web/scripts/check-planted-mode.mjs',
+    flag: '--self-test-planted',
+    planted: true,
+  });
+}
+const modeKey = (def) => `${def.file} ${def.flag}`;
+// A PATH BUILT FROM SEGMENTS IS STILL A PATH. Three real spawns name their target as
+// `join(REPO, 'apps', 'api', 'scripts', 'gate_last_green.py')`, as `${HERE}/verify-pack.mjs`, or through a
+// constant (`const PUBLISHER = resolve(HERE, 'publish-register-record.mjs')`), and a resolver that only
+// reads literal paths reported all three as unrun - debt that does not exist, which is the direction that
+// makes a reader distrust the list. So a unit also names its target when it writes the target's basename
+// and either the target is the caller's own neighbour, or the unit quotes one of the target's own
+// directory names. A bare basename alone is never enough: that is what let the two check-register.mjs
+// files be credited as one.
+const quotes = (unit, word) =>
+  unit.includes(`'${word}'`) || unit.includes(`"${word}"`) || unit.includes(`/${word}`);
+const namesTarget = (inv, target) => {
+  if (pathsResolveTo(inv.unit, target, inv.cwds)) return true;
+  const base = target.split('/').pop();
+  if (!base) return false;
+  // THE ALIAS IS CHECKED FIRST, because the unit that spawns through a constant does not write the
+  // basename at all: `[PUBLISHER, '--self-test']` is the invocation and `const PUBLISHER = resolve(HERE,
+  // 'publish-register-record.mjs')` is the only place the file is named.
+  // An alias counts only where a command would use it: as a spawn argument, not anywhere in the unit.
+  if (
+    aliasFor(inv.from, base).some((alias) =>
+      new RegExp(`[[,(]\\s*${alias.replace(/[$]/g, '\\$')}\\b`).test(inv.unit),
+    )
+  ) {
+    return true;
+  }
+  if (!inv.unit.includes(base)) return false;
+  const targetDir = target.split('/').slice(0, -1).join('/');
+  const callerDir = dirname(resolve(ROOT, inv.from));
+  if (callerDir === targetDir) return true;
+  return target
+    .split('/')
+    .slice(0, -1)
+    .some((segment) => segment && quotes(inv.unit, segment));
+};
+const modeIsInvoked = (def) => {
+  const target = resolve(ROOT, def.file);
+  return modeInvocations.some(
+    (inv) => inv.from !== def.file && inv.unit.includes(def.flag) && namesTarget(inv, target),
+  );
+};
+const unrunModes = modeDefs.filter((def) => def.planted || !modeIsInvoked(def));
+const MODE_RATCHET = join(HERE, 'self-test-modes-unrun.json');
+let modeRatchet = [];
+try {
+  modeRatchet = JSON.parse(readFileSync(MODE_RATCHET, 'utf8')).modes ?? [];
+} catch {
+  modeRatchet = [];
+}
+const ratchetModes = new Set(modeRatchet);
+const newUnrunModes = unrunModes.filter((def) => !ratchetModes.has(modeKey(def)));
+const staleUnrunModes = modeRatchet.filter(
+  (key) => !unrunModes.some((def) => modeKey(def) === key),
+);
+console.log(
+  `\nself-test modes: ${modeDefs.length} defined, ${modeDefs.length - unrunModes.length} invoked by something that runs, ${unrunModes.length} named as unrun (ceiling ${modeRatchet.length})`,
+);
+for (const def of unrunModes) console.log(`  unrun mode: ${modeKey(def)}`);
+const modeProblems = newUnrunModes.length > 0 || staleUnrunModes.length > 0;
+if (newUnrunModes.length > 0) {
+  console.log(
+    `FAIL  ${newUnrunModes.length} self-test mode(s) invoked by nothing and named in no accounting: ${newUnrunModes
+      .map(modeKey)
+      .join(', ')}`,
+  );
+}
+if (staleUnrunModes.length > 0) {
+  console.log(
+    `FAIL  ${staleUnrunModes.length} mode(s) in the ratchet are invoked now - delete them from self-test-modes-unrun.json, the ceiling may only fall: ${staleUnrunModes.join(', ')}`,
+  );
+}
+
 console.log(
   `gate-manifest population: ${checkFiles.length} check file(s), ${invoked.length} invoked by a gate, ${byCi.length} invoked by a CI step, ${manual.length} declared manual, ${unaccounted.length} unaccounted`,
 );
@@ -516,12 +806,31 @@ if (PLANT) {
   const caught = unaccounted.some((u) => u.file.endsWith('check-planted-orphan.mjs'));
   const rootSeen = byCi.some((u) => u.file.endsWith('check-planted-root-run.mjs'));
   const unrunStays = unaccounted.some((u) => u.file.endsWith('check-planted-root-unrun.mjs'));
+  // Both directions for the mode population: a mode with no caller is named, and a mode that a run really
+  // invokes is not. The second arm is what stops a population that flags everything from looking correct.
+  const modeCaught = newUnrunModes.some((def) => def.file.endsWith('check-planted-mode.mjs'));
+  // AND THE WALK IS NOT A LIST. tools/data is not in the seven directories this population used to
+  // name, and its check-packaging.mjs carries a --self-test mode; if the population ever goes back to a
+  // directory list, this arm goes red instead of the count quietly dropping by one.
+  const outsideTheOldList = modeDefs.some((def) => def.file === 'tools/data/check-packaging.mjs');
+  const modeNotFlagged = !newUnrunModes.some(
+    (def) => def.file === 'apps/web/scripts/check-register.mjs' && def.flag === '--self-test',
+  );
   console.log(`self-test: planted orphan ${caught ? 'CAUGHT' : 'NOT CAUGHT'}`);
   console.log(`self-test: planted root-invoked check ${rootSeen ? 'SEEN' : 'NOT SEEN'}`);
   console.log(
     `self-test: planted root script no CI step runs ${unrunStays ? 'STILL UNACCOUNTED' : 'WRONGLY ACCOUNTED'}`,
   );
-  process.exit(caught && rootSeen && unrunStays ? 0 : 1);
+  console.log(`self-test: planted mode with no caller ${modeCaught ? 'CAUGHT' : 'NOT CAUGHT'}`);
+  console.log(
+    `self-test: a mode outside the old directory list ${outsideTheOldList ? 'SEEN' : 'NOT SEEN'}`,
+  );
+  console.log(
+    `self-test: an invoked mode is not flagged ${modeNotFlagged ? 'NOT FLAGGED' : 'WRONGLY FLAGGED'}`,
+  );
+  process.exit(
+    caught && rootSeen && unrunStays && modeCaught && modeNotFlagged && outsideTheOldList ? 0 : 1,
+  );
 }
 
 const missingScript = gated.filter((name) => !scripts[name]);
@@ -1143,7 +1452,7 @@ if (CI_ARRAY) {
   }
 }
 
-let failed = 0;
+let failed = modeProblems ? 1 : 0;
 if (canFailProblems.length > 0) {
   failed = 1;
   for (const problem of canFailProblems) console.log(problem);

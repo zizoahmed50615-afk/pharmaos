@@ -42,7 +42,18 @@ const script = readFileSync(SCRIPT, 'utf8');
 // `npm run` and not `pnpm run`: the browser gates are `pnpm run check:labels`, and a bare /npm run/
 // matches inside `pnpm run`, which put two browser gates in the wrong job on the first run of this file.
 const GATE = /(?<![a-z])npm run (?:-s )?(check:[\w:-]+)/g;
-const gatesIn = (text) => new Set([...text.matchAll(GATE)].map((m) => m[1]));
+// AND THE GATES THAT ARE NOT NPM SCRIPTS. check:secrets is `python3 tools/guards/secret-scan.py` in the
+// workflow, so a comparison that reads only `npm run` calls it covered when nothing runs it locally -
+// the same blind spot this file exists to catch, one level up. Found while answering the env/secrets
+// question on 2 Jan 2027: the guard reported a clean local set while the secret scan was absent from it.
+// The interpreter may be named `python3` or the script's own `$PY`/`"$PY"`, which is the venv
+// interpreter on purpose; both spellings mean the same gate.
+const PY_GATE = /(?:(?:python3?|\$PY|"\$PY") )((?:\.\.\/)*tools\/guards\/[\w.-]+\.py)/g;
+const gatesIn = (text) => {
+  const found = new Set([...text.matchAll(GATE)].map((m) => m[1]));
+  for (const match of text.matchAll(PY_GATE)) found.add(match[1].replace(/^(\.\.\/)+/, ''));
+  return found;
+};
 
 // THE JOBS, SPLIT BY KEY. A job's segment runs to the next top-level key under `jobs:`, sliced by index
 // rather than by a lookahead: the first version used `\Z` for end-of-input, which JavaScript reads as a

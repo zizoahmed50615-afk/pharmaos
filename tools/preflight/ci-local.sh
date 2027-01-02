@@ -92,6 +92,11 @@ run "lint debt report"     apps/api "$PY" scripts/lint_debt_report.py --check
 # AND THE THREE THE COMPARISON FOUND, which no person had noticed were missing: the guard that compares
 # this list against ci.yml named them on its first run. The list is now checked, not remembered.
 run "abstention consumers" apps/api npm run -s check:abstention-consumers
+# THE SECRET SCAN IS A GATE AND NOT AN NPM SCRIPT, so it was outside both the old list and the first
+# version of the coverage check. It reads the tree AND the history - a key removed from a file is still in
+# every clone - and it exits 2 on an allowlist entry with no reason or one whose file is gone.
+run "secret scan (tree and history)" . "$PY" tools/guards/secret-scan.py
+run "secret scan proves it can fail" . "$PY" tools/guards/secret-scan.py --plant
 run "the local set covers CI" . node tools/preflight/check-ci-local-covers-ci.mjs
 
 # ---- job: the API's typing ratchet (needs an interpreter with the API importable)

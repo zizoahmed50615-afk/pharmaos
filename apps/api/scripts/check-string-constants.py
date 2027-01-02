@@ -137,6 +137,27 @@ ACCEPTED: dict[tuple[str, str], str] = {
         "apps/api/tests/test_staff_summary.py",
         "e6b9ab6fe3da",
     ): "docstring of the deleted IAM-absence test: same condition, same date",
+    # THE FIX LANDED AND THE MARKER WENT WITH IT. This sweep's second product defect - the
+    # owner's backup button answering 500 - is closed by BackupCreatedData.secondary_verified
+    # being `bool | None`, and a strict xfail that outlives its defect fails the suite. The api
+    # gate said so in its own words on run 53320278179: "SWITCHED-OFF
+    # tests/test_scenario_role_route_sweep.py::test_the_owner_can_create_a_backup_without_a_500:
+    # passed with the marker ignored". The marker's own reason asked to be removed when that
+    # happened, so its reason string and the module docstring that described it as open both go.
+    (
+        "apps/api/tests/test_scenario_role_route_sweep.py",
+        "b7d659070aab",
+    ): (
+        "the removed strict-xfail reason: its own instruction was to remove the marker when "
+        "the field got a default, and the field got one in this PR"
+    ),
+    (
+        "apps/api/tests/test_scenario_role_route_sweep.py",
+        "0192159068ef",
+    ): (
+        "the module docstring that called defect 2 open: it is closed by the same change, and "
+        "a docstring that says a fixed defect is open is the defect"
+    ),
 }
 
 

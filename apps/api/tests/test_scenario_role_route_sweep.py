@@ -16,9 +16,9 @@ The route walker and the guard reader are imported from the cashier's sweep on
 purpose: two copies of "what a guard is" would drift, and the second copy is the one
 that would quietly pass.
 
-TWO PRODUCT DEFECTS the sweep found on its first run. The first is FIXED and is now an
-ordinary assertion; the second is still open and is pinned by a strict xfail rather than
-absorbed into a looser assertion.
+TWO PRODUCT DEFECTS the sweep found on its first run. Both are FIXED and both are now
+ordinary assertions; each was pinned by a strict xfail while it was open rather than
+absorbed into a looser assertion, and each marker came off when its fix landed.
 
   1. FIXED (mapping added to `_BRANCH_OF_SQL`, marker removed 2026-12-23). GET
      /api/v1/audit/entry/{entry_id} refused every non-global role with E-AUTH-002 even
@@ -29,13 +29,18 @@ absorbed into a looser assertion.
      only because it returns before that check. The test below now asserts the read
      directly - and a strict xfail left in place after the fix is a suite that fails for
      a defect that no longer exists, which is why the marker is gone rather than kept.
-  2. STILL OPEN, pinned by the strict xfail below. POST /api/v1/system/backup/create
-     raises an unhandled ResponseValidationError ('secondary_verified' is None) for
-     super_admin, the only role that can reach it.
+  2. FIXED (marker removed 2026-01-02, in the change that made it true). POST
+     /api/v1/system/backup/create raised an unhandled ResponseValidationError
+     ('secondary_verified' is None) for super_admin, the only role that can reach it.
+     `BackupCreatedData.secondary_verified` is now `bool | None`, so the field the
+     handler leaves empty has a default and the owner's backup button answers 200. The
+     api gate found the marker unearned on run 53320278179 - "SWITCHED-OFF ...
+     passed with the marker ignored" - which is the gate working: a strict xfail that
+     outlives its defect fails the suite, and it did.
 
 The sweep itself measures permissions: its client does not re-raise server exceptions,
-so a route's own 500 is a status code here, not a crash, and the open defect above is
-named by its xfail test instead of being swallowed.
+so a route's own 500 is a status code here, not a crash, and a defect that is open is
+named by an xfail test instead of being swallowed.
 """
 
 import re
@@ -228,15 +233,6 @@ async def test_a_branch_manager_holding_reports_audit_can_read_an_audit_entry(db
     assert resp.status_code != 403, resp.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "PRODUCT DEFECT (found 2026-12-22 by this sweep): POST /api/v1/system/backup/create"
-        " raises ResponseValidationError ('secondary_verified' is None) at routers/backup.py:175,"
-        " so the owner's own backup button answers 500. Remove this marker when the field has"
-        " a default or the handler fills it."
-    ),
-)
 async def test_the_owner_can_create_a_backup_without_a_500(db_session) -> None:
     username, branch_id, _grants = await _role_user(db_session, "super_admin")
     async with _sweep_client() as client:

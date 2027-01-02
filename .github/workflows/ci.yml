@@ -1180,15 +1180,16 @@ jobs:
                 echo "::error title=the record is unreadable::${RECORD_REF} is missing from this clone, so NO certificate can be read at all. This is not 'this sha has not been measured' - it is the record itself, and it is the emergency the two used to look alike in."
                 exit 1
                 ;;
-              # A SHA THAT CHANGES NO MEASURED PATH IS RED WITH A REMEDY, IN THE READER'S OWN WORDS: the
-              # sentence says its own diff matches no measured path, that a push can still sweep it, and
-              # what to do - wait for a claim on this sha or an ancestor with the same trees, dispatch the
-              # workflow for this ref, or land a commit that touches a measured path. Printing the reader's
-              # line and stopping is the honest answer; waiting for a run nobody scheduled is not.
+              # A SHA WHOSE OWN DIFF MATCHES NO MEASURED PATH IS NOT A DEAD END, AND IT IS NOT A FAILURE
+              # EITHER. The reader's sentence says two things at once: a sweep of this sha's own diff is not
+              # guaranteed, AND a push can still sweep it because GitHub decides on the whole push rather
+              # than on this commit's diff. Both are true - a pull request whose head commit touches only
+              # ci.yml is still swept by the push that carries it. So the answer is not to fail here; it is
+              # to ask GitHub whether a sweep of this sha is in flight, which is the next block, and to fail
+              # only when the answer is "nothing is measuring it". The arm exists so the case is NAMED
+              # rather than reached by falling through a pattern that matches nothing.
               no-verdict-yet)
-                cat /tmp/verdict.txt
-                echo "::error title=no certificate can name this sha on its own::the reader's own words are above: this is red and not a pass, and it names the three remedies. No run of this sha is guaranteed, so this job does not wait for one."
-                exit 1
+                echo "::notice title=no certificate names this sha on its own::the reader's words are above: its own diff matches no measured path, but a push can still sweep it. Asking GitHub whether a sweep is in flight rather than assuming either answer."
                 ;;
               holds-no-certificate) : ;;
               wait) : ;;

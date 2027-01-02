@@ -26,6 +26,10 @@ PY312="$ROOT/apps/api/.venv/bin/python"; [ -x "$PY312" ] || PY312=""
 # tree - which reads as "cannot tell - 1 path(s) could not be read or parsed", a red that is the host.
 [ -n "$PY312" ] && PATH="$(dirname "$PY312"):$PATH" && export PATH
 UV=""; [ -n "$PY312" ] && UV="$PY312"
+# WHICH CI JOBS THIS SCRIPT REPRODUCES, read by tools/preflight/check-ci-local-covers-ci.mjs. The other four
+# are named in the `note` lines at the end with the reason each cannot run here; the guard fails when a job
+# in ci.yml is neither reproduced nor named, so a job added to CI cannot go quietly unmeasured.
+# COVERS-JOBS: js lint
 fail=0; ran=0; skipped=()
 run() { # run <label> <dir> <command...>
   local label=$1 dir=$2; shift 2
@@ -75,6 +79,25 @@ run "installer guide count (row 6.11)" apps/web npm run -s check:migration-count
 run "suite manifest population" . ${PY312:-$PY} apps/api/scripts/check-suite-population.py
 run "duplicate definitions" apps/api npm run -s check:duplicate-definitions
 run "test isolation"       apps/api npm run -s check:test-isolation
+# THE REST OF THE PYTHON LINT JOB'S GUARDS. They were in CI and not here, and on 2 Jan 2027 that cost
+# three pushed reds in an hour: two long lines and one changed docstring, each caught by a step this
+# script did not run. A local set chosen from memory is a subset chosen wrongly, sooner or later.
+run "text encoding"        apps/api npm run -s check:text-encoding
+run "migration ids"        apps/api npm run -s check:migration-ids
+run "sale session"         apps/api npm run -s check:sale-session
+run "money rounding"       apps/api npm run -s check:money-rounding
+run "test seeds"           apps/api npm run -s check:test-seeds
+run "string constants"     apps/api npm run -s check:string-constants
+run "lint debt report"     apps/api "$PY" scripts/lint_debt_report.py --check
+# AND THE THREE THE COMPARISON FOUND, which no person had noticed were missing: the guard that compares
+# this list against ci.yml named them on its first run. The list is now checked, not remembered.
+run "abstention consumers" apps/api npm run -s check:abstention-consumers
+# THE SECRET SCAN IS A GATE AND NOT AN NPM SCRIPT, so it was outside both the old list and the first
+# version of the coverage check. It reads the tree AND the history - a key removed from a file is still in
+# every clone - and it exits 2 on an allowlist entry with no reason or one whose file is gone.
+run "secret scan (tree and history)" . "$PY" tools/guards/secret-scan.py
+run "secret scan proves it can fail" . "$PY" tools/guards/secret-scan.py --plant
+run "the local set covers CI" . node tools/preflight/check-ci-local-covers-ci.mjs
 
 # ---- job: the API's typing ratchet (needs an interpreter with the API importable)
 # the step's real command is `node tools/design-rules/check-api-types.mjs`, with mypy 2.2.0 pinned and the API
@@ -85,10 +108,17 @@ if "$PY" -c 'import fastapi, mypy' 2>/dev/null; then
 else note "check:api-types (needs fastapi + mypy 2.2.0 in the interpreter that runs it)"; fi
 
 # ---- jobs that cannot run on a laptop, named with the reason
-note "the API suite, migrations up/down, seed freshness: need the QA cluster (tools/preflight/qa-cluster.sh start)"
-note "the container gate: a fifty-minute sweep in the image; dispatch it, do not run it here"
-note "the design register's browser gates: need a built harness bundle and chrome"
-note "the Windows installer and the hosted PowerShell arm: no Windows here"
+#
+# EACH LINE NAMES THE ci.yml JOB KEY IT STANDS FOR, and check-ci-local-covers-ci.mjs fails when a job in
+# the workflow is neither reproduced above nor named here. That is the difference between an omission
+# someone chose and one nobody noticed: on 2 Jan 2027 six of the lint job's guards were in the second
+# category, and three pushes went out red in an hour.
+note "js - its browser half (check:labels, check:receipt-print, check:icons): needs a built harness bundle and chrome; the format/lint/typecheck/build half runs above"
+note "lint - its database-free half runs above; nothing here needs the cluster"
+note "migrations - up/down/re-up and seed freshness: need the QA cluster (tools/preflight/qa-cluster.sh start)"
+note "api-gate-verdict - a fifty-minute sweep in the image; dispatch it, do not run it here"
+note "artifacts - the wheel, SBOM and OSV scan: the manifest and black run above, the build needs the cluster image"
+note "the-lock-the-installer-ships - needs the hash-pinned lock and a clean venv; not reproduced here"
 
 printf '\n== %d step(s) run, %d failed\n' "$ran" "$fail"
 if [ "${#skipped[@]}" -gt 0 ]; then printf '== %d job(s) NOT MEASURED here:\n' "${#skipped[@]}"; printf '   - %s\n' "${skipped[@]}"; fi

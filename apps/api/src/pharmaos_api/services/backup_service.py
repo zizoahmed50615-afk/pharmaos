@@ -633,6 +633,20 @@ def pre_migration_backup_hook(
         from pharmaos_api.config import get_settings
 
         if not get_settings().pre_migration_backup:
+            # NOT A SETTING A DEVICE MAY CARRY. "Every upgrade path takes a backup" is the
+            # acceptance, and a configuration flag that turns it off is a hole in it: the only
+            # thing between a failed migration and a pharmacy with no way back. Development keeps
+            # the escape hatch, because a test suite that dumps a database per migration is a
+            # suite nobody runs; production refuses to apply anything.
+            from pharmaos_api.config import is_production_process
+
+            if is_production_process():
+                raise BackupError(
+                    "the pre-upgrade backup is switched off on this device "
+                    "(PRE_MIGRATION_BACKUP=false) and it is running in production. Every upgrade "
+                    f"path must take a backup before it touches the schema: refusing to apply "
+                    f"{len(pending)} migration(s). Remove the setting and run the upgrade again."
+                )
             logger.warning(
                 "pre-migration backup DISABLED by configuration; applying %d migration(s) "
                 "without a safety backup",

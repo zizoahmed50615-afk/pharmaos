@@ -8,12 +8,13 @@ encrypted-field decryption, and only then promotes (with a rollback point).
 Requires PostgreSQL server binaries (initdb/pg_ctl) — CI installs them; dev
 machines without PG self-skip. Sync test: restore_to_cluster drives asyncio.
 
-AND IT NEEDS CLIENT TOOLS THAT MATCH THE SERVER, WHICH A SANDBOX OFTEN DOES NOT HAVE. The product
-refuses `pg_dump` 14 against a 17 server ("the client tools must match the server's major version"),
-so a box carrying only the v14 client runs none of the lifecycle here even with initdb 17 present.
-Green locally therefore cannot mean green for this file: its assertions are proved by the API gate's
-sweep inside the gate image, where it is chunk 39 (`api gate: COMPLETE - 238 of 238 chunks pass`),
-and that verdict is the required check "API gate verdict (a completed certificate names this commit)".
+AND IT NEEDS CLIENT TOOLS THAT MATCH THE SERVER, WHICH A SANDBOX OFTEN DOES NOT HAVE. The
+product refuses `pg_dump` 14 against a 17 server ("the client tools must match the server's
+major version"), so a box carrying only the v14 client runs none of the lifecycle here even
+with initdb 17 present. Green locally therefore cannot mean green for this file: its
+assertions are proved by the API gate's sweep inside the gate image, where it is chunk 39
+(`api gate: COMPLETE - 238 of 238 chunks pass`), and that verdict is the required check
+"API gate verdict (a completed certificate names this commit)".
 """
 
 import asyncio

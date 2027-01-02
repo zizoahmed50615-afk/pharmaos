@@ -20,8 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api import branch_access
 from pharmaos_api.errors import ApiError, ErrorCode
-from pharmaos_api.models import Branch, Role, User, UserBranch
+from pharmaos_api.models import Branch, MaintenanceRun, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
+from pharmaos_api.services import inventory_service
 from pharmaos_api.timeutil import pharmacy_today
 
 PASSWORD = "T3st@user!"
@@ -313,7 +314,10 @@ async def test_only_super_admin_creates_branches(client: httpx.AsyncClient, worl
     assert r.status_code == 403
     # the sweep is allowed but limited to the caller's own branches
     r = await client.post("/api/v1/inventory/expiry-sweep", headers=csrf)
-    assert r.status_code == 200, r.text
+    # 202: the route starts the run and answers with its id. The sweep commits per chunk, which a
+    # request's single transaction cannot carry - see routers/inventory.py.
+    assert r.status_code == 202, r.text
+    assert "run_id" in r.json()["data"]
 
 
 # ------------------------------ entity-by-id (404) -------------------------------
@@ -431,6 +435,13 @@ GLOBAL_PATH_IDS = {
     # branch_id, and the rows it produces are shared master data. The route
     # itself needs catalog.manage, which is a branch-manager/owner permission.
     "job_id",
+    # A SWEEP RUN IS NOT A BRANCH ENTITY, AND ITS ID IS NOT A CAPABILITY (2 Jan 2027).
+    # maintenance_runs has no branch_id column: the run records the scope it ran under in its
+    # outcome, and the route refuses a caller whose own scope does not cover it with the same 404 a
+    # guessed id gets (routers/inventory.py read_maintenance_run). So the branch rule for this id
+    # lives in the handler, where the value it compares against is read - not in
+    # ENTITY_PATH_PARAMS, whose table lookup would need a branch_id this table does not have.
+    "run_id",
     "profile_id",  # country tax profile
     # A held import row belongs to a catalog batch, not to a branch: catalog_quarantine
     # has no branch_id, and the row is the source workbook's own line. The branch rule
@@ -700,3 +711,137 @@ async def test_permission_answers_first_even_with_no_branch_in_the_request(
     assert refused.json()["error"]["code"] != "E-AUTH-006", (
         "the account's branch setup was disclosed to a caller who may not ask: " + refused.text
     )
+
+
+async def test_a_run_id_is_not_a_capability(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """A caller in another branch gets the same 404 as one who guessed an id that never existed.
+
+    THE NEGATIVE IS THE ARM. That a caller can read their own run proves the route works; that a
+    caller outside the run's scope cannot is what proves the id carries no authority. Both are
+    asserted here against the same route, so a later change that drops the scope check fails this
+    test rather than quietly widening who can read what a pharmacy did.
+    """
+    headers_a = await _login(client, world.member_a)
+    started = await client.post("/api/v1/inventory/expiry-sweep", headers=headers_a)
+    assert started.status_code == 202, started.text
+    run_id = started.json()["data"]["run_id"]
+
+    # the caller who started it can read it
+    own = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=headers_a)
+    assert own.status_code == 200, own.text
+    assert own.json()["data"]["run_id"] == run_id
+
+    # a branch_manager in a DIFFERENT branch cannot, and is told exactly what a guess is told
+    other = await _user(db_session, "branch_manager", [world.branch_b])
+    headers_b = await _login(client, other)
+    denied = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=headers_b)
+    guessed = await client.get(
+        f"/api/v1/inventory/maintenance-runs/{uuid.uuid4()}", headers=headers_b
+    )
+    assert denied.status_code == 404, denied.text
+    assert denied.status_code == guessed.status_code
+    assert denied.json() == guessed.json()
+
+
+async def _run_row(db: AsyncSession, scope_value: object) -> uuid.UUID:
+    """A maintenance_runs row with a chosen stored scope, written the way the service writes it."""
+    row = MaintenanceRun(
+        job="expiry_sweep",
+        trigger="manual",
+        outcome={"state": "running", "scope": scope_value},
+    )
+    db.add(row)
+    await db.commit()
+    return row.id
+
+
+async def test_a_run_whose_scope_cannot_be_read_is_not_readable(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """AN UNREADABLE SCOPE IS NOT "NO BRANCHES" AND NOT "ALL BRANCHES".
+
+    The first version of the reader built `set(stored or [])`, so an unreadable scope became the
+    empty set, the subset test passed, and every scoped caller could read the run. This names the
+    property on both sides: a scoped caller is refused exactly as a guess is refused, and a global
+    caller still reads it, because the row is not the question - the caller is.
+    """
+    for stored in (None, {"not": "a list"}, 7):
+        run_id = await _run_row(db_session, stored)
+        scoped = await _login(client, world.member_a)
+        refused = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=scoped)
+        guessed = await client.get(
+            f"/api/v1/inventory/maintenance-runs/{uuid.uuid4()}", headers=scoped
+        )
+        assert refused.status_code == 404, refused.text
+        assert refused.json() == guessed.json()
+        admin = await _login(client, world.admin)
+        read = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=admin)
+        assert read.status_code == 200, read.text
+
+
+async def test_a_run_scoped_to_no_branches_is_not_readable_by_a_scoped_caller(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """AN EMPTY SCOPE IS "NO BRANCHES", NOT "EVERY BRANCH" - the same hole one value along.
+
+    `allowed.issubset(...)` is vacuously true for the empty set, so a run whose stored scope is []
+    was readable by every scoped caller. The writer now refuses that sweep (the next test), and this
+    is the reader's half: the rows already written before that refusal must not become public.
+    """
+    run_id = await _run_row(db_session, [])
+    scoped = await _login(client, world.member_a)
+    refused = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=scoped)
+    guessed = await client.get(f"/api/v1/inventory/maintenance-runs/{uuid.uuid4()}", headers=scoped)
+    assert refused.status_code == 404, refused.text
+    # THE EQUALITY IS ASSERTED, NOT ASSUMED. Both arms raise the same HTTPException, so this holds
+    # by construction today - which is exactly why it belongs in the test: a later change that words
+    # the refusal differently in one arm would leak the existence of a run through the difference.
+    assert refused.json() == guessed.json()
+    admin = await _login(client, world.admin)
+    read = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=admin)
+    assert read.status_code == 200, read.text
+
+
+async def test_a_branch_user_can_read_the_nightly_sweep_on_their_own_stock(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """THE ROW THE NIGHTLY WRITES IS A RESULT A BRANCH USER IS ENTITLED TO.
+
+    boot, the CLI and the nightly sweep are called with no run_id and no branch filter: they sweep
+    every branch. The row they write used to carry no `scope` key at all - a field absent where it
+    had a true value - and once the reader started failing closed on an absent scope, that made the
+    02:00 sweep invisible to every branch user. This is the arm that would have caught it: the row
+    is written by the real service, read by a branch member, and its scope is visible in the answer.
+    """
+    await inventory_service.expiry_sweep(db_session, trigger="boot")
+    row = (
+        await db_session.execute(
+            select(MaintenanceRun)
+            .where(MaintenanceRun.job == "expiry_sweep")
+            .order_by(MaintenanceRun.ran_at.desc())
+            .limit(1)
+        )
+    ).scalar_one()
+    headers = await _login(client, world.member_a)
+    read = await client.get(f"/api/v1/inventory/maintenance-runs/{row.id}", headers=headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["data"]["scope"] == "all", read.text
+
+
+async def test_a_sweep_needs_a_branch_to_sweep(
+    client: httpx.AsyncClient, db_session: AsyncSession
+) -> None:
+    """A CALLER WITH NO BRANCH GETS A SENTENCE WITH A REMEDY, NOT A RUN THAT DID NOTHING.
+
+    accessible_branch_ids returns frozenset() for a user with no active membership - the state a new
+    account is in on its first morning. Starting a sweep for it would write a row whose scope means
+    "nothing" while the reader has to defend against it meaning "everything", so the writer refuses
+    before any row exists, with E-AUTH-006 rather than a generic forbidden.
+    """
+    nobody = await _user(db_session, "branch_manager", [])
+    headers = await _login(client, nobody)
+    refused = await client.post("/api/v1/inventory/expiry-sweep", headers=headers)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["code"] == "E-AUTH-006", refused.text

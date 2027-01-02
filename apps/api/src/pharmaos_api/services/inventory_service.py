@@ -3849,11 +3849,120 @@ async def create_supplier(session: AsyncSession, *, actor: User, name: str) -> d
 EXPIRY_SWEEP_JOB = "expiry_sweep"
 
 
+def _scope_word(allowed_branch_ids: Collection[uuid.UUID] | None) -> str | list[str]:
+    """The scope a run row records: the word "all" for a global caller, else the branch ids.
+
+    ONE SPELLING, TWO WRITERS. `start_expiry_sweep` and the end-of-sweep row on the no-run_id path
+    both record it, and they must agree - the reader compares the stored value against "all" and
+    against the caller's own set, so a second spelling would be a second meaning.
+    """
+    if allowed_branch_ids is None:
+        return "all"
+    return sorted(str(b) for b in allowed_branch_ids)
+
+
+# HOW MANY BATCHES ONE SWEEP TRANSACTION MAY HOLD A LOCK ON. The sweep commits per chunk, so this
+# is the ceiling on how long a till can be blocked behind it: at the measured 1.55 ms per swept
+# lot, 200 lots is about a third of a second. It is a lock bound, not a batch-size tuning knob -
+# raising it buys nothing and lengthens the window.
+EXPIRY_SWEEP_CHUNK = 200
+
+
+#: HOW LONG A RUN ROW MAY SAY "running" BEFORE A READER CALLS IT INTERRUPTED. The state lives in the
+#: row, so a process that dies mid-sweep leaves a row saying "running" for ever; the ceiling is what
+#: turns that into an honest answer. It is generous on purpose - a full sweep of a large device is
+#: minutes, not seconds - and a run that outlives it is not "still working", it is a run nobody is
+#: driving. Measured against `ran_at`, which the row writes when it starts.
+EXPIRY_SWEEP_RUN_CEILING_SECONDS = 900
+
+
+def _run_state(outcome: dict[str, object]) -> str:
+    """The state a row carries. Absent means "finished", which is what every row written before
+    this shape existed means - they were written at the end, after the sweep returned."""
+    state = outcome.get("state")
+    return state if isinstance(state, str) else "finished"
+
+
+async def start_expiry_sweep(
+    session: AsyncSession,
+    *,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+    trigger: Literal["auto", "boot", "cli", "manual"] = "manual",
+    commit: bool = True,
+) -> uuid.UUID:
+    """Write the RUN ROW BEFORE THE SWEEP STARTS and return its id.
+
+    A caller that answers before the work finishes needs something to answer with, and it has to be
+    a row: an id held in memory is an id a second process cannot read, and a run that dies would
+    leave nothing behind to say it was ever attempted. The branch scope goes in the row too, so a
+    reader can refuse a caller who could not have run this sweep.
+    """
+    row = MaintenanceRun(
+        job=EXPIRY_SWEEP_JOB,
+        trigger=trigger,
+        outcome={"state": "running", "scope": _scope_word(allowed_branch_ids)},
+    )
+    session.add(row)
+    # THE CALLER OWNS THE TRANSACTION, SO THE CALLER SAYS WHETHER IT ENDS HERE. The row must be
+    # readable by a second process BEFORE the answer, which is why the manual route passes its own
+    # session and lets this commit; a caller inside a request passes commit=False and the request's
+    # boundary commits it with everything else. Guarded rather than unconditional for the reason
+    # test_transaction_boundary gives: an unguarded commit in a service is a commit nobody can
+    # attribute to a boundary.
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
+    return row.id
+
+
+async def read_expiry_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, object] | None:
+    """What happened to one run, read from its row and nothing else.
+
+    `interrupted` is DERIVED, not stored: a row still saying "running" past the ceiling means the
+    process that wrote it is gone. Saying "running" for ever would be the same lie as a green step
+    named Publish that published nothing.
+    """
+    row = await session.get(MaintenanceRun, run_id)
+    if row is None or row.job != EXPIRY_SWEEP_JOB:
+        return None
+    outcome = dict(row.outcome or {})
+    state = _run_state(outcome)
+    if state == "running":
+        age = (dt.datetime.now(dt.UTC) - row.ran_at).total_seconds()
+        if age > EXPIRY_SWEEP_RUN_CEILING_SECONDS:
+            state = "interrupted"
+    swept = outcome.get("swept")
+    # A SCOPE THAT CANNOT BE READ IS REPORTED AS ABSENT, NOT AS ITSELF. The route refuses a scoped
+    # caller whose run has no readable scope, and the response model declares `list[str] | "all" |
+    # None` - so a row carrying a dict or a number here would fail the model and answer 500 to the
+    # one caller allowed to see it. Normalising in the reader keeps the malformed value out of the
+    # envelope without pretending it was readable: absent and unreadable are the same answer to the
+    # question the route asks.
+    raw_scope = outcome.get("scope")
+    if raw_scope == "all":
+        scope: str | list[str] | None = "all"
+    elif isinstance(raw_scope, list):
+        scope = [str(b) for b in raw_scope]
+    else:
+        scope = None
+    return {
+        "run_id": str(row.id),
+        "state": state,
+        "swept": swept if isinstance(swept, int) else None,
+        "started_at": row.ran_at.isoformat(),
+        "finished_at": outcome.get("finished_at"),
+        "scope": scope,
+    }
+
+
 async def expiry_sweep(
     session: AsyncSession,
     *,
     allowed_branch_ids: Collection[uuid.UUID] | None = None,
     trigger: Literal["auto", "boot", "cli", "manual"] = "auto",
+    run_id: uuid.UUID | None = None,
+    commit: bool = True,
 ) -> dict[str, int]:
     """Mark past-expiry ACTIVE batches as 'expired' and remove their quantity
     from the derived cache — expired stock must never look sellable on any
@@ -3872,54 +3981,118 @@ async def expiry_sweep(
     presses it.
     """
     today = pharmacy_today()
-    batches = list(
-        (
-            await session.execute(
-                select(MedicationBatch)
-                .where(
-                    MedicationBatch.is_deleted.is_(False),
-                    MedicationBatch.status == "active",
-                    MedicationBatch.expiry_date < today,
-                    # F-001: a non-global caller sweeps only its member branches.
-                    *(
-                        [MedicationBatch.branch_id.in_(list(allowed_branch_ids))]
-                        if allowed_branch_ids is not None
-                        else []
-                    ),
+    swept = 0
+    # THE SWEEP COMMITS PER CHUNK, SO THE LOCK IT TAKES IS BOUNDED. The predicate and the index are
+    # unchanged - the branch filter and the date bound are the WHERE they always were, and
+    # idx_batches_expiry ON (branch_id, expiry_date) WHERE status='active' serves them - so this was
+    # never a full scan. What was wrong is the LOCK: with_for_update() over the whole matching set
+    # held every one of those batches until the sweep's transaction ended, and the tills sell from
+    # the same rows. At the measured 1.55 ms per swept lot, a 7,000-lot switchover blocked selling
+    # for about eleven seconds in the busiest moment a pharmacy has.
+    #
+    # NO ORDER BY AND NO KEYSET, AND THAT IS DELIBERATE. Each chunk sets its rows to 'expired', so
+    # after the commit they no longer match `status == 'active'` and cannot come back in the next
+    # iteration; a LIMIT loop terminates on the predicate itself. An ORDER BY would sort the whole
+    # remaining set on every pass to buy an ordering nothing here needs.
+    while True:
+        chunk = list(
+            (
+                await session.execute(
+                    select(MedicationBatch)
+                    .where(
+                        MedicationBatch.is_deleted.is_(False),
+                        MedicationBatch.status == "active",
+                        MedicationBatch.expiry_date < today,
+                        # F-001: a non-global caller sweeps only its member branches.
+                        *(
+                            [MedicationBatch.branch_id.in_(list(allowed_branch_ids))]
+                            if allowed_branch_ids is not None
+                            else []
+                        ),
+                    )
+                    .limit(EXPIRY_SWEEP_CHUNK)
+                    .with_for_update()
                 )
-                .with_for_update()
+            ).scalars()
+        )
+        if not chunk:
+            break
+        for batch in chunk:
+            session.add(
+                StockMovement(
+                    branch_id=batch.branch_id,
+                    batch_id=batch.id,
+                    movement_type="expiry_writeoff",
+                    # THE SWEEP MARKS, IT DOES NOT REMOVE: the delta is zero, no value leaves
+                    # the ledger, and pricing this row would put a number on a movement that
+                    # moved nothing.
+                    unit_cost=None,
+                    quantity_delta=Decimal(0),  # physical qty unchanged; sellable stock changed
+                    reference_type="system",
+                    # The other cause: expired, not damaged. A report can now tell them
+                    # apart without reading anybody's prose.
+                    writeoff_cause="expired",
+                    reason="expiry_sweep",
+                )
             )
-        ).scalars()
-    )
-    for batch in batches:
+            batch.status = "expired"
+            # After the status lands: the recompute sums ACTIVE batches only.
+            await recompute_cached_quantity(session, batch.branch_id, batch.medication_id)
+        swept += len(chunk)
+        if len(chunk) < EXPIRY_SWEEP_CHUNK:
+            break
+        # THE COMMIT IS THE POINT OF THE CHUNK: it releases this chunk's row locks before the next
+        # one is taken, so a batch the sweep has not reached yet is never held behind it. A caller
+        # that owns a transaction passes commit=False and gets one flush per chunk instead - the
+        # locks are then held to the end, which is the caller's choice to make and not something
+        # this function can see.
+        if commit:
+            await session.commit()
+        else:
+            await session.flush()
+    # Same transaction as the last chunk: a run that rolled back did not happen, and a run recorded
+    # without its effects would be the lie this table exists to end. A sweep that dies mid-way has
+    # committed the chunks it finished - their movements are in the ledger - and has no run header,
+    # which is the truthful shape of a partial sweep rather than a header that claims a total.
+    # THE ROW IS FINISHED, NOT WRITTEN AT THE END, when a caller created it before the work started:
+    # the id it answered with has to keep meaning the same run. A caller that passed no id gets the
+    # old shape - one row, written once, at the end - so boot, the CLI and the nightly keep behaving
+    # exactly as they did.
+    finished_at = dt.datetime.now(dt.UTC).isoformat()
+    if run_id is None:
+        # THE ROW'S SCOPE IS "all" ON THIS PATH, AND WRITING NO KEY WAS THE DEFECT. boot, the CLI
+        # and the nightly sweep are called with no run_id and no allowed_branch_ids: they sweep
+        # every branch, so "all" is the true value. The key was simply absent - a field missing
+        # where it had a value - and once the reader started failing closed on an absent scope,
+        # every branch user lost the result of the sweep that runs on their own stock at 02:00. A
+        # branch manager is entitled to that row, and the honest fix is the value, not an
+        # exception in the reader.
         session.add(
-            StockMovement(
-                branch_id=batch.branch_id,
-                batch_id=batch.id,
-                movement_type="expiry_writeoff",
-                # THE SWEEP MARKS, IT DOES NOT REMOVE: the delta is zero, no value leaves the
-                # ledger, and pricing this row would put a number on a movement that moved nothing.
-                unit_cost=None,
-                quantity_delta=Decimal(0),  # physical qty unchanged; sellable stock changed
-                reference_type="system",
-                # The other cause: expired, not damaged. A report can now tell them
-                # apart without reading anybody's prose.
-                writeoff_cause="expired",
-                reason="expiry_sweep",
+            MaintenanceRun(
+                job=EXPIRY_SWEEP_JOB,
+                trigger=trigger,
+                outcome={
+                    "state": "finished",
+                    "scope": _scope_word(allowed_branch_ids),
+                    "swept": swept,
+                    "finished_at": finished_at,
+                },
             )
         )
-        batch.status = "expired"
-        # After the status lands: the recompute sums ACTIVE batches only.
-        await recompute_cached_quantity(session, batch.branch_id, batch.medication_id)
-    if batches:
+    else:
+        row = await session.get(MaintenanceRun, run_id)
+        if row is not None:
+            row.outcome = {
+                **(row.outcome or {}),
+                "state": "finished",
+                "swept": swept,
+                "finished_at": finished_at,
+            }
+    if commit:
+        await session.commit()
+    else:
         await session.flush()
-    # Same transaction as the sweep: a run that rolled back did not happen, and a run
-    # recorded without its effects would be the lie this table exists to end.
-    session.add(
-        MaintenanceRun(job=EXPIRY_SWEEP_JOB, trigger=trigger, outcome={"swept": len(batches)})
-    )
-    await session.flush()
-    return {"swept": len(batches)}
+    return {"swept": swept}
 
 
 # ------------------------------ sale stock variances ------------------------------

@@ -44,6 +44,16 @@ REPO = Path(__file__).resolve().parents[3]
 
 # (file, sha256 of the base value's first 12 hex) -> why the change is deliberate.
 ACCEPTED: dict[tuple[str, str], str] = {
+    # THE SWEEP'S OWN DOCSTRING, REWORDED BECAUSE THE ENDPOINT'S ANSWER CHANGED (2 Jan
+    # 2027). The route used to run the sweep inside the request and return the swept count;
+    # it now starts a run and answers with its id, because the sweep commits per chunk and a
+    # request owns one transaction - the two cannot both be true, and db.py's own guard
+    # refuses the attempt. A docstring that still described the old answer would be the one
+    # string in this file that lied about the endpoint.
+    (
+        "apps/api/src/pharmaos_api/routers/inventory.py",
+        "f80668231cfd",
+    ): "the expiry-sweep docstring now describes the run id it returns instead of the swept count",
     # UP037: a quoted annotation becomes the real name. Same type, no value at runtime.
     ("apps/api/scripts/gate_last_green.py", "92ef8f992c2c"): "quoted annotation unquoted",
     (

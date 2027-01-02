@@ -57,6 +57,7 @@ import {
   parseGs1,
   rebuildCache,
   receiveStock,
+  awaitExpirySweep,
   runExpirySweep,
   searchMedications,
   setBatchStatus,
@@ -2662,14 +2663,25 @@ function ExpiryAlertsTab({
   });
   const [confirmSweep, setConfirmSweep] = useState(false);
   const sweep = useMutation({
-    mutationFn: runExpirySweep,
-    onSuccess: (data) => {
+    // The POST answers 202 with a run id; the count arrives when the run reaches a terminal state,
+    // so the screen waits for the answer instead of inventing one from a response that has none.
+    mutationFn: async () => {
+      const started = await runExpirySweep();
+      return awaitExpirySweep(started.run_id);
+    },
+    onSuccess: (run) => {
       qc.invalidateQueries({ queryKey: ['expiry-alerts', branchId] });
       qc.invalidateQueries({ queryKey: ['inventory', branchId] });
       qc.invalidateQueries({ queryKey: ['batches', branchId] });
       qc.invalidateQueries({ queryKey: ['batch-report', branchId] });
       qc.invalidateQueries({ queryKey: ['drift', branchId] });
-      toast.success(`${t('inventory.swept_ok')} (${data.swept})`);
+      if (run.state === 'finished') {
+        toast.success(`${t('inventory.swept_ok')} (${run.swept ?? 0})`);
+      } else {
+        // "interrupted" is an answer, not a failure: the run stopped being driven. Saying so is
+        // better than a spinner that never resolves or a success for work nobody finished.
+        toast.error(t('inventory.swept_interrupted'));
+      }
     },
     onError: onErr,
   });

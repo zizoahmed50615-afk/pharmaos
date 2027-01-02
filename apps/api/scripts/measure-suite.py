@@ -135,7 +135,7 @@ def measure(args: argparse.Namespace) -> int:
     # restarting.
     done: set[str] = set()
     if args.resume and out.exists():
-        rows = json.loads(out.read_text("utf-8")).get("files", [])
+        rows = json.loads(out.read_text(encoding="utf-8")).get("files", [])
         done = {str(row["file"]) for row in rows}
         print(f"resuming: {len(done)} file(s) already measured", flush=True)
     for name in files():
@@ -157,15 +157,18 @@ def measure(args: argparse.Namespace) -> int:
         rows.append(row)
         out.write_text(
             json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n"
-        )
+        , encoding="utf-8")
         print(f"  {name}: {seconds}s rc={rc}{' (over cap)' if over else ''}", flush=True)
-    out.write_text(json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n")
+    out.write_text(
+        json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n",
+        encoding="utf-8",
+    )
     print(f"measurements -> {out}")
     return 0
 
 
 def pack(args: argparse.Namespace) -> int:
-    measured = json.loads(Path(args.measurements).read_text())
+    measured = json.loads(Path(args.measurements).read_text(encoding="utf-8"))
     by_name = {row["file"]: row for row in measured["files"]}
     order = files()
     chunks: list[list[str]] = []
@@ -214,7 +217,7 @@ def pack(args: argparse.Namespace) -> int:
     }
     text = json.dumps(manifest, indent=1) + "\n"
     if args.write:
-        MANIFEST.write_text(text)
+        MANIFEST.write_text(text, encoding="utf-8")
         print(f"manifest: {len(order)} file(s) in {len(chunks)} chunk(s) -> {MANIFEST}")
     else:
         print(f"would write {len(order)} file(s) in {len(chunks)} chunk(s) (pass --write)")

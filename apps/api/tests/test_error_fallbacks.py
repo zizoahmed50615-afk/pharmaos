@@ -37,7 +37,9 @@ _KNOWN_GAPS = {
 
 
 def _enum_members() -> list[tuple[str, str]]:
-    source = (Path(__file__).parent.parent / "src/pharmaos_api/errors.py").read_text("utf-8")
+    source = (Path(__file__).parent.parent / "src/pharmaos_api/errors.py").read_text(
+        encoding="utf-8"
+    )
     block = source[source.index("class ErrorCode") : source.index("_FALLBACK_MESSAGES")]
     return re.findall(r"^\s{4}([A-Z][A-Z0-9_]+)\s*=\s*\"(E-[A-Z]+-\d+)\"", block, re.M)
 

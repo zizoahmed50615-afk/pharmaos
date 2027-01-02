@@ -41,7 +41,7 @@ MANIFEST = TESTS / "suite-manifest.json"
 
 def manifest_files() -> set[str]:
     """Every test file the manifest names, as a path relative to tests/."""
-    raw = json.loads(MANIFEST.read_text("utf-8"))
+    raw = json.loads(MANIFEST.read_text(encoding="utf-8"))
     # THE FILE LIST, READ AS A FILE LIST. This used to walk every string in the
     # document, so any metadata a writer put at the top level - `packed_by:
     # measured-time`, the measurements path - was counted as a test file. The
@@ -109,7 +109,7 @@ def duplicate_files() -> list[str]:
     twice reports a count nobody can compare to anything. The manifest is a set; this
     asserts it is one.
     """
-    raw = json.loads(MANIFEST.read_text("utf-8"))
+    raw = json.loads(MANIFEST.read_text(encoding="utf-8"))
     names = [str(name).split("::")[0] for name in raw.get("files", [])]
     seen: set[str] = set()
     dupes: set[str] = set()

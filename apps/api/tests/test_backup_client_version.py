@@ -77,7 +77,7 @@ def test_the_job_records_a_failure_where_the_alert_reads_it(monkeypatch, tmp_pat
     with pytest.raises(backup_service.BackupError):
         backup_service.create_backup_job(tmp_path, cloud=False)
 
-    recorded = "".join(p.read_text() for p in tmp_path.glob("*.json"))
+    recorded = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob("*.json"))
     assert (
         "pg_dump 14" in recorded
     ), "the failure was not recorded where the backup_failed alert reads"

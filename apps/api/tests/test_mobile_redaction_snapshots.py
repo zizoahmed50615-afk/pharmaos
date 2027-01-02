@@ -279,10 +279,10 @@ async def test_the_shape_of_each_route_per_role_is_pinned(
 
     if not SNAPSHOT.exists():
         SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
-        SNAPSHOT.write_text(json.dumps(observed, indent=2, sort_keys=True) + "\n")
+        SNAPSHOT.write_text(json.dumps(observed, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         pytest.fail(f"snapshot written to {SNAPSHOT} — review it, then commit it as the guard")
 
-    expected = json.loads(SNAPSHOT.read_text())
+    expected = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     assert observed == expected, (
         "the mobile surface changed shape for a role; review the diff and update "
         f"{SNAPSHOT.name} only if the new shape is intended"

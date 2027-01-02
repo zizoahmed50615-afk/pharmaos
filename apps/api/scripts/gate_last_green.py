@@ -885,7 +885,7 @@ def self_test() -> int:
         # A FILE, not only a directory: git tracks no empty directory, so without this the apps/api
         # tree
         # does not exist at the base commit and the ancestor arm has nothing to compare.
-        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 1\n")
+        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 1\n", encoding="utf-8")
         # EVERY MEASURED PATH MUST EXIST AT THE BASE COMMIT, or the ancestor comparison cannot
         # resolve a
         # tree id and answers "cannot answer" instead of "identical" - which is the right answer for
@@ -895,23 +895,29 @@ def self_test() -> int:
         # 30 Dec 2026 (21a5094) and these two arms went red with it: the fixture built one of the
         # four and
         # the reader correctly refused to compare the other three. The fixture is what was wrong.
-        Path(tmp, "Dockerfile.gate").write_text("FROM scratch\n")
+        Path(tmp, "Dockerfile.gate").write_text("FROM scratch\n", encoding="utf-8")
         Path(tmp, ".github", "workflows").mkdir(parents=True, exist_ok=True)
-        Path(tmp, ".github", "workflows", "gate-image.yml").write_text("name: gate\n")
+        Path(tmp, ".github", "workflows", "gate-image.yml").write_text(
+            "name: gate\n", encoding="utf-8"
+        )
         Path(tmp, "supabase", "migrations").mkdir(parents=True, exist_ok=True)
-        Path(tmp, "supabase", "migrations", "0001_init.sql").write_text("select 1;\n")
+        Path(tmp, "supabase", "migrations", "0001_init.sql").write_text(
+            "select 1;\n", encoding="utf-8"
+        )
         # the record's directory has to exist in the base commit, or `git reset --hard` removes it
         # and every
         # later arm fails on a missing directory rather than on the thing it was built to test.
-        Path(tmp, RECORD_REL).write_text("")
-        Path(tmp, "code.py").write_text("x = 1\n")
+        Path(tmp, RECORD_REL).write_text("", encoding="utf-8")
+        Path(tmp, "code.py").write_text("x = 1\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "base")
         certified = git(tmp, "rev-parse", "HEAD")
 
         # THE REF, keyed by the sha it measured. Built on a throwaway branch, then named as the ref.
         Path(tmp, RECORD_DIR).mkdir(exist_ok=True)
-        Path(tmp, RECORD_DIR, f"{certified}.green.txt").write_text(f"{certified}\n")
+        Path(tmp, RECORD_DIR, f"{certified}.green.txt").write_text(
+            f"{certified}\n", encoding="utf-8"
+        )
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "the gate's record for the base commit")
         git(tmp, "branch", RECORD_REF, "HEAD")
@@ -923,15 +929,15 @@ def self_test() -> int:
 
         # the record-only arm: a child of the certified sha whose whole diff is a record path.
         Path(tmp, RECORD_REL).parent.mkdir(parents=True, exist_ok=True)
-        Path(tmp, RECORD_REL).write_text(f"{certified}\n")
+        Path(tmp, RECORD_REL).write_text(f"{certified}\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a record-only child")
         head_record = git(tmp, "rev-parse", "HEAD")
         arm_b = record_commit_for(repo, head_record, certified)
         # and the same shape with one source file in it must NOT be carried.
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, RECORD_REL).write_text(f"{certified}\n")
-        Path(tmp, "code.py").write_text("x = 2\n")
+        Path(tmp, RECORD_REL).write_text(f"{certified}\n", encoding="utf-8")
+        Path(tmp, "code.py").write_text("x = 2\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a record plus a source change")
         arm_c = record_commit_for(repo, git(tmp, "rev-parse", "HEAD"), certified)
@@ -952,8 +958,8 @@ def self_test() -> int:
         # go green
         # for a different reason. An apps/api change is the one no ancestor certificate can cover.
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, RECORD_REL).write_text(f"{certified}\n")
-        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 3\n")
+        Path(tmp, RECORD_REL).write_text(f"{certified}\n", encoding="utf-8")
+        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 3\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(
             tmp,
@@ -969,14 +975,14 @@ def self_test() -> int:
         # says so by naming the ancestor and the tree it compared; a child that changes apps/api is
         # not.
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, "web.py").write_text("w = 1\n")
+        Path(tmp, "web.py").write_text("w = 1\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a change outside apps/api")
         state_g, sentence_g = verdict(repo)
         arm_g = state_g == "carried" and certified[:12] in sentence_g and "UNCHANGED" in sentence_g
 
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 2\n")
+        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 2\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a change inside apps/api")
         state_h, sentence_h = verdict(repo)
@@ -996,7 +1002,7 @@ def self_test() -> int:
         # that
         # would hide a real verdict.
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 4\n")
+        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 4\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "another apps/api change, uncertified")
         claim = {
@@ -1087,10 +1093,10 @@ def self_test() -> int:
         # reason it
         # always was.
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 5\n")
+        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 5\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "an uncertified apps/api change")
-        Path(tmp, "docs.md").write_text("d = 1\n")
+        Path(tmp, "docs.md").write_text("d = 1\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(
             tmp,
@@ -1123,7 +1129,9 @@ def self_test() -> int:
         head_now = git(tmp, "rev-parse", "HEAD").strip()
         git(tmp, "checkout", "-q", RECORD_REF)
         Path(tmp, RECORD_DIR).mkdir(exist_ok=True)
-        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(f"{head_now}\nverdict: red\nred: 2\n")
+        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(
+            f"{head_now}\nverdict: red\nred: 2\n", encoding="utf-8"
+        )
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a red verdict for a commit no measured path matches")
         git(tmp, "checkout", "-q", "-")
@@ -1151,7 +1159,8 @@ def self_test() -> int:
         git(tmp, "checkout", "-q", "--detach", RECORD_REF)
         Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(
             f"{head_now}\nverdict: green\nred: none\nred tests: none named in the log\nskipped: 15\n"  # noqa: E501 - string content that must stay character-for-character; wrapping it would change the value
-            "# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said\n"  # noqa: E501 - string content that must stay character-for-character; wrapping it would change the value
+            "# THIS IS NOT A CERTIFICATE. A red verdict is a completed verdict - the gate ran and said\n",  # noqa: E501 - string content that must stay character-for-character; wrapping it would change the value
+            encoding="utf-8",
         )
         git(tmp, "add", "-A")
         git(
@@ -1175,7 +1184,7 @@ def self_test() -> int:
         git(tmp, "update-ref", RECORD_REF, rec_before_gv)
 
         git(tmp, "reset", "-q", "--hard", certified)
-        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 6\n")
+        Path(tmp, "apps", "api", "scripts", "keep.py").write_text("keep = 6\n", encoding="utf-8")
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "the same shape, but the change IS under apps/api")
         state_m, _ = verdict(repo, claim_of=lambda _r, _s: None)

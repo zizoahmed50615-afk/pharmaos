@@ -44,7 +44,7 @@ def _repo(tmp_path: Path) -> tuple[Path, str]:
         ["git", "-C", str(tmp_path), "config", "user.email", "t@t"], check=True, timeout=60
     )
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "t"], check=True, timeout=60)
-    (tmp_path / "a.txt").write_text("x\n")
+    (tmp_path / "a.txt").write_text("x\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True, timeout=60)
     subprocess.run(["git", "-C", str(tmp_path), "commit", "-qm", "base"], check=True, timeout=60)
     sha = subprocess.run(
@@ -59,7 +59,7 @@ def _repo(tmp_path: Path) -> tuple[Path, str]:
 
 def _log(tmp_path: Path, text: str) -> Path:
     path = tmp_path / "gate.log"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     return path
 
 
@@ -85,11 +85,11 @@ def test_a_full_green_sweep_is_recorded_and_the_register_reads_it(tmp_path: Path
     assert _run(repo, sha, _log(tmp_path, GREEN_LOG)) == 0
 
     record = repo / RECORD_REL
-    lines = record.read_text().splitlines()
+    lines = record.read_text(encoding="utf-8").splitlines()
     assert lines[0] == sha, "the first line is the commit and nothing else"
-    assert "COMPLETE - 214 of 214 chunks pass" in record.read_text()
-    assert (
-        "measured OUTSIDE the sweep" in record.read_text()
+    assert "COMPLETE - 214 of 214 chunks pass" in record.read_text(encoding="utf-8")
+    assert "measured OUTSIDE the sweep" in record.read_text(
+        encoding="utf-8"
     ), "the exclusions travel with the number, or a reader over-reads it"
 
     # THE READER THAT MATTERS. Not a string comparison in this test: the register's own reader.
@@ -99,7 +99,7 @@ def test_a_full_green_sweep_is_recorded_and_the_register_reads_it(tmp_path: Path
     # the in-tree copy this script writes is what the ref's commit carries, not a second authority.
     verdicts = repo / "gate-verdicts"
     verdicts.mkdir()
-    (verdicts / f"{sha}.green.txt").write_text(record.read_text())
+    (verdicts / f"{sha}.green.txt").write_text(record.read_text(encoding="utf-8"), encoding="utf-8")
     subprocess.run(
         ["git", "-C", str(repo), "checkout", "-q", "-b", "api-gate-record"], check=True, timeout=60
     )
@@ -223,9 +223,9 @@ def test_the_same_commit_is_not_recorded_twice(tmp_path: Path) -> None:
     repo, sha = _repo(tmp_path)
     log = _log(tmp_path, GREEN_LOG)
     assert _run(repo, sha, log) == 0
-    before = (repo / RECORD_REL).read_text()
+    before = (repo / RECORD_REL).read_text(encoding="utf-8")
     assert _run(repo, sha, log) == 0
-    assert (repo / RECORD_REL).read_text() == before
+    assert (repo / RECORD_REL).read_text(encoding="utf-8") == before
 
 
 def test_check_writes_nothing(tmp_path: Path) -> None:
@@ -274,7 +274,7 @@ def test_the_record_lands_on_the_gates_own_ref_when_the_branch_moved(tmp_path: P
         return out.stdout.strip()
 
     def commit(repo: Path, message: str) -> str:
-        (repo / "f.txt").write_text(message + "\n")
+        (repo / "f.txt").write_text(message + "\n", encoding="utf-8")
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", message)
         return git(repo, "rev-parse", "HEAD")
@@ -400,7 +400,7 @@ def test_a_red_verdict_names_its_reds_when_the_sweep_printed_them(tmp_path: Path
     repo, sha = _repo(tmp_path)
     record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
     assert _run_verdict(repo, sha, _log(tmp_path, RED_SUMMARY + RED_NAMES), record) == 0
-    lines = record.read_text().splitlines()
+    lines = record.read_text(encoding="utf-8").splitlines()
     assert lines[0] == sha
     assert lines[1] == "verdict: red"
     assert lines[2] == "red: 41, 56, 79, 95, 99, 101, 122, 126, 154, 169, 183"
@@ -423,7 +423,7 @@ def test_the_record_names_the_tests_that_did_not_run(tmp_path: Path) -> None:
         "api gate: COMPLETE - 214 of 214 chunks pass, 2 skipped\n"
     )
     assert _run(tmp_path, sha, _log(tmp_path, GREEN_LOG + gate_lines)) == 0
-    text = record.read_text()
+    text = record.read_text(encoding="utf-8")
     assert "# The tests that did not run, named by the gate itself:" in text
     assert "#   tests/catalog/test_integration_pipeline.py:1: needs PHARMAOS_TEST_DSN" in text
     assert "#   tests/test_ddi_service.py:223: the DDI dataset is not in this tree" in text
@@ -473,7 +473,7 @@ def test_the_record_cannot_say_none_while_its_red_line_names_a_test(tmp_path: Pa
     repo, sha = _repo(tmp_path)
     record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
     assert _run_verdict(repo, sha, _log(tmp_path, RED_LOG_WITH_INDENTED_FAILURES), record) == 0
-    lines = record.read_text().splitlines()
+    lines = record.read_text(encoding="utf-8").splitlines()
     assert "FAILED tests/test_money.py::test_the_ledger_agrees" in lines[2]
     assert lines[3] == "red tests: tests/test_money.py::test_the_ledger_agrees", lines[3]
 
@@ -482,7 +482,7 @@ def test_a_red_chunk_with_no_test_id_says_so_about_that_chunk(tmp_path: Path) ->
     repo, sha = _repo(tmp_path)
     record = repo / "apps/api/scripts/gate-api-last-verdict.txt"
     assert _run_verdict(repo, sha, _log(tmp_path, RED_LOG_WITH_AN_UNNAMED_CHUNK), record) == 0
-    lines = record.read_text().splitlines()
+    lines = record.read_text(encoding="utf-8").splitlines()
     assert lines[2] == "red: 52 (no FAILED line)"
     assert lines[3] == (
         "red tests: none named; chunk(s) 52 reported no FAILED line, so the chunk is red "

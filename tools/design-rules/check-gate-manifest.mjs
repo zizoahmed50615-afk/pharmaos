@@ -82,6 +82,12 @@ const NOT_IN_RUNNER = {
     'python3 apps/api/scripts/check_duplicate_definitions.py apps/api/src - needs Python 3.12 (PEP 695 ' +
     'generics in the API source); runs in the CI lint job, which installs 3.12. Not a row of check:all, ' +
     'whose runner is the web toolchain and has no Python 3.12. Exit 2 means it measured nothing.',
+  'check:text-encoding':
+    'python3 apps/api/scripts/check_text_encoding.py - reads Python with `ast` and fails when a ' +
+    'read_text/write_text names no encoding; runs in the CI lint job, which installs the 3.12 this ' +
+    'tree needs. Not a row of check:all for the same reason as its two neighbours. Exit 2 means it ' +
+    'measured nothing. Written after the first Windows run aborted at collection on the locale ' +
+    'codec (cp1252) while 95 such calls sat in this tree, invisible on Linux.',
   'check:test-isolation':
     'python3 apps/api/scripts/check-test-isolation.py --tests apps/api/tests - source-only, but it walks ' +
     'the API test tree with `ast`; runs in the CI lint job beside the duplicate-definition guard. Not a ' +

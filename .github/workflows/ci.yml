@@ -1165,30 +1165,41 @@ jobs:
               exit 0
             fi
             first="$(head -1 /tmp/verdict.txt)"
-            case "$first" in
-              *"is not in this clone"*)
+            # THE CLASS COMES FROM ONE PLACE THAT IS TESTED, NOT FROM PHRASES MATCHED HERE. This case used to
+            # match "NO VERDICT IS POSSIBLE FOR THIS SHA", and the producer retired that sentence on 30 Dec
+            # 2026 (d94e46e) in favour of "NO VERDICT FOUND YET" - so the arm could not fire, the case fell
+            # through to the wait path, and a sha that changes no measured path was waited on for nothing. A
+            # consumer's vocabulary is part of the contract: tools/ci/classify-verdict-line.sh owns the
+            # classes and its --self-test feeds both the current sentence and the retired one, so a sentence
+            # that stops being emitted is a test failure rather than a silent fall-through. The fall-through
+            # is gone with it: a sentence this job does not know is now an error, not a wait.
+            verdict_class="$(printf '%s\n' "$first" | bash tools/ci/classify-verdict-line.sh)"
+            case "$verdict_class" in
+              record-unreadable)
                 cat /tmp/verdict.txt
                 echo "::error title=the record is unreadable::${RECORD_REF} is missing from this clone, so NO certificate can be read at all. This is not 'this sha has not been measured' - it is the record itself, and it is the emergency the two used to look alike in."
                 exit 1
                 ;;
-              # A RED THAT NAMES NO CERTIFICATE IS NOT THE RED THIS JOB IS ALLOWED TO ANNOUNCE. The reader
-              # prefixes every sentence with its state, so "RED, and the ref holds no certificate for this
-              # sha" reaches here looking exactly like "RED, a certificate exists and the tree is not
-              # green". The first is NOT TRIGGERED - a wait while a sweep is in flight, NOT MEASURED when
-              # nothing is - and printing it as "the certificate is red" is the false cause this job
-              # produced on 30 Dec 2026. Only a certificate that exists, or a claim that expired with no
-              # certificate beside it, is the red that ends the wait.
-              # A SHA THAT CHANGES NO MEASURED PATH GETS NO RUN, EVER: waiting for one would be a
-              # fifteen-minute wait on a fact that cannot change. The reader's sentence says so.
-              *"NO VERDICT IS POSSIBLE FOR THIS SHA"*)
+              # A SHA THAT CHANGES NO MEASURED PATH IS RED WITH A REMEDY, IN THE READER'S OWN WORDS: the
+              # sentence says its own diff matches no measured path, that a push can still sweep it, and
+              # what to do - wait for a claim on this sha or an ancestor with the same trees, dispatch the
+              # workflow for this ref, or land a commit that touches a measured path. Printing the reader's
+              # line and stopping is the honest answer; waiting for a run nobody scheduled is not.
+              no-verdict-yet)
                 cat /tmp/verdict.txt
-                echo "::error title=no run can exist for this sha::it changes no path the API gate measures, so gate-image.yml will never sweep it and no certificate can name it. That is an answer, not a wait."
+                echo "::error title=no certificate can name this sha on its own::the reader's own words are above: this is red and not a pass, and it names the three remedies. No run of this sha is guaranteed, so this job does not wait for one."
                 exit 1
                 ;;
-              *"holds no certificate for"*) : ;;
-              RED*)
+              holds-no-certificate) : ;;
+              wait) : ;;
+              red)
                 cat /tmp/verdict.txt
                 echo "::error title=the certificate is red::a certificate naming ${JUDGED_SHA} or an ancestor exists and the tree it covers is not green. That is a result, not a missing record and not a wait."
+                exit 1
+                ;;
+              *)
+                cat /tmp/verdict.txt
+                echo "::error title=the reader's sentence is not one this job knows::'${first}' classifies as '${verdict_class}', which means the reader's vocabulary moved and this consumer did not. Fix tools/ci/classify-verdict-line.sh and its --self-test rather than letting an unknown sentence fall through to a wait."
                 exit 1
                 ;;
             esac

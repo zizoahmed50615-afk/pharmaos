@@ -658,6 +658,101 @@ function proveVerdictArm() {
   return bad === 0 ? 0 : 1;
 }
 
+// THE CRASH FLAG'S OWN PROOF, IN BOTH DIRECTIONS, ON THE REAL TREE (2 Jan 2027).
+//
+// Direction one: the row that made this flag wrong. check:manifest is run here, for real, in this working
+// tree, and its own output is fed to the new detector - the row must come out not-crashed, with the text it
+// keeps (its tail) byte-identical to the last line the command printed, so nothing was rewritten to make the
+// answer come out right. The same output is also fed to the OLD pattern, which must still match it: that is
+// the defect stated as an observation rather than as a story about a log.
+//
+// Direction two: a row that genuinely crashes must still be recorded crashed. A real uncaught exception is
+// spawned for it, plus the two exit paths a status alone cannot express - a signal that killed the child,
+// and our own ceiling, which is a hang and not a crash.
+function proveCrashArm() {
+  let bad = 0;
+  let total = 0;
+  const check = (name, ok, detail = '') => {
+    total += 1;
+    if (!ok) bad += 1;
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` - ${detail}` : ''}`);
+  };
+
+  const real = spawnSync('npm', ['run', '-s', 'check:manifest'], {
+    cwd: WEB,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+    timeout: 300000,
+  });
+  const said = `${real.stdout ?? ''}${real.stderr ?? ''}`;
+  const tail = (said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '').slice(0, 300);
+  check(
+    'the real check:manifest row exits 0 in this tree',
+    real.status === 0,
+    `exit ${real.status}`,
+  );
+  check(
+    'its output contains the sentence that used to mark it crashed',
+    said.includes('MODULE_NOT_FOUND'),
+    `MODULE_NOT_FOUND present: ${said.includes('MODULE_NOT_FOUND')}`,
+  );
+  check(
+    'the old text detector still matches that passing output: the defect, reproduced',
+    /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m.test(said),
+  );
+  check(
+    'the new detector records that same row not-crashed',
+    crashedFrom(real, said) === false,
+    `crashed=${crashedFrom(real, said)}`,
+  );
+  check(
+    'the text the row keeps is the last line the command printed, unchanged',
+    tail.length > 0 &&
+      tail === (real.stdout ?? '').trimEnd().split('\n').filter(Boolean).at(-1).slice(0, 300),
+    tail.slice(0, 60),
+  );
+
+  const crash = spawnSync(
+    process.execPath,
+    ['-e', "throw new Error('planted crash for the register arm')"],
+    {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
+      timeout: 60000,
+    },
+  );
+  const crashSaid = `${crash.stdout ?? ''}${crash.stderr ?? ''}`;
+  check('a real uncaught exception exits non-zero', crash.status !== 0, `exit ${crash.status}`);
+  check(
+    'a real uncaught exception is recorded crashed',
+    crashedFrom(crash, crashSaid) === true,
+    `crashed=${crashedFrom(crash, crashSaid)}`,
+  );
+  check(
+    'a child killed by a signal is recorded crashed',
+    crashedFrom({ status: null, signal: 'SIGSEGV' }, '') === true,
+  );
+  check(
+    'a child that never exited on its own is recorded crashed',
+    crashedFrom({ status: null, signal: null }, '') === true,
+  );
+  check(
+    'our own ceiling is a hang, not a crash',
+    crashedFrom({ status: null, signal: 'SIGTERM' }, '', { timedOut: true }) === false,
+  );
+
+  console.log(
+    bad === 0
+      ? `crash self-test: ${total}/${total} checks passed`
+      : `crash self-test: ${bad} of ${total} failed`,
+  );
+  return bad === 0 ? 0 : 1;
+}
+
+if (process.argv.includes('--self-test-crash')) {
+  process.exit(proveCrashArm());
+}
+
 const verdictIdx = process.argv.indexOf('--verdict');
 if (verdictIdx !== -1) {
   if (process.argv.includes('--self-test')) {
@@ -1252,7 +1347,37 @@ function measuredOf(said) {
   return null;
 }
 
-const record = (step, code, ms, firstLine = '', said = '') => {
+// A CRASH IS TAKEN FROM THE PROCESS'S EXIT PATH, NOT FROM ITS WORDS (2 Jan 2027).
+//
+// This flag used to be /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m over the
+// row's own output. The alternation is ungrouped, so it is three independent patterns, and two of them match a
+// bare token anywhere in a sentence. check:manifest exits 0 with "gate-manifest: the list and the scripts
+// agree" and explains in its prose why a DIFFERENT gate cannot run - that sentence contains MODULE_NOT_FOUND -
+// so a row that measured its population and passed was filed as crashed. Grouping the alternation does not
+// fix it either: the grouped form still matches that prose.
+//
+// So the fact is read where a crash actually leaves a trace: the process's own exit path. spawnSync reports
+// status null when the child never exited on its own, a signal when one killed it, and our own ceiling as
+// ETIMEDOUT (which is a hang, its own named row, not a crash). The one text signature kept is the trailer
+// Node prints last when it dies from an uncaught exception - anchored to the FINAL line, so a gate that
+// quotes a stack trace in prose cannot trip it, and a gate that printed it last would be lying about being
+// alive.
+// A function declaration, not a const arrow: the self-test below runs before this point in the module, and a
+// const would be in its temporal dead zone there - the proof would fail on its own construction, not on the flag.
+function crashedFrom(run, said, { timedOut = false } = {}) {
+  if (timedOut) return false;
+  if (run?.status === null || run?.status === undefined) return true;
+  if (run?.signal && run.signal !== 'SIGTERM') return true;
+  const lastLine =
+    (said ?? '')
+      .trimEnd()
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .at(-1) ?? '';
+  return /^Node\.js v\d+\.\d+\.\d+$/.test(lastLine.trim());
+}
+
+const record = (step, code, ms, firstLine = '', said = '', crashed = false) => {
   // THE POPULATION SENTENCE IS A FACT THIS RUN ALREADY HAS. Matching it here costs one regex over output that
   // is in memory; re-running the gate to find it costs the gate again. `tail` and `crashed` travel with it so
   // check:populations can still tell a crash from a clean exit that said nothing, without the record holding
@@ -1285,7 +1410,7 @@ const record = (step, code, ms, firstLine = '', said = '') => {
     declares_population: Boolean(pattern),
     population: sentence,
     tail: (said.trimEnd().split('\n').filter(Boolean).at(-1) ?? '').slice(0, 300),
-    crashed: /(^|\n)\s+at .*node:internal|MODULE_NOT_FOUND|Node\.js v\d+\.\d+\.\d+/m.test(said),
+    crashed,
     measured: numeric,
     per_state: perState.length > 0 ? perState : null,
   });
@@ -1382,6 +1507,7 @@ for (let i = start; i < end; i += 1) {
     ms,
     (said.split('\n').find((line) => line.trim().length > 0) ?? '').trim().slice(0, 200),
     said,
+    crashedFrom(run, said, { timedOut }),
   );
   if (code !== 0) {
     // A HANG IS ALREADY REPORTED, and the branches below would report it a second time as "killed by

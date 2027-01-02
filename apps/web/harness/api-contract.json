@@ -4,7 +4,7 @@
     "compared": "the top-level keys of each payload; for a payload that is itself a list, the keys of one item",
     "not_compared": "the keys of an item nested inside an object payload (a list property such as `verdicts`), and nullability anywhere",
     "counted": {
-      "object": 257,
+      "object": 258,
       "list": 43,
       "map-of-records": 1
     }
@@ -928,6 +928,17 @@
         "last_sweep_at",
         "totals",
         "windows"
+      ]
+    },
+    "/api/v1/inventory/maintenance-runs/{run_id}": {
+      "kind": "object",
+      "properties": [
+        "finished_at",
+        "run_id",
+        "scope",
+        "started_at",
+        "state",
+        "swept"
       ]
     },
     "/api/v1/inventory/opening": {
@@ -2956,16 +2967,6 @@
       "properties": [
         "run_id",
         "state"
-      ]
-    },
-    "/api/v1/inventory/maintenance-runs/": {
-      "kind": "object",
-      "properties": [
-        "finished_at",
-        "run_id",
-        "started_at",
-        "state",
-        "swept"
       ]
     },
     "/api/v1/inventory/opening/draft": {

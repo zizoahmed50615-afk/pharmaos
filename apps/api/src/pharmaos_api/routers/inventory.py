@@ -349,6 +349,11 @@ class MaintenanceRunData(BaseModel):
     swept: int | None
     started_at: str
     finished_at: str | None
+    # THE SCOPE THE RUN RAN UNDER, DECLARED BECAUSE THE SERVICE RETURNS IT (2 Jan 2027). The
+    # reader refuses a caller whose own scope does not cover this, so it is the field the refusal is
+    # made on - and until it was declared here the model dropped it and every client got null.
+    # "all" is the global caller's scope, stored as the word rather than as a list of every branch.
+    scope: list[str] | Literal["all"] | None
 
 
 class MaintenanceRunOut(BaseModel):

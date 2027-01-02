@@ -3876,6 +3876,7 @@ async def start_expiry_sweep(
     *,
     allowed_branch_ids: Collection[uuid.UUID] | None = None,
     trigger: Literal["auto", "boot", "cli", "manual"] = "manual",
+    commit: bool = True,
 ) -> uuid.UUID:
     """Write the RUN ROW BEFORE THE SWEEP STARTS and return its id.
 
@@ -3895,7 +3896,16 @@ async def start_expiry_sweep(
         },
     )
     session.add(row)
-    await session.commit()
+    # THE CALLER OWNS THE TRANSACTION, SO THE CALLER SAYS WHETHER IT ENDS HERE. The row must be
+    # readable by a second process BEFORE the answer, which is why the manual route passes its own
+    # session and lets this commit; a caller inside a request passes commit=False and the request's
+    # boundary commits it with everything else. Guarded rather than unconditional for the reason
+    # test_transaction_boundary gives: an unguarded commit in a service is a commit nobody can
+    # attribute to a boundary.
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     return row.id
 
 
@@ -3932,6 +3942,7 @@ async def expiry_sweep(
     allowed_branch_ids: Collection[uuid.UUID] | None = None,
     trigger: Literal["auto", "boot", "cli", "manual"] = "auto",
     run_id: uuid.UUID | None = None,
+    commit: bool = True,
 ) -> dict[str, int]:
     """Mark past-expiry ACTIVE batches as 'expired' and remove their quantity
     from the derived cache — expired stock must never look sellable on any
@@ -4011,8 +4022,14 @@ async def expiry_sweep(
         if len(chunk) < EXPIRY_SWEEP_CHUNK:
             break
         # THE COMMIT IS THE POINT OF THE CHUNK: it releases this chunk's row locks before the next
-        # one is taken, so a batch the sweep has not reached yet is never held behind it.
-        await session.commit()
+        # one is taken, so a batch the sweep has not reached yet is never held behind it. A caller
+        # that owns a transaction passes commit=False and gets one flush per chunk instead - the
+        # locks are then held to the end, which is the caller's choice to make and not something
+        # this function can see.
+        if commit:
+            await session.commit()
+        else:
+            await session.flush()
     # Same transaction as the last chunk: a run that rolled back did not happen, and a run recorded
     # without its effects would be the lie this table exists to end. A sweep that dies mid-way has
     # committed the chunks it finished - their movements are in the ledger - and has no run header,
@@ -4039,7 +4056,10 @@ async def expiry_sweep(
                 "swept": swept,
                 "finished_at": finished_at,
             }
-    await session.commit()
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     return {"swept": swept}
 
 

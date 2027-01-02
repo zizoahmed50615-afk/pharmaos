@@ -434,6 +434,13 @@ GLOBAL_PATH_IDS = {
     # branch_id, and the rows it produces are shared master data. The route
     # itself needs catalog.manage, which is a branch-manager/owner permission.
     "job_id",
+    # A SWEEP RUN IS NOT A BRANCH ENTITY, AND ITS ID IS NOT A CAPABILITY (2 Jan 2027).
+    # maintenance_runs has no branch_id column: the run records the scope it ran under in its
+    # outcome, and the route refuses a caller whose own scope does not cover it with the same 404 a
+    # guessed id gets (routers/inventory.py read_maintenance_run). So the branch rule for this id
+    # lives in the handler, where the value it compares against is read - not in
+    # ENTITY_PATH_PARAMS, whose table lookup would need a branch_id this table does not have.
+    "run_id",
     "profile_id",  # country tax profile
     # A held import row belongs to a catalog batch, not to a branch: catalog_quarantine
     # has no branch_id, and the row is the source workbook's own line. The branch rule

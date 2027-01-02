@@ -132,11 +132,6 @@ function report({ ok, problems, counts }) {
 function selfTest() {
   const dir = mkdtempSync(join(tmpdir(), 'packaging-'));
   const arms = [];
-  const write = (rel, body) => {
-    const absolute = join(dir, rel);
-    mkdirSync(dirname(absolute), { recursive: true });
-    writeFileSync(absolute, body);
-  };
   const spec = (entries) =>
     `a = Analysis(\n    ["_pyinstaller-entry.py"],\n    datas=[\n${entries}\n    ],\n    hiddenimports=[],\n)\n`;
   const migrations = `        (\n            str(REPO_ROOT / "supabase" / "migrations"),\n            "pharmaos-data" / "migrations",\n        ),\n`;

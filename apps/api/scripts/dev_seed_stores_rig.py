@@ -198,14 +198,18 @@ LOGIN_WINDOW_SECONDS = 60.0
 # Wall-clock seconds, not monotonic ones: monotonic does not survive the process.
 LOGIN_LOG = Path(os.environ.get("DEV_LOGIN_LOG", "/tmp/rig-logins.json"))
 _LOGIN_SLOTS: list[float] = (
-    [float(t) for t in json.loads(LOGIN_LOG.read_text(encoding="utf-8"))] if LOGIN_LOG.exists() else []
+    [float(t) for t in json.loads(LOGIN_LOG.read_text(encoding="utf-8"))]
+    if LOGIN_LOG.exists()
+    else []
 )
 
 # THE PASSWORD EACH ACCOUNT WAS LAST LEFT ON, so a re-run spends ONE login per user instead of
 # guessing: a guess is not free, it is a slot out of five. Lost with the sandbox like everything
 # else here, which is why the flag is still read from the product rather than remembered.
 STATE_PATH = Path(os.environ.get("DEV_RIG_STATE", "/tmp/rig-state.json"))
-KNOWN_PASSWORDS: dict[str, str] = json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.exists() else {}
+KNOWN_PASSWORDS: dict[str, str] = (
+    json.loads(STATE_PATH.read_text(encoding="utf-8")) if STATE_PATH.exists() else {}
+)
 
 
 def login_ready(username: str, admin_password: str) -> dict[str, str]:

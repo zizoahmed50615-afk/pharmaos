@@ -752,9 +752,13 @@ def self_test() -> int:
         # the reader correctly refused to compare the other three. The fixture is what was wrong.
         Path(tmp, "Dockerfile.gate").write_text("FROM scratch\n", encoding="utf-8")
         Path(tmp, ".github", "workflows").mkdir(parents=True, exist_ok=True)
-        Path(tmp, ".github", "workflows", "gate-image.yml").write_text("name: gate\n", encoding="utf-8")
+        Path(tmp, ".github", "workflows", "gate-image.yml").write_text(
+            "name: gate\n", encoding="utf-8"
+        )
         Path(tmp, "supabase", "migrations").mkdir(parents=True, exist_ok=True)
-        Path(tmp, "supabase", "migrations", "0001_init.sql").write_text("select 1;\n", encoding="utf-8")
+        Path(tmp, "supabase", "migrations", "0001_init.sql").write_text(
+            "select 1;\n", encoding="utf-8"
+        )
         # the record's directory has to exist in the base commit, or `git reset --hard` removes it and every
         # later arm fails on a missing directory rather than on the thing it was built to test.
         Path(tmp, RECORD_REL).write_text("", encoding="utf-8")
@@ -765,7 +769,9 @@ def self_test() -> int:
 
         # THE REF, keyed by the sha it measured. Built on a throwaway branch, then named as the ref.
         Path(tmp, RECORD_DIR).mkdir(exist_ok=True)
-        Path(tmp, RECORD_DIR, f"{certified}.green.txt").write_text(f"{certified}\n", encoding="utf-8")
+        Path(tmp, RECORD_DIR, f"{certified}.green.txt").write_text(
+            f"{certified}\n", encoding="utf-8"
+        )
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "the gate's record for the base commit")
         git(tmp, "branch", RECORD_REF, "HEAD")
@@ -936,7 +942,9 @@ def self_test() -> int:
         head_now = git(tmp, "rev-parse", "HEAD").strip()
         git(tmp, "checkout", "-q", RECORD_REF)
         Path(tmp, RECORD_DIR).mkdir(exist_ok=True)
-        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(f"{head_now}\nverdict: red\nred: 2\n", encoding="utf-8")
+        Path(tmp, RECORD_DIR, f"{head_now}.txt").write_text(
+            f"{head_now}\nverdict: red\nred: 2\n", encoding="utf-8"
+        )
         git(tmp, "add", "-A")
         git(tmp, "commit", "-qm", "a red verdict for a commit no measured path matches")
         git(tmp, "checkout", "-q", "-")

@@ -120,7 +120,9 @@ def test_the_reader_reads_the_claim_from_the_ref_and_only_for_its_own_sha(tmp_pa
     base = _git(tmp_path, "rev-parse", "HEAD")
 
     (tmp_path / CLAIM_DIR).mkdir()
-    (tmp_path / CLAIM_DIR / f"{SHA}.claim.txt").write_text(claim_text(SHA, "52355780099", 90), encoding="utf-8")
+    (tmp_path / CLAIM_DIR / f"{SHA}.claim.txt").write_text(
+        claim_text(SHA, "52355780099", 90), encoding="utf-8"
+    )
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "the claim")
     _git(tmp_path, "branch", RECORD_REF, "HEAD")

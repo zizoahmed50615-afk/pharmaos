@@ -104,7 +104,9 @@ def _all_offenders() -> dict[str, list[tuple[int, str]]]:
 
 
 def test_no_query_orders_by_a_timestamp_without_a_tiebreak() -> None:
-    ratchet = json.loads(RATCHET.read_text(encoding="utf-8")) if RATCHET.exists() else {"exceptions": []}
+    ratchet = (
+        json.loads(RATCHET.read_text(encoding="utf-8")) if RATCHET.exists() else {"exceptions": []}
+    )
     allowed = {(e["file"], e["clause"]) for e in ratchet["exceptions"]}
 
     failures = [
@@ -122,7 +124,9 @@ def test_no_query_orders_by_a_timestamp_without_a_tiebreak() -> None:
 
 def test_the_ratchet_only_names_what_is_still_there() -> None:
     """A ratchet entry for a query that has been fixed is a lie that hides the next one."""
-    ratchet = json.loads(RATCHET.read_text(encoding="utf-8")) if RATCHET.exists() else {"exceptions": []}
+    ratchet = (
+        json.loads(RATCHET.read_text(encoding="utf-8")) if RATCHET.exists() else {"exceptions": []}
+    )
     present = {(file, clause) for file, hits in _all_offenders().items() for _, clause in hits}
     stale = [e for e in ratchet["exceptions"] if (e["file"], e["clause"]) not in present]
     assert not stale, f"the ratchet names orderings that no longer exist: {stale}"

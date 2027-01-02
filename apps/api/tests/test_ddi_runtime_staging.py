@@ -61,7 +61,9 @@ def test_not_bundled_removes_a_stale_staged_artifact(tmp_path: Path) -> None:
 
     destination = tmp_path / "dist" / "ddi"
     (destination / "ddi").mkdir(parents=True)
-    (destination / "manifest.json").write_text('{"dataset_version": "0.5.0-approved"}', "utf-8", encoding="utf-8")
+    (destination / "manifest.json").write_text(
+        '{"dataset_version": "0.5.0-approved"}', encoding="utf-8"
+    )
     (destination / "ddi" / "approved-interactions.jsonl").write_text("{}\n", encoding="utf-8")
 
     prepare_ddi_runtime.prepare(

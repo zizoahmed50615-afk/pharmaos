@@ -551,7 +551,9 @@ def test_the_record_ref_override_reads_a_fixture_ref_and_never_the_real_one(tmp_
     _assert_ref_free(repo, name)
 
     _fixture_git(repo, "checkout", "-q", "-b", name)
-    (repo / "gate-verdicts" / f"{sha}.txt").write_text(f"{sha}\nverdict: red\nred: 2\n", encoding="utf-8")
+    (repo / "gate-verdicts" / f"{sha}.txt").write_text(
+        f"{sha}\nverdict: red\nred: 2\n", encoding="utf-8"
+    )
     _fixture_git(repo, "add", "-A")
     _fixture_git(repo, "commit", "-qm", "a red verdict on the fixture ref")
     _fixture_git(repo, "checkout", "-q", "main")

@@ -134,7 +134,7 @@ def measure(args: argparse.Namespace) -> int:
     # restarting.
     done: set[str] = set()
     if args.resume and out.exists():
-        rows = json.loads(out.read_text("utf-8", encoding="utf-8")).get("files", [])
+        rows = json.loads(out.read_text(encoding="utf-8")).get("files", [])
         done = {str(row["file"]) for row in rows}
         print(f"resuming: {len(done)} file(s) already measured", flush=True)
     for name in files():
@@ -158,7 +158,10 @@ def measure(args: argparse.Namespace) -> int:
             json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n"
         , encoding="utf-8")
         print(f"  {name}: {seconds}s rc={rc}{' (over cap)' if over else ''}", flush=True)
-    out.write_text(json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n", encoding="utf-8")
+    out.write_text(
+        json.dumps({"cap": args.cap, "dsn": args.dsn, "files": rows}, indent=1) + "\n",
+        encoding="utf-8",
+    )
     print(f"measurements -> {out}")
     return 0
 

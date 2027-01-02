@@ -123,7 +123,9 @@ def test_retention_keeps_newest_and_removes_sidecars(tmp_path: Path) -> None:
     for i, name in enumerate(names):
         path = tmp_path / name
         path.write_bytes(b"x" * (10 + i))
-        path.with_name(path.name + backup_service.CHECKSUM_SUFFIX).write_text("deadbeef\n", encoding="utf-8")
+        path.with_name(path.name + backup_service.CHECKSUM_SUFFIX).write_text(
+            "deadbeef\n", encoding="utf-8"
+        )
         os.utime(path, (1_700_000_000 + i * 3600, 1_700_000_000 + i * 3600))
 
     deleted = backup_service.prune_old_backups(tmp_path, keep=2)

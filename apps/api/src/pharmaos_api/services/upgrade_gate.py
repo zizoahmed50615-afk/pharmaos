@@ -143,7 +143,9 @@ def _write_upgrade_state(backup_dir: Path, payload: dict[str, object]) -> None:
     target = backup_dir / UPGRADE_STATE_FILENAME
     temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
-        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", "utf-8", encoding="utf-8")
+        temporary.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         os.replace(temporary, target)
     finally:
         temporary.unlink(missing_ok=True)

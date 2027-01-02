@@ -32,7 +32,7 @@ STATE_ROW = re.compile(
 
 
 def target_size_states() -> list[tuple[str, str, str]]:
-    text = TARGET_SIZE.read_text()
+    text = TARGET_SIZE.read_text(encoding="utf-8")
     block = text.split("const STATE_ROWS = [", 1)
     assert len(block) == 2, "check-target-size.mjs has no STATE_ROWS table"
     rows = block[1].split("\n];", 1)[0]
@@ -51,7 +51,7 @@ def bidi_states() -> dict[str, set[tuple[str, str]]]:
     that checks a name.
 
     """
-    text = BIDI.read_text()
+    text = BIDI.read_text(encoding="utf-8")
     start = text.index("const STATES = {")
     table = text[start:]
     table = table[: table.index("\n};", 1)]

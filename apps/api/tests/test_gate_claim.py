@@ -114,13 +114,15 @@ def test_the_reader_reads_the_claim_from_the_ref_and_only_for_its_own_sha(tmp_pa
 
     """
     _git(tmp_path, "init", "-q", "-b", "main")
-    (tmp_path / "code.py").write_text("x = 1\n")
+    (tmp_path / "code.py").write_text("x = 1\n", encoding="utf-8")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "base")
     base = _git(tmp_path, "rev-parse", "HEAD")
 
     (tmp_path / CLAIM_DIR).mkdir()
-    (tmp_path / CLAIM_DIR / f"{SHA}.claim.txt").write_text(claim_text(SHA, "52355780099", 90))
+    (tmp_path / CLAIM_DIR / f"{SHA}.claim.txt").write_text(
+        claim_text(SHA, "52355780099", 90), encoding="utf-8"
+    )
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "the claim")
     _git(tmp_path, "branch", RECORD_REF, "HEAD")
@@ -138,7 +140,7 @@ def test_the_claim_ceiling_is_the_ceiling_the_job_declares() -> None:
     the number in the claim and the job's own timeout-minutes have to be the same number. This is
     the test that fails when one of them moves.
     """
-    text = (REPO / ".github" / "workflows" / "gate-image.yml").read_text()
+    text = (REPO / ".github" / "workflows" / "gate-image.yml").read_text(encoding="utf-8")
     job = text.split("gate-in-image:", 1)[1]
     declared = re.search(r"timeout-minutes:\s*(\d+)", job)
     claimed = re.search(r"--ceiling-minutes\s+(\d+)", job)

@@ -70,7 +70,7 @@ def test_leaf_chains_to_the_root_and_carries_the_lan_address(tmp_path) -> None:
     assert 85 <= days <= 91, days  # D18-B: a quarter, not a year
     assert info["gateway_url"] == "https://192.168.1.10:8443"
     # the chain file is leaf-then-root, which is what Caddy wants
-    chain = (tmp_path / "gateway-chain.crt").read_text()
+    chain = (tmp_path / "gateway-chain.crt").read_text(encoding="utf-8")
     assert chain.index("BEGIN CERTIFICATE") < chain.rindex("BEGIN CERTIFICATE")
 
 

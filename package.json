@@ -18,6 +18,8 @@
     "test": "turbo run test",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,md,yml,yaml,css}\"",
     "format:check": "node tools/design-rules/check-format.mjs",
+    "check:text-encoding": "python3 apps/api/scripts/check_text_encoding.py",
+    "check:duplicate-definitions": "python3 apps/api/scripts/check_duplicate_definitions.py apps/api/src",
     "check:duplicate-definitions": "python3 apps/api/scripts/check_duplicate_definitions.py apps/api/src apps/api/tests tools/catalog-egypt",
     "check:test-isolation": "python3 apps/api/scripts/check-test-isolation.py --tests apps/api/tests",
     "check:migration-ids": "python3 apps/api/scripts/check-migration-ids.py",

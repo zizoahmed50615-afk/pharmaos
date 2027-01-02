@@ -200,10 +200,10 @@ async def test_no_route_costs_more_queries_than_its_baseline(
     measured, statements = await _drive(client, db_session, branch)
 
     if WRITE or not BASELINE.exists():
-        BASELINE.write_text(json.dumps(measured, indent=1, sort_keys=True) + "\n")
+        BASELINE.write_text(json.dumps(measured, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         pytest.skip(f"baseline written to {BASELINE.name}; re-run to compare")
 
-    baseline = json.loads(BASELINE.read_text())
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
     grew = []
     for route, now in sorted(measured.items()):
         was = baseline.get(route)

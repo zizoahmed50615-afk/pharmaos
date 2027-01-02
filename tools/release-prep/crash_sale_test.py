@@ -404,7 +404,7 @@ def stop_cluster_pgdata(pgdata: Path) -> None:
     pid_file = pgdata / "postmaster.pid"
     if pid_file.is_file():
         try:
-            pid = int(pid_file.read_text().splitlines()[0])
+            pid = int(pid_file.read_text(encoding="utf-8").splitlines()[0])
             kill_tree(pid)
         except (ValueError, OSError):
             pass

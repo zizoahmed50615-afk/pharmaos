@@ -11,8 +11,8 @@ failed with a 401 last time.
 import re, sys, pathlib
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '.')
-lock = (root / 'apps/api/requirements.lock').read_text()
-qa = (root / 'tools/qa-env.ps1').read_text()
+lock = (root / 'apps/api/requirements.lock').read_text(encoding="utf-8")
+qa = (root / 'tools/qa-env.ps1').read_text(encoding="utf-8")
 
 pins = {}
 for m in re.finditer(r'^\s*([A-Za-z0-9_.\-]+)\s*==\s*([^\s;\\]+)(.*)$', lock, re.M):

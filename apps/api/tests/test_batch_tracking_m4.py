@@ -7,6 +7,7 @@ Service-layer tests exercise the read-models and the sale block directly; the
 API-layer tests exercise the endpoints with their permission tiers + CSRF.
 """
 
+import asyncio
 import datetime as dt
 import uuid
 from decimal import Decimal
@@ -404,7 +405,22 @@ async def test_expiry_sweep_endpoint_permission_csrf_and_effect(
     assert no_csrf.json()["error"]["code"] == "E-AUTH-004"
 
     ok = await client.post("/api/v1/inventory/expiry-sweep", headers={"X-CSRF-Token": mgr_csrf})
-    assert ok.status_code == 200, ok.text
-    assert ok.json()["data"]["swept"] >= 1
+    assert ok.status_code == 202, ok.text
+    run_id = ok.json()["data"]["run_id"]
+    assert ok.json()["data"]["state"] == "running"
+    # THE POST BODY CARRIES NO COUNT. A count in the 202 would be the synchronous shape wearing a
+    # different status code, and the caller would have no reason to ever read the run.
+    assert "swept" not in ok.json()["data"]
+    finished = None
+    for _ in range(50):
+        read = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}")
+        assert read.status_code == 200, read.text
+        if read.json()["data"]["state"] != "running":
+            finished = read.json()["data"]
+            break
+        await asyncio.sleep(0.05)
+    assert finished is not None, "the run never reached a terminal state"
+    assert finished["state"] == "finished", finished
+    assert finished["swept"] is not None and finished["swept"] >= 1, finished
     await db_session.refresh(batch)
     assert batch.status == "expired"

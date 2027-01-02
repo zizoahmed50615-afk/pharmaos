@@ -1016,6 +1016,16 @@ jobs:
         if: always()
         working-directory: apps/web
         run: node scripts/check-register.mjs --verdict --self-test
+      # THE CRASH DETECTOR'S OWN PROOF, BESIDE THE VERDICT'S. Ten arms were proved by hand on 2 Jan 2027 and
+      # no run performed them: a `--self-test-crash` mode that passed 10/10 when a person typed it, with the
+      # flag appearing exactly once in the whole tree - its own definition. The arm that matters is the real
+      # check:manifest row exiting 0 while its output still says MODULE_NOT_FOUND, which the old pattern read
+      # as a crash and the new detector reads as a pass. A proof no run performs is the defect this file
+      # exists to catch, one step out from the gates it already runs.
+      - name: Prove the crash detector can go red, and reads a clean exit as clean
+        if: always()
+        working-directory: apps/web
+        run: node scripts/check-register.mjs --self-test-crash
       # THE VERDICT. Every row in the four records must be a pass, or a NOT APPLICABLE row that says so in
       # its own first line. 78 stays 78: a record that is missing or unreadable is "this did not measure",
       # not "this measured a failure", and collapsing the two is how a 78 becomes a red nobody can act on.

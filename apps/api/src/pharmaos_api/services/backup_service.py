@@ -61,6 +61,9 @@ from pharmaos_api.utils_async import run_coro_sync
 logger = logging.getLogger(__name__)
 
 _NONCE_SIZE = 12
+# AES-GCM's authentication tag, so a blob too short to hold nonce + tag + ciphertext is
+# named as truncated rather than decrypted into an InvalidTag that reads as a wrong key.
+_GCM_TAG_SIZE = 16
 _BACKUP_CONTEXT = b"pharmaos.backup.v1"
 
 # ── the keys envelope (recovery_v1) ────────────────────────────────────────────
@@ -218,6 +221,17 @@ class BackupKeyMissingError(BackupError):
 
 class BackupKeyMismatchError(BackupError):
     """The stored backup key does not decrypt this backup."""
+
+
+class BackupCorruptError(BackupError):
+    """The archive is damaged, and that is a different fact from a wrong key.
+
+    A wrong key and a bit-flipped file both end in AES-GCM's InvalidTag, so the
+    restore used to report every damaged archive as "the stored backup key does
+    not match this backup" with a hint to import another device's key - while the
+    health panel read the same bytes as `backup_corrupt: checksum mismatch`. The
+    two need different actions: import a key, or find another copy of the file.
+    """
 
 
 class RestoreRolledBackError(BackupError):
@@ -748,6 +762,30 @@ def decrypt_backup(backup_file: Path) -> dict[str, bytes]:
         raise BackupError(f"backup file not found: {backup_file}") from exc
     except OSError as exc:
         raise BackupError(f"the backup file {backup_file} cannot be read: {exc}") from exc
+    # CORRUPTION IS NAMED BEFORE THE KEY IS BLAMED. The sidecar is written beside every
+    # backup and is the one check that needs no key, so it answers the question GCM cannot:
+    # is this file damaged, or is it intact and the key wrong. Without it a bit-flipped
+    # archive reached InvalidTag and was reported as a key mismatch, which sends an operator
+    # to import a key that was never the problem. A missing sidecar is not corruption (older
+    # archives have none) and falls through to GCM.
+    sidecar = backup_file.with_name(backup_file.name + CHECKSUM_SUFFIX)
+    if sidecar.is_file():
+        try:
+            expected = sidecar.read_text(encoding="ascii").split()[0].strip().lower()
+        except (OSError, IndexError):
+            expected = ""
+        if expected and hashlib.sha256(blob).hexdigest() != expected:
+            raise BackupCorruptError(
+                f"the backup file {backup_file} is damaged: its bytes no longer match "
+                f"{sidecar.name}. This is corruption, not a wrong key - the same file the "
+                "health panel reports as backup_corrupt. Restore from another copy; importing "
+                "a key will not help."
+            )
+    if len(blob) <= _NONCE_SIZE + _GCM_TAG_SIZE:
+        raise BackupCorruptError(
+            f"the backup file {backup_file} is truncated: {len(blob)} byte(s) cannot hold an "
+            "archive header. This is corruption, not a wrong key."
+        )
     nonce, ciphertext = blob[:_NONCE_SIZE], blob[_NONCE_SIZE:]
     try:
         tar_bytes = AESGCM(key).decrypt(nonce, ciphertext, _BACKUP_CONTEXT)
@@ -1528,7 +1566,14 @@ def _init_staging(
     # this creates sits under the same parent as the cluster, which the installer
     # grants to the daily user, so the file inherits a grant that includes them.
     pw_dir = staging_dir.parent / f".pg-secret-{uuid.uuid4().hex[:8]}"
-    pw_dir.mkdir(mode=0o700)
+    # parents=True, BECAUSE A DISASTER RESTORE HAS NO PARENT YET. The guard that decides
+    # whether a restore target may be touched (_refuse_foreign_pgdata_target) explicitly
+    # allows a missing or empty directory "for a disaster restore", and that is exactly the
+    # case a pharmacy hits on a new machine after a disk failure. This line then died with a
+    # raw OSError - "[Errno 2] No such file or directory: <pgdata>/.pg-secret-..." - so the
+    # one target the guard permits was the one that could not restore. initdb makes its own
+    # directory; the secret it reads first had no such help.
+    pw_dir.mkdir(mode=0o700, parents=True)
     # Explicit access for the account running the install, inherited by the secret
     # written inside it: an inherited grant was not enough for the child that has
     # to read the file (see _grant_current_user).

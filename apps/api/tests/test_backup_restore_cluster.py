@@ -207,7 +207,12 @@ def test_full_cluster_restore_lifecycle(tmp_path: Path, monkeypatch: pytest.Monk
         # Disaster: the live cluster is destroyed (crash / dead disk).
         _pg_ctl(live_dir, "stop", "-m", "fast")
         shutil.rmtree(live_dir)
-        live_dir.mkdir()  # the path exists but holds nothing — the restore owns it
+        # AND NOT RECREATED, BECAUSE A DISASTER RESTORE HAS NO DIRECTORY YET. The target guard
+        # (_refuse_foreign_pgdata_target) explicitly allows a missing directory "for a disaster
+        # restore", and this test used to mkdir it first, so the one case the guard permits was the
+        # one case no test drove - and it died with a raw OSError from _init_staging's secret
+        # directory. If a mkdir comes back here, this test stops covering the disaster path.
+        assert not live_dir.exists()
 
         report = backup_service.restore_to_cluster(
             backup_file,
@@ -237,6 +242,25 @@ def test_full_cluster_restore_lifecycle(tmp_path: Path, monkeypatch: pytest.Monk
         assert keystore.get_db_password() == _DB_PASSWORD
     finally:
         backup_service._stop_cluster(live_dir, tolerate_not_running=True)
+
+
+def test_init_staging_creates_a_target_whose_parent_does_not_exist(tmp_path: Path) -> None:
+    """A disaster restore has no pgdata directory, and the secret must not die before initdb.
+
+    _refuse_foreign_pgdata_target allows a missing directory "for a disaster restore", and
+    _init_staging then created its secret directory inside that missing parent with a bare
+    mkdir: the one target the guard permits was the one that raised a raw OSError. This drives
+    the exact case without a full restore, which needs a server whose client tools match it.
+    """
+    from pharmaos_api.services.backup_service import _init_staging
+
+    target = tmp_path / "replacement-device" / "pgdata" / ".restore-staging-planted"
+    assert not target.parent.exists(), "the case is a target whose parent is absent"
+    try:
+        _init_staging(target, db_user="pharmaos", db_password=_DB_PASSWORD, port=_free_port())
+        assert (target / "PG_VERSION").is_file()
+    finally:
+        backup_service._stop_cluster(target, tolerate_not_running=True)
 
 
 def _write_fake_backup(path: Path, key: bytes, meta: dict[str, object]) -> None:

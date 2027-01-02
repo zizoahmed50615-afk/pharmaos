@@ -118,6 +118,57 @@ async def test_backup_checksum_sidecar_written_and_verifies(tmp_path: Path) -> N
     assert backup_service.verify_checksum(backup_file) is False
 
 
+def _sealed_archive(tmp_path: Path) -> Path:
+    """A real archive with a real sidecar, written without touching a cluster."""
+    path = tmp_path / f"pharmaos_corruption{backup_service.BACKUP_SUFFIX}"
+    path.write_bytes(backup_service._seal_archive({"meta.json": b"{}", "db.dump": b"dump"}))
+    backup_service.write_checksum(path)
+    return path
+
+
+def test_a_damaged_archive_is_named_as_corruption_not_a_wrong_key(tmp_path: Path) -> None:
+    """The same bytes the health panel calls backup_corrupt must not read as a key problem.
+
+    A bit flip and a wrong key both end in AES-GCM's InvalidTag, so the restore used to tell an
+    operator to import another device's key for a file that was simply damaged. The sidecar needs
+    no key and answers that question first.
+    """
+    path = _sealed_archive(tmp_path)
+    damaged = bytearray(path.read_bytes())
+    damaged[-1] ^= 0x01
+    path.write_bytes(bytes(damaged))
+
+    with pytest.raises(backup_service.BackupCorruptError) as raised:
+        backup_service.decrypt_backup(path)
+    message = str(raised.value)
+    assert "damaged" in message
+    assert "not a wrong key" in message
+    assert not isinstance(raised.value, backup_service.BackupKeyMismatchError)
+
+
+def test_a_truncated_archive_is_named_as_truncation(tmp_path: Path) -> None:
+    """Too few bytes to hold a nonce and a tag is not a key problem either, sidecar or not."""
+    path = tmp_path / f"pharmaos_truncated{backup_service.BACKUP_SUFFIX}"
+    path.write_bytes(b"PK\x03\x04 short")
+
+    with pytest.raises(backup_service.BackupCorruptError) as raised:
+        backup_service.decrypt_backup(path)
+    assert "truncated" in str(raised.value)
+
+
+def test_an_intact_archive_with_a_wrong_key_still_names_the_key(tmp_path: Path) -> None:
+    """The other direction: the new check must not swallow the key mismatch it exists beside."""
+    from pharmaos_api.security import keystore
+
+    path = _sealed_archive(tmp_path)
+    keystore.delete_secret(keystore.BACKUP_KEY_NAME)
+    keystore.ensure_backup_key()
+
+    with pytest.raises(backup_service.BackupKeyMismatchError) as raised:
+        backup_service.decrypt_backup(path)
+    assert "does not match this backup" in str(raised.value)
+
+
 def test_retention_keeps_newest_and_removes_sidecars(tmp_path: Path) -> None:
     names = [f"pharmaos_2026010{i}T000000Z{backup_service.BACKUP_SUFFIX}" for i in range(1, 6)]
     for i, name in enumerate(names):

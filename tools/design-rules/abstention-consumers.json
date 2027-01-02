@@ -175,6 +175,19 @@
       ]
     },
     {
+      "path": "tools/preflight/check-ci-local-covers-ci.mjs",
+      "abstains": true,
+      "why": "its own words: check-ci-local-covers-ci: 78 - the workflow or the script is not there to read. It cannot compare two lists when one of them is missing, and reporting coverage from an unread workflow would be the drift it exists to catch.",
+      "callers": [
+        {
+          "file": "tools/preflight/ci-local.sh",
+          "consumes": "red-with-a-reason",
+          "why": "the run() helper counts any non-zero exit as a failed step and prints its output, so a 78 here stops the local run and shows why rather than being read as a pass; a coverage check that could not read the workflow has measured nothing, and a script that says PASS on that is the drift it exists to catch",
+          "rule": "not a red only when the workflow or the script is missing from the tree, which cannot happen in a checkout and is a broken working copy rather than an unmeasured gate"
+        }
+      ]
+    },
+    {
       "path": "tools/preflight/lane-handoff.sh",
       "abstains": true,
       "why": "its own words: tests/test_financial_immutability.py 2>&1 | tail -5) || { failed=$((failed + 1)); echo \"FAIL: database checks\"; }",

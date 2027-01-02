@@ -15,13 +15,23 @@ import uuid
 from decimal import Decimal
 from typing import Literal, overload
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api.branch_access import request_scope
-from pharmaos_api.db import get_session
+from pharmaos_api.db import get_session, get_session_factory
 from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
 from pharmaos_api.models import MedicationBatch, User
@@ -313,6 +323,37 @@ class ExpirySweepData(BaseModel):
     sweep is idempotent."""
 
     swept: int
+
+
+class ExpirySweepAcceptedData(BaseModel):
+    """What a caller gets back before the work is done: a run id it can read, and the state that id
+    is in. The id is a row, not a handle held in memory - a second process can read it, and a run
+    that dies leaves it saying so rather than vanishing."""
+
+    run_id: uuid.UUID
+    state: Literal["running"]
+
+
+class ExpirySweepAcceptedOut(BaseModel):
+    success: Literal[True]
+    data: ExpirySweepAcceptedData
+
+
+class MaintenanceRunData(BaseModel):
+    """What happened to one run. `state` is running, finished or interrupted, and `swept` is null
+    until there is a number to report - which is the difference between "still running" and
+    "finished, nothing to sweep"."""
+
+    run_id: uuid.UUID
+    state: Literal["running", "finished", "interrupted"]
+    swept: int | None
+    started_at: str
+    finished_at: str | None
+
+
+class MaintenanceRunOut(BaseModel):
+    success: Literal[True]
+    data: MaintenanceRunData
 
 
 class InventoryAlertsWindowData(BaseModel):
@@ -1444,22 +1485,70 @@ async def write_off_expired(
     )
 
 
-@router.post("/inventory/expiry-sweep", response_model=ExpirySweepOut)
+@router.post("/inventory/expiry-sweep", response_model=ExpirySweepAcceptedOut, status_code=202)
 async def expiry_sweep(
     request: Request,
+    background: BackgroundTasks,
     session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
     _: None = _adjust,
 ) -> dict[str, object]:
-    """Run the auto-quarantine policy on demand: past-expiry ACTIVE batches are
-    marked expired and removed from sellable stock (also runs at boot and via the
-    CLI cron). Idempotent — a second run sweeps nothing. Returns the swept count."""
+    """Start the auto-quarantine policy on demand and answer with the run, not the result.
+
+    THE SWEEP IS NOT A REQUEST-SCOPED UNIT OF WORK. Its whole design is that it commits per chunk so
+    the row locks it holds are bounded; a request owns one transaction and commits it once. Those
+    two
+    cannot both be true, and the guard in db.py is right to refuse the attempt - measured 2 Jan
+    2027, `CommitOutsideBoundaryError` from the manual route on `test_batch_tracking_m4` and
+    `test_query_plans`. So the request starts the run and answers 202; the work happens in its
+    own
+    session, and holding the HTTP request open for the length of a sweep would reintroduce at the
+    HTTP layer exactly the blocking this shape removes at the row layer.
+
+    The row is written BEFORE the answer, in its own transaction, because an id that is not yet a
+    row is an id a second process cannot read."""
     enforce_csrf(request)
     # trigger="manual": a person pressed this, and the header's «آخر حجر تلقائي» is about what
     # the product did on its own. Recorded either way - a run is a run.
-    return success_envelope(
-        await svc.expiry_sweep(session, allowed_branch_ids=scope, trigger="manual")
-    )
+    factory = get_session_factory()
+    async with factory() as run_session:
+        run_id = await svc.start_expiry_sweep(
+            run_session, allowed_branch_ids=scope, trigger="manual"
+        )
+    background.add_task(_run_expiry_sweep, run_id, scope)
+    return success_envelope({"run_id": str(run_id), "state": "running"})
+
+
+async def _run_expiry_sweep(run_id: uuid.UUID, scope: frozenset[uuid.UUID] | None) -> None:
+    """The work, in a session of its own. Its commits are per chunk and that is the point."""
+    factory = get_session_factory()
+    async with factory() as session:
+        await svc.expiry_sweep(session, allowed_branch_ids=scope, trigger="manual", run_id=run_id)
+
+
+@router.get("/inventory/maintenance-runs/{run_id}", response_model=MaintenanceRunOut)
+async def read_maintenance_run(
+    run_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session, scope="function"),
+    scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    _: None = _adjust,
+) -> dict[str, object]:
+    """What happened to one expiry sweep, read from its row.
+
+    THE RUN ID IS NOT A CAPABILITY. The row carries the branch scope the sweep ran under, and a
+    caller whose own scope does not cover it gets the same 404 as a caller who guessed an id that
+    does not exist: one pharmacy must not be able to read another's run by trying ids. The role
+    check is the sweep's own (`inventory.adjust`), because a caller who may not start one has no
+    business reading one."""
+    row = await svc.read_expiry_run(session, run_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="no such run")
+    stored = row.get("scope")
+    if stored != "all":
+        allowed = set(stored or [])
+        if scope is not None and not allowed.issubset({str(b) for b in scope}):
+            raise HTTPException(status_code=404, detail="no such run")
+    return success_envelope(row)
 
 
 # --------------------------------------------------------------------------- #

@@ -3856,11 +3856,82 @@ EXPIRY_SWEEP_JOB = "expiry_sweep"
 EXPIRY_SWEEP_CHUNK = 200
 
 
+#: HOW LONG A RUN ROW MAY SAY "running" BEFORE A READER CALLS IT INTERRUPTED. The state lives in the
+#: row, so a process that dies mid-sweep leaves a row saying "running" for ever; the ceiling is what
+#: turns that into an honest answer. It is generous on purpose - a full sweep of a large device is
+#: minutes, not seconds - and a run that outlives it is not "still working", it is a run nobody is
+#: driving. Measured against `ran_at`, which the row writes when it starts.
+EXPIRY_SWEEP_RUN_CEILING_SECONDS = 900
+
+
+def _run_state(outcome: dict[str, object]) -> str:
+    """The state a row carries. Absent means "finished", which is what every row written before
+    this shape existed means - they were written at the end, after the sweep returned."""
+    state = outcome.get("state")
+    return state if isinstance(state, str) else "finished"
+
+
+async def start_expiry_sweep(
+    session: AsyncSession,
+    *,
+    allowed_branch_ids: Collection[uuid.UUID] | None = None,
+    trigger: Literal["auto", "boot", "cli", "manual"] = "manual",
+) -> uuid.UUID:
+    """Write the RUN ROW BEFORE THE SWEEP STARTS and return its id.
+
+    A caller that answers before the work finishes needs something to answer with, and it has to be
+    a row: an id held in memory is an id a second process cannot read, and a run that dies would
+    leave nothing behind to say it was ever attempted. The branch scope goes in the row too, so a
+    reader can refuse a caller who could not have run this sweep.
+    """
+    row = MaintenanceRun(
+        job=EXPIRY_SWEEP_JOB,
+        trigger=trigger,
+        outcome={
+            "state": "running",
+            "scope": (
+                "all" if allowed_branch_ids is None else sorted(str(b) for b in allowed_branch_ids)
+            ),
+        },
+    )
+    session.add(row)
+    await session.commit()
+    return row.id
+
+
+async def read_expiry_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str, object] | None:
+    """What happened to one run, read from its row and nothing else.
+
+    `interrupted` is DERIVED, not stored: a row still saying "running" past the ceiling means the
+    process that wrote it is gone. Saying "running" for ever would be the same lie as a green step
+    named Publish that published nothing.
+    """
+    row = await session.get(MaintenanceRun, run_id)
+    if row is None or row.job != EXPIRY_SWEEP_JOB:
+        return None
+    outcome = dict(row.outcome or {})
+    state = _run_state(outcome)
+    if state == "running":
+        age = (dt.datetime.now(dt.UTC) - row.ran_at).total_seconds()
+        if age > EXPIRY_SWEEP_RUN_CEILING_SECONDS:
+            state = "interrupted"
+    swept = outcome.get("swept")
+    return {
+        "run_id": str(row.id),
+        "state": state,
+        "swept": swept if isinstance(swept, int) else None,
+        "started_at": row.ran_at.isoformat(),
+        "finished_at": outcome.get("finished_at"),
+        "scope": outcome.get("scope"),
+    }
+
+
 async def expiry_sweep(
     session: AsyncSession,
     *,
     allowed_branch_ids: Collection[uuid.UUID] | None = None,
     trigger: Literal["auto", "boot", "cli", "manual"] = "auto",
+    run_id: uuid.UUID | None = None,
 ) -> dict[str, int]:
     """Mark past-expiry ACTIVE batches as 'expired' and remove their quantity
     from the derived cache — expired stock must never look sellable on any
@@ -3946,7 +4017,28 @@ async def expiry_sweep(
     # without its effects would be the lie this table exists to end. A sweep that dies mid-way has
     # committed the chunks it finished - their movements are in the ledger - and has no run header,
     # which is the truthful shape of a partial sweep rather than a header that claims a total.
-    session.add(MaintenanceRun(job=EXPIRY_SWEEP_JOB, trigger=trigger, outcome={"swept": swept}))
+    # THE ROW IS FINISHED, NOT WRITTEN AT THE END, when a caller created it before the work started:
+    # the id it answered with has to keep meaning the same run. A caller that passed no id gets the
+    # old shape - one row, written once, at the end - so boot, the CLI and the nightly keep behaving
+    # exactly as they did.
+    finished_at = dt.datetime.now(dt.UTC).isoformat()
+    if run_id is None:
+        session.add(
+            MaintenanceRun(
+                job=EXPIRY_SWEEP_JOB,
+                trigger=trigger,
+                outcome={"state": "finished", "swept": swept, "finished_at": finished_at},
+            )
+        )
+    else:
+        row = await session.get(MaintenanceRun, run_id)
+        if row is not None:
+            row.outcome = {
+                **(row.outcome or {}),
+                "state": "finished",
+                "swept": swept,
+                "finished_at": finished_at,
+            }
     await session.commit()
     return {"swept": swept}
 

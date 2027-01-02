@@ -58,6 +58,17 @@ for (const m of text.matchAll(/for gate in ([^;]+);/g)) {
 // may only fall.
 const KNOWN_UNCOVERED = new Map([
   [
+    'check:data-packaging',
+    // ADDED 2 Jan 2027 BECAUSE #82 ADDED IT TO check:all AND DID NOT DECLARE IT, so quarter d of the
+    // design gate went red on main and the register published nothing for that tip. What it is: a
+    // provenance gate over data/provenance.json - it asks whether every packaged data file has a
+    // recorded right to be in the repository - and it is not a design row, so no bucket owns it and
+    // none should. It is declared here rather than bucketed for the same reason the entries below
+    // are: the gate must be able to see every step of check:all, and a step it cannot see is a step
+    // nobody is counting. Not a silencing: this entry says what the step is and why it stands alone.
+    'a provenance gate over data/provenance.json (does every packaged data file carry its right?), not a design row',
+  ],
+  [
     'check:below-fold',
     'needs the rendered bundle (and a browser): the design-gates workflow runs it inside check:register',
   ],

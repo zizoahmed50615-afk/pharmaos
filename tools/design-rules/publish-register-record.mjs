@@ -126,6 +126,37 @@ if (process.argv.includes('--self-test')) {
       }
       check('the commit the run would publish exists in the clone', exists, commit.slice(0, 8));
     }
+    // THE ARM THAT WOULD HAVE CAUGHT THE 2 JAN DEFECT: a SECOND record on a ref that already carries one.
+    // The old check demanded exactly the two record paths, which is only true on an empty ref, so this arm
+    // is the difference between "the publisher works" and "the publisher works once".
+    run(process.execPath, [
+      fileURLToPath(import.meta.url), '--repo', work, '--record', record, '--sha', 'b'.repeat(40),
+    ], { encoding: 'utf8' });
+    const second = run(process.execPath, [
+      fileURLToPath(import.meta.url), '--repo', work, '--record', record, '--sha', 'c'.repeat(40), '--check',
+    ], { encoding: 'utf8' });
+    const secondCommit = /would commit ([0-9a-f]{40})/.exec(second)?.[1];
+    check('a second record on a non-empty ref is published, not refused', Boolean(secondCommit), secondCommit ? secondCommit.slice(0, 8) : second.trim().slice(0, 120));
+    if (secondCommit) {
+      const paths = g(work, ['ls-tree', '-r', '--name-only', secondCommit]).split('\n').filter(Boolean).sort();
+      check('the second record carries the archive plus its own two paths', paths.length === 4, `${paths.length} path(s)`);
+    }
+    // AND THE REFUSAL STILL HAS ITS TEETH. Both directions on the comparator the check calls, so an
+    // unexpected path is named rather than asserted, and a missing one is named too.
+    const refuseExtra = compareTreePaths(
+      ['register/a.json', 'register/a.md', 'register/b.json', 'register/stale.json'],
+      ['register/a.json', 'register/a.md'],
+      ['register/b.json'],
+    );
+    check('a stale path outside parent-plus-record refuses', !refuseExtra.ok, refuseExtra.ok ? 'it passed' : `named ${refuseExtra.unexpected.join(', ')}`);
+    check('the refusal names the stale path', refuseExtra.unexpected.join(',') === 'register/stale.json', refuseExtra.unexpected.join(','));
+    const refuseMissing = compareTreePaths(
+      ['register/a.json', 'register/a.md', 'register/b.json'],
+      ['register/a.json', 'register/a.md'],
+      ['register/b.json', 'register/b.md'],
+    );
+    check('a missing record path refuses', !refuseMissing.ok, refuseMissing.ok ? 'it passed' : `named ${refuseMissing.missing.join(', ')}`);
+    check('the refusal names the missing path', refuseMissing.missing.join(',') === 'register/b.md', refuseMissing.missing.join(','));
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -287,6 +318,21 @@ function readParent() {
 //
 // The scratch file is in a temp directory of its own, it is passed through GIT_INDEX_FILE on every call that
 // touches the index, and it is removed afterwards. commit-tree does not read an index at all.
+// THE TREE THIS RUN PUBLISHES IS THE ARCHIVE PLUS THIS RECORD, AND THE ARCHIVE IS NOT EMPTY. The check
+// below used to demand that the new tree carry EXACTLY the two record paths, which is true only when the
+// ref is empty - so from the moment the ref held its first record it refused every publish after it, and
+// it refused the correct input with a message blaming "the caller's tree" for paths that were the
+// archive's own records (measured 2 Jan 2027: the ref carried 18 paths, 18 + 2 = the 20 in the refusal).
+// What must hold is: listed === parent's paths UNION {this record's two}. Anything outside that is a stale
+// entry, a parent read from the wrong place or a reintroduced shared index, and it still refuses - and it
+// now names the paths it did not expect instead of asserting a cause it cannot see.
+export function compareTreePaths(listed, parentPaths, want) {
+  const expected = new Set([...parentPaths, ...want]);
+  const unexpected = listed.filter((p) => !expected.has(p)).sort();
+  const missing = [...expected].filter((p) => !listed.includes(p)).sort();
+  return { ok: unexpected.length === 0 && missing.length === 0, unexpected, missing };
+}
+
 function buildCommit(parent) {
   const blobJson = git(['hash-object', '-w', jsonOut]);
   const blobMd = git(['hash-object', '-w', mdOut]);
@@ -314,13 +360,26 @@ function buildCommit(parent) {
     .map((line) => line.trim())
     .filter(Boolean)
     .sort();
-  const want = [jsonRel, mdRel].sort();
-  if (listed.join(',') !== want.join(',')) {
+  const want = [jsonRel, mdRel];
+  const parentPaths = parent
+    ? git(['ls-tree', '-r', '--name-only', parent])
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+    : [];
+  const verdict = compareTreePaths(listed, parentPaths, want);
+  if (!verdict.ok) {
+    const parts = [];
+    if (verdict.unexpected.length) {
+      parts.push(`it carries ${verdict.unexpected.length} path(s) this commit does not add (${verdict.unexpected.slice(0, 5).join(', ')}${verdict.unexpected.length > 5 ? ', ...' : ''})`);
+    }
+    if (verdict.missing.length) {
+      parts.push(`it is missing ${verdict.missing.length} path(s) this commit was meant to add (${verdict.missing.join(', ')})`);
+    }
     console.error(
-      `publish-register-record: REFUSING - the tree for ${sha.slice(0, 8)} carries ${listed.length} path(s) ` +
-        `(${listed.slice(0, 5).join(', ')}${listed.length > 5 ? ', ...' : ''}) where the record is exactly ` +
-        `${want.join(' and ')}. Nothing was pushed: a record commit that carries the caller's tree is the ` +
-        'defect this function was rewritten to remove.',
+      `publish-register-record: REFUSING - the tree for ${sha.slice(0, 8)} should be the ${parentPaths.length} ` +
+        `path(s) already on ${ref} plus ${want.join(' and ')}, and ${parts.join('; ')}. Nothing was pushed: ` +
+        'a record commit that carries anything else is the defect the private index was written to remove.',
     );
     process.exit(1);
   }

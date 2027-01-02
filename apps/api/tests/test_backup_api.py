@@ -48,10 +48,11 @@ async def test_create_requires_csrf_and_uses_owner_permission(
         "size_bytes": 123,
         "sha256": "a" * 64,
         "secondary_file_name": None,
-        # The two keys the real create_backup_job sends and this fake did not: the model
-        # requires both, so the route 500'd against a fake that described a shape the
-        # service never returns. A fake is only worth what it shares with the real thing.
-        "secondary_verified": False,
+        # NULL, because that is what create_backup_job returns when no second destination is
+        # configured - and the model said `bool`, so FastAPI raised ResponseValidationError while
+        # serialising a SUCCESSFUL backup and the route answered 500 "Unexpected error." This fake
+        # said False and hid the defect; a fake is only worth what it shares with the real thing.
+        "secondary_verified": None,
         "secondary_pruned_count": 0,
         "cloud_uploaded": False,
         "pruned_count": 0,
@@ -68,6 +69,41 @@ async def test_create_requires_csrf_and_uses_owner_permission(
     )
     assert response.status_code == 200
     assert response.json()["data"] == result
+
+
+async def test_a_backup_with_no_second_destination_answers_200_not_500(
+    client: httpx.AsyncClient,
+    seeded_user: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The regression: a successful backup was reported as a server error.
+
+    `secondary_verified` is null when no second destination is configured, the model declared it
+    `bool`, and the mismatch surfaced as a 500 on a request whose backup had already been written,
+    checksummed and pruned - the record saying something worse than the truth.
+    """
+    csrf = await _login(client, seeded_user)
+    result = {
+        "file_name": "pharmaos_20270102T151411Z.pharmaos-backup",
+        "size_bytes": 1105948,
+        "sha256": "b" * 64,
+        "secondary_file_name": None,
+        "secondary_verified": None,
+        "secondary_pruned_count": 0,
+        "cloud_uploaded": False,
+        "pruned_count": 0,
+    }
+    monkeypatch.setattr(backup_router, "_run_manual_backup", lambda: result)
+
+    response = await client.post(
+        "/api/v1/system/backup/create",
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200
+    body = response.json()["data"]
+    assert body["file_name"] == result["file_name"]
+    assert body["secondary_verified"] is None
+    assert body["size_bytes"] == 1105948
 
 
 async def test_create_denies_non_owner(

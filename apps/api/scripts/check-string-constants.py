@@ -44,6 +44,20 @@ REPO = Path(__file__).resolve().parents[3]
 
 # (file, sha256 of the base value's first 12 hex) -> why the change is deliberate.
 ACCEPTED: dict[tuple[str, str], str] = {
+    # THE BACKUP RECORD SAYS SOMETHING WORSE THAN THE TRUTH (2 Jan 2027, three instances, found
+    # by V4-1-BKP-016). Both docstrings described a contract that was wrong: the model said
+    # `secondary_verified` was false when there is no second destination while the service sends
+    # None, which serialised as a 500 over a backup that had succeeded; and the failure recorder
+    # did not say it could name the primary a job had already written. Each entry dies with the
+    # base words it excused.
+    (
+        "apps/api/src/pharmaos_api/routers/backup.py",
+        "015157cd0a62",
+    ): "the model now states null = no second destination, false = configured and did not verify",
+    (
+        "apps/api/src/pharmaos_api/services/backup_service.py",
+        "fbda74b3bad2",
+    ): "the failure recorder now says it names the primary the job already wrote",
     # THE SWEEP'S OWN DOCSTRING, REWORDED BECAUSE THE ENDPOINT'S ANSWER CHANGED (2 Jan
     # 2027). The route used to run the sweep inside the request and return the swept count;
     # it now starts a run and answers with its id, because the sweep commits per chunk and a
@@ -123,6 +137,27 @@ ACCEPTED: dict[tuple[str, str], str] = {
         "apps/api/tests/test_staff_summary.py",
         "e6b9ab6fe3da",
     ): "docstring of the deleted IAM-absence test: same condition, same date",
+    # THE FIX LANDED AND THE MARKER WENT WITH IT. This sweep's second product defect - the
+    # owner's backup button answering 500 - is closed by BackupCreatedData.secondary_verified
+    # being `bool | None`, and a strict xfail that outlives its defect fails the suite. The api
+    # gate said so in its own words on run 53320278179: "SWITCHED-OFF
+    # tests/test_scenario_role_route_sweep.py::test_the_owner_can_create_a_backup_without_a_500:
+    # passed with the marker ignored". The marker's own reason asked to be removed when that
+    # happened, so its reason string and the module docstring that described it as open both go.
+    (
+        "apps/api/tests/test_scenario_role_route_sweep.py",
+        "b7d659070aab",
+    ): (
+        "the removed strict-xfail reason: its own instruction was to remove the marker when "
+        "the field got a default, and the field got one in this PR"
+    ),
+    (
+        "apps/api/tests/test_scenario_role_route_sweep.py",
+        "0192159068ef",
+    ): (
+        "the module docstring that called defect 2 open: it is closed by the same change, and "
+        "a docstring that says a fixed defect is open is the defect"
+    ),
 }
 
 
@@ -408,9 +443,9 @@ SQL = """
     """A docstring whose words are about to vanish."""
     return 1
 '''
-    without_doc = '''def f() -> int:
+    without_doc = """def f() -> int:
     return 1
-'''
+"""
     two_docs = '''def f() -> int:
     """A docstring whose words are about to vanish."""
     return 1

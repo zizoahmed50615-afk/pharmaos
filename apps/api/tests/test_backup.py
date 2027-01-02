@@ -118,6 +118,59 @@ async def test_backup_checksum_sidecar_written_and_verifies(tmp_path: Path) -> N
     assert backup_service.verify_checksum(backup_file) is False
 
 
+def test_a_failed_job_records_the_primary_it_already_wrote(tmp_path: Path) -> None:
+    """A failure on the second destination must not claim there is no backup.
+
+    The job writes and checksums the primary, then fails on the secondary; the status file used to
+    carry "backup_file": null, so a person reading it concluded there was no backup when the file
+    they needed was sitting in the directory.
+    """
+    primary = tmp_path / f"pharmaos_20270102T151411Z{backup_service.BACKUP_SUFFIX}"
+    primary.write_bytes(b"archive")
+    backup_service.record_backup_failure(
+        tmp_path, RuntimeError("secondary destination is not reachable"), backup_file=primary
+    )
+
+    status = json.loads((tmp_path / backup_service.STATUS_FILENAME).read_text(encoding="utf-8"))
+    assert status["status"] == "failure"
+    assert status["backup_file"] == primary.name
+    assert "secondary destination is not reachable" in status["error"]
+
+
+def test_a_job_that_fails_on_the_secondary_records_the_primary_it_wrote(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The call site, not just the helper: create_backup_job must pass what it wrote.
+
+    A unit test on record_backup_failure proves the helper can name a file; only this drives the
+    job far enough that the primary exists when the secondary fails, which is the state the lane
+    found - `{"status": "failure", "backup_file": null}` beside a valid 1.1 MB archive.
+    """
+    from types import SimpleNamespace
+
+    primary = tmp_path / f"pharmaos_20270102T151411Z{backup_service.BACKUP_SUFFIX}"
+    primary.write_bytes(b"archive")
+    monkeypatch.setattr(backup_service, "create_backup", lambda *a, **k: primary)
+    monkeypatch.setattr(backup_service, "verify_checksum", lambda path: True)
+
+    def _unreachable(*_a: object, **_k: object) -> Path:
+        raise OSError("the secondary destination is not mounted")
+
+    monkeypatch.setattr(backup_service, "copy_to_secondary", _unreachable)
+    fake_settings = SimpleNamespace(
+        backup_secondary_path=tmp_path / "usb-not-mounted",
+        backup_keep_count=14,
+    )
+    monkeypatch.setattr("pharmaos_api.config.get_settings", lambda: fake_settings)
+
+    with pytest.raises(OSError):
+        backup_service.create_backup_job(tmp_path, cloud=False)
+
+    status = json.loads((tmp_path / backup_service.STATUS_FILENAME).read_text(encoding="utf-8"))
+    assert status["status"] == "failure"
+    assert status["backup_file"] == primary.name, "the record names the backup that survived"
+
+
 def test_retention_keeps_newest_and_removes_sidecars(tmp_path: Path) -> None:
     names = [f"pharmaos_2026010{i}T000000Z{backup_service.BACKUP_SUFFIX}" for i in range(1, 6)]
     for i, name in enumerate(names):

@@ -2583,7 +2583,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.last_sweep': 'آخر حجر تلقائي: {date}',
     'inventory.no_sweep_record': 'لا يوجد سجل للحجر التلقائي بعد',
     'inventory.swept_ok': 'تم حجر التشغيلات المنتهية',
-    'inventory.swept_interrupted': 'توقف التشغيل قبل أن ينتهي: لم تُحجر بقية التشغيلات',
+    'inventory.swept_interrupted':
+      'تعذر إكمال حجر الدفعات المنتهية في المخزون: توقف التشغيل قبل أن ينتهي، ولم تُحجر بقية الدفعات',
     'inventory.bucket_expired': 'منتهية بالفعل',
     'inventory.window_expired': 'منتهية بالفعل',
     'inventory.window_expiring': 'تنتهي خلال 3 أشهر',
@@ -7827,7 +7828,8 @@ export const dictionaries: Record<Locale, Record<string, string>> = {
     'inventory.last_sweep': 'Last automatic sweep: {date}',
     'inventory.no_sweep_record': 'No automatic sweep recorded yet',
     'inventory.swept_ok': 'Expired batches quarantined',
-    'inventory.swept_interrupted': 'The sweep stopped before it finished: the rest were not quarantined',
+    'inventory.swept_interrupted':
+      'Could not finish quarantining the expired batches: the run stopped before it finished, so the rest were not quarantined',
     'inventory.bucket_expired': 'Already expired',
     'inventory.window_expired': 'Already expired',
     'inventory.window_expiring': 'Expiring within 3 months',

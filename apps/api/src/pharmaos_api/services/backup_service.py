@@ -538,15 +538,23 @@ def record_backup_success(
         logger.exception("Could not write backup success status in %s", backup_dir)
 
 
-def record_backup_failure(backup_dir: Path, error: BaseException) -> None:
-    """Record a failed scheduled/manual backup without exposing secrets."""
+def record_backup_failure(
+    backup_dir: Path, error: BaseException, *, backup_file: Path | None = None
+) -> None:
+    """Record a failed scheduled/manual backup without exposing secrets.
+
+    `backup_file` is the PRIMARY THIS JOB ALREADY WROTE, when it wrote one. A job that fails on the
+    second destination used to record `"backup_file": null` while a valid, checksummed archive sat
+    in the backup directory, so the record told a person there was no backup when the one they
+    needed existed. The failure is still a failure; it just names what survived it.
+    """
     try:
         _write_backup_status(
             backup_dir,
             {
                 "status": "failure",
                 "completed_at": dt.datetime.now(dt.UTC).isoformat(),
-                "backup_file": None,
+                "backup_file": backup_file.name if backup_file is not None else None,
                 "error": str(error)[:500],
             },
         )
@@ -572,8 +580,10 @@ def create_backup_job(
 
     from pharmaos_api.config import get_settings
 
+    written: Path | None = None
     try:
         backup_file = create_backup(backup_dir, database_url=database_url)
+        written = backup_file
         if not verify_checksum(backup_file):
             raise BackupError("backup checksum verification failed")
 
@@ -614,7 +624,7 @@ def create_backup_job(
             "secondary_pruned_count": len(pruned_secondary),
         }
     except Exception as exc:
-        record_backup_failure(backup_dir, exc)
+        record_backup_failure(backup_dir, exc, backup_file=written)
         raise
 
 

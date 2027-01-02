@@ -34,6 +34,8 @@ from __future__ import annotations
 import argparse
 import ast
 import hashlib
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -130,20 +132,64 @@ def _git(*args: str) -> str:
     return result.stdout
 
 
+def _git_quiet(*args: str) -> str | None:
+    """The same call as _git, for a PROBE: a probe that fails is a base that does not apply, not a
+    guard that could not run, so it must not print the abstention sentence."""
+    result = subprocess.run(  # noqa: S603 - fixed tool name, internal constant arguments
+        ["git", *args],  # noqa: S607 - the fixed tool name "git" comes from PATH on purpose
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout if result.returncode == 0 else None
+
+
 def _candidate_shas() -> list[str]:
-    """Every ref that could name the base: the branch names and the last fetch's tip."""
+    """Every ref that could name the base: the branch names, the last fetch's tip, and - when the
+    checkout is a merge - its first parent."""
     shas: list[str] = []
     for name in ("origin/main", "main", "FETCH_HEAD"):
         try:
             shas.append(_git("rev-parse", "--verify", name).strip())
         except SystemExit:
             continue
+    # A pull_request run checks out GitHub's merge ref, and THAT commit's first parent is the base
+    # branch tip as GitHub had it. In a clone whose origin/main was left behind, that parent is the
+    # freshest base available - and a base older than the merge point is not a smaller comparison,
+    # it is a wrong one: it counts the base branch's own history as this branch's changes.
+    parents = _git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:]
+    if len(parents) >= 2:
+        shas.append(parents[0])
     return shas
+
+
+def _event_base_sha() -> str | None:
+    """The base commit GitHub recorded for this pull request, when the runner exposes it.
+
+    A PR run gets GITHUB_EVENT_PATH pointing at the event payload, and pull_request.base.sha is the
+    commit this PR targets. It is the one base that cannot be stale in the clone, because it does
+    not come from the clone.
+    """
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        return None
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    base = (payload.get("pull_request") or {}).get("base") or {}
+    sha = base.get("sha")
+    return sha if isinstance(sha, str) and sha.strip() else None
 
 
 def _base_ref(explicit: str | None) -> str:
     if explicit:
         return explicit
+    event_sha = _event_base_sha()
+    if event_sha:
+        merged = _git_quiet("merge-base", "HEAD", event_sha)
+        if merged:
+            return merged.strip()
     # A LOCAL origin/main IS NOT CURRENT, and this repository's pushes go by URL, so the ref is
     # only as fresh as the last fetch. Same rule as tools/preflight/check-touched.sh: try a quiet
     # fetch first and carry on if it fails (no network, no remote).

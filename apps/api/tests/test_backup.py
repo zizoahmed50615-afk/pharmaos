@@ -159,6 +159,26 @@ def test_a_development_run_may_skip_the_pre_upgrade_backup(
     asyncio.run(hook(["20261220000700_one_migration"]))  # no backup, no raise
 
 
+def test_restore_totals_are_compared_and_a_mismatch_is_named() -> None:
+    """D4: «مطابقة المجاميع» is a comparison, not a count that looks plausible.
+
+    The drill compared 26 measures and an md5 of the ordered row text externally and they matched,
+    so the property is achievable; nothing in the product asked the question. These three arms are
+    the whole rule: a match, a mismatch that names the table, and an archive that carries no totals
+    at all - which is NOT MEASURED, not a pass.
+    """
+    recorded = {"users": 3, "batches": 41}
+    assert backup_service.totals_mismatch(recorded, {"users": 3, "batches": 41}) == {}
+    assert backup_service.totals_mismatch(recorded, {"users": 3, "batches": 40}) == {
+        "batches": (41, 40)
+    }
+    # a table the archive counted and the restored cluster does not have is a mismatch, not a zero
+    assert backup_service.totals_mismatch(recorded, {"users": 3}) == {"batches": (41, None)}
+    # an archive taken before the totals existed says so instead of claiming a match
+    assert backup_service.totals_mismatch(None, {"users": 3}) is None
+    assert backup_service.totals_mismatch({}, {"users": 3}) is None
+
+
 def test_retention_keeps_newest_and_removes_sidecars(tmp_path: Path) -> None:
     names = [f"pharmaos_2026010{i}T000000Z{backup_service.BACKUP_SUFFIX}" for i in range(1, 6)]
     for i, name in enumerate(names):

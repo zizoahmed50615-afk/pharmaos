@@ -298,6 +298,84 @@ def _keys_bundle() -> bytes:
     ).encode("utf-8")
 
 
+#: THE TABLES A RESTORE ACCOUNTS FOR. A schema gate says the tables exist; a count says the
+#: rows arrived. Every one of these exists in 1.0, and a table missing on either side is reported
+#: rather than counted as zero, because "the table is gone" and "the table is empty" need
+#: different actions.
+RESTORE_TOTAL_TABLES = (
+    "users",
+    "permissions",
+    "installation_state",
+    "medications",
+    "batches",
+    "stock_movements",
+    "sales",
+    "suppliers",
+    "customers",
+)
+
+
+def totals_mismatch(recorded: object, staged: object) -> dict[str, tuple[object, object]] | None:
+    """Which tables disagree, `{}` when every one agrees, None when nothing was recorded.
+
+    None is NOT a pass: an archive taken before 2 Jan 2027 carries no totals, so the restore can
+    report the counts were not measured and must not imply they matched. A table the archive counted
+    and the restored cluster does not have is a mismatch, not a zero.
+    """
+    if not isinstance(recorded, dict) or not recorded or not isinstance(staged, dict):
+        return None
+    return {
+        table: (count, staged.get(table))
+        for table, count in recorded.items()
+        if staged.get(table) != count
+    }
+
+
+async def _table_counts(conn: object, tables: tuple[str, ...]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for table in tables:
+        present = await conn.fetchval(  # type: ignore[attr-defined]
+            "SELECT to_regclass($1) IS NOT NULL", f"public.{table}"
+        )
+        if present:
+            # noqa: S608 - the table name comes from RESTORE_TOTAL_TABLES, a module constant,
+            # never from input; an identifier cannot be a query parameter.
+            counts[table] = int(
+                await conn.fetchval(  # type: ignore[attr-defined]
+                    f"SELECT COUNT(*) FROM public.{table}"  # noqa: S608
+                )
+                or 0
+            )
+    return counts
+
+
+def _source_totals(url: str) -> dict[str, int]:
+    """What the source database held when the archive was taken.
+
+    Read at creation and stored in meta.json, because the archive is the only thing a
+    replacement device has: after the swap the source is gone, and a restore that cannot say
+    "these are the same rows" can only say "this looks plausible". Best effort - a source that
+    cannot be read produces no totals, and the restore reports them NOT MEASURED rather than
+    inventing a match.
+    """
+
+    async def _q() -> dict[str, int]:
+        try:
+            conn = await asyncpg.connect(url, timeout=10, server_settings=session_server_settings())
+        except Exception:
+            logger.warning("could not read source totals; the archive carries none", exc_info=True)
+            return {}
+        try:
+            return await _table_counts(conn, RESTORE_TOTAL_TABLES)
+        except Exception:
+            logger.warning("could not count the source tables", exc_info=True)
+            return {}
+        finally:
+            await conn.close()
+
+    return _run(_q())
+
+
 def _server_facts(url: str) -> dict[str, object]:
     """{postgres_major, schema_version} of the server behind `url` (best
     effort — None when unreachable/pre-migration; the compatibility gate
@@ -466,6 +544,10 @@ def create_backup(backup_dir: Path, *, database_url: str | None = None) -> Path:
                     # thing a new device has, and the number it carries is what tells a restore
                     # whether it is about to undo an erasure.
                     "erasures": _erasure_facts(url),
+                    # THE ROWS THIS ARCHIVE HOLDS, so a restore can prove it moved them all rather
+                    # than prove the tables exist. A count is the cheapest question with a
+                    # yes-or-no answer, and it is the one «مطابقة المجاميع» asks for.
+                    "totals": _source_totals(url),
                 }
             ).encode("utf-8"),
         )
@@ -1668,6 +1750,7 @@ async def _verify_staging_async(
     return {
         "users": users,
         "permissions": permissions,
+        "counts": await _table_counts(conn, RESTORE_TOTAL_TABLES),
         "encrypted_field_verified": encrypted_checked,
         "encrypted_sample": decrypted_sample,
     }
@@ -2146,6 +2229,30 @@ def _restore_to_cluster_locked(
             encryption_key=bytes.fromhex(str(keys["encryption_key_hex"])),
         )
         logger.info("staging verification passed: %s", verification)
+        # THE TOTALS, BEFORE ANYTHING MOVES. A restore that cannot say "the same rows came back"
+        # can only say "this looks plausible": the schema gate checks that tables exist, this checks
+        # that the rows arrived. An archive with no totals (taken before 2 Jan 2027) is reported NOT
+        # MEASURED and does not block - refusing an old restore point would be worse than not
+        # measuring it, and the archive is often the only thing a pharmacy has left.
+        recorded = meta.get("totals")
+        staged = verification.get("counts") if isinstance(verification, dict) else None
+        mismatched = totals_mismatch(recorded, staged)
+        if mismatched is None:
+            logger.warning(
+                "this archive carries no totals (taken before 2 Jan 2027), so the restored row "
+                "counts were NOT MEASURED against the source"
+            )
+        elif mismatched:
+            detail = ", ".join(
+                f"{table}: archive {archive}, restored {restored}"
+                for table, (archive, restored) in mismatched.items()
+            )
+            raise BackupError(
+                "the restored rows do not match the archive's own totals, so the promotion is "
+                f"refused and the live database is untouched: {detail}"
+            )
+        else:
+            logger.info("restore totals match the archive across %d table(s)", len(recorded))
         # The staging server MUST be down before its contents are moved —
         # a running server holds open handles (rename would fail on Windows)
         # and a copied-under-it data dir would corrupt the promotion.

@@ -373,7 +373,7 @@ def _source_totals(url: str) -> dict[str, int]:
         finally:
             await conn.close()
 
-    return _run(_q())
+    return run_coro_sync(_q())
 
 
 def _server_facts(url: str) -> dict[str, object]:
@@ -2252,7 +2252,10 @@ def _restore_to_cluster_locked(
                 f"refused and the live database is untouched: {detail}"
             )
         else:
-            logger.info("restore totals match the archive across %d table(s)", len(recorded))
+            logger.info(
+                "restore totals match the archive across %d table(s)",
+                len(recorded) if isinstance(recorded, dict) else 0,
+            )
         # The staging server MUST be down before its contents are moved —
         # a running server holds open handles (rename would fail on Windows)
         # and a copied-under-it data dir would corrupt the promotion.

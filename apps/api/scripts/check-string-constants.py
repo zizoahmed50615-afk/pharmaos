@@ -44,6 +44,20 @@ REPO = Path(__file__).resolve().parents[3]
 
 # (file, sha256 of the base value's first 12 hex) -> why the change is deliberate.
 ACCEPTED: dict[tuple[str, str], str] = {
+    # THE BACKUP RECORD SAYS SOMETHING WORSE THAN THE TRUTH (2 Jan 2027, three instances, found
+    # by V4-1-BKP-016). Both docstrings described a contract that was wrong: the model said
+    # `secondary_verified` was false when there is no second destination while the service sends
+    # None, which serialised as a 500 over a backup that had succeeded; and the failure recorder
+    # did not say it could name the primary a job had already written. Each entry dies with the
+    # base words it excused.
+    (
+        "apps/api/src/pharmaos_api/routers/backup.py",
+        "015157cd0a62",
+    ): "the model now states null = no second destination, false = configured and did not verify",
+    (
+        "apps/api/src/pharmaos_api/services/backup_service.py",
+        "fbda74b3bad2",
+    ): "the failure recorder now says it names the primary the job already wrote",
     # THE SWEEP'S OWN DOCSTRING, REWORDED BECAUSE THE ENDPOINT'S ANSWER CHANGED (2 Jan
     # 2027). The route used to run the sweep inside the request and return the swept count;
     # it now starts a run and answers with its id, because the sweep commits per chunk and a
@@ -408,9 +422,9 @@ SQL = """
     """A docstring whose words are about to vanish."""
     return 1
 '''
-    without_doc = '''def f() -> int:
+    without_doc = """def f() -> int:
     return 1
-'''
+"""
     two_docs = '''def f() -> int:
     """A docstring whose words are about to vanish."""
     return 1

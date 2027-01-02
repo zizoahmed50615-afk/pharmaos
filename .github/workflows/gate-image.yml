@@ -330,6 +330,54 @@ jobs:
             echo "record at checkout: ABSENT - the soundness check reads the live ref, as it did before"
           fi
 
+      # THE CLONE HAS TO BE GIVEN EVERY COMMIT THE RECORD REF NAMES.
+      #
+      # A verdict outlives the branch it certified. A record for a commit whose branch was deleted, or whose
+      # head was restacked, resolves on the remote and in NO checkout - and the suite's own test says so in
+      # its own words: "the record ref names <sha>, which is not in THIS CLONE. That is not the same as not
+      # existing ... this clone has to be given the object. Re-running the gate will NOT do it."
+      # Measured 2 Jan 2027 (chunk 105, gate-image 53243834321, job 164885100019 on c941033): the ref named
+      # 1532c6f27775, the certificate #80 earned on its head before the restack, no branch contained it, and
+      # the sweep measured all 237 chunks and then refused - 235 green, 2 red, no certificate for the tip.
+      #
+      # THE POPULATION IS READ FROM THE REF ON EVERY RUN, not listed here: the ref keeps accumulating records
+      # for commits on no branch, so what makes them resolvable has to be a property of how the gate clones.
+      # BY ID, NOT BY NAME, and that is measured rather than assumed: a force-push moves refs/pull/80/head to
+      # the new head, so fetching every PR ref (83 of them) leaves 1532c6f unreachable, while a fetch of the
+      # id resolves it in a clone that never held the object. Full fetch, never --depth 1: a shallow boundary
+      # in this clone would make the suite's own ancestry checks (merge-base, rev-list) lie about history.
+      # Before the image is built, because Dockerfile.gate does COPY . /app and the container has no
+      # credentials of its own; the objects travel inside the checkout that becomes the image.
+      - name: Give the clone every commit the record ref names
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          set -euo pipefail
+          ref=""
+          for candidate in refs/heads/api-gate-record refs/remotes/origin/api-gate-record; do
+            if git rev-parse --verify --quiet "$candidate" > /dev/null 2>&1; then ref="$candidate"; break; fi
+          done
+          if [ -z "$ref" ]; then
+            echo "the record ref is not in this clone; nothing to give it"
+            exit 0
+          fi
+          given=0
+          unavailable=0
+          while read -r path; do
+            sha="${path#gate-verdicts/}"
+            sha="${sha%.txt}"
+            case "$sha" in *[!0-9a-f]*) continue ;; esac
+            [ "${#sha}" -eq 40 ] || continue
+            if git cat-file -e "${sha}^{commit}" 2>/dev/null; then continue; fi
+            if git fetch -q --no-tags origin "$sha" 2>/dev/null; then
+              given=$((given + 1))
+              echo "record commit given to the clone: $sha"
+            else
+              unavailable=$((unavailable + 1))
+              echo "::warning title=record commit unavailable::the record ref names $sha and this clone could not be given it. The suite's record test will name it, which is the honest outcome - a record for a commit nobody can resolve is a defect, not a pass."
+            fi
+          done < <(git ls-tree -r --name-only "$ref" -- gate-verdicts 2>/dev/null | grep -E '^gate-verdicts/[0-9a-f]{40}\.txt$' || true)
+          echo "record commits: $given given to the clone, $unavailable unavailable, read from $ref"
+
       # CLAIM THE SHA BEFORE MEASURING IT, SO THE REGISTER CAN TELL "IN FLIGHT" FROM "NEVER RAN".
       #
       # Measured 28 Dec 2026 on 05b8bfac: the register read the record ref at 18:42-18:53, this gate's

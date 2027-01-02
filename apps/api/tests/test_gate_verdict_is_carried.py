@@ -121,6 +121,15 @@ def _record_repo(tmp_path: Path) -> tuple[Path, str]:
     git("commit", "-qm", "record")
     for name in ("gate_last_green.py", "write_gate_claim.py"):
         shutil.copy(REPO / "apps" / "api" / "scripts" / name, repo / "apps" / "api" / "scripts")
+    # EVERY HELPER THE BLOCK SHELLS OUT TO TRAVELS WITH IT. The block runs in THIS repository,
+    # not in REPO, so anything it invokes by a relative path has to be here, or it fails for a
+    # reason that has nothing to do with the behaviour under test. Measured 2 Jan 2027 on
+    # c941033: the judge block was changed to classify through tools/ci/classify-verdict-line.sh,
+    # this fixture still carried only the two python scripts, and three tests in this file went
+    # red on main while the classifier itself was correct - "the judge neither waited nor
+    # reported the wait: its output was RED ...". A named list goes stale the moment the block
+    # gains a helper; copying the directory does not.
+    shutil.copytree(REPO / "tools" / "ci", repo / "tools" / "ci")
     git("add", "-A")
     git("commit", "-qm", "the reader")
     git("update-ref", "refs/heads/api-gate-record", "HEAD")

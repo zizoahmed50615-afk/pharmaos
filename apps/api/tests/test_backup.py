@@ -118,6 +118,67 @@ async def test_backup_checksum_sidecar_written_and_verifies(tmp_path: Path) -> N
     assert backup_service.verify_checksum(backup_file) is False
 
 
+def _backup_off_settings() -> object:
+    from types import SimpleNamespace
+
+    return SimpleNamespace(pre_migration_backup=False)
+
+
+def test_a_production_device_refuses_to_upgrade_with_the_backup_switched_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D5: "every upgrade path takes a backup" cannot be a flag a device may turn off.
+
+    PRE_MIGRATION_BACKUP=false used to skip the mandatory pre-upgrade backup with a log warning, so
+    the one safety net between a failed migration and a pharmacy with no way back was optional. A
+    production device now refuses to apply anything; development keeps the escape hatch.
+    """
+    import asyncio
+
+    monkeypatch.setattr("pharmaos_api.config.get_settings", _backup_off_settings)
+    monkeypatch.setattr("pharmaos_api.config.is_production_process", lambda: True)
+    hook = backup_service.pre_migration_backup_hook(hold_maintenance_lock=False)
+
+    with pytest.raises(backup_service.BackupError) as raised:
+        asyncio.run(hook(["20261220000700_one_migration"]))
+    message = str(raised.value)
+    assert "PRE_MIGRATION_BACKUP=false" in message
+    assert "refusing to apply 1 migration(s)" in message
+
+
+def test_a_development_run_may_skip_the_pre_upgrade_backup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The other direction: the hatch exists, and it is not silent."""
+    import asyncio
+
+    monkeypatch.setattr("pharmaos_api.config.get_settings", _backup_off_settings)
+    monkeypatch.setattr("pharmaos_api.config.is_production_process", lambda: False)
+    hook = backup_service.pre_migration_backup_hook(hold_maintenance_lock=False)
+
+    asyncio.run(hook(["20261220000700_one_migration"]))  # no backup, no raise
+
+
+def test_restore_totals_are_compared_and_a_mismatch_is_named() -> None:
+    """D4: «مطابقة المجاميع» is a comparison, not a count that looks plausible.
+
+    The drill compared 26 measures and an md5 of the ordered row text externally and they matched,
+    so the property is achievable; nothing in the product asked the question. These three arms are
+    the whole rule: a match, a mismatch that names the table, and an archive that carries no totals
+    at all - which is NOT MEASURED, not a pass.
+    """
+    recorded = {"users": 3, "batches": 41}
+    assert backup_service.totals_mismatch(recorded, {"users": 3, "batches": 41}) == {}
+    assert backup_service.totals_mismatch(recorded, {"users": 3, "batches": 40}) == {
+        "batches": (41, 40)
+    }
+    # a table the archive counted and the restored cluster does not have is a mismatch, not a zero
+    assert backup_service.totals_mismatch(recorded, {"users": 3}) == {"batches": (41, None)}
+    # an archive taken before the totals existed says so instead of claiming a match
+    assert backup_service.totals_mismatch(None, {"users": 3}) is None
+    assert backup_service.totals_mismatch({}, {"users": 3}) is None
+
+
 def test_retention_keeps_newest_and_removes_sidecars(tmp_path: Path) -> None:
     names = [f"pharmaos_2026010{i}T000000Z{backup_service.BACKUP_SUFFIX}" for i in range(1, 6)]
     for i, name in enumerate(names):

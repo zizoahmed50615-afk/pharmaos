@@ -1549,8 +1549,14 @@ async def read_maintenance_run(
     if row is None:
         raise HTTPException(status_code=404, detail="no such run")
     stored = row.get("scope")
+    # A RUN WHOSE SCOPE CANNOT BE READ IS NOT A RUN THIS CALLER MAY SEE. The first version built
+    # `set(stored or [])`, so an unreadable scope became the empty set, the subset test passed, and
+    # every caller could read the run: mypy caught the type on that line and the logic was wrong on
+    # the same line. Absent is not "no branches", and it is not "all branches" either.
     if stored != "all":
-        allowed = set(stored or [])
+        if not isinstance(stored, list):
+            raise HTTPException(status_code=404, detail="no such run")
+        allowed = {str(b) for b in stored}
         if scope is not None and not allowed.issubset({str(b) for b in scope}):
             raise HTTPException(status_code=404, detail="no such run")
     return success_envelope(row)

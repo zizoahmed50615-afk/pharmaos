@@ -50,8 +50,6 @@
   "tools/design-rules/check-gate-manifest.mjs|check:manifest|CHECK_DIRS",
   "tools/design-rules/check-hidden-facts.mjs|check:hidden-facts|bad",
   "tools/design-rules/check-numeral-system.mjs|check:numeral-system|SOURCE_ROOTS",
-  "tools/design-rules/check-rehearsal-key.mjs|check:rehearsal-key|MUST_ACCEPT",
-  "tools/design-rules/check-rehearsal-key.mjs|check:rehearsal-key|MUST_REFUSE",
   "tools/design-rules/check-state-contrast.mjs|check:statecolour|GROUNDS",
   "tools/design-rules/check-state-contrast.mjs|check:statecolour|SOURCES",
   "tools/design-rules/check-state-contrast.mjs|check:statecolour|STATE",

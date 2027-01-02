@@ -71,6 +71,20 @@ const NOT_IN_RUNNER = {
     'needs the record the register writes moments earlier. Declared outside the runner and invoked by name in ' +
     "design-gates.yml's verdict job as `npm run check:register-readers -- <record>`, immediately before the " +
     'publish step, which is conditional on its outcome.',
+  // THE STRING-CONSTANTS GUARD IS THE THIRD OF THE SAME KIND: a Python guard that needs the API's own
+  // source and a git base, run as a step of ci.yml's lint job beside check:duplicate-definitions,
+  // check:test-isolation and check:text-encoding. Declared here because it was wired into that CI step and
+  // the root package.json and the register never learned about it, which check:manifest caught on the first
+  // run after the merge (quarter b, exit 1).
+  'check:string-constants':
+    'python3 apps/api/scripts/check-string-constants.py [--base REF] - ' +
+    'compares every string constant in the Python files a branch changed against the base commit GitHub ' +
+    'recorded for the pull request, and fails when a value moved instead of its layout. A formatting pass ' +
+    'that wraps lines inside a SQL literal, or drops a space at a wrap point, parses, types, formats and ' +
+    'passes every other gate here - measured on 1 Jan 2027, when a reflow put a bare `to` line inside a ' +
+    'query in inventory_service.py and every gate was green on that commit. Declared outside the runner ' +
+    'because it needs python3 and a git base, neither of which apps/web/scripts/gate.mjs has; invoked by ' +
+    'name in ci.yml.',
   // TWO PYTHON GUARDS THAT NEED AN INTERPRETER THIS RUNNER DOES NOT HAVE. apps/web/scripts/gate.mjs runs
   // the web toolchain; these two parse the API's own source and tests with `ast`, and the API tree uses
   // PEP 695 generics (apps/api/src/pharmaos_api/utils_async.py: `def run_coro_sync[T]`), which only Python

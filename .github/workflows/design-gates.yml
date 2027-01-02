@@ -1166,13 +1166,20 @@ jobs:
           const fs = require('fs');
           const [file, measured, wasTip, tip, askedAt, runId, tipCertified] = process.argv.slice(2);
           const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+          // TYPED, NOT SPELLED (2 Jan 2027). This block used to stamp the WORDS the shell had in hand -
+          // was_tip_at_publication "true"/"false"/"unchecked", tip_certified_at_measurement "not-measured" - and a
+          // reader comparing to boolean false, or to the absence of the field, got the wrong answer in both
+          // cases. The shell's words stay in the log line below, unchanged; the record carries a boolean where
+          // there is a boolean and null where the answer is genuinely absent. Every reader of the old shape
+          // still works: check-register-fresh.mjs normalises both.
+          const tri = (value, yes, no) => (value === yes ? true : value === no ? false : null);
           record.publication = {
             measured_sha: measured,
-            was_tip_at_publication: wasTip,
+            was_tip_at_publication: tri(wasTip, 'true', 'false'),
             tip_at_publication: tip,
             tip_asked_at: askedAt,
             run_id: runId,
-            tip_certified_at_measurement: tipCertified,
+            tip_certified_at_measurement: tri(tipCertified, 'yes', 'failed'),
           };
           fs.writeFileSync(file, JSON.stringify(record, null, 1) + '\n');
           JS

@@ -69,10 +69,17 @@ no run at all and still passes. On 31 Dec, #3 (14 files: `apps/web/**`, `docs/**
 certificate of their own anywhere on `api-gate-record`**. A plan that assumes every lane buys a sweep
 overprices the queue by an order of magnitude; a plan that assumes none do underprices it.
 
-**2. Two lanes' sweeps run concurrently; a second push to one head does not.** The gate's concurrency is
-`group: gate-image-${{ github.sha }}`, `cancel-in-progress: false` (`gate-image.yml:125-127`). Different
-heads are different groups. What dies is a *pending* run in the *same* group - the push-twice problem,
-not the two-lanes problem.
+**2. Sweeps are serialised: one at a time, whoever asks.** The gate's concurrency is `group: api-gate`,
+`cancel-in-progress: false` (`gate-image.yml`). This paragraph said the opposite until 2 Jan 2027, when
+the group was `gate-image-${{ github.sha }}` and two lanes really did sweep at once. That grouping fixed a
+cancellation problem and enforced nothing: the rule is one sweep at a time, and a per-sha group says
+nothing about it. Measured that day - two sweeps ran at once, `gate-claims/f10c8ffa...claim.txt` (run
+53294051029) and `gate-claims/c49e8dca...claim.txt` (run 53294342643) both live on `api-gate-record`,
+because a claim is written per sha and a new head claims for itself while the previous head's sweep is
+still in flight.
+
+So a lane's sweep QUEUES behind any sweep already running. What still cannot happen is a sweep being
+killed mid-flight; what can is a *pending* run being replaced by a newer one entering the group.
 
 **3. But every lane still pays a branch update, because the required checks are strict.** Main's
 protection has `required_status_checks.strict = true` and `enforce_admins = true`. A head whose checks
@@ -83,8 +90,10 @@ checks are expected.` Measured on #10: all six contexts `success` on `5cdd0b1a`,
 checks re-run on the new head: about fifteen minutes on #10's own timings.
 
 So the cost of a lane is: **15 minutes of CI, plus a 35-49 minute sweep only if it touches one of the
-four measured paths.** Two lanes that do not touch them cost half an hour between them, not two sweeps;
-and no lane is free, which is the correction worth writing down before someone plans a night around it.
+four measured paths - and those sweeps now queue.** Two lanes that do not touch them cost half an hour
+between them, not two sweeps; two lanes that do touch them cost the sum, in series, because the second
+sweep waits for the first. And no lane is free, which is the correction worth writing down before someone
+plans a night around it.
 
 **A green is about a commit, and a commit is not the base.** That is the sentence to carry, not "check
 your head". A head that was green yesterday is green about yesterday's base; the moment main moves, the

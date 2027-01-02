@@ -107,23 +107,39 @@ permissions:
   # the gate had passed. Writing is scoped to this file below, by what is staged.
   contents: write
 
-# ONE GROUP PER COMMIT, AND THE COMMENT ABOVE THIS BLOCK USED TO SAY THE OPPOSITE.
+# ONE SWEEP AT A TIME, ENFORCED BY THE PLATFORM RATHER THAN BY THE REF BEING READ CORRECTLY (2 Jan 2027).
 #
-# It said "a push queues rather than cancels" and keyed the group by the ref with cancel-in-progress
-# false. Both halves of that belief are wrong, and the API gate is the run it cost the most: a
-# concurrency group holds at most ONE PENDING run, and a new run entering the group cancels the pending
-# one whatever cancel-in-progress says. Measured 29-30 Dec 2026 on plan-execution: 8f98a4b6's gate run
-# 52635011202 sat pending and was cancelled at 23:23:14 when the 9fba6da0 dispatch 52636159023 entered
-# the same ref-keyed group, while that sha's CI - already running - finished success at 23:23:42. A
-# running run survives; a pending one dies. And the API gate is the longest run in this repository, so
-# it is the one that is pending most often and dies most often.
+# This block has now said three different things, and the third is the one that matches the resource.
 #
-# The group is keyed by the sha, so no run can cancel another and a queued sweep waits for capacity
-# instead of for the next push to kill it. The relevance job below is what keeps that cheap: a
-# superseded run ends itself in seconds with a sentence, rather than spending forty-five minutes on a
-# tree nobody is on.
+# It began as "a push queues rather than cancels", keyed by the ref with cancel-in-progress false. Both
+# halves of that were wrong: a concurrency group holds at most ONE PENDING run, and a new run entering the
+# group cancels the pending one whatever cancel-in-progress says. Measured 29-30 Dec 2026 on
+# plan-execution: 8f98a4b6's gate run 52635011202 sat pending and was cancelled at 23:23:14 when the
+# 9fba6da0 dispatch 52636159023 entered the same ref-keyed group. A running run survives; a pending one
+# dies, and the API gate is the longest run here, so it was the one dying most.
+#
+# So the group was keyed by the sha: no run can cancel another, and a queued sweep waits for capacity.
+# That fixed the cancellation and left the actual rule unenforced. THE RULE IS ONE SWEEP AT A TIME, and a
+# per-sha group says nothing about it. Measured 2 Jan 2027 on this repository: two sweeps ran at once -
+# `gate-claims/f10c8ffa...claim.txt` (run 53294051029) and `gate-claims/c49e8dca...claim.txt` (run
+# 53294342643) were both live on api-gate-record, because a claim is written per sha and a new head claims
+# for itself while the previous head's sweep is still in flight. The claim file was quietly also the thing
+# that serialised sweeps, and it cannot do that job: it is per sha by construction, and it cannot be
+# withdrawn once written.
+#
+# A constant group is the mechanism that matches the resource. The claim ref goes back to meaning what it
+# says - "this sha was claimed" - and the platform serialises the sweeps.
+#
+# TWO THINGS THIS DELIBERATELY DOES AND DOES NOT DO. `cancel-in-progress: false` is not optional: with
+# `true`, a push would kill a sweep that is mid-flight and trade a queue for a half-measured tree, which is
+# worse than the wait. And the group is a CONSTANT, not `${{ github.ref }}` or `${{ github.sha }}` - either
+# of those groups per ref or per commit and changes nothing. What a constant group cannot do is protect a
+# PENDING run: a third run entering the group replaces the pending one. That is the correct trade here,
+# because the thing that must never die is the sweep that is RUNNING, and the relevance job below ends a
+# superseded pending run in seconds with a sentence rather than spending forty-five minutes on a tree
+# nobody is on.
 concurrency:
-  group: gate-image-${{ github.sha }}
+  group: api-gate
   cancel-in-progress: false
 
 jobs:

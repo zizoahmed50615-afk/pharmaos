@@ -276,6 +276,7 @@ claim_lock() {
 
 cleanup() {
   [ -n "${GATEDB:-}" ] && "$PGBIN/dropdb" -h 127.0.0.1 -p "$PORT" -U postgres --if-exists "$GATEDB" >/dev/null 2>&1
+  [ -n "${DSNDB:-}" ] && "$PGBIN/dropdb" -h 127.0.0.1 -p "$PORT" -U postgres --if-exists "$DSNDB" >/dev/null 2>&1
   [ "${STARTED_CLUSTER:-0}" = 1 ] && "$PGBIN/pg_ctl" -D "$DATA" -m immediate stop >/dev/null 2>&1
   rm -rf "$WORK"
   # Only the run that wrote the state file may remove it: a refused run used to delete the
@@ -521,15 +522,26 @@ for _ in $(seq 1 40); do "$PGBIN/pg_isready" -h 127.0.0.1 -p "$PORT" >/dev/null 
 
 export PGPASSWORD=pass
 GATEDB="pharmaos_qa_gate_$$"
+# A SECOND DATABASE FOR THE TESTS THAT SKIP ON PHARMAOS_TEST_DSN, and the reason it is a second one rather
+# than this one: those tests MIGRATE what they are given and then WRITE rows - review-queue claims and
+# decisions, catalogue pipeline runs. Pointed at the gate database they would write into the database every
+# other chunk counts rows in, and _ensure_schema would apply no migrations at all because the schema is
+# already there: a green sweep over a database whose contents moved under the tests that measure it. It is
+# additive - a chunk that does not read PHARMAOS_TEST_DSN sees exactly what it saw before - and it reverts
+# with this block.
+DSNDB="${GATEDB}_dsn"
 # THE MARKER, SAID OUT LOUD. A planted run must never be a chunk of the gate: the red it produces belongs
 # to the plant, not to the tree. The harness refuses on this variable, on API_GATE_PORT and on
 # API_GATE_CHUNK, and the gate now sets all three so the refusal does not depend on how the database is
 # named.
 export PHARMAOS_GATE=1
-printf 'data=%s\ndb=%s\npid=%s\n' "$DATA" "$GATEDB" "$$" > "$STATE_FILE"
+printf 'data=%s\ndb=%s\ndsn_db=%s\npid=%s\n' "$DATA" "$GATEDB" "$DSNDB" "$$" > "$STATE_FILE"
 "$PGBIN/createdb" -h 127.0.0.1 -p "$PORT" -U postgres -T template0 -E UTF8 \
   --locale-provider=icu --icu-locale=ar-EG --locale=C.UTF-8 "$GATEDB" >/dev/null 2>&1 || {
     echo "FAIL  api gate: could not create the gate database"; exit 1; }
+"$PGBIN/createdb" -h 127.0.0.1 -p "$PORT" -U postgres -T template0 -E UTF8 \
+  --locale-provider=icu --icu-locale=ar-EG --locale=C.UTF-8 "$DSNDB" >/dev/null 2>&1 || {
+    echo "FAIL  api gate: could not create the PHARMAOS_TEST_DSN database ($DSNDB)"; exit 1; }
 
 export PYTHONPATH="$REPO/apps/api/src"
 export TEST_DATABASE_URL="postgresql://postgres:pass@127.0.0.1:$PORT/$GATEDB"
@@ -594,6 +606,21 @@ fi
 applied=$("$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d "$GATEDB" -tAc \
   "select count(*) from information_schema.tables where table_schema='public'")
 echo "api gate: migrated, $applied tables in the gate database"
+
+# THE SECOND DATABASE IS MIGRATED HERE, ONCE, BEFORE ANY CHUNK RUNS - the tests that use it migrate only
+# when the schema is absent, and doing it here means every chunk sees the same schema rather than whichever
+# chunk happened to arrive first.
+export PHARMAOS_TEST_DSN="postgresql://postgres:pass@127.0.0.1:$PORT/$DSNDB"
+if ! PHARMAOS_ENV=test PHARMAOS_DATA_DIR="$PHARMAOS_ACTIVATION_DATA_DIR" \
+  PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring \
+  "$PY" scripts/gate-api-migrate.py "$PHARMAOS_TEST_DSN" "$REPO" >"$WORK/migrate-dsn.log" 2>&1; then
+  echo "FAIL  api gate: migrations did not apply to the PHARMAOS_TEST_DSN database; their own words:"
+  tail -20 "$WORK/migrate-dsn.log"
+  exit 1
+fi
+dsn_applied=$("$PGBIN/psql" -h 127.0.0.1 -p "$PORT" -U postgres -d "$DSNDB" -tAc \
+  "select count(*) from information_schema.tables where table_schema='public'")
+echo "api gate: migrated, $dsn_applied tables in the PHARMAOS_TEST_DSN database ($DSNDB)"
 
 # The gate SETS the locale and encoding and now also reads them back. Asking the database
 # what it is, rather than trusting the flags that were passed, is the difference between

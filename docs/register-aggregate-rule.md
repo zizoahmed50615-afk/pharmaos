@@ -75,10 +75,23 @@ A guard nobody has seen fail is a guard nobody knows works. The shape is the one
 already uses ("Prove the no-capture rule can go red, then hold it over every installer script"):
 **prove the rule can go red, then hold it over the real aggregate.**
 
-**P1. A synthetic record, in the repository, not in a test's head.** A fixture under
-`apps/web/scripts/__fixtures__/register/` with four slices (a, b, c, d) that union cleanly and whose
-rows are: 3 PASS, 1 FAIL, 1 NOT RUN, 1 HUNG, 1 ABSTAINED. The union proof must accept it (membership is
-clean), and the verdict step must reject it.
+**P1. A record the test builds, not a copy it keeps.** Four slices (a, b, c, d) that union cleanly,
+whose rows are 3 PASS, 1 FAIL, 1 NOT RUN, 1 HUNG and 1 ABSTAINED. The union proof must accept them
+(membership is clean), and the verdict step must reject them.
+
+This paragraph used to say "a fixture under `apps/web/scripts/__fixtures__/register/`", and the copy
+that lived there was wrong three times: check:probe-files on 1 Jan, check:data-packaging on 2 Jan, and
+the count typed into three assertions before that. Each time a step was added to `check:all` and the
+stored fixture was not, the self-test failed for a reason that had nothing to do with the rule it
+proves - and one of those fixes moved the row count while leaving the contents, which is how the same
+failure came back. A stored copy of a population that nothing keeps true is the defect the register
+exists to name, so the copy is gone: the four slices are generated from `check:all` on every run.
+
+The names must be real, because the verdict classifies a row partly by whether its gate is declared
+measurable in this environment and that declaration is keyed by step name. The union RULE needs no real
+names, so it is proved separately, on a list the self-test invents and then perturbs: a row in no slice,
+a row in two slices, and a row that is not declared at all must each be refused by name. Adding a step
+to `check:all` cannot touch that arm, which is the property the stored fixture lacked.
 
 **P2. Both directions, in one job.** A `--self-test` mode of the aggregate's script that runs the
 fixture twice:
@@ -95,9 +108,12 @@ does not change the plant's answer, the plant is testing the fixture, not the co
 **P4. It runs before the real aggregate, in the same job, on every run**, and costs seconds. A plant
 that only runs on `workflow_dispatch` is a plant that is red the day someone needs it.
 
-**P5. The plant's own failure mode is named.** If the fixture files are missing, the plant exits 78
-"not measured" and the aggregate inherits that 78. A plant that silently passes when its fixture is
-gone is the same defect one level down.
+**P5. The plant's own failure mode is named.** The fixture is generated, so it cannot go missing; what
+can go wrong is the environment. If the declaration names fewer than five gates this environment can
+measure, the red fixture cannot be built honestly - the extra rows would be counted NOT MEASURABLE HERE
+and the plant would be proving the declaration instead of the refusal - so the self-test says so and
+exits 1 rather than building a plant that passes for the wrong reason. A plant that silently passes
+when its population is gone is the same defect one level down.
 
 ## What this rule is not
 

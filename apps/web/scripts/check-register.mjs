@@ -61,7 +61,23 @@ const stepName = (piece) => {
   const m = /^npm\s+(?:run\s+(?:-s\s+)?)?(\S.*)$/.exec(t);
   return m ? m[1].trim() : t;
 };
-const steps = chain.split('&&').map(stepName).filter(Boolean);
+// A DECLARED LIST THE CALLER SUPPLIES, FOR THE SELF-TEST'S SYNTHETIC POPULATION ONLY (2 Jan 2027). The
+// union proof is a rule about partitions; proving it must not depend on how many steps the chain happens to
+// hold today, which is what made this self-test red three times. So the self-test builds a list it invented,
+// slices it, and perturbs it - and this flag is how that list reaches the proof. It is refused unless
+// --prove-union is also present, because a register RUN against a declared list that is not check:all would
+// be a run over a population nobody can name.
+const declaredIdx = process.argv.indexOf('--declared');
+const declaredFile = declaredIdx === -1 ? null : process.argv[declaredIdx + 1];
+if (declaredFile && !process.argv.includes('--prove-union')) {
+  console.error(
+    "check register: --declared is only honoured with --prove-union (the self-test's synthetic list); a run must measure check:all",
+  );
+  process.exit(2);
+}
+const steps = declaredFile
+  ? JSON.parse(readFileSync(declaredFile, 'utf8'))
+  : chain.split('&&').map(stepName).filter(Boolean);
 if (steps.length < 10) {
   console.error(
     `check register: read only ${steps.length} step(s) out of check:all - refusing to run a register that is mostly missing`,
@@ -121,7 +137,13 @@ if (process.argv.includes('--list')) {
   process.exit(0);
 }
 const AGGREGATE_NAMES = new Set(['check:register', 'check:all']);
-const absent = steps.filter((s) => !AGGREGATE_NAMES.has(s) && !(s in (pkg.scripts ?? {})));
+// A DECLARED LIST THE SELF-TEST INVENTED NAMES NO SCRIPTS, BY CONSTRUCTION. The check below is about the
+// chain this register is going to RUN, and a list handed in with --declared is not run at all - it exists so
+// the union rule can be proved on a population that cannot drift when a step is added to check:all. The flag
+// is already refused without --prove-union, so nothing can reach here with a fiction and then run it.
+const absent = declaredFile
+  ? []
+  : steps.filter((s) => !AGGREGATE_NAMES.has(s) && !(s in (pkg.scripts ?? {})));
 if (absent.length > 0) {
   console.error(
     `check register: NOT RUN - ${absent.length} of ${steps.length} step(s) name no script in ` +
@@ -366,9 +388,86 @@ function refuseVerdictUnlessEveryRowPassed(judged) {
 // must exit 0, and the same fixture run against a COPY OF THIS SCRIPT WITH THE REFUSAL REMOVED must
 // exit 0 - which is what proves the plant bites the guard rather than the fixture.
 function proveVerdictArm() {
-  const dir = join(WEB, 'scripts', '__fixtures__', 'register');
-  const red = QUARTERS.map((q) => join(dir, 'red', `register-${q}.json`));
-  const pass = QUARTERS.map((q) => join(dir, 'pass', `register-${q}.json`));
+  // THE FIXTURE IS BUILT FROM check:all, NOT KEPT BESIDE IT (2 Jan 2027).
+  //
+  // This self-test used to read four hand-kept quarter records out of scripts/__fixtures__/register. Three
+  // times a step was added to check:all and the fixture was not, and the self-test failed for a reason that
+  // had nothing to do with the rule it proves: check:probe-files on 1 Jan (fixed by counting the rows
+  // instead of typing the count), check:data-packaging on 2 Jan (fixed by adding the row - the same defect
+  // one turn of the wheel later). A stored copy of a population that nothing keeps true is the defect this
+  // file exists to name, so the copy is gone: the records are generated here, from the chain, every run.
+  //
+  // The names have to be REAL. The verdict classifies a row partly by whether its gate is declared
+  // measurable in this environment, and that declaration is keyed by step name - a made-up name is "not
+  // measurable here", and every arm below would then be testing the declaration instead of the rule. The
+  // union RULE needs no real names, and it is proved separately, on a list this test invents, below.
+  const generateFixtures = () => {
+    const dir = join(tmpdir(), `register-fixture-${process.pid}`);
+    const required = steps.filter((step) => !AGGREGATE_NAMES.has(step));
+    const perQuarter = Math.ceil(required.length / QUARTERS.length);
+    const slices = QUARTERS.map((_, i) => required.slice(i * perQuarter, (i + 1) * perQuarter));
+    const row = (step, extra = {}) => ({
+      step,
+      run: 'fixture',
+      code: 0,
+      ms: 1,
+      first_line: 'PASS  ok',
+      declares_population: false,
+      population: null,
+      tail: 'PASS  ok',
+      crashed: false,
+      ...extra,
+    });
+    const record = (rows) => ({
+      commit: 'fixture',
+      started_at: 'fixture',
+      finished_at: 'fixture',
+      declared: steps.length,
+      bounded: true,
+      records_populations: false,
+      steps: rows,
+      not_applicable: [],
+      excluded: steps.filter((step) => AGGREGATE_NAMES.has(step)),
+    });
+    // FOUR NON-PASS ROWS AND ONE DECLARED ABSTENTION, all on gates this environment can measure: a row at 78
+    // or 69 on a gate declared unmeasurable here is counted NOT MEASURABLE HERE, and the red arm would then
+    // be proving the declaration rather than the refusal.
+    const measurable = required.filter((step) => measurableHere(step));
+    if (measurable.length < 5) {
+      console.error(
+        `check register: the self-test needs five gates this environment can measure and the declaration names ${measurable.length}, so the red fixture cannot be built honestly`,
+      );
+      process.exit(1);
+    }
+    const [failStep, notRunStep, hungStep, silentStep, abstainStep] = measurable;
+    const redCodes = new Map([
+      [failStep, { code: 1, first_line: 'FAIL  the gate said no' }],
+      [notRunStep, { code: null, first_line: '' }],
+      [hungStep, { code: 124, first_line: 'HUNG  900s ceiling' }],
+      [silentStep, { code: 69, first_line: 'nothing to do' }],
+      [abstainStep, { code: 69, first_line: 'NOT APPLICABLE  no pack found' }],
+    ]);
+    mkdirSync(join(dir, 'pass'), { recursive: true });
+    mkdirSync(join(dir, 'red'), { recursive: true });
+    const passPaths = [];
+    const redPaths = [];
+    for (const [i, q] of QUARTERS.entries()) {
+      const passPath = join(dir, 'pass', `register-${q}.json`);
+      writeFileSync(passPath, JSON.stringify(record(slices[i].map((step) => row(step)))));
+      passPaths.push(passPath);
+      const redPath = join(dir, 'red', `register-${q}.json`);
+      writeFileSync(
+        redPath,
+        JSON.stringify(record(slices[i].map((step) => row(step, redCodes.get(step) ?? {})))),
+      );
+      redPaths.push(redPath);
+    }
+    return { dir, pass: passPaths, red: redPaths };
+  };
+  const generated = generateFixtures();
+  const dir = generated.dir;
+  const red = generated.red;
+  const pass = generated.pass;
   // THE ROW COUNT IS COUNTED FROM THE FIXTURES, NOT TYPED. It was typed as 91 in three assertions, and on
   // 1 Jan 2027 that made this self-test red on every run: c12ed97 put check:probe-files at the head of
   // check:all, the fixture kept 91 rows, and the union proof refused with "IN NEITHER: check:probe-files".
@@ -432,6 +531,74 @@ function proveVerdictArm() {
   const merged = join(tmpdir(), `register-fixture-merge-${process.pid}.json`);
   const union = run(['--prove-union', ...pass, '--merge-out', merged]);
   check('the fixture unions to the declared list', union.code === 0, `exit ${union.code}`);
+  // THE FIXTURE MUST BE THE WHOLE REQUIRED POPULATION, or the union proof below would pass over a subset -
+  // which is the failure mode this file was written about, one layer in.
+  check(
+    'the generated fixture covers every required step of check:all',
+    fixtureRows === steps.filter((step) => !AGGREGATE_NAMES.has(step)).length,
+    `${fixtureRows} row(s) against ${steps.filter((step) => !AGGREGATE_NAMES.has(step)).length} required`,
+  );
+
+  // THE UNION RULE ON A POPULATION THIS TEST INVENTED (2 Jan 2027). This is the arm that cannot be broken by
+  // the chain growing: the list is made up here, sliced here and perturbed here, so a step added to
+  // check:all cannot touch it. Four disjoint slices covering it must pass; a row left out of every slice, a
+  // row in two slices, and a row that is not declared at all must each be refused, by name.
+  const synthetic = Array.from(
+    { length: 12 },
+    (_, i) => `check:synthetic-${String(i + 1).padStart(2, '0')}`,
+  );
+  const syntheticDir = join(tmpdir(), `register-synthetic-${process.pid}`);
+  mkdirSync(syntheticDir, { recursive: true });
+  const syntheticDeclared = join(syntheticDir, 'declared.json');
+  writeFileSync(syntheticDeclared, JSON.stringify([...synthetic, 'check:register']));
+  const quartersOf = (list) => {
+    const size = Math.ceil(list.length / QUARTERS.length);
+    return QUARTERS.map((_, i) => list.slice(i * size, (i + 1) * size));
+  };
+  const writeSynthetic = (name, slices) => {
+    const d = join(syntheticDir, name);
+    mkdirSync(d, { recursive: true });
+    return slices.map((names, i) => {
+      const path = join(d, `register-${QUARTERS[i]}.json`);
+      writeFileSync(path, JSON.stringify({ steps: names.map((step) => ({ step, code: 0 })) }));
+      return path;
+    });
+  };
+  const proveSynthetic = (name, slices) =>
+    run(['--prove-union', ...writeSynthetic(name, slices), '--declared', syntheticDeclared]);
+
+  const cleanSynthetic = proveSynthetic('clean', quartersOf(synthetic));
+  check(
+    'a synthetic list sliced four ways unions to itself, with the aggregate excluded',
+    cleanSynthetic.code === 0 && /13 declared, 1 excluded as aggregates/.test(cleanSynthetic.out),
+    `exit ${cleanSynthetic.code}: ${cleanSynthetic.out.trim().split('\n').at(-1)}`,
+  );
+  const inNeither = proveSynthetic(
+    'in-neither',
+    quartersOf(synthetic).map((slice, i) => (i === 0 ? slice.slice(1) : slice)),
+  );
+  check(
+    'a synthetic row in no slice is refused by name',
+    inNeither.code === 1 && /IN NEITHER: check:synthetic-01/.test(inNeither.out),
+    `exit ${inNeither.code}`,
+  );
+  const doubled = quartersOf(synthetic);
+  doubled[1] = [...doubled[1], synthetic[0]];
+  const inBoth = proveSynthetic('in-both', doubled);
+  check(
+    'a synthetic row in two slices is refused by name',
+    inBoth.code === 1 && /IN BOTH: check:synthetic-01/.test(inBoth.out),
+    `exit ${inBoth.code}`,
+  );
+  const extraRow = quartersOf(synthetic);
+  extraRow[3] = [...extraRow[3], 'check:synthetic-99'];
+  const undeclaredRow = proveSynthetic('not-declared', extraRow);
+  check(
+    'a synthetic row that is not declared at all is refused by name',
+    undeclaredRow.code === 1 && /NOT DECLARED: check:synthetic-99/.test(undeclaredRow.out),
+    `exit ${undeclaredRow.code}`,
+  );
+
   try {
     unlinkSync(merged);
   } catch {
@@ -470,7 +637,7 @@ function proveVerdictArm() {
   // THE CASES NEITHER OF US TRIED: a register where everything abstains, a register one row over the
   // budget, and a register with nothing in it. Each is written from the all-pass fixture into its own temp
   // directory, so the case under test is a real partition of the declared list rather than a hand-made file.
-  const fixtureDir = join(WEB, 'scripts', '__fixtures__', 'register');
+  const fixtureDir = dir;
   const writeVariant = (name, mutate) => {
     const dir = join(tmpdir(), `register-${name}-${process.pid}`);
     mkdirSync(dir, { recursive: true });

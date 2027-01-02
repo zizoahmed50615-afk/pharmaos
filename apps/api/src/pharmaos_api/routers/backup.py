@@ -133,9 +133,15 @@ async def _record_audit(
 
 
 class BackupCreatedData(BaseModel):
-    """One finished backup job. `secondary_verified` is false when there is no second destination
-    and also when there is one that did not verify, so `secondary_file_name` is what tells the two
-    apart: a name means a copy was written, and the flag says whether it can be trusted.
+    """One finished backup job.
+
+    `secondary_verified` is NULL when no second destination is configured, FALSE when one is
+    configured and its copy did not verify, TRUE when it did. The service has always sent null for
+    the first case and this model said `bool`, so FastAPI raised ResponseValidationError while
+    serialising a SUCCESSFUL backup and the route answered 500 "Unexpected error." - telling a
+    person their backup failed when the file was on disk, checksummed and 1.1 MB. A record about a
+    backup must never say something worse than the truth.
+
     `pruned_count` and `secondary_pruned_count` are how many older files this job removed on each
     destination."""
 
@@ -143,7 +149,7 @@ class BackupCreatedData(BaseModel):
     size_bytes: int
     sha256: str
     secondary_file_name: str | None
-    secondary_verified: bool
+    secondary_verified: bool | None
     cloud_uploaded: bool
     pruned_count: int
     secondary_pruned_count: int

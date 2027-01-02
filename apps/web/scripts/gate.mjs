@@ -75,7 +75,7 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * bc00932c restricts the self-hosted workflows to push to main.
  *
  * register-header:begin
- * 135 gates in this array, 60 of them named by a workflow step, 75 named by no workflow at all; and 18 more a workflow runs that this array does not describe (check:abstention-consumers, check:announced-errors, check:duplicate-definitions, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:ratchet-pins, check:register-readers, check:sale-session, check:string-constants, check:table-columns, check:test-isolation, check:test-seeds, check:text-encoding, lint, test, typecheck).
+ * 136 gates in this array, 60 of them named by a workflow step, 76 named by no workflow at all; and 18 more a workflow runs that this array does not describe (check:abstention-consumers, check:announced-errors, check:duplicate-definitions, check:migration-ids, check:money-rounding, check:numerals, check:populations, check:ratchet-pins, check:register-readers, check:sale-session, check:string-constants, check:table-columns, check:test-isolation, check:test-seeds, check:text-encoding, lint, test, typecheck).
  *
  *   - wired from this array: check:api-types, check:body-attr, check:build-id, check:bundle-fresh, check:capture-mode, check:cause-arms, check:colour, check:conflict-markers, check:contrast, check:copy-register, check:current-marker, check:design, check:direction, check:doc-sections, check:drawer-theme, check:enum-in-dom, check:failure-states, check:fields, check:fixture-money, check:fixtures-shadowed, check:focus-ring, check:font-legibility, check:format, check:frames-provenance, check:hidden-overlay, check:i18n, check:label-parentheticals, check:labels, check:leading, check:licence-activation, check:lock-matches-manifest, check:migration-versions, check:money, check:numeral-system, check:pack-text, check:packaged-trust, check:perm-coverage, check:permission-callsites, check:permission-strings, check:permissions-source, check:pos-round1, check:printed-equals-compared, check:receipt-print, check:register, check:rehearsal-key, check:route-coverage, check:secrets, check:shell-under-500, check:statehierarchy, check:states, check:states-import, check:surface-contrast, check:sweep-verdict, check:tables, check:theme-tokens, check:three-states, check:title-facts, check:tokens, check:used-font, check:web-tests.
  *   - measured on fe0af095: 9 of 19 wired gates RED - check:colour, check:contrast, check:design, check:direction, check:format, check:leading, check:money, check:numeral-system, lint.
@@ -97,6 +97,15 @@ const WEB_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
  * coverage.
  */
 const GATES = [
+  // A DATASET CANNOT RIDE INTO THE INSTALLER ON NOBODY'S AUTHORITY. V4-0-DATA-009: the spec ships tzdata,
+  // the migrations and the RBAC seed and no catalogue - which is true, and was true by accident until this
+  // row existed. The gate reads installer/pharmaos-api.spec and data/provenance.json and refuses an
+  // undeclared shipped path, a declaration the spec does not ship, a dataset whose sha256 moved, and any
+  // dataset whose rights are unproven sitting inside the bundle. Proved both ways by --self-test, seven
+  // arms: the tree as it stands exits 0 with "3 dataset(s) declared, 3 path(s) shipped, 0 refused", and an
+  // unproven dataset added to the shipped set exits 1. The rights themselves are the owner's decision; the
+  // gate records the hole rather than closing it.
+  'check:data-packaging',
   // A DOCUMENT IS NOT A GATE UNTIL SOMETHING RUNS IT. check:doc-sections arrived from the migration lane with a
   // plant in each direction and a step in ci.yml, and with no row here - so the register's own counter reported
   // it as a check file invoked by nothing while a CI step named it, which is the same two-owners defect the

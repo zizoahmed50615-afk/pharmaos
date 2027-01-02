@@ -47,6 +47,16 @@ for (const [label, file] of [['aggregate', AGGREGATE], ['publisher', PUBLISHER]]
 // produced a commit carrying 781,404 deletions.
 {
   const run = spawnSync(process.execPath, [PUBLISHER, '--self-test'], { encoding: 'utf8' });
+  // A CRASH IS NOT A VERDICT, AND SILENCE IS NOT A PASS. If the publisher cannot be run - a missing file,
+  // a missing package, a node that will not start it - spawnSync reports no output at all, and the
+  // comparison below would then judge an empty string and call it agreement. That is the shape this
+  // repository has been bitten by twice: a gate whose population is empty reports a clean tree.
+  if (run.error || (!String(run.stdout ?? '').trim() && !String(run.stderr ?? '').trim())) {
+    console.error(
+      `NOT RUN  check:register-readers: the publisher's self-test produced no output (${run.error ? String(run.error.code ?? run.error.message) : 'empty stdout and stderr'}), so agreement was not measured`,
+    );
+    process.exit(78);
+  }
   const said = `${run.stdout ?? ''}${run.stderr ?? ''}`.trim().split('\n');
   check(
     "the publisher's self-test proves a publish leaves the caller's clone untouched",

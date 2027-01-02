@@ -10518,6 +10518,21 @@ export function errorTextForCode(code: string): string | null {
 }
 
 /**
+ * THE FIVE OPENING SIDES THE DICTIONARY NAMES, AND NOTHING ELSE.
+ *
+ * The API sends the sides a refused capital figure could not approve as raw identifiers, and composing
+ * the key at the call site made it a key with no author: a side the dictionary does not know would ship
+ * its own key inside an Arabic sentence. The lookup lives here instead, answers null for a side the
+ * dictionary has no entry for, and the caller names the sides it can prove. Same shape as
+ * errorTextForCode above: read the dictionary, answer null, let the generic sentence stand.
+ */
+function openingSideText(side: string): string | null {
+  const key = `opening.side_${side}`;
+  const text = dictionaries[getLocale()][key] ?? dictionaries[i18nConfig.defaultLocale][key];
+  return text === undefined ? null : text;
+}
+
+/**
  * API error -> the sentence a pharmacy employee reads.
  *
  * The stable code wins: its dictionary text is returned BEFORE the server's
@@ -10667,7 +10682,8 @@ export function formatApiErrorMessage(e: unknown, fallbackKey = 'errors.E-SYS-00
         if (reason === 'opening_capital_unapproved_sides' && Array.isArray(details.sides)) {
           const sides = (details.sides as unknown[])
             .filter((side): side is string => typeof side === 'string')
-            .map((side) => t(`opening.side_${side}`))
+            .map(openingSideText)
+            .filter((text): text is string => text !== null)
             .join('، ');
           if (sides) return t('errors.E-VAL-001-opening-capital-sides', { sides });
         }

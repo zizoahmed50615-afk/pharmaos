@@ -67,6 +67,13 @@ function newestReleaseRef() {
     // No network, no remote, or a read-only checkout: fall through to whatever the refs hold.
   }
   const candidates = ['origin/main', 'main', 'FETCH_HEAD'];
+  // A LIST THAT CAN BE EDITED EMPTY IS A PROBE THAT PASSES BY MEASURING NOTHING. These are the subjects
+  // the rest of this file reasons about, so each is guarded where it is declared and each prints its count.
+  if (candidates.length === 0) {
+    console.error('NOT RUN  rehearsal key: no base ref candidate, so there is nothing to resolve');
+    process.exit(78);
+  }
+  console.log(`rehearsal key: ${candidates.length} base ref candidate(s) to resolve the release ref against`);
   let best = null;
   for (const name of candidates) {
     let sha;
@@ -331,6 +338,17 @@ const refused = (label) => new RegExp(`^${label} REFUSED$`, 'm').test(assertion)
 const accepted = (label) => new RegExp(`^${label} ACCEPTED$`, 'm').test(assertion);
 const MUST_REFUSE = ['one-dev-key', 'dev-key-named-vendor', 'no-key', 'vendor-plus-held', 'unnamed-vendor'];
 const MUST_ACCEPT = ['vendor-key', 'vendor-plus-rotation'];
+// THE TWO LISTS ARE THE PROBE. Empty either one and `every(...)` is vacuously true, so the assertion would
+// report that it refuses what it must refuse without having been asked anything.
+if (MUST_REFUSE.length === 0 || MUST_ACCEPT.length === 0) {
+  console.error(
+    'NOT RUN  rehearsal key: the must-refuse or must-accept list is empty, so the probe would pass by measuring nothing',
+  );
+  process.exit(78);
+}
+console.log(
+  `rehearsal key: ${MUST_REFUSE.length} trust set(s) that must be refused, ${MUST_ACCEPT.length} that must be accepted`,
+);
 if (!refused('one-dev-key') && /ModuleNotFound|SyntaxError/.test(assertion)) {
   problems.push(
     `the startup assertion cannot be run here and the probe says why: ${String(assertion).trim().split('\n').pop().slice(0, 120)}`,

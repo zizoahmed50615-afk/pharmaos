@@ -1,5 +1,5 @@
 {
-  "why": "ALREADY EDITED BEFORE THIS GATE EXISTED - a triage list, not a permission. Every entry is a change that reached fresh installs and did not reach databases that applied the file before the edit, because the runner keys its ledger on the file stem. Each one needs the question the audit chain asked: does a database that applied the pre-edit version behave differently? 20261217001200_audit_chain_position_at_commit.sql is triaged - its current definitions ship again in 20261220000100_audit_chain_anchor_qualified.sql and check-upgrade-path proves the upgrade converges. Any TWELFTH edit fails; a count that no longer matches fails as stale.",
+  "why": "ALREADY EDITED BEFORE THIS GATE EXISTED - a triage list, not a permission. Every entry is a change that reached fresh installs and did not reach databases that applied the file before the edit, because the runner keys its ledger on the file stem. Each one needs the question the audit chain asked: does a database that applied the pre-edit version behave differently? 20261217001200_audit_chain_position_at_commit.sql is triaged - its current definitions ship again in 20261220000100_audit_chain_anchor_qualified.sql and check-upgrade-path proves the upgrade converges. Any TWELFTH edit fails; a count that no longer matches fails as stale. 20270101020000_stock_movements_unit_cost_backfill_and_coverage.sql is triaged too, and it is the one entry here that is same-day: created 1 Jan 2027 in 974c964 and edited twice the same day, in 226ada5 (the append-only guard is suspended by name inside the function and restored in the same call) and e982250 (every name schema-qualified after 42P01 undefined_table was measured on run 53160668933, chunk 101). No release carries this migration - Gate 1 is not open - so no installed database holds the pre-edit version; a development one that applied it has a function that fails under an empty search_path, which is the defect e982250 fixes.",
   "files": {
     "supabase/migrations/20260711003100_shelf_location_norm.sql": 1,
     "supabase/migrations/20261031000200_stocktake.sql": 1,
@@ -11,6 +11,7 @@
     "supabase/migrations/20261217001000_batch_held_quantity.sql": 1,
     "supabase/migrations/20261217001200_audit_chain_position_at_commit.sql": 2,
     "supabase/migrations/20261219000400_user_preferences.sql": 1,
-    "supabase/migrations/20261219000500_shortage_name_key.sql": 3
+    "supabase/migrations/20261219000500_shortage_name_key.sql": 3,
+    "supabase/migrations/20270101020000_stock_movements_unit_cost_backfill_and_coverage.sql": 2
   }
 }

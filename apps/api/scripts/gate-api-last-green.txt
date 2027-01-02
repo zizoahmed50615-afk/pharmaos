@@ -1,5 +1,5 @@
-f9d0012fb4c0b004534518d7406e47ac793277ba
-# Recorded by the CI run that certified this commit, at 2027-01-02T01:48:48Z.
+d17ca4e2d7237664193b5220dda7f2e0fdfb8341
+# Recorded by the CI run that certified this commit, at 2027-01-02T01:52:48Z.
 # The gate's own closing line, verbatim: api gate: COMPLETE - 237 of 237 chunks pass, 17 skipped
 # The first line is the commit and nothing else. The notes below it are not part of the
 # sha; a reader that takes the whole file as a sha is reading prose as a commit.
@@ -23,4 +23,4 @@ f9d0012fb4c0b004534518d7406e47ac793277ba
 #   tests/catalog/test_source_evidence_kind.py:46: يحتاج PHARMAOS_TEST_DSN
 #   tests/catalog/test_source_evidence_kind.py:59: يحتاج PHARMAOS_TEST_DSN
 #   tests/test_ddi_service.py:223: the approved DDI dataset is not in this tree: /app/outputs/ddi-free-source-20261113/normalized-v0.3.0/manifest.json does not exist, so this gate cannot measure the loader against the shipped pairs. Build or copy the dataset to run it.
-#   tests/test_duplicate_definitions_check.py:107: this interpreter parses PEP 695 syntax, so it cannot stand in for an old one
+#   tests/test_duplicate_definitions_check.py:113: this interpreter parses PEP 695 syntax, so it cannot stand in for an old one

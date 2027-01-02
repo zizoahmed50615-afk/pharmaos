@@ -13,8 +13,7 @@ boxes, some print mojibake, some print disconnected letters. Nothing here
 depends on firmware for Arabic any more:
 
 * ASCII lines are still emitted as plain bytes, byte for byte what this module
-  emitted before, so Latin-only receipts (and every fixed-size command) are
-  unchanged.
+  emitted before, so Latin-only receipts (and every fixed-size command) are unchanged.
 * A line with Arabic is shaped (``printing/arabic.py``), rasterised from the
   committed glyph masks (``printing/raster.py``, ``printing/glyphs.py``) and
   sent as a full-width raster image on the printer's own Font A grid.
@@ -22,8 +21,7 @@ depends on firmware for Arabic any more:
   codepage or UTF-8 bytes instead (``printing/capabilities.py``); no shipped
   model qualifies yet, and an unverified one can never be selected.
 
-The byte protocol below (init/feed/cut/drawer/QR) is model-independent and
-unchanged.
+The byte protocol below (init/feed/cut/drawer/QR) is model-independent and unchanged.
 
 Receipt Arabic labels live here by design: the receipt is a printed artifact
 for the customer, not an API response (the bilingual-codes rule applies to API
@@ -66,7 +64,8 @@ _LINE_WIDTH = raster.GRID_COLUMNS  # 44 characters at Font A fill the paper's 52
 #: Font A is a fixed cell, so the paper's 24-dot inset is exactly two cells. A run printed as bytes
 #: is placed by the PRINTER's alignment, which knows nothing about our grid - it right-aligns to its
 #: own edge. Padding the run with the inset in cells is what puts the ASCII path on the same grid as
-#: the raster path: right-aligned text ends at 576 - 24 with two trailing spaces, left-aligned starts
+#: the raster path: right-aligned text ends at 576 - 24 with two trailing spaces, left-aligned
+#: starts
 #: at 24 with two leading, and centred is centred because the padding is symmetric.
 _INSET_CELLS = raster.PAPER_INSET // raster.CELL_WIDTH  # 2
 
@@ -143,7 +142,8 @@ def _centre_on_paper(block: bytes) -> bytes:
     a header that is centred. Centring means padding the block to the full paper width with white,
     which is what the head would burn anyway.
     """
-    assert block.startswith(RASTER_IMAGE_PREFIX)
+    if not block.startswith(RASTER_IMAGE_PREFIX):
+        raise ValueError("not a GS v 0 raster block: the centre pass only rewrites its header")
     stride = block[4] | (block[5] << 8)
     height = block[6] | (block[7] << 8)
     data = block[8:]
@@ -287,8 +287,7 @@ class _LineRenderer:
     """Turns one line of receipt text into printer bytes.
 
     ASCII stays plain bytes (identical to the pre-raster output). Anything else
-    is decided by the printer profile: raster unless the model is verified for
-    Arabic firmware.
+    is decided by the printer profile: raster unless the model is verified for Arabic firmware.
     """
 
     def __init__(self, profile: PrinterProfile) -> None:
@@ -322,7 +321,8 @@ class _LineRenderer:
         if mode is TextMode.PLAIN:
             # Placed on the receipt's grid by padding, because the printer aligns a byte run to its
             # own edge and knows nothing about our 24-dot inset. Without this the sheet had two
-            # right-align implementations: the raster rows ended at 550 and the ASCII date line at 573.
+            # right-align implementations: the raster rows ended at 550 and the ASCII date line at
+            # 573.
             placed = _place_on_grid(value, self.align)
             self._record(mode)
             self.lines.append(RenderedLine(placed, mode))

@@ -7,8 +7,7 @@ correctness: no partial invoices — CLAUDE.md crash-recovery requirement).
 
 Inventory rules enforced here (CLAUDE.md):
 - batches are the only quantity truth; every change writes a stock_movement
-- quantities converted to the SMALLEST unit via medication_packaging
-- FEFO: nearest expiry first
+- quantities converted to the SMALLEST unit via medication_packaging - FEFO: nearest expiry first
 - no sale from a batch with status != 'active' or an expired batch (E-STK-002)
 - insufficient stock -> E-STK-001, nothing persisted
 
@@ -95,17 +94,16 @@ class ScanResult:
 @dataclass(frozen=True)
 class SaleLine:
     """One cart line (M8 POS).
-
     Identification — one of:
-    - barcode only: the scanned/default packaging level (skeleton behavior);
-    - barcode + packaging_id: POS unit switching — the cashier scanned the pack
-      but sells a different level (box/strip/tablet) of the SAME medication;
-    - medication_id + packaging_id: name-search line (no barcode on hand).
+       - barcode only: the scanned/default packaging level (skeleton behavior);
+       - barcode + packaging_id: POS unit switching — the cashier scanned the pack
+         but sells a different level (box/strip/tablet) of the SAME medication;
+       - medication_id + packaging_id: name-search line (no barcode on hand).
 
-    prescription_item_id (P2-M8): required when the resolved medication has
-    requires_prescription=True (else E-RX-001); validated against the item's
-    remaining quantity (else E-RX-002) and its parent prescription's status
-    (else E-RX-003 / PRESCRIPTION_INVALID).
+       prescription_item_id (P2-M8): required when the resolved medication has
+       requires_prescription=True (else E-RX-001); validated against the item's
+       remaining quantity (else E-RX-002) and its parent prescription's status
+       (else E-RX-003 / PRESCRIPTION_INVALID).
     """
 
     quantity: Decimal  # at the sold packaging level

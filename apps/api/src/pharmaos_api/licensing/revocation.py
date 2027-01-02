@@ -10,8 +10,7 @@ either never arrives (offline device) or refuses a sale when the connection is
 down (unacceptable), so the check has to be a fact the device can hold. The
 owner SIGNS a small notice and sends it through the channel a licence file
 already travels (WhatsApp, email, USB); the device verifies it with the SAME
-baked vendor key that verifies a licence, records it, and refuses that
-license_id from then on.
+baked vendor key that verifies a licence, records it, and refuses that license_id from then on.
 
 What the mechanism actually guarantees (declared residual — say this out loud
 to the owner, it is not a DRM story):
@@ -116,8 +115,10 @@ class RevocationNotice:
 def validate_revocation_container(raw: bytes) -> dict[str, Any]:
     """The notice's shape, judged WITHOUT a key and without touching the machine.
 
-    Same reason as validate_license_container in payload.py: the route asked the device for its hardware identity
-    before it parsed the body, and on a machine with no OS keyring that raises 503 - so a junk body was answered
+    Same reason as validate_license_container in payload.py: the route asked the device for its
+    hardware identity
+    before it parsed the body, and on a machine with no OS keyring that raises 503 - so a junk body
+    was answered
     "keystore unavailable" instead of "this is not a revocation notice".
     """
     if len(raw) > MAX_NOTICE_BYTES:

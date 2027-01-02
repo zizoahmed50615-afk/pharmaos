@@ -112,8 +112,7 @@ class VatTotals:
     `net_vat` is output VAT less the VAT on returns — the figure the Z prints.
     `input_vat` is what the period's received purchase orders recorded, which is
     zero on every order written before input VAT was captured (plan ٥.٧); it is
-    returned as its own number so a reader can see it is zero rather than assume
-    it was netted away.
+    returned as its own number so a reader can see it is zero rather than assume it was netted away.
     """
 
     sales_net: Decimal
@@ -211,14 +210,13 @@ async def vat_totals(
     with_purchases: bool = False,
 ) -> VatTotals:
     """The VAT for one day, one period, or one invoice — computed once.
-
     Exactly one of the two scopes is used:
-      * `invoice_id` — that invoice's own lines (the receipt's breakdown);
-      * `date_from`/`date_to` — every completed invoice and every credit note whose
-        `business_day` falls in the range (the Z report, the inspection bundle).
+         * `invoice_id` — that invoice's own lines (the receipt's breakdown);
+         * `date_from`/`date_to` — every completed invoice and every credit note whose
+           `business_day` falls in the range (the Z report, the inspection bundle).
 
-    `business_day` and not `created_at`: a sale rung up at 00:30 belongs to the
-    shift it was rung up in, and that is the day the report filed it under.
+       `business_day` and not `created_at`: a sale rung up at 00:30 belongs to the
+       shift it was rung up in, and that is the day the report filed it under.
     """
     if invoice_id is not None:
         sales_statement = _SALES_BY_RATE_BY_INVOICE

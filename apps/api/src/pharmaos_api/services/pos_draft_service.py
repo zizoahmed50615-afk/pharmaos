@@ -5,19 +5,15 @@ patient at the counter refreshed, walked to another screen, closed the tab or
 restarted the browser, and the whole cart was gone. The device copy
 (``apps/web/src/lib/cart-persistence.ts``) answers the reload; the server row
 answers everything else - a different machine, a wiped profile, a cashier who
-signs in at the next counter - and it is the copy that wins when the two
-disagree.
+signs in at the next counter - and it is the copy that wins when the two disagree.
 
-The four rules this module exists to hold, each one a way the naive version is
-wrong:
+The four rules this module exists to hold, each one a way the naive version is wrong:
 
 1. A draft belongs to a TILL and a BRANCH. The cashier is recorded as data. Two
    cashiers across a shift change on one till is the normal case, and a cart
-   that vanishes because someone else logged in is the same defect with a
-   different trigger.
+   that vanishes because someone else logged in is the same defect with a different trigger.
 2. ONE draft per till (``uq_pos_draft_invoice_till``). Parking several carts is
-   ``parked_sale_service``; a second live draft on one till is a cart nobody can
-   name.
+   ``parked_sale_service``; a second live draft on one till is a cart nobody can name.
 3. It is cleared by exactly three things: the sale completing, an explicit
    discard, or its TTL. Nothing else, and never silently - an expired draft is
    reported as expired, not quietly dropped.
@@ -80,7 +76,8 @@ async def _end_of_local_day(session: AsyncSession) -> dt.datetime:
     boundary this returns is the one every other local-day semantic in the app uses.
     """
     value = await session.scalar(text(f"SELECT {END_OF_DAY_SQL}"))  # noqa: S608 - a constant
-    assert isinstance(value, dt.datetime)
+    if not isinstance(value, dt.datetime):
+        raise TypeError("END_OF_DAY_SQL must return a timestamp")
     return value
 
 
@@ -383,7 +380,7 @@ async def reprice(
         await session.execute(
             select(MedicationPackaging, Medication)
             .join(Medication, Medication.id == MedicationPackaging.medication_id)
-            .where(MedicationPackaging.id.in_([uuid.UUID(l["packagingId"]) for l in lines]))
+            .where(MedicationPackaging.id.in_([uuid.UUID(entry["packagingId"]) for entry in lines]))
         )
     ).all()
     by_packaging = {packaging.id: (packaging, med) for packaging, med in packaging_rows}

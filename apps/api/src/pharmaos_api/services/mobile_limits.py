@@ -120,8 +120,7 @@ def client_ip(request: Request) -> str:
     gateway vouched for (loopback peer plus the gateway secret).
 
     Never `X-Forwarded-For` (see the module docstring). The trust decision lives
-    in `security.client_identity`, so every limiter and every audit row agrees
-    on who the caller is.
+    in `security.client_identity`, so every limiter and every audit row agrees on who the caller is.
     """
     return client_address(request)
 

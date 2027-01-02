@@ -93,7 +93,7 @@ async def _as(
 async def test_a_cashier_sees_the_customer_and_the_debt_but_not_the_medicines(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer_with_a_purchase(client, env, branch.id)
@@ -117,7 +117,7 @@ async def test_a_cashier_sees_the_customer_and_the_debt_but_not_the_medicines(
 async def test_a_pharmacist_sees_the_medicines(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer_with_a_purchase(client, env, branch.id)

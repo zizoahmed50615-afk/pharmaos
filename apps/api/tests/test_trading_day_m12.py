@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """One trading day, reconciled end to end.
 
 Not one invariant at a time: a shift is traded in order - opening float, cash and
@@ -18,12 +17,10 @@ Identities:
   I5  close:  counted = expected => discrepancy 0, and the frozen row agrees
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,13 +28,13 @@ from pharmaos_api.models import Branch, User
 from pharmaos_api.services import cashier_service, expense_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.customer_support import new_customer
-from tests.test_receivables_w2 import (  # noqa: F811
+from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
     Env,
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 
@@ -45,7 +42,12 @@ def _money(value: object) -> Decimal:
     return Decimal(str(value))
 
 
-async def _settings(db: AsyncSession, branch: Branch) -> None:
+async def _settings(
+    db: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> (
+    None
+):  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     exists = (
         await db.execute(
             text("SELECT id FROM settings WHERE branch_id = :b AND NOT is_deleted"),
@@ -86,7 +88,9 @@ async def _expense_category(db: AsyncSession) -> uuid.UUID:
 
 
 async def test_one_trading_day_reconciles_end_to_end(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)  # opens the drawer with a 100.00 float
     await _settings(db_session, branch)
@@ -322,7 +326,9 @@ async def test_one_trading_day_reconciles_end_to_end(
 
 
 async def test_two_tills_on_the_same_branch_and_day_reconcile_together(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The report a pharmacy actually reads covers the branch, not one till.
 

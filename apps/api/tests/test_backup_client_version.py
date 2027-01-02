@@ -101,7 +101,7 @@ def test_the_nightly_task_goes_through_the_job(
         "celery",
         reason=(
             "celery is not installed in this environment, so the nightly task cannot be executed; "
-            "test_gate_environment.py::test_celery_is_installed_and_the_nightly_task_is_wired names "
+            "test_gate_environment.py::test_celery_is_installed_and_the_nightly_task_is_wired names "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             "the fix (the `cloud` extra)"
         ),
     )

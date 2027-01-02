@@ -4,35 +4,37 @@
 THE DEFECT THIS EXISTS FOR, measured 30 December 2026 on run 52769215121: the container sweep had
 been red on chunk 24 for six sweeps and nobody read the line. When somebody finally did, the failing
 assertion was the MANAGER's close refused with E-AUTH-002 "Permission denied: finance.periods" - and
-the reason was that the test client is ONE COOKIE JAR. The test logged the manager in, read a figure,
-logged the cashier in to prove the cashier is refused, and then sent the manager's CSRF token on a
-session that was now the cashier's. The product was right; the test was talking to itself.
+the reason was that the test client is ONE COOKIE JAR. The test logged the manager in, read a
+figure, logged the cashier in to prove the cashier is refused, and then sent the manager's CSRF
+token on a session that was now the cashier's. The product was right; the test was talking to
+itself.
 
 A sweep of the suite found two more of the same shape, and both were GREEN while proving nothing:
-`test_crud_permission_tiers` asserted "cashier can VIEW but NOT edit" against a `data_entry` session,
-and `test_a_grant_widens_what_the_api_allows_on_the_next_request` asserted that a grant widened what a
-VIEWER could do while the request was answered by the ADMIN, who holds the permission anyway.
+`test_crud_permission_tiers` asserted "cashier can VIEW but NOT edit" against a `data_entry`
+session, and `test_a_grant_widens_what_the_api_allows_on_the_next_request` asserted that a grant
+widened what a VIEWER could do while the request was answered by the ADMIN, who holds the permission
+anyway.
 
 So there are two shapes, and this check separates them because they need different answers:
 
-  DEFECT  a request carries one actor's CSRF token after another actor's login replaced the session,
-          with no cookie restore in between. The request is answered by the wrong person and the
-          assertion is about whoever logged in last. Exit 1.
+DEFECT  a request carries one actor's CSRF token after another actor's login replaced the session,
+with no cookie restore in between. The request is answered by the wrong person and the assertion is
+about whoever logged in last. Exit 1.
 
-  WEAK    a request carries no CSRF token after the second login in the same test. It is answered by
-          the last actor logged in, which is usually the intent - but nothing in the test says so, and
-          "usually the intent" is how the three above passed. The test must answer the question in one
-          line: pass the actor's token (the strong answer), or write a comment naming the actor (the
-          weak answer). The weak count is PRINTED with its files, so a growth in it is visible.
+WEAK    a request carries no CSRF token after the second login in the same test. It is answered by
+the last actor logged in, which is usually the intent - but nothing in the test says so, and
+"usually the intent" is how the three above passed. The test must answer the question in one line:
+pass the actor's token (the strong answer), or write a comment naming the actor (the weak answer).
+The weak count is PRINTED with its files, so a growth in it is visible.
 
-WHAT IT DOES NOT SEE, named rather than implied: a test that logs in once and asserts a permission is
-fine as written and is not this check's subject; a test that builds its own httpx client rather than
-using the fixture is out of reach; and a request whose headers are built by a helper function is read
-as "no token" because the token is not on the line - the WEAK arm will name it, which is the honest
-answer for a check that reads text.
+WHAT IT DOES NOT SEE, named rather than implied: a test that logs in once and asserts a permission
+is fine as written and is not this check's subject; a test that builds its own httpx client rather
+than using the fixture is out of reach; and a request whose headers are built by a helper function
+is read as "no token" because the token is not on the line - the WEAK arm will name it, which is the
+honest answer for a check that reads text.
 
-Usage: node-free: python apps/api/scripts/check-test-sessions.py [--plant]
-Exit: 0 no defects (weak count printed), 1 at least one defect, 2 nothing was scanned.
+Usage: node-free: python apps/api/scripts/check-test-sessions.py [--plant] Exit: 0 no defects (weak
+count printed), 1 at least one defect, 2 nothing was scanned.
 """
 
 from __future__ import annotations
@@ -93,7 +95,8 @@ def scan(body: str) -> tuple[list[tuple[int, str]], list[tuple[int, str]]]:
         if csrf:
             token = csrf.group(1)
             # A TOKEN FROM THIS TEST'S LOGINS ONLY. Some tests build their whole header dict with a
-            # different helper (`manager_env`), and a variable that never came from `_login` is not an
+            # different helper (`manager_env`), and a variable that never came from `_login` is not
+            # an
             # actor's session - flagging it would be the check inventing a defect.
             known = {name for _, name in logins}
             if token in known and token != in_force and not restored:
@@ -135,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         d3, w3 = scan(clean)
         ok = bool(d) and bool(w2) and not d3 and not w3
         print(
-            f"plant: defect arm {'caught' if d else 'MISSED'}, weak arm {'caught' if w2 else 'MISSED'}, "
+            f"plant: defect arm {'caught' if d else 'MISSED'}, weak arm {'caught' if w2 else 'MISSED'}, "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             f"clean arm {'clean' if (not d3 and not w3) else 'FLAGGED'}"
         )
         return 0 if ok else 1
@@ -164,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if weak_rows:
         print(
-            f"  WEAK    {len(weak_rows)} request(s) carry no token after a switch; each is answered "
+            f"  WEAK    {len(weak_rows)} request(s) carry no token after a switch; each is answered "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             f"by the last actor logged in:"
         )
         for row in weak_rows:
@@ -175,8 +178,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     if defect_count:
         print(
-            f"\nFAIL: {defect_count} request(s) carry an actor's token after that actor's session was "
-            f"replaced. The client fixture is one cookie jar: save it before the switch and restore it "
+            f"\nFAIL: {defect_count} request(s) carry an actor's token after that actor's session was "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+            f"replaced. The client fixture is one cookie jar: save it before the switch and restore it "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             f"before the request, or pass the actor's own token.",
             file=sys.stderr,
         )

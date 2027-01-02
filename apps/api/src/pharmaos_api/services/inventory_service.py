@@ -1,13 +1,11 @@
 """Inventory (P1-M7): receiving by batch, adjustments, and the derived cache.
-
-CLAUDE.md rules enforced here:
+ CLAUDE.md rules enforced here:
 - Batches are the ONLY quantity truth; every change writes a stock_movement
   (never a bare UPDATE of quantity).
 - branch_inventory.cached_quantity is DERIVED and updated in the SAME
   transaction as the movement; a rebuild command + drift check verify
   Invariant: cached_quantity == SUM(active batches' quantity).
-- Receiving prefills from a 2D GS1 scan (GTIN/expiry/batch) — pack_serials
-  persistence is Phase 2.
+- Receiving prefills from a 2D GS1 scan (GTIN/expiry/batch) — pack_serials persistence is Phase 2.
 - Adjustments REQUIRE a reason and audit stock.adjusted; quarantining a batch
   audits batch.quarantined.
 """
@@ -529,8 +527,7 @@ async def receive_stock(
     smallest unit for the batch ledger — same rule as PO receiving.
 
     When selling_price is provided (packaging_id is then required), that packaging
-    level's selling_price is updated in the same transaction with a
-    MedicationPriceHistory row."""
+    level's selling_price is updated in the same transaction with a MedicationPriceHistory row."""
     if selling_price is not None and packaging_id is None:
         # The price belongs to ONE sale unit; guessing the "default" level would let a
         # direct API call reprice a box while the cost was entered per tablet.
@@ -1269,8 +1266,7 @@ async def update_stock_settings(
     test_omitting_a_threshold_leaves_it_alone.
 
     Shelf contract (M2): an explicit null/"" clears to NULL after normalization;
-    anything else is normalized FIRST (a-3 -> A3) then pattern-checked
-    (E-VAL-001 on failure)."""
+    anything else is normalized FIRST (a-3 -> A3) then pattern-checked (E-VAL-001 on failure)."""
     reorder_provided = reorder_point is not _UNSET
     min_provided = min_stock_level is not _UNSET
     max_provided = max_stock_level is not _UNSET
@@ -1968,13 +1964,11 @@ async def get_ledger_quantity_map(
     a lot at or below zero contributes nothing, because a counter cannot sell from a
     shelf that is not there. That clamp is right for the counter and WRONG to leave
     unqualified, because after an over-sale the stored count is negative and the
-    screen would otherwise imply the count is zero - the opposite of the record
-    (20261218000300).
+    screen would otherwise imply the count is zero - the opposite of the record (20261218000300).
 
     So this is the same sum WITHOUT the positivity filter: active, non-deleted,
     non-expired lots, quantity minus held, negative when sales exceeded the count.
-    The POS shows it only when it IS negative, which is the one case where the two
-    figures disagree.
+    The POS shows it only when it IS negative, which is the one case where the two figures disagree.
     """
     unique_ids = list(dict.fromkeys(medication_ids))
     if not unique_ids:
@@ -2002,8 +1996,7 @@ def sellable_stock_subquery(branch_id: uuid.UUID) -> Any:
 
     Matches ``sales_service.create_sale`` exactly: active, non-deleted,
     non-expired (``expiry_date >= pharmacy_today()``) batches with positive
-    SELLABLE quantity - held units are inside the lot but are not for sale
-    (20261217001000).
+    SELLABLE quantity - held units are inside the lot but are not for sale (20261217001000).
 
     ONE DEFINITION, TWO READERS. ``get_sellable_stock_map`` fills the catalogue's
     stock column from this subquery, and the catalogue list joins it to sort by
@@ -2176,8 +2169,7 @@ async def get_sellable_stock_map(
     """Sellable stock (in smallest unit) per medication for one branch.
 
     Reads ``sellable_stock_subquery`` - the same expression the catalogue list
-    orders by - so the number in the column and the order of the column cannot
-    disagree.
+    orders by - so the number in the column and the order of the column cannot disagree.
     """
     unique_ids = list(dict.fromkeys(medication_ids))
     if not unique_ids:
@@ -2225,8 +2217,7 @@ def _unusable_reason(
     that has not been inspected yet (20261217001000).
 
     A depleted batch carrying a positive quantity is a cache the ledger never sells
-    from and the counter cannot repair, so it gets no reason rather than a reason
-    nobody can use.
+    from and the counter cannot repair, so it gets no reason rather than a reason nobody can use.
     """
     if expiry_date < today or status == "expired":
         return "expired"
@@ -2345,14 +2336,12 @@ async def get_counted_medications(
     The difference this answers: a zero that was counted is a fact about the shelf, and
     a zero that was never counted is an absence of knowledge. `get_sellable_stock_map`
     seeds every requested id with 0, so a drug the branch has never stocked and a drug
-    whose last lot was sold both came back as "0" and the screen had to word them the
-    same way.
+    whose last lot was sold both came back as "0" and the screen had to word them the same way.
 
     A live batch row is that record: it exists because somebody received the drug, and
     it survives at quantity 0 (status `depleted`) when the last of it goes out, which is
     exactly the "counted, and there is none" case. No row at all means nobody has ever
-    put this drug on this branch's shelf, so a figure for it is a placeholder rather
-    than a count.
+    put this drug on this branch's shelf, so a figure for it is a placeholder rather than a count.
     """
     unique_ids = list(dict.fromkeys(medication_ids))
     if not unique_ids:
@@ -2507,10 +2496,11 @@ async def list_inventory(
                        ) AS selling_price,
                        -- THE BATCH CODE, IN THE ROW, ALWAYS. «في المخزون المفروض كود التشغيلة يكون
                        -- ظاهر دائما»: until now the only place a batch code was drawn was the
-                       -- batches modal, which is exactly the "behind a panel" state he was objecting
-                       -- to. This is the batch the till would dispense first - the same restriction
-                       -- the availability subquery above uses (active, not deleted, something left to
-                       -- give) - ordered by expiry, because the first box off the shelf is the one
+                       -- batches modal, which is exactly the "behind a panel" state he was
+                       -- objecting to. This is the batch the till would dispense first - the same
+                       -- restriction the availability subquery above uses (active, not deleted,
+                       -- something left to give) - ordered by expiry, because the first box off the
+                       -- shelf is the one
                        -- with the shortest life. NULL means no batch is recorded, which the screen
                        -- must say out loud rather than leaving a cell blank: a blank cell reads as
                        -- "this product has no batch" when the truth is "we did not record one".
@@ -3204,8 +3194,7 @@ async def inventory_valuation_report(
     NOT is_deleted AND status='active' partial index — the exact predicate
     batch_status_report's sellable_value already sums branch-wide; this report
     breaks that same figure out per SKU. Branch totals are read FROM
-    batch_status_report (not recomputed) so the two reports can never
-    disagree."""
+    batch_status_report (not recomputed) so the two reports can never disagree."""
     capped = min(max(limit, 1), MAX_PAGE_SIZE)
     totals = await batch_status_report(session, branch_id=branch_id)
 
@@ -3423,7 +3412,10 @@ async def oversell_variance_lines(
                       OR COALESCE(m.trade_name_ar, '') ILIKE :q_like
                   )
     """
-    rows = (await session.execute(text(f"""
+    rows = (
+        await session.execute(
+            text(
+                f"""
                 SELECT ov.id, ov.acknowledged_at, ov.invoice_id, i.invoice_number,
                        ov.medication_id, m.trade_name, m.trade_name_ar,
                        ov.quantity_sold, ov.quantity_allocated,
@@ -3437,11 +3429,17 @@ async def oversell_variance_lines(
                 {where}
                 ORDER BY ov.acknowledged_at DESC, ov.id DESC
                 LIMIT :lim OFFSET :off
-                """).bindparams(**p))).all()
+                """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
+            ).bindparams(**p)
+        )
+    ).all()
     # The totals query has no LIMIT/OFFSET, so it binds without them. Passing the pager's
     # parameters to a statement that does not declare them is an error, not a no-op.
     p_totals = {k: v for k, v in p.items() if k not in ("lim", "off")}
-    totals = (await session.execute(text(f"""
+    totals = (
+        await session.execute(
+            text(
+                f"""
                 SELECT COUNT(*) AS lines,
                        COALESCE(SUM(ov.shortfall), 0) AS shortfall_qty,
                        COALESCE(SUM(ov.shortfall_returned), 0) AS returned_qty,
@@ -3460,7 +3458,10 @@ async def oversell_variance_lines(
                 FROM oversell_variances ov
                 JOIN medications m ON m.id = ov.medication_id
                 {where}
-                """).bindparams(**p_totals))).one()
+                """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
+            ).bindparams(**p_totals)
+        )
+    ).one()
 
     # THE SET-WIDE VALUE IS THE SUM OF THE ROUNDED ROW VALUES, NOT A ROUNDED SUM OF PRODUCTS.
     # The row renders `(outstanding * unit_cost)` rounded to a piaster and the summary used to come
@@ -3468,18 +3469,25 @@ async def oversell_variance_lines(
     # Decimal rounds HALF EVEN, so a row at unit cost 4.1650 printed 4.16 while the total counted
     # 4.17: ten such rows put the summary a tenth of a pound above the column it summarises, on the
     # screen whose whole job is to be the number somebody trusts. Summing products in SQL can never
-    # agree with the cells - it is a different convention in a different engine, and matching the two
+    # agree with the cells - it is a different convention in a different engine, and matching the
+    # two
     # by hand is a promise that the next change to either one breaks. So the total is built from the
     # same values the rows print: rounded once, in one place, half up, which is also what a reader
     # gets multiplying the two cells in front of them. It equals its cells by construction.
     outstanding_total = Decimal("0.00")
     if include_money:
-        priced = (await session.execute(text(f"""
+        priced = (
+            await session.execute(
+                text(
+                    f"""
                     SELECT (ov.shortfall - ov.shortfall_returned) * ov.unit_cost AS product
                     FROM oversell_variances ov
                     JOIN medications m ON m.id = ov.medication_id
                     {where}
-                    """).bindparams(**p_totals))).all()
+                    """  # noqa: S608 - {where} is the constant literal above; every value is a bindparam
+                ).bindparams(**p_totals)
+            )
+        ).all()
         outstanding_total = _sum_piasters(Decimal(r.product) for r in priced)
 
     def q3(v: object) -> str:
@@ -3995,7 +4003,8 @@ async def shelf_contents(
     the quantity, the expiry and the status that a person standing at the shelf actually needs.
 
     The answer is honest about that gap in its own shape: every row is a BATCH of a medicine that is
-    RECORDED on this slot, which is not the same as this batch being on this slot. The screen says so
+    RECORDED on this slot, which is not the same as this batch being on this slot. The screen says
+    so
     in words, and the field is named `basis` so a caller cannot mistake the grain.
     """
     code = normalize_shelf_location(shelf)

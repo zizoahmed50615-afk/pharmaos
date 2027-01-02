@@ -2,11 +2,9 @@
 
 The owner's rule (accepted 2026-12-14 23:50 EET with «خلاص ضيف كل حاجة بالصور»):
 opening balances are a draft until approved, then locked.
-
-States, and who may move them:
+ States, and who may move them:
   draft      -> approved   an approver (`inventory.opening_approve`). Posts the
-                            ledger entries in one transaction, so the ledger only
-                            ever holds facts.
+                            ledger entries in one transaction, so the ledger only ever holds facts.
   approved   -> superseded only while NOT locked: a reversal document is posted and
                             the row is superseded, then a new draft can be raised.
   locked                   derived, not a transition: an approved balance is locked
@@ -50,7 +48,7 @@ _SIDES = _PARTY_SIDES | _OPERATIONAL_SIDES
 
 # Every statement below is static text, and the side picks one from a fixed set. No
 # SQL here is built from a value: the hardening ratchet reads the syntax tree, so a
-# `# noqa` on an f-string is not an argument, it is a suppressed finding.
+# a suppression comment on an f-string is not an argument, it is a suppressed finding.
 _POSTED_SQL: dict[str, str] = {
     "customer": (
         "SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS n"

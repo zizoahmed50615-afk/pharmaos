@@ -215,7 +215,7 @@ def test_development_does_not_run_the_assertion(monkeypatch: pytest.MonkeyPatch)
     vendor_key.assert_vendor_trust_set_in_production(
         {
             **{
-                vendor_key.VENDOR_KID: "-----BEGIN PUBLIC KEY-----\nvendor\n-----END PUBLIC KEY-----\n"
+                vendor_key.VENDOR_KID: "-----BEGIN PUBLIC KEY-----\nvendor\n-----END PUBLIC KEY-----\n"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             },
             **DEV_LICENSE_PUBLIC_KEYS,
         }

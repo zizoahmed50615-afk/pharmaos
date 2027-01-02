@@ -11,8 +11,7 @@ generated ``search_vector`` and every index built on it keep using it. This
 module adds what it does not cover, as a SECOND function with its own generated
 columns and indexes, so the FTS path cannot drift when this one changes:
 
-  1. hamza forms      أ إ آ ٱ ٲ ٳ -> ا, ؤ -> و, ئ -> ي, bare ء dropped
-  2. taa marbuta/ha   ة -> ه
+  1. hamza forms      أ إ آ ٱ ٲ ٳ -> ا, ؤ -> و, ئ -> ي, bare ء dropped 2. taa marbuta/ha   ة -> ه
   3. alef maqsura/ya  ى -> ي
   4. optional spaces  :func:`squash` drops every space, and the search compares
                       squashed forms in their own layer, so "اموكسيسيلين 500"

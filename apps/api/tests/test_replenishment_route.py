@@ -29,7 +29,9 @@ from tests.test_receivables_w2 import branch  # noqa: F401
 
 
 async def test_the_live_plan_answers_its_population_and_the_rule_that_computed_it(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch  # noqa: F811
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """One product below its reorder point, and the page says how many it considered."""
     csrf = await _login(client, db_session, "branch_manager", branch.id)

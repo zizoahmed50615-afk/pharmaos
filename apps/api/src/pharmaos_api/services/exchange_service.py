@@ -7,8 +7,7 @@ different shifts. Here both halves are one transaction:
 
     credit note  (stock back, loyalty reversed, audited)
       + replacement invoice (stock out, priced by the server, audited)
-      + the trade-in as a payment pair: -exchange on the credit note,
-        +exchange on the invoice
+      + the trade-in as a payment pair: -exchange on the credit note, +exchange on the invoice
       + the difference settled once (cash / card / store credit)
 
 so only the DIFFERENCE moves money, and the Z report shows gross sales, the

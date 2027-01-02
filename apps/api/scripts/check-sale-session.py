@@ -30,6 +30,7 @@ The marker lives beside the test that sells rather than in a list in this script
 because an exemption in a script drifts from the file it is about and the next reader
 of the test never learns why it is allowed.
 """
+
 from __future__ import annotations
 
 import ast
@@ -87,13 +88,18 @@ def _rings_a_sale(tree: ast.Module, text: str) -> bool:
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
-        name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        name = (
+            node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        )
         if name not in REQUEST_CALLS:
             continue
         for arg in list(node.args) + [kw.value for kw in node.keywords]:
-            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-                if any(route in arg.value for route in SALE_ROUTES):
-                    return True
+            if (
+                isinstance(arg, ast.Constant)
+                and isinstance(arg.value, str)
+                and any(route in arg.value for route in SALE_ROUTES)
+            ):
+                return True
     return False
 
 
@@ -119,16 +125,22 @@ def main() -> int:
     # dozen files - so test_wave1_crash_safety.py's own `_sale`, which opens nothing, was
     # resolved to another file's `_sale`, which does, and the check cleared the exact file
     # it exists for. Same-name-different-function is the whole hazard here.
-    per_file: dict[pathlib.Path, dict[str, ast.AST]] = {p: _functions(t) for p, t in modules.items()}
+    per_file: dict[pathlib.Path, dict[str, ast.AST]] = {
+        p: _functions(t) for p, t in modules.items()
+    }
 
     # What each file imports from another test module, so a call to an imported name can be
     # followed to the definition the file actually means.
     imported: dict[pathlib.Path, dict[str, pathlib.Path]] = {}
-    import_re = re.compile(r"^\s*from\s+(?:tests\.)?(test_[A-Za-z0-9_]+)\s+import\s+([^\n(]+|\()", re.MULTILINE)
+    re.compile(r"^\s*from\s+(?:tests\.)?(test_[A-Za-z0-9_]+)\s+import\s+([^\n(]+|\()", re.MULTILINE)
     for path, tree in modules.items():
         mapping: dict[str, pathlib.Path] = {}
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[-1].startswith("test_"):
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and node.module.split(".")[-1].startswith("test_")
+            ):
                 target = TESTS / f"{node.module.split('.')[-1]}.py"
                 if target in modules:
                     for alias in node.names:
@@ -158,7 +170,10 @@ def main() -> int:
     # Fixpoint over (file, name): a function opens a session if its body does, or it calls
     # something that resolves to one that does.
     opening: set[tuple[pathlib.Path, str]] = {
-        (path, name) for path, fns in per_file.items() for name, node in fns.items() if _opens_session(node)
+        (path, name)
+        for path, fns in per_file.items()
+        for name, node in fns.items()
+        if _opens_session(node)
     }
     changed = True
     while changed:
@@ -212,15 +227,21 @@ def main() -> int:
         for node in own.values():
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 params |= {a.arg for a in node.args.args + node.args.kwonlyargs}
+
         # A fixture the file IMPORTS from a sibling test module is a fixture it takes: the
         # suite's own idiom imports the sale builders and the drawer fixture from
         # test_skeleton_sale rather than copying them, and this check named two files by that
         # shape. Resolve the parameter name the same way a called name is resolved, so the
         # fixture is found where it is defined.
-        def _fixture_opens(p: str) -> bool:
-            if (path, p) in opening or (TESTS / "conftest.py", p) in opening:
+        def _fixture_opens(
+            p: str,
+        ) -> bool:  # noqa: B023 - called in this iteration, so path is current
+            if (path, p) in opening or (  # noqa: B023 - evaluated in this iteration, so the loop variable is current
+                TESTS / "conftest.py",
+                p,
+            ) in opening:  # noqa: B023 - evaluated in this iteration, so path is current
                 return True
-            r = resolve(path, p)
+            r = resolve(path, p)  # noqa: B023 - evaluated in this iteration, so path is current
             return r is not None and r in opening
 
         if any(_fixture_opens(p) for p in params):
@@ -233,7 +254,7 @@ def main() -> int:
         print("      refused with E-CSH-005 and whatever they assert about it is not tested:")
         for name in offenders:
             print(f"  {name}")
-        print(f"      Open the session first - call drawer_support.open_drawer or")
+        print("      Open the session first - call drawer_support.open_drawer or")
         print(f"      open_drawer_for_username, post {SESSION_ROUTE}, or take a")
         print("      fixture that does - or write a '# sale-session-ok: <reason>' comment")
         print("      in the file beside the test that sells.")

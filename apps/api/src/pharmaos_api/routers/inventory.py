@@ -1,12 +1,9 @@
 """Inventory endpoints (P1-M7): stock-on-hand, batches, receiving, adjustments,
-batch status (quarantine/recall), minimal suppliers, and the derived-cache
-integrity view.
+batch status (quarantine/recall), minimal suppliers, and the derived-cache integrity view.
 
-Permission tiers per the CLAUDE.md matrix:
-  view    = inventory.view (all roles)
+Permission tiers per the CLAUDE.md matrix: view    = inventory.view (all roles)
   receive = inventory.purchase (super_admin, branch_manager)
-  adjust / quarantine / rebuild = inventory.adjust (super_admin, branch_manager,
-            pharmacist)
+  adjust / quarantine / rebuild = inventory.adjust (super_admin, branch_manager, pharmacist)
 Mutations enforce CSRF; lists are paginated (<=100). Batches remain the ONLY
 quantity truth — every mutation flows through inventory_service so a movement is
 written and the derived cache stays in the same transaction.
@@ -241,8 +238,10 @@ class InventoryRowData(BaseModel):
     stock_disagrees: bool
     #: THE BATCH THE TILL WOULD DISPENSE FIRST, or null when no batch is recorded.
     #:
-    #: This field is why the list can draw «كود التشغيلة» in every row. The service selects it, but a
-    #: `response_model` STRIPS anything it does not declare - so without this line the SQL is dead and
+    #: This field is why the list can draw «كود التشغيلة» in every row. The service selects it, but
+    #: a
+    #: `response_model` STRIPS anything it does not declare - so without this line the SQL is dead
+    #: and
     #: the column renders «بدون كود تشغيلة» on every row of a real install while the fixture, which
     #: bypasses the router, renders codes. That is the shape of a defect no frame can show.
     batch_code: str | None
@@ -1125,8 +1124,7 @@ async def update_stock_settings(
     Quantity is never touched here (batches stay the sole truth); at least one
     field is required. Audited as settings-changed with old/new shelf values.
     Clear contract, all four fields: absent key = no change; explicit null =
-    clear to NULL. Shelf values are normalized first (a-3 -> A3), then
-    validated."""
+    clear to NULL. Shelf values are normalized first (a-3 -> A3), then validated."""
     enforce_csrf(request)
     # ABSENT IS NOT NULL. model_dump(exclude_unset=True) keeps the difference, and passing
     # _UNSET for a key the caller did not send is what carries it into the service: absent means

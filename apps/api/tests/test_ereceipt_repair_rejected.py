@@ -69,8 +69,8 @@ class _Refusing:
 
 async def _refused_sale(
     db_session: AsyncSession,
-    actor: User,  # noqa: F811  (a value, not the fixture)
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
     *,
     price: str = "114.00",
@@ -101,8 +101,8 @@ async def test_a_refused_receipt_is_not_sent_again_until_the_document_changes(
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The guard that makes the button honest: same document, same refusal, refused here."""
@@ -132,8 +132,8 @@ async def test_a_corrected_receipt_is_sent_again_in_its_own_chain_position(
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Correct the item code, then the same action sends a corrected document - read back."""
@@ -234,8 +234,8 @@ async def test_the_repair_is_refused_in_words_a_pharmacist_can_act_on(
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A permission that does not hold names the permission and who can give it.
@@ -276,8 +276,8 @@ async def test_the_two_repairs_are_not_interchangeable(
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Each route refuses the other's state with the sentence that names the right repair."""
@@ -326,8 +326,8 @@ async def test_a_later_receipt_in_the_chain_stops_the_repair_and_says_why(
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The chain is the reason this cannot be done quietly: a later document names this one.
@@ -375,8 +375,8 @@ async def test_a_refused_credit_note_says_where_it_is_repaired_instead(
     db_session: AsyncSession,
     # The fixtures live beside the M10 tests that first needed them; imported here so pytest
     # resolves them by name, which is why the parameter shadowing is silenced.
-    actor: User,  # noqa: F811
-    branch: Branch,  # noqa: F811
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A reversal refers to the receipt it reverses, so it is issued again from the return."""
     row = EReceiptQueue(

@@ -72,8 +72,8 @@ async def _stock_total(db_session: AsyncSession, branch_id: uuid.UUID) -> Decima
 async def test_full_shift_without_internet(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
     no_internet: list[str],
 ) -> None:
     """Twelve sales and a client retry, all with every outbound socket dead."""
@@ -157,8 +157,8 @@ async def test_sale_path_modules_carry_no_http_client() -> None:
 async def test_ereceipt_enqueue_stays_local_and_retry_is_not_a_resale(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
     no_internet: list[str],
 ) -> None:
     """The external e-receipt is enqueued in the sale transaction and drained

@@ -9,8 +9,7 @@ missing instead of replaying a fixed script.
 
 First run resumes after a mid-wizard interruption (decision 5): the resume
 logic infers state by READING (does a super_admin exist? a branch?), never
-from a filesystem marker, and ``setup_complete`` flips only after the last
-step succeeds.
+from a filesystem marker, and ``setup_complete`` flips only after the last step succeeds.
 """
 
 from sqlalchemy import text

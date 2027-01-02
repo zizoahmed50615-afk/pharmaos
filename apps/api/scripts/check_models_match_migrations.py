@@ -1,31 +1,34 @@
 #!/usr/bin/env python3
-"""Every column the migrations create for a modelled table exists on that model, and every model column exists in
-the migrations.
+"""Every column the migrations create for a modelled table exists on that model, and every model
+column exists in the migrations.
 
-WHY THIS EXISTS. Twice in one night the ORM and the schema disagreed in the same tree: a merge resolution took one
-side of operations.py and dropped four attributes (InvoiceItem.line_no, ReturnItem.line_no,
-StockMovement.writeoff_cause, MedicationBatch.damaged_quantity), and ReturnItem was then found missing two more
-(condition, stock_disposition) that its own migration creates and its own service writes. Both directions fail the
-same way at runtime - an AttributeError or an "invalid keyword argument" - and neither is visible to any static
-check we had, because the model and the SQL are two hand-maintained lists that nothing compared.
+WHY THIS EXISTS. Twice in one night the ORM and the schema disagreed in the same tree: a merge
+resolution took one side of operations.py and dropped four attributes (InvoiceItem.line_no,
+ReturnItem.line_no, StockMovement.writeoff_cause, MedicationBatch.damaged_quantity), and ReturnItem
+was then found missing two more (condition, stock_disposition) that its own migration creates and
+its own service writes. Both directions fail the same way at runtime - an AttributeError or an
+"invalid keyword argument" - and neither is visible to any static check we had, because the model
+and the SQL are two hand-maintained lists that nothing compared.
 
-WHAT IT READS. The migration SQL is the schema's own record: CREATE TABLE blocks and ALTER TABLE ... ADD COLUMN.
-The models are read from SQLAlchemy's metadata, which is the ORM's own record. Neither list is written here.
+WHAT IT READS. The migration SQL is the schema's own record: CREATE TABLE blocks and ALTER TABLE ...
+ADD COLUMN. The models are read from SQLAlchemy's metadata, which is the ORM's own record. Neither
+list is written here.
 
-WHAT IT EXEMPTS, by kind and never by name (the hand-written list is empty):
-  - GENERATED ALWAYS AS ... STORED columns: the database computes them, so the ORM not mapping them is the contract
-  - trigger-maintained columns: a migration defines a trigger on the table, and a migration function writes
-    NEW.<col> :=. The writer is the database. A column that no trigger writes is NOT exempt, however it is spelled.
+WHAT IT EXEMPTS, by kind and never by name (the hand-written list is empty): - GENERATED ALWAYS AS
+... STORED columns: the database computes them, so the ORM not mapping them is the contract -
+trigger-maintained columns: a migration defines a trigger on the table, and a migration function
+writes NEW.<col> :=. The writer is the database. A column that no trigger writes is NOT exempt,
+however it is spelled.
 
-WHAT IT SKIPS, deliberately:
-  - tables with no model (a table the ORM does not map is not a disagreement, it is a decision)
-  - constraint and key lines inside a CREATE TABLE body (CONSTRAINT, PRIMARY KEY, UNIQUE, CHECK, FOREIGN KEY)
-  - a column the migrations DROP again: only the final state is compared, because that is what the model maps
+WHAT IT SKIPS, deliberately: - tables with no model (a table the ORM does not map is not a
+disagreement, it is a decision) - constraint and key lines inside a CREATE TABLE body (CONSTRAINT,
+PRIMARY KEY, UNIQUE, CHECK, FOREIGN KEY) - a column the migrations DROP again: only the final state
+is compared, because that is what the model maps
 
-USAGE
-  python scripts/check_models_match_migrations.py            the rule: exit 1 on any disagreement
-  python scripts/check_models_match_migrations.py --plant    prove both directions fire
+USAGE python scripts/check_models_match_migrations.py            the rule: exit 1 on any
+disagreement python scripts/check_models_match_migrations.py --plant    prove both directions fire
 """
+
 from __future__ import annotations
 
 import re
@@ -38,8 +41,8 @@ MIGRATIONS = REPO / "supabase" / "migrations"
 
 sys.path.insert(0, str(API / "src"))
 
-from pharmaos_api.models import Base  # noqa: E402  (import after sys.path)
 import pharmaos_api.models  # noqa: E402,F401  (imports every model module)
+from pharmaos_api.models import Base  # noqa: E402  (import after sys.path)
 
 CREATE = re.compile(
     r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?([a-z_][a-z0-9_]*)\s*\(", re.I
@@ -49,10 +52,25 @@ ALTER = re.compile(
     r"(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)",
     re.I,
 )
-# A captured "column" that is really a keyword is the regex having eaten a constraint clause, not a column.
+# A captured "column" that is really a keyword is the regex having eaten a constraint clause, not a
+# column.
 SQL_KEYWORDS = {
-    "not", "if", "constraint", "primary", "unique", "check", "foreign", "column", "null", "default",
-    "references", "using", "index", "key", "exclude", "like",
+    "not",
+    "if",
+    "constraint",
+    "primary",
+    "unique",
+    "check",
+    "foreign",
+    "column",
+    "null",
+    "default",
+    "references",
+    "using",
+    "index",
+    "key",
+    "exclude",
+    "like",
 }
 NOT_A_COLUMN = re.compile(r"^(CONSTRAINT|PRIMARY|UNIQUE|CHECK|FOREIGN|EXCLUDE|LIKE)\b", re.I)
 
@@ -84,7 +102,7 @@ def _create_table_columns(body: str) -> set[str]:
 
 
 def _strip_comments(text: str) -> str:
-    """Remove -- line comments and /* */ blocks, keeping the newlines so line numbers stay meaningful."""
+    """Remove -- line comments and /* */ blocks, keeping the newlines so line numbers stay meaningful."""  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     out: list[str] = []
     i = 0
     while i < len(text):
@@ -117,7 +135,7 @@ FUNCTION_BODY = re.compile(
 
 
 def _split_entries(body: str) -> list[str]:
-    """Split a CREATE TABLE or ALTER TABLE body into its comma-separated entries, at paren depth 0."""
+    """Split a CREATE TABLE or ALTER TABLE body into its comma-separated entries, at paren depth 0."""  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     entries: list[str] = []
     depth = 0
     current = ""
@@ -139,13 +157,14 @@ def _split_entries(body: str) -> list[str]:
 def computed_columns(paths: list[Path]) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     """Columns the database itself writes, read from the migration text by kind.
 
-    GENERATED: the column is read from the entry whose text says GENERATED ALWAYS AS. A free-floating regex over
-    the whole body matched "COLUMN" in "ADD COLUMN x ... GENERATED", which exempted nothing.
+    GENERATED: the column is read from the entry whose text says GENERATED ALWAYS AS. A
+    free-floating regex over the whole body matched "COLUMN" in "ADD COLUMN x ... GENERATED", which
+    exempted nothing.
 
-    TRIGGER: the table must have a CREATE TRIGGER in the migrations, and the function that trigger EXECUTEs must
-    assign NEW.<col>. Both halves are required, and the function is read on its own, so a column written by some
-    other trigger on some other table is never exempt here. (A file-wide set of NEW assignments exempted 1053
-    columns, which is the same thing as exempting everything.)
+    TRIGGER: the table must have a CREATE TRIGGER in the migrations, and the function that trigger
+    EXECUTEs must assign NEW.<col>. Both halves are required, and the function is read on its own,
+    so a column written by some other trigger on some other table is never exempt here. (A file-wide
+    set of NEW assignments exempted 1053 columns, which is the same thing as exempting everything.)
     """
     generated: dict[str, set[str]] = {}
     triggered: dict[str, set[str]] = {}
@@ -198,9 +217,12 @@ def sql_columns() -> dict[str, set[str]]:
     added: dict[str, set[str]] = {}
     dropped: dict[str, set[str]] = {}
     for path in sorted(MIGRATIONS.glob("*.sql")):
-        # COMMENTS FIRST. A migration's prose is where the parentheses are: a comment saying "(and never stable)"
-        # inside a CREATE TABLE body unbalances the depth counter, and the parse then reads the rest of the file as
-        # columns. Every false column this check reported before this line came from prose, not from SQL.
+        # COMMENTS FIRST. A migration's prose is where the parentheses are: a comment saying "(and
+        # never stable)"
+        # inside a CREATE TABLE body unbalances the depth counter, and the parse then reads the rest
+        # of the file as
+        # columns. Every false column this check reported before this line came from prose, not from
+        # SQL.
         text = _strip_comments(path.read_text(encoding="utf-8"))
         for match in CREATE.finditer(text):
             table = match.group(1)
@@ -213,13 +235,16 @@ def sql_columns() -> dict[str, set[str]]:
                 elif text[i] == ")":
                     depth -= 1
                 i += 1
-            created.setdefault(table, set()).update(_create_table_columns(text[start:i - 1]))
-        # ONE ALTER STATEMENT CAN ADD MANY COLUMNS, and the second one is not preceded by "ALTER TABLE" again:
+            created.setdefault(table, set()).update(_create_table_columns(text[start : i - 1]))
+        # ONE ALTER STATEMENT CAN ADD MANY COLUMNS, and the second one is not preceded by "ALTER
+        # TABLE" again:
         #     ALTER TABLE suppliers
         #         ADD COLUMN phone VARCHAR(32),
         #         ADD COLUMN email VARCHAR(255);
-        # So the statement is taken whole and every ADD [COLUMN] inside it is read. Reading only the first was
-        # why suppliers, tills, settings and return_items all reported columns "created by no migration".
+        # So the statement is taken whole and every ADD [COLUMN] inside it is read. Reading only the
+        # first was
+        # why suppliers, tills, settings and return_items all reported columns "created by no
+        # migration".
         for statement in re.finditer(
             r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?([a-z_][a-z0-9_]*)([^;]*);",
             text,
@@ -232,7 +257,8 @@ def sql_columns() -> dict[str, set[str]]:
             ):
                 if column.group(1).lower() not in SQL_KEYWORDS:
                     added.setdefault(table, set()).add(column.group(1))
-        # A DROP statement can drop several columns too (payments dropped its retry pair in one statement), so
+        # A DROP statement can drop several columns too (payments dropped its retry pair in one
+        # statement), so
         # every DROP COLUMN inside the statement is read, not only the first.
         for statement in re.finditer(
             r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?(?:public\.)?([a-z_][a-z0-9_]*)([^;]*);",
@@ -240,7 +266,9 @@ def sql_columns() -> dict[str, set[str]]:
             re.I,
         ):
             for column in re.finditer(
-                r"DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)", statement.group(2), re.I
+                r"DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)",
+                statement.group(2),
+                re.I,
             ):
                 if column.group(1).lower() not in SQL_KEYWORDS:
                     dropped.setdefault(statement.group(1), set()).add(column.group(1))
@@ -270,19 +298,24 @@ def main() -> int:
         missing_on_model = in_sql[table] - columns - exempt.get(table, set())
         if missing_on_model:
             problems.append(
-                f"{table}: created by the migrations and absent from the model - {', '.join(sorted(missing_on_model))}"
+                f"{table}: created by the migrations and absent from the model - {', '.join(sorted(missing_on_model))}"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             )
         missing_in_sql = columns - in_sql[table]
         if missing_in_sql:
             problems.append(
-                f"{table}: on the model and created by no migration - {', '.join(sorted(missing_in_sql))}"
+                f"{table}: on the model and created by no migration - {', '.join(sorted(missing_in_sql))}"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
             )
 
-    # THE PLANT: one of each direction, on a table that exists, so a green here means both directions were exercised.
+    # THE PLANT: one of each direction, on a table that exists, so a green here means both
+    # directions were exercised.
     if plant:
         sample = "return_items" if "return_items" in models else sorted(models)[0]
-        problems.append(f"{sample}: created by the migrations and absent from the model - planted_missing_column")
-        problems.append(f"{sample}: on the model and created by no migration - planted_extra_column")
+        problems.append(
+            f"{sample}: created by the migrations and absent from the model - planted_missing_column"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+        )
+        problems.append(
+            f"{sample}: on the model and created by no migration - planted_extra_column"
+        )
 
     if problems:
         for problem in problems:

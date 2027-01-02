@@ -459,12 +459,12 @@ async def test_a_role_code_outside_the_six_is_created_and_works(
 ) -> None:
     """A custom code is a role like any other, and this is the test that says so.
 
-    It used to be refused by name: the client gated on a static table keyed by the role code, so a code
-    outside the six answered "no" to every check while the API allowed the calls. The client now gates on
-    the effective permission set the server returns (/auth/login and /auth/me carry it,
-    setEffectivePermissions installs it, hasPermission reads it), so a custom code works. The refusal and
-    its acknowledgement went in the commit that expired their premise; the format check stays, because a
-    code is an identifier.
+    It used to be refused by name: the client gated on a static table keyed by the role code, so a
+    code outside the six answered "no" to every check while the API allowed the calls. The client
+    now gates on the effective permission set the server returns (/auth/login and /auth/me carry it,
+    setEffectivePermissions installs it, hasPermission reads it), so a custom code works. The
+    refusal and its acknowledgement went in the commit that expired their premise; the format check
+    stays, because a code is an identifier.
     """
     csrf = await _login(client, seeded_user["username"], seeded_user["password"])
     code = f"stock_clerk_{uuid.uuid4().hex[:6]}"

@@ -83,8 +83,10 @@ def _clear_session_cookies(response: Response, s: Settings) -> None:
 def _user_payload(user: User, permissions: list[str] | None = None) -> dict[str, object]:
     """The signed-in account, with the permission set the client gates on.
 
-    `permissions` is the server's resolution, never a client-side guess: the client's old static table keyed
-    on the role CODE answered correctly for the six seeded roles and answered "no" for a custom role with
+    `permissions` is the server's resolution, never a client-side guess: the client's old static
+    table keyed
+    on the role CODE answered correctly for the six seeded roles and answered "no" for a custom role
+    with
     every permission, so a pharmacy's own role saw screens with everything gated while its API calls
     succeeded.
     """
@@ -113,7 +115,8 @@ class AuthUserData(BaseModel):
     username: str
     full_name: str
     role: str | None
-    # THE EFFECTIVE PERMISSION CODES. Always present, possibly empty; an empty list means this account's role
+    # THE EFFECTIVE PERMISSION CODES. Always present, possibly empty; an empty list means this
+    # account's role
     # grants nothing, which is a real answer and not the same as a failed load.
     permissions: list[str] = []
     #: True while the account still holds a password an administrator set. The shell shows the

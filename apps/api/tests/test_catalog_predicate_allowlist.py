@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from pharmaos_api.services import catalog_snapshot
 from pharmaos_api.services.catalog_snapshot import _checked_predicate
 
 COLUMNS = {"id", "is_active", "is_deleted", "status", "deleted_at", "customer_id", "amount"}
@@ -62,3 +63,40 @@ def test_everything_else_is_refused(predicate: str, because: str) -> None:
 def test_a_refusal_names_the_offending_word() -> None:
     with pytest.raises(AssertionError, match="'password_hash'"):
         _checked_predicate("password_hash IS NOT NULL", COLUMNS, "public.ix")
+
+
+async def test_the_probe_runs_against_a_real_partial_index() -> None:
+    """The branch that builds the column set, reached with a predicate present.
+
+    The allowlist tests above never enter `probe_index_predicates`'s loop, and the
+    restore-fidelity probe runs over KNOWN_TEXT_ONLY_INDEXES, which is empty in this
+    repository - so a column set built wrongly there would have gone unnoticed until
+    the first restore that had an index predicate to compare. This creates one, on a
+    throwaway table in the QA database, and probes it end to end.
+    """
+    import os
+    import uuid
+
+    import asyncpg
+
+    dsn = os.environ["TEST_DATABASE_URL"]
+    suffix = uuid.uuid4().hex[:8]
+    table = f"zz_predicate_probe_{suffix}"
+    index = f"zz_predicate_probe_{suffix}_idx"
+    conn = await asyncpg.connect(dsn)
+    try:
+        await conn.execute(
+            f"CREATE TABLE {table} (id serial primary key, status text, amount numeric)"
+        )
+        await conn.execute(
+            f"CREATE INDEX {index} ON {table} (status) "
+            "WHERE (status)::text = 'voided'::text AND amount IS NOT NULL"
+        )
+        results = await catalog_snapshot.probe_index_predicates(dsn, dsn, [index])
+    finally:
+        await conn.execute(f"DROP TABLE IF EXISTS {table}")
+        await conn.close()
+
+    assert len(results) == 1, results
+    assert results[0]["rows"] > 0, "the probe generated no rows"
+    assert results[0]["disagree"] == 0, "the same predicate compared with itself disagreed"

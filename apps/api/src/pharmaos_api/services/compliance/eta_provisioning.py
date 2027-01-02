@@ -2,8 +2,7 @@
 
 Split out of the CLI so the answers can be tested without a device, a database or a keyring. The
 command that uses this is `python -m pharmaos_api.cli eta-provision`.
-
-Two rules shape it:
+ Two rules shape it:
 
 1. A secret is never printed. The report carries whether an entry is set, how long it is and a
    short sha256 fingerprint, so two devices can be compared without either one revealing the value.

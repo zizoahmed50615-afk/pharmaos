@@ -4,8 +4,8 @@
 WHY THIS FILE EXISTS. A pack's fixture section used to describe a state of somebody's /tmp: rows
 poked in by hand, in an order nobody recorded, that could not be reproduced on another machine or
 even on the same machine the next evening. A seed that lives in the repository is a fact about the
-product: a reviewer can read it, a second lane can run it, and a pack can say `fixture: home-r23` and
-mean one thing.
+product: a reviewer can read it, a second lane can run it, and a pack can say `fixture: home-r23`
+and mean one thing.
 
 Usage (from apps/api, with the API's own environment - see docs/runbooks/licence-recovery.md):
 
@@ -17,6 +17,7 @@ IDEMPOTENT: every step checks first and says what it skipped. Running it twice c
 that is a property the pack depends on - a fixture that doubles when you run it twice is a fixture
 nobody can trust.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -170,7 +171,9 @@ def seed_rows(dsn: str, fixture: dict[str, object]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Seed a rehearsal fixture into a migrated database.")
+    parser = argparse.ArgumentParser(
+        description="Seed a rehearsal fixture into a migrated database."
+    )
     parser.add_argument("--fixture", required=True, choices=sorted(FIXTURES))
     parser.add_argument(
         "--password",

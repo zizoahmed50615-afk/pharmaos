@@ -46,9 +46,7 @@ def render() -> str:
 
     if expanding:
         multi = _quote("".join(pair[0] for pair in expanding))
-        values = ",\n".join(
-            f"            ({_quote(a)}, {_quote(b)})" for a, b in expanding
-        )
+        values = ",\n".join(f"            ({_quote(a)}, {_quote(b)})" for a, b in expanding)
         expand_block = (
             "    FOR pair IN\n"
             "            SELECT * FROM (VALUES\n"

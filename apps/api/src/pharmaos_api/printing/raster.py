@@ -37,12 +37,14 @@ CELL_WIDTH = 12
 #
 # Measured on the four state receipts, 2026-12-20: the grid was 504 dots anchored at 72, so it ran
 # 72..576 - flush to the right edge. Centring inside it put every centred band 36 dots right of the
-# paper's centre (324 against 288), right-aligned text stopped at 576 minus an inset while the dashed
+# paper's centre (324 against 288), right-aligned text stopped at 576 minus an inset while the
+# dashed
 # separators, drawn on their own basis, ended at 571 and 573, and the left margin ran 39, 72, 75 or
 # 89 depending on which element you measured. Three margins from one sheet, and a logo pinned to the
 # left corner because nothing had ever centred it.
 #
-# The paper is 576 dots. An inset of 24 each side leaves 528 usable, running 24..552, centred on 288.
+# The paper is 576 dots. An inset of 24 each side leaves 528 usable, running 24..552, centred on
+# 288.
 # Every element - logo, header, separators, item rows, totals, bands, footer - is drawn on this one
 # grid. A receipt is read by a customer comparing figures down a column, and a column that drifts by
 # a character between rows is the kind of wrong nobody can name but everybody can see.
@@ -184,10 +186,12 @@ class _Canvas:
 def _wrap_to_paper(text: str, *, bold: bool, scale: int) -> list[str]:
     """Split a run that is wider than the paper into lines that fit.
 
-    A band sentence is not a name: the e-receipt note is a full sentence, and a sentence drawn as one
+    A band sentence is not a name: the e-receipt note is a full sentence, and a sentence drawn as
+    one
     raster run that is wider than 576 dots has its START cut off, because a right-aligned run whose
     origin goes negative is clipped rather than wrapped. Measured on the "missing" note: the paper
-    began «بر مكتمل» - the first half of «الإيصال الإلكتروني غير مكتمل» was gone, on the document the
+    began «بر مكتمل» - the first half of «الإيصال الإلكتروني غير مكتمل» was gone, on the document
+    the
     customer keeps. Wrapping is the only answer that keeps the words; shrinking them would trade a
     truncation for an unreadable line.
     """
@@ -233,7 +237,8 @@ def render_line(
     if align == LEFT:
         x0 = PAPER_INSET
     elif align == CENTER:
-        # Centre the INK on the paper's centre. Centring inside the grid's box put every centred band
+        # Centre the INK on the paper's centre. Centring inside the grid's box put every centred
+        # band
         # 36 dots right of 288, because the grid itself was anchored to the right edge.
         left, right = _ink_bounds(ops)
         x0 = PAPER_CENTRE - ((left + right) * scale) // 2

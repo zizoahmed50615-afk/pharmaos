@@ -1,4 +1,5 @@
-"""The batch code on every inventory row (his words: «في المخزون المفروض كود التشغيلة يكون ظاهر دائما»).
+"""The batch code on every inventory row (his words: «في المخزون المفروض كود التشغيلة يكون ظاهر
+دائما»).
 
 The list carried no batch code at all until 2026-12-19: the only place one was drawn was the batches
 modal, which is the "behind a panel" state the sentence objects to. `list_inventory` now selects the
@@ -6,10 +7,10 @@ batch the till would dispense first, and the three cases below are the ones that
 sentence is true or merely plausible:
 
 1. two active batches where the earliest-expiry one is NOT the first inserted - a `MIN(id)` or a
-   "most recent" rule returns the other one and looks right doing it;
-2. an active batch with nothing left to give (`quantity == held_quantity`) - the shelf holds it and
-   the till cannot dispense it, so the row has no batch code it may name;
-3. a batch that is `is_deleted` - a deleted lot is not a batch code for a row.
+"most recent" rule returns the other one and looks right doing it; 2. an active batch with nothing
+left to give (`quantity == held_quantity`) - the shelf holds it and the till cannot dispense it, so
+the row has no batch code it may name; 3. a batch that is `is_deleted` - a deleted lot is not a
+batch code for a row.
 
 Two schema facts, learned from an insert that died before the query ran: `branches` has no `code`
 column (it is `name`, `country_code`, `currency_code`), and `medication_batches.purchase_price` is
@@ -46,7 +47,8 @@ async def _branch(db_session: AsyncSession) -> Branch:
 
 async def _med(db_session: AsyncSession, name: str) -> Medication:
     # A UNIQUE NAME PER TEST. `uq_medications_name_key` is real, and a test that assumes a freshly
-    # rebuilt database fails on the second run against the same one - which is how it failed the first
+    # rebuilt database fails on the second run against the same one - which is how it failed the
+    # first
     # time it was re-run.
     name = f"{name} {uuid.uuid4().hex[:8]}"
     med = Medication(trade_name=name, trade_name_ar=name, is_deleted=False)
@@ -56,7 +58,7 @@ async def _med(db_session: AsyncSession, name: str) -> Medication:
 
 
 async def _cache_row(db_session: AsyncSession, branch_id: uuid.UUID, med_id: uuid.UUID) -> None:
-    """The list reads the derived cache, so a row has to exist for the medication to appear at all."""
+    """The list reads the derived cache, so a row has to exist for the medication to appear at all."""  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     from sqlalchemy import text
 
     await db_session.execute(

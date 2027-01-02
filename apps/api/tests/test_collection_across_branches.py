@@ -1,4 +1,3 @@
-# ruff: noqa: F811
 """Defect 3: the collection, the walk and the debtors report all name the same branch.
 
 The defect had three faces on one defect: a cashier could name an invoice of another
@@ -41,12 +40,12 @@ async def _second_branch(db: AsyncSession) -> Branch:
 
 async def _invoice(
     db: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     customer: Customer,
     total: str,
     *,
     day: dt.date,
-    actor: User,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> Invoice:
     inv = Invoice(
         branch_id=branch.id,
@@ -69,8 +68,8 @@ async def _invoice(
 async def _charged(
     db: AsyncSession,
     *,
-    actor: User,
-    branch: Branch,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     customer: Customer,
     invoice: Invoice,
     amount: str,
@@ -91,7 +90,9 @@ async def _charged(
 
 
 async def test_a_collection_cannot_name_another_branchs_invoice(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     other = await _second_branch(db_session)
     customer = await _customer(db_session, branch, limit="500.00")
@@ -117,7 +118,9 @@ async def test_a_collection_cannot_name_another_branchs_invoice(
 
 
 async def test_the_oldest_document_walk_stays_inside_the_collecting_branch(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     other = await _second_branch(db_session)
     customer = await _customer(db_session, branch, limit="500.00")
@@ -182,7 +185,9 @@ async def test_the_oldest_document_walk_stays_inside_the_collecting_branch(
 
 
 async def test_the_debtors_report_does_not_present_a_settled_balance_as_outstanding(
-    db_session: AsyncSession, actor: User, branch: Branch
+    db_session: AsyncSession,
+    actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     other = await _second_branch(db_session)
     today = pharmacy_today()

@@ -1,6 +1,5 @@
 """Purchasing endpoints: supplier management (P2-M1) + purchase orders (P2-M2).
-
-Permission tiers (CLAUDE.md matrix):
+ Permission tiers (CLAUDE.md matrix):
   view              = purchases.view    (super_admin, branch_manager, pharmacist)
   create/edit/submit/cancel = purchases.create (super_admin, branch_manager)
   approve           = purchases.approve (super_admin, branch_manager)

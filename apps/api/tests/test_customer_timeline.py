@@ -69,7 +69,7 @@ async def _sale(
 async def test_the_timeline_reads_the_records_that_exist(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -141,7 +141,7 @@ async def test_the_timeline_reads_the_records_that_exist(
 async def test_the_window_and_the_action_filter_belong_to_the_database(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -169,7 +169,7 @@ async def test_the_window_and_the_action_filter_belong_to_the_database(
 async def test_a_cashier_cannot_read_the_timeline(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -188,7 +188,7 @@ async def test_a_cashier_cannot_read_the_timeline(
 async def test_an_erased_person_has_no_timeline(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Refused, not emptied: the erasure promise is that the history stops being readable."""
     env = await _env(client, db_session, branch)

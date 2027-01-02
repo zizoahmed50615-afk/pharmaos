@@ -21,8 +21,7 @@ The verifier refuses anything it cannot prove:
 * no baked update key at all -> `update_key_not_baked` (fail closed)
 
 The signed bytes are rebuilt from the validated fields, never from the parsed
-document, so an extra field or a duplicate key cannot ride along inside the
-signature.
+document, so an extra field or a duplicate key cannot ride along inside the signature.
 """
 
 from __future__ import annotations

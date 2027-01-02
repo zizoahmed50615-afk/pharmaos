@@ -5,8 +5,7 @@ docs/multi-till-lan-design-ar.md). For every request it proxies, the socket peer
 is 127.0.0.1, so the peer alone cannot tell one till from another: login
 limiting would put every till in one bucket (one till's bad sign-ins locking out
 the rest) and every audit row would say 127.0.0.1.
-
-So the gateway stamps two headers:
+ So the gateway stamps two headers:
 
     X-PharmaOS-Gateway-Token   the shared gateway secret (keystore)
     X-PharmaOS-Till-Client     the address Caddy actually saw

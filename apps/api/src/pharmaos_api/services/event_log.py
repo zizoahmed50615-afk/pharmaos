@@ -10,8 +10,7 @@ WHY A CALLER USES THIS INSTEAD OF `audit_service.record` DIRECTLY. The ledger ha
 this person, or to this invoice", which is the question the employee phase — and every phase after
 it — is built on. A writer that records the event and forgets the links produces a ledger that is
 correct and unreadable, so the two go together in one call.
-
-WHAT IS STORED WHERE, and why:
+ WHAT IS STORED WHERE, and why:
 
 * `why` — the reason — goes into `metadata['reason']`, which the chain hashes. A reason kept
   outside the hashed row could be edited without breaking anything.

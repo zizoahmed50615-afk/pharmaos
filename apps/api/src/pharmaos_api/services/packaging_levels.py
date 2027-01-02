@@ -13,8 +13,7 @@ THE MODEL THIS MODULE IMPLEMENTS, and the reason each part is not a preference:
     price that is not in the notice, so a strip or a tablet has no lawful price of its
     own. A lower level's figure is therefore a DERIVED ALLOCATION: exact division of
     the pack price, floored to the piastre so that a whole pack's worth of unit sales
-    can never sum past the pack price, and it is never stored or shown as a price the
-    authority set.
+    can never sum past the pack price, and it is never stored or shown as a price the authority set.
   * Quantity is held in BASE UNITS whatever level was sold, because the regulator's
     caps are written in treatment duration (one month's supply for misuse-prone
     products, 30-day ceilings for narcotics), and "3 boxes" cannot express "10 days".

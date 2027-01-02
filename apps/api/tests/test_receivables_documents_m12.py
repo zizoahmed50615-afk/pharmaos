@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """Customer debt reproduces from the ledger, per customer and in total.
 
 CORRECT FIGURES, stated before reading the report:
@@ -12,30 +11,32 @@ Built through the product's own paths: a credit sale at the till, a collection,
 and a return of the credit sale (which cancels debt before it pays cash).
 """
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Customer, User
+from pharmaos_api.models import Branch
 from pharmaos_api.services import receivables_service, return_service
-from tests.customer_support import new_customer
+from tests.customer_support import (
+    new_customer,  # noqa: F401 - imported so pytest can resolve the fixture by name
+)
 from tests.test_receivables_w2 import (
     _customer,
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )  # noqa: F401
 
 
 async def test_customer_debt_reproduces_from_the_ledger(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     first = await _customer(db_session, branch, limit="500.00")

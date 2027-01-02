@@ -46,8 +46,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -159,7 +159,7 @@ def ledger(dsn: str) -> list[str]:
 
 
 def first_difference(a: list[str], b: list[str]) -> str:
-    for i, (x, y) in enumerate(zip(a, b)):
+    for i, (x, y) in enumerate(zip(a, b, strict=False)):
         if x != y:
             return f"line {i + 1}: upgraded {x!r} / head {y!r}"
     if len(a) != len(b):
@@ -169,7 +169,19 @@ def first_difference(a: list[str], b: list[str]) -> str:
 
 
 def git(*args: str) -> str:
-    out = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True)
+    # S603/S607: the target is the fixed tool name "git" resolved from PATH, and every
+    # argument is an internal constant; this is a dev script that runs its own repository.
+    out = subprocess.run(  # noqa: S603 - fixed tool name, internal constant arguments
+        [  # noqa: S607 - the fixed tool name "git" comes from PATH on purpose
+            "git",
+            "-C",
+            str(REPO),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if out.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {out.stderr.strip()[:300]}")
     return out.stdout
@@ -177,7 +189,11 @@ def git(*args: str) -> str:
 
 def migration_commits() -> list[str]:
     """Every commit that touched supabase/migrations, oldest first."""
-    return [line.split()[0] for line in git("log", "--reverse", "--format=%H", "--", "supabase/migrations").splitlines() if line.strip()]
+    return [
+        line.split()[0]
+        for line in git("log", "--reverse", "--format=%H", "--", "supabase/migrations").splitlines()
+        if line.strip()
+    ]
 
 
 def extract_migrations(commit: str, dest: Path) -> int:
@@ -188,8 +204,9 @@ def extract_migrations(commit: str, dest: Path) -> int:
         if n.endswith(".sql")
     ]
     for name in names:
-        blob = subprocess.run(
-            ["git", "-C", str(REPO), "show", f"{commit}:{name}"], capture_output=True
+        blob = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
+            ["git", "-C", str(REPO), "show", f"{commit}:{name}"],  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
+            capture_output=True,  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
         )
         if blob.returncode != 0:
             raise RuntimeError(f"git show {commit}:{name} failed")
@@ -200,7 +217,9 @@ def extract_migrations(commit: str, dest: Path) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--admin-dsn", default=None)
-    ap.add_argument("--points", type=int, default=3, help="how many earlier commits to upgrade from")
+    ap.add_argument(
+        "--points", type=int, default=3, help="how many earlier commits to upgrade from"
+    )
     ap.add_argument("--commits", default="", help="explicit earlier commits, comma separated")
     ap.add_argument("--keep", action="store_true", help="leave the scratch databases behind")
     args = ap.parse_args()
@@ -225,7 +244,9 @@ def main() -> int:
         idx = sorted({max(1, int(len(commits) * f)) for f in (0.34, 0.67, 0.9)})
         points = [commits[min(i, len(commits) - 2)] for i in idx][: args.points]
 
-    print(f"upgrade path: {len(files)} migration(s) at head, upgrading from {len(points)} earlier commit(s)")
+    print(
+        f"upgrade path: {len(files)} migration(s) at head, upgrading from {len(points)} earlier commit(s)"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+    )
     failures = 0
     for i, commit in enumerate(points):
         a_name, b_name = f"{PREFIX}a{i}", f"{PREFIX}head{i}"
@@ -247,7 +268,7 @@ def main() -> int:
 
                 dsn_b = asyncio.run(recreate(dsn, b_name))
                 run_migrations(dsn_b, migrations_dir=migrations)
-                led_b = ledger(dsn_b)
+                ledger(dsn_b)
 
                 schema_a, schema_b = schema_lines(dsn_a), schema_lines(dsn_b)
                 why = first_difference(schema_a, schema_b)
@@ -259,31 +280,36 @@ def main() -> int:
                 print(
                     f"  {'PASS' if ok else 'FAIL'}  from {commit[:8]} ({n_old} migration(s) then): "
                     f"ledger {at_earlier} at the earlier point, {len(forward)} applied forward, "
-                    f"{len(led_a)} at the end of {len(head_stems)}; schema {len(schema_a)} vs {len(schema_b)} line(s)"
+                    f"{len(led_a)} at the end of {len(head_stems)}; schema {len(schema_a)} vs {len(schema_b)} line(s)"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                 )
                 if raised:
                     print(f"        the forward run RAISED - {raised}")
                 if why:
                     print(f"        schema differs - {why}")
                 if missing:
-                    print(f"        ledger is missing {len(missing)} head migration(s): {missing[:5]}")
+                    print(
+                        f"        ledger is missing {len(missing)} head migration(s): {missing[:5]}"
+                    )
                 if extra:
                     print(
-                        f"        ledger still names {len(extra)} stem(s) that no longer exist at head "
+                        f"        ledger still names {len(extra)} stem(s) that no longer exist at head "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                         f"(a rename replayed or left behind): {extra[:5]}"
                     )
         finally:
             if not args.keep:
                 for name in (a_name, b_name):
-                    try:
+                    # A database that never got created is the expected case here.
+                    with contextlib.suppress(Exception):
                         asyncio.run(drop(dsn, name))
-                    except Exception:  # noqa: BLE001 - a database that never got created
-                        pass
 
     if failures:
-        print(f"FAIL  {failures} of {len(points)} earlier commit(s) did not upgrade to the schema a database built at head has")
+        print(
+            f"FAIL  {failures} of {len(points)} earlier commit(s) did not upgrade to the schema a database built at head has"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+        )
         return 1
-    print(f"PASS  {len(points)} earlier commit(s), each upgraded to the same schema and ledger as a database built at head")
+    print(
+        f"PASS  {len(points)} earlier commit(s), each upgraded to the same schema and ledger as a database built at head"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
+    )
     return 0
 
 

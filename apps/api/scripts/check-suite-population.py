@@ -81,7 +81,12 @@ def tracked_files() -> set[str]:
     # population. git is resolved from PATH on both platforms, which is what the prefix was
     # there to do.
     out = subprocess.run(
-        ["git", "ls-files", "--", "tests"],
+        [  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
+            "git",
+            "ls-files",
+            "--",
+            "tests",
+        ],  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
         cwd=TESTS.parent,
         capture_output=True,
         text=True,

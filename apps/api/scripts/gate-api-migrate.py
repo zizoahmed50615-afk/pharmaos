@@ -4,6 +4,7 @@ Same guard as reset-test-db.sh: if pharmaos_api or the migrations resolve outsid
 the repo the gate was started from, the database would be migrated by another
 copy of the product and the result would describe that copy, not this tree.
 """
+
 import sys
 from pathlib import Path
 

@@ -253,8 +253,7 @@ class WorkbookRows:
     """Everything the file says, already typed, plus what could not be read.
 
     A rejection lives here rather than being raised, because one bad line in a
-    30,000-row export is the operator's typo and not a reason to refuse the
-    other 29,999.
+    30,000-row export is the operator's typo and not a reason to refuse the other 29,999.
     """
 
     items: list[StockRow] = field(default_factory=list)

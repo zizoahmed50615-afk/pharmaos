@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """A failed interaction check has a route forward, and the route belongs to a manager.
 
 Pinned here: the grant names the failure it was given (an empty one is refused), a cashier cannot

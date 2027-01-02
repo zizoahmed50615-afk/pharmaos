@@ -1,11 +1,9 @@
-# ruff: noqa: F811, F401  (fixtures are imported from test_receivables_w2)
 """WAVE 2 (D-04): store credit (رصيد متجر) — issued by a return refunded as store
 credit, spent as a sale tender. Pinned: the credit has an owner (no customer =>
 rejected before any stock moves), the balance is exact, spending needs enough
 balance and books nothing when refused, neither drawer nor card moves, the Z
 report keeps gross/net right, and the ledger is append-only."""
 
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -56,7 +54,9 @@ async def _return(client, env, invoice_id, item_id, qty, method, override: bool 
 
 
 async def test_return_as_store_credit_issues_a_balance_that_can_be_spent(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     cust = await _customer(db_session, branch, limit=None)
@@ -105,7 +105,9 @@ async def test_return_as_store_credit_issues_a_balance_that_can_be_spent(
 
 
 async def test_store_credit_refund_without_a_customer_is_rejected_before_stock_moves(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     sale = (await _post(client, env, _sale(branch, env, [{"method": "cash"}]))).json()["data"]
@@ -130,7 +132,7 @@ async def test_store_credit_refund_without_a_customer_is_rejected_before_stock_m
 async def test_refused_store_credit_tender_books_nothing(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     with_customer: bool,
     code: str,
 ) -> None:
@@ -153,7 +155,9 @@ async def test_refused_store_credit_tender_books_nothing(
 
 
 async def test_store_credit_return_of_a_credit_sale_relieves_debt_first(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Debt relief (D-03) comes before store credit: no credit is issued for
     money the customer never paid."""
@@ -175,7 +179,9 @@ async def test_store_credit_return_of_a_credit_sale_relieves_debt_first(
 
 
 async def test_store_credit_ledger_is_append_only(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     cust = await _customer(db_session, branch, limit=None)

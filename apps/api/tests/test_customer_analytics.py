@@ -156,7 +156,7 @@ async def _line_on(
 async def test_the_figures_are_what_the_rows_say(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the parameter IS the fixture request
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -228,7 +228,7 @@ async def test_the_figures_are_what_the_rows_say(
 async def test_a_return_reduces_the_net_and_the_average_is_over_sales(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the parameter IS the fixture request
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The average divides the NET by the completed invoices, not the gross.
 
@@ -277,7 +277,7 @@ async def test_a_return_reduces_the_net_and_the_average_is_over_sales(
 async def test_the_debt_figures_come_from_the_ledger(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the parameter IS the fixture request
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     customer = await _customer(client, env.csrf)
@@ -308,7 +308,7 @@ async def test_the_debt_figures_come_from_the_ledger(
 async def test_what_cannot_be_computed_is_named_rather_than_blank(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the parameter IS the fixture request
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """No due date is stored, so punctuality cannot be answered - and the response says so."""
     env = await _env(client, db_session, branch)
@@ -328,7 +328,7 @@ async def test_what_cannot_be_computed_is_named_rather_than_blank(
 async def test_a_cashier_cannot_read_the_analytics(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the parameter IS the fixture request
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     from tests.test_customer_profile import _user_with_role
 
@@ -349,7 +349,7 @@ async def test_a_cashier_cannot_read_the_analytics(
 async def test_the_ranking_is_over_everything_not_a_page(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the parameter IS the fixture request
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The top list is ordered over EVERY line this customer ever bought.
 

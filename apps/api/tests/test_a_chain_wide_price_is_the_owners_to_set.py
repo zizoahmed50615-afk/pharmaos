@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from the neighbouring suites)
 """A chain-wide price is the owner's to set; the manager's attempt leaves it alone.
 
 THE DEFECT THIS PINS, measured on 27 Dec 2026. PUT /medications/{id}/packaging needs inventory.edit,
@@ -47,7 +46,9 @@ async def _price_of(client, medication_id: str) -> Decimal:  # type: ignore[no-u
 
 
 async def test_the_managers_price_does_not_land_and_the_owners_does(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     unit_id = await _a_unit_id(db_session)
 

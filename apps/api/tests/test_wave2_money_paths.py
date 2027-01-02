@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """Wave 2 money-path regression tests (B20 drawer, B19 exchange, B18 parked sale).
 
 These four probes were written by the independent reviewer against the Wave 2
@@ -14,11 +13,10 @@ import uuid
 from decimal import Decimal
 
 import httpx
-import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Exchange, Invoice, Payment, Return
+from pharmaos_api.models import Branch, Exchange, Return
 from pharmaos_api.services import sales_service
 from tests.test_exchange_w2 import _exchange, _exchange_body, _item_id, _sellable
 from tests.test_receivables_w2 import (  # noqa: F401
@@ -44,7 +42,9 @@ def _move_body(direction: str, amount: str) -> dict:
 
 
 async def test_probe_concurrent_payouts_cannot_overdraw(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Two pay-outs that each fit the drawer alone, fired together."""
     env = await _env(client, db_session, branch)
@@ -85,7 +85,9 @@ async def test_probe_concurrent_payouts_cannot_overdraw(
 
 
 async def test_probe_exchange_credit_is_least_of_totals(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Cheaper replacement: credit must equal the replacement, rest refunded."""
     env = await _env(client, db_session, branch)
@@ -128,7 +130,10 @@ async def test_probe_exchange_credit_is_least_of_totals(
 
 
 async def test_probe_refused_replacement_leaves_nothing(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch, monkeypatch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+    monkeypatch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """If the replacement fails, no credit note, no money, no stock movement."""
     env = await _env(client, db_session, branch)
@@ -159,7 +164,9 @@ async def test_probe_refused_replacement_leaves_nothing(
 
 
 async def test_probe_parked_cart_resume_twice_and_sold_out(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Park, resume twice, and sell out from under a parked cart."""
     from tests.test_parked_sales_w2 import _cart, _park

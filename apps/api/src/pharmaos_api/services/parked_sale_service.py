@@ -91,7 +91,8 @@ async def display_names(session: AsyncSession, ids: set[uuid.UUID | None]) -> di
 
     The row stores WHO parked it and WHO is holding it as ids, and the till cannot turn an id into a
     name: /api/v1/users needs settings.users, which a cashier does not hold. So the fact the screen
-    most needs to say out loud - «علقها أحمد» - was not drawable at any width, and a cashier standing
+    most needs to say out loud - «علقها أحمد» - was not drawable at any width, and a cashier
+    standing
     at a held cart had no way to know which colleague to ask. The name is resolved here, where the
     session that may read the users table already exists, and it travels with the row.
     """

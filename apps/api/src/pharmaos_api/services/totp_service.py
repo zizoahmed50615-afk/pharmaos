@@ -1,6 +1,5 @@
 """Enrolment and verification of the owner account's second factor (F-08c).
-
-Rules this file holds:
+ Rules this file holds:
 
 - The secret is written ENCRYPTED (security/crypto, key in the OS keystore). A
   copy of the database is not enough to mint codes.

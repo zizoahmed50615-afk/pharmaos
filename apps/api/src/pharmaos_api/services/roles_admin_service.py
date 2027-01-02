@@ -4,10 +4,8 @@
 CODES and for what the six built-in roles may do — the seeder rewrites those rows
 on every migration, so an edit to a system role would silently disappear. What
 this service adds is the other half that file already allows: custom roles, on
-top of the catalogue, owned by the pharmacy (`is_system = FALSE`, which the
-seeder never touches).
-
-Two rules shape the API:
+top of the catalogue, owned by the pharmacy (`is_system = FALSE`, which the seeder never touches).
+ Two rules shape the API:
 
 * a system role's grants are refused, not accepted-and-overwritten later;
 * a grant change takes effect on the caller's NEXT request. Permissions are read
@@ -40,14 +38,19 @@ _CODE = re.compile(r"^[a-z][a-z0-9_]{2,49}$")
 #: THE RESOLVED-CODE GUARD IS GONE, AND IT WENT IN THE COMMIT THAT EXPIRED IT.
 #:
 #: It existed because the client gated on a static table keyed by the role's code, so a custom code
-#: answered "no" to every check while the API, which gates on role_permissions rows, allowed the calls:
-#: a silent divergence, and the API refused the code unless the caller acknowledged it. The client now
-#: gates on the EFFECTIVE PERMISSION SET the server returns (deps.effective_permission_codes, carried on
+#: answered "no" to every check while the API, which gates on role_permissions rows, allowed the
+#: calls:
+#: a silent divergence, and the API refused the code unless the caller acknowledged it. The client
+#: now
+#: gates on the EFFECTIVE PERMISSION SET the server returns (deps.effective_permission_codes,
+#: carried on
 #: login and /auth/me, installed by setEffectivePermissions), so a custom code works and the warning
-#: became a false statement. A guard whose premise expires must be removed in the commit that expires it,
+#: became a false statement. A guard whose premise expires must be removed in the commit that
+#: expires it,
 #: or it becomes a lie the next person trusts.
 #:
-#: The format check stays: a code is still lowercase letters, digits and underscores, because it is an
+#: The format check stays: a code is still lowercase letters, digits and underscores, because it is
+#: an
 #: identifier and not prose.
 
 #: How many names a role card shows before it just says "and N more".

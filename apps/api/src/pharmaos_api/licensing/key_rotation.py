@@ -30,8 +30,7 @@ rotation (scripts/rotate_licence_key.py).
 THE PREVIOUS RELEASE IS READ OUT OF GIT, not out of a file beside us. "What does the last"""
     """ release trust" is
 a fact about a ref. A working tree that has already been edited says what this release will"""
-    """ trust, which is
-the question that is never in doubt.
+    """ trust, which is the question that is never in doubt.
 """
 )
 

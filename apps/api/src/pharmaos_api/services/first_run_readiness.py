@@ -6,16 +6,13 @@ and ``operational_health`` says "is my system healthy right now?". Neither says
 "is this counter ready to ring up a sale", which is what a person who just
 installed PharmaOS needs to know before they trust it with a customer.
 
-The rule that shapes this module: **never report ready without verifying**. Every
-check is one of
+The rule that shapes this module: **never report ready without verifying**. Every check is one of
 
 * ``verified`` — the device confirmed it (a licence evaluated active, a till row
   exists, a test receipt was sent AND the owner confirmed the paper);
 * ``pending`` — not done yet, and the screen knows which single action fixes it;
-* ``failed`` — attempted and refused (a licence in tamper, a printer that did not
-  answer);
-* ``warning`` — true, honest, and not this device's to fix (ETA credentials the
-  vendor supplies).
+* ``failed`` — attempted and refused (a licence in tamper, a printer that did not answer);
+* ``warning`` — true, honest, and not this device's to fix (ETA credentials the vendor supplies).
 
 Nothing here is inferred from a file existing or a step having been reached: the
 answer comes from the database, the licence runtime and the recorded test, and a

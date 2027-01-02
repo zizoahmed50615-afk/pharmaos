@@ -284,8 +284,7 @@ def resolve_dataset_dir(configured: str | Path | None) -> str | None:
     The packaged API lives at ``resources/api/pharmaos-api.exe`` while the
     Dataset lives at ``resources/ddi``.  The launcher normally supplies this
     through ``DDI_DATASET_DIR``; the executable-relative fallback keeps the
-    feature working if an older launcher or a Windows shortcut drops that
-    environment variable.
+    feature working if an older launcher or a Windows shortcut drops that environment variable.
     """
 
     # An explicit path is authoritative. Silently falling back to a different
@@ -349,8 +348,7 @@ def compute_check_hash(
     (medication_id, packaging_id, quantity), sorted, with the quantity normalised
     through Decimal so `2.0` and `2` and a reordered cart hash the same. Adding a
     unit after the check therefore invalidates the token, and a legitimate retry
-    does not. `test_canonical_check_hash_is_deterministic_and_sensitive` pins all
-    four directions.
+    does not. `test_canonical_check_hash_is_deterministic_and_sensitive` pins all four directions.
     """
 
     normalized_basket = sorted(
@@ -1582,11 +1580,13 @@ async def verify_and_consume_ack_in_sale(
         # the override route mints is `check_skipped` - the cashier could not complete the check, so
         # there was nothing to acknowledge. This gate used to demand `alerts_ack` whenever the
         # sale's own recheck found alerts, which is exactly the case an override is for: the till's
-        # check failed, the server's check succeeds and finds something, and the grant was refused at
+        # check failed, the server's check succeeds and finds something, and the grant was refused
+        # at
         # the last step. An end-to-end test against a migrated database found it; the unit tests
         # could not, because they never reached a sale.
         #
-        # What still refuses: a `check_skipped` token the cashier minted for themselves. The override
+        # What still refuses: a `check_skipped` token the cashier minted for themselves. The
+        # override
         # route sets `issued_by` to the APPROVER and refuses when the approver is the requester, so
         # `issued_by != cashier_id` is the fact that a second person opened this sale.
         granted_by_another = (
@@ -2265,9 +2265,12 @@ async def search_catalog_ddi_ingredients(
 
 # A FAILED CHECK MUST HAVE A ROUTE FORWARD, AND THE ROUTE MUST BE SOMEONE ELSE'S.
 #
-# The pay path fails closed when the interaction check cannot run (see the client's ddiOutcome), so a
-# blocked line had no way to be sold at all: a cashier at 11pm with a customer and a screen that says
-# no. The grant below is the way through, and three properties are what make it a control rather than
+# The pay path fails closed when the interaction check cannot run (see the client's ddiOutcome), so
+# a
+# blocked line had no way to be sold at all: a cashier at 11pm with a customer and a screen that
+# says
+# no. The grant below is the way through, and three properties are what make it a control rather
+# than
 # a bypass:
 #   1. IT IS RECORDED BEFORE THE SALE. The ack token and the audit row are written here, in this
 #      request, and the token is what the sale consumes - so a crash between the grant and the sale

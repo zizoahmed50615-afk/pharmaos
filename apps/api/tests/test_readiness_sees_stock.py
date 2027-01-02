@@ -80,7 +80,7 @@ async def test_the_panel_is_not_ready_when_no_item_has_sellable_stock(
 
 async def test_only_stock_the_till_could_sell_counts(
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811 - the imported fixture, taken by name
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_printing_m9); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A catalogue row is not stock; an expired lot is not stock; a fully held lot is not stock.
 

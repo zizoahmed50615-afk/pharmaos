@@ -3,12 +3,10 @@
 P3-M1 — sales reports (daily / monthly / annual).
 P3-M4 — profit & loss analytics (COGS from the batch, margins, operating net).
 P3-M5 — supplier performance + customer analytics.
-
-Design (approved decisions):
+ Design (approved decisions):
 - D2 — every report is an ON-DEMAND SQL aggregation (no snapshot/rollup tables);
   covering indexes (idx_invoices_branch_created) keep the daily report within the
-  < 3s budget (CLAUDE.md perf targets). Introduce caching only if a report misses
-  the target.
+  < 3s budget (CLAUDE.md perf targets). Introduce caching only if a report misses the target.
 - Reports are READ-ONLY: no writes, no audit actions (D7). Every report is
   branch-scoped and filtered by a LOCAL-DAY date range over `business_day` — the
   day recorded on the document when it was issued (migration 20261221000600),
@@ -24,8 +22,7 @@ Design (approved decisions):
   line_total − tax_amount — the exact decomposition invoices.subtotal is derived
   from. Returns (credit notes) net out symmetrically: returns.subtotal reduces
   revenue, and return_items.unit_cost is copied from the ORIGINAL sale line
-  (return_service), so returned cost uses exactly the unit cost the sale was
-  costed at.
+  (return_service), so returned cost uses exactly the unit cost the sale was costed at.
 
 Money is Decimal end to end, quantized to 2 places and returned as STRINGS in the
 envelope (never floats). Quantities (smallest unit) are Numeric(12,3).
@@ -1365,8 +1362,7 @@ async def customer_analytics_csv(
 
     top_limit=0 means UNLIMITED here (the same convention
     supplier_performance_report documents for its CSV path) — the router's
-    Query(ge=1) keeps API callers from ever sending 0, so this is a service/CSV
-    concern only.
+    Query(ge=1) keeps API callers from ever sending 0, so this is a service/CSV concern only.
     """
     report = await customer_analytics_report(
         session,

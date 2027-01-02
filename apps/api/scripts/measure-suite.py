@@ -74,7 +74,8 @@ def run_pytest(
         env["TEST_DATABASE_URL"] = dsn
     # ONE -q, FROM pyproject, NOT TWO. pyproject already sets `addopts = "-q"`, so adding another
     # here ran every chunk at -qq - and pytest at -qq prints no counts line at all: the log ended on
-    # the dots. A log that cannot say "45 passed in 100.4s" is a log that cannot be read as evidence,
+    # the dots. A log that cannot say "45 passed in 100.4s" is a log that cannot be read as
+    # evidence,
     # and the verdict is the exit code, so the line is what makes the file worth keeping.
     env.setdefault("PYTEST_ADDOPTS", "-p no:cacheprovider")
     started = time.monotonic()
@@ -83,7 +84,7 @@ def run_pytest(
     # whatever it printed before the kill, which is exactly the case this is here for.
     with log_path.open("wb") as log:
         try:
-            proc = subprocess.run(
+            proc = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
                 [sys.executable, "-m", "pytest", *args],
                 cwd=API_DIR,
                 env=env,
@@ -105,7 +106,7 @@ def collect_ids(name: str, dsn: str | None) -> list[str]:
     if dsn:
         env["TEST_DATABASE_URL"] = dsn
     env.setdefault("PYTEST_ADDOPTS", "-p no:cacheprovider")
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
         # No -q on this command line either: pyproject's -q is already in effect, and a second one
         # would suppress the id list this function exists to read.
         [sys.executable, "-m", "pytest", f"tests/{name}", "--collect-only"],
@@ -196,7 +197,7 @@ def pack(args: argparse.Namespace) -> int:
         chunks.append(current)
     if unknown:
         print(
-            f"refusing to write: {len(unknown)} file(s) have no measurement: {', '.join(unknown[:5])}"
+            f"refusing to write: {len(unknown)} file(s) have no measurement: {', '.join(unknown[:5])}"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
         )
         return 2
     # METADATA LIVES UNDER "meta", BESIDE THE FILE LIST AND NOT IN IT. Written flat,
@@ -234,14 +235,18 @@ def main() -> int:
         "--cap", type=int, default=240, help="a file slower than this is split into test ids"
     )
     ap.add_argument("--budget", type=int, default=90, help="target measured seconds per chunk")
-    ap.add_argument("--out", default="/tmp/suite-manifest/measurements.json")
+    ap.add_argument(
+        "--out", default="/tmp/suite-manifest/measurements.json"  # noqa: S108 - scratch path under /tmp used by a dev script, not a production temp file
+    )  # noqa: S108 - scratch path under /tmp used by a dev script, not a production temp file
     ap.add_argument(
         "--log-dir",
-        default="/tmp/suite-manifest/logs",
+        default="/tmp/suite-manifest/logs",  # noqa: S108 - scratch path under /tmp used by a dev script, not a production temp file
         help="one log per measured file, kept so a chunk that printed nothing can be "
         "told apart from a chunk whose output was thrown away",
     )
-    ap.add_argument("--measurements", default="/tmp/suite-manifest/measurements.json")
+    ap.add_argument(
+        "--measurements", default="/tmp/suite-manifest/measurements.json"  # noqa: S108 - scratch path under /tmp used by a dev script, not a production temp file
+    )  # noqa: S108 - scratch path under /tmp used by a dev script, not a production temp file
     args = ap.parse_args()
     if args.measure:
         return measure(args)

@@ -233,14 +233,16 @@ else
   echo FAIL; grep -E "^  |^FAIL|^A new finding" /tmp/pre-push-ruff.log | head -8; fail=1; hard=1
 fi
 
-# FIVE CHECKS THAT EACH TAKE SECONDS, AND TWO OF THEM WOULD HAVE CAUGHT TONIGHT'S REDS BEFORE THE
-# PUSH. On 26 Dec a batch landed with two migration numbers each carried by two files
+# SIX CHECKS THAT EACH TAKE SECONDS, AND TWO OF THEM WOULD HAVE CAUGHT TONIGHT'S REDS BEFORE THE
+# PUSH. The sixth, check-string-constants, compares every changed python file's string values to
+# the base branch: on 1 Jan a reflow wrapped lines inside a SQL literal and the query carried a bare
+# "to" line, and no gate on main could see it - the file parsed, typed and formatted. On 26 Dec a batch landed with two migration numbers each carried by two files
 # (check-migration-ids) and two money quantize calls relying on the interpreter default
 # (check-money-rounding); both were found by another agent on a clean worktree after the push, not
 # here. The other three ask the questions a schema change can break: the models against the
 # migrations, the migrated schema against what the app declares, and whether one test's data can
 # reach another's.
-for checker in check-migration-ids check-money-rounding check-test-isolation check_duplicate_definitions check-sale-session; do
+for checker in check-migration-ids check-money-rounding check-test-isolation check_duplicate_definitions check-sale-session check-string-constants; do
   check "$checker"
   if ( cd "$API" && "$PY" "scripts/$checker.py" ) >"/tmp/pre-push-$checker.log" 2>&1; then
     echo OK

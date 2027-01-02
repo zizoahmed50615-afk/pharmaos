@@ -148,10 +148,14 @@ def _ring_from_legacy(
 def validate_license_container(raw: bytes) -> dict[str, Any]:
     """The container's shape, judged WITHOUT a key and without touching the machine.
 
-    WHY THIS EXISTS ON ITS OWN. The route collected the device's hardware identity before it parsed the body, and
-    on a machine with no OS keyring that collection raises 503 - so a malformed body was answered "keystore
-    unavailable" instead of "this file is not a licence". A wrong answer is worse than a slow one: it tells the
-    customer their device is broken when their file is. The route calls this first, so a file that cannot be a
+    WHY THIS EXISTS ON ITS OWN. The route collected the device's hardware identity before it parsed
+    the body, and
+    on a machine with no OS keyring that collection raises 503 - so a malformed body was answered
+    "keystore
+    unavailable" instead of "this file is not a licence". A wrong answer is worse than a slow one:
+    it tells the
+    customer their device is broken when their file is. The route calls this first, so a file that
+    cannot be a
     licence is refused before anything reads a secret.
     """
     if len(raw) > MAX_LICENSE_FILE_BYTES:

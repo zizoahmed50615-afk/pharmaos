@@ -1,19 +1,20 @@
 """NOT_NULLABLE must equal the form fields the settings row cannot hold NULL for.
 
-`lib/settings-patch.ts` keeps a hand-written set of the form fields that cannot be cleared, because the
-API answers a null on those with a 422 naming the field. Nothing ties that set to the model, so the day
-somebody adds a non-nullable column the set drifts and the original defect comes back for one field.
+`lib/settings-patch.ts` keeps a hand-written set of the form fields that cannot be cleared, because
+the API answers a null on those with a 422 naming the field. Nothing ties that set to the model, so
+the day somebody adds a non-nullable column the set drifts and the original defect comes back for
+one field.
 
 The two directions fail differently and the messages say which is which:
 
-- a name in the set that is not a non-nullable form field is a DEAD ENTRY: the screen sends a raw value
-  where it could send null, and that one field will not clear;
-- a non-nullable form field missing from the set is the DANGEROUS one: the screen sends null, the API
-  correctly refuses, and the manager meets a required field that will not accept being emptied.
+- a name in the set that is not a non-nullable form field is a DEAD ENTRY: the screen sends a raw
+value where it could send null, and that one field will not clear; - a non-nullable form field
+missing from the set is the DANGEROUS one: the screen sends null, the API correctly refuses, and the
+manager meets a required field that will not accept being emptied.
 
 The comparison is over the intersection with the form's own keys: the row also carries non-nullable
-columns that are not form fields at all (branch_id, created_by, the id), so exact equality would fail on
-a correct tree.
+columns that are not form fields at all (branch_id, created_by, the id), so exact equality would
+fail on a correct tree.
 """
 
 import pathlib
@@ -69,6 +70,6 @@ def test_the_set_matches_the_schema_over_the_form_fields() -> None:
     missing = sorted((model & form) - declared)
     assert not missing, (
         "non-nullable form fields missing from NOT_NULLABLE: "
-        f"{missing}. The screen will send null for these, the API will refuse with a 422, and the field "
+        f"{missing}. The screen will send null for these, the API will refuse with a 422, and the field "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
         "will read as one that cannot be cleared."
     )

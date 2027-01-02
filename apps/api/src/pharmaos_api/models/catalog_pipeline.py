@@ -2,8 +2,7 @@
 
 A batch moves through seven stages and every stage leaves a row behind:
 
-  staged -> normalized -> deduped -> validated -> reviewed -> approved -> released
-                                                                       then rolled_back
+  staged -> normalized -> deduped -> validated -> reviewed -> approved -> released then rolled_back
 
 `catalog_batch_rows` keeps the source payload verbatim; `catalog_batch_facts` is
 the review ledger (one row per field per source row, with provenance and a review

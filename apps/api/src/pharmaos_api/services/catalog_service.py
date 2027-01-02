@@ -1,6 +1,5 @@
 """Medications catalog (P1-M5).
-
-Search (CLAUDE.md Arabic-search rules):
+ Search (CLAUDE.md Arabic-search rules):
 - The user's query passes through the SAME normalize_arabic as the index —
   we call the DB function so the rules can never drift.
 - Layered fallbacks live in services/catalog_search.py: FTS, then prefix,
@@ -78,7 +77,8 @@ class SaleFacts:
     """The facts the catalogue list shows beside a row, all optional.
 
     `packaging_id` is the level `selling_price` was read from. The sheet's price cell writes a new
-    price version against that level, so the cell has to name the record it edits: without it a write
+    price version against that level, so the cell has to name the record it edits: without it a
+    write
     would have to re-read the whole packaging list first and guess which level the column showed.
     """
 
@@ -106,8 +106,10 @@ def default_sale_price_subquery(*, medication_ids: Collection[uuid.UUID] | None 
         select(
             MedicationPackaging.medication_id.label("medication_id"),
             MedicationPackaging.selling_price.label("selling_price"),
-            # The level the price came from travels with the price. A caller that edits a price needs the
-            # row it is editing, and re-deriving it from the same ORDER BY in a second place is how the
+            # The level the price came from travels with the price. A caller that edits a price
+            # needs the
+            # row it is editing, and re-deriving it from the same ORDER BY in a second place is how
+            # the
             # price a screen shows and the price it writes come to be two different levels.
             MedicationPackaging.id.label("packaging_id"),
         )
@@ -133,8 +135,7 @@ async def sale_facts_map(
     """Default sale price and primary barcode for one page of medications.
 
     Two statements for the whole page, not two per row: the list already runs one
-    query for the rows, one for branch stock and these two, whatever the page
-    size.
+    query for the rows, one for branch stock and these two, whatever the page size.
 
     The price is the level the POS would sell: the default-sale level first, then
     the shallowest sellable one - the same ORDER BY as
@@ -195,10 +196,14 @@ async def shelf_map(
 ) -> dict[str, str | None]:
     """Each medication's shelf slot at one branch, for one page of the catalogue.
 
-    `branch_inventory` has no ORM model - it is read and written by raw SQL in inventory_service - so
-    this is one statement for the whole page rather than a query per row, and it is scoped to the branch
-    whose stock the same page is showing. A product with no row keeps None and the column says the slot
-    is not recorded; a slot is a physical place, and "we do not know where this is" is not "it is nowhere".
+    `branch_inventory` has no ORM model - it is read and written by raw SQL in inventory_service -
+    so
+    this is one statement for the whole page rather than a query per row, and it is scoped to the
+    branch
+    whose stock the same page is showing. A product with no row keeps None and the column says the
+    slot
+    is not recorded; a slot is a physical place, and "we do not know where this is" is not "it is
+    nowhere".
     """
     ids = list(dict.fromkeys(medication_ids))
     if not ids:
@@ -235,8 +240,7 @@ def with_sale_facts(
     have here" has an answer and the answer is none. A price nobody recorded
     stays None, because 0.00 is a claim about money and this is not one.
 
-    Pure on purpose - it is the half of the overlay that can be checked without a
-    database.
+    Pure on purpose - it is the half of the overlay that can be checked without a database.
     """
     out: list[dict[str, object]] = []
     for row in rows:
@@ -248,8 +252,10 @@ def with_sale_facts(
         merged["selling_price"] = None if price is None else str(price)
         merged["primary_barcode"] = None if found is None else found.primary_barcode
         merged["selling_packaging_id"] = None if found is None else found.packaging_id
-        # THE SHELF IS THIS BRANCH'S SLOT, and absent is not empty: a product with no branch_inventory row
-        # has no slot recorded, which the screen says in words. A None here is "not recorded"; a slot that
+        # THE SHELF IS THIS BRANCH'S SLOT, and absent is not empty: a product with no
+        # branch_inventory row
+        # has no slot recorded, which the screen says in words. A None here is "not recorded"; a
+        # slot that
         # was cleared is also None, and the two read the same to a pharmacist who has to put the box
         # somewhere, so the column states the absence either way.
         merged["shelf_location"] = None if shelf is None else shelf.get(med_id)
@@ -302,8 +308,7 @@ def _apply_sort(
 
     Every key falls back to the name key, so two rows with the same maker or the
     same price still have one stable order instead of the database's whim - which
-    is what makes paging through a catalogue consistent rather than re-shuffling
-    at every boundary.
+    is what makes paging through a catalogue consistent rather than re-shuffling at every boundary.
 
     Stock and price are joins, not post-sorts in the page: a post-sort can only
     order the 51 rows that arrived, so "cheapest" would mean "cheapest of this

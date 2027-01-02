@@ -82,8 +82,7 @@ def _provenance(m: Medication) -> str:
 
     Collapsing these two into "no import" would let a screen say a product was
     entered by hand when it was imported from a workbook by somebody who is no
-    longer in the room. The distinction costs a sentence; the alternative costs
-    the truth.
+    longer in the room. The distinction costs a sentence; the alternative costs the truth.
     """
     if m.import_job_id is not None:
         return "imported"
@@ -201,8 +200,7 @@ class PackagingLevelBody(BaseModel):
         """A shelf price is a whole number of piastres (docs/money-rounding.md).
 
         The column is NUMERIC(12,2), so a sub-piastre price would be rounded on
-        insert without telling anyone. Refuse it here, where the person who typed
-        it can fix it.
+        insert without telling anyone. Refuse it here, where the person who typed it can fix it.
         """
         return require_whole_piastre(value, field="selling_price")  # type: ignore[return-value]
 
@@ -1141,8 +1139,7 @@ async def import_catalog(
     writing; execute re-validates fully in THIS call. Matching is barcode/gtin
     exact then exact-name-or-create (never fuzzy). Caps come from
     catalog_io.CATALOG_IMPORT_MAX_BYTES / CATALOG_IMPORT_MAX_ROWS (one source of
-    truth for both parsers) — never restate the numbers here.
-    catalog.import + CSRF."""
+    truth for both parsers) — never restate the numbers here. catalog.import + CSRF."""
     enforce_csrf(request)
     raw = await read_capped(request, file, catalog_io.CATALOG_IMPORT_MAX_BYTES)
     suffix = (file.filename or "").rsplit(".", 1)[-1].lower()

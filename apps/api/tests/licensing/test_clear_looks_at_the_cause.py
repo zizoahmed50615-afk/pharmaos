@@ -139,7 +139,7 @@ async def test_accepting_damage_is_its_own_act_and_records_what_was_accepted(
         meta = (
             await s.execute(
                 text(
-                    "select metadata from audit_logs where action='license.damaged_history_accepted'"
+                    "select metadata from audit_logs where action='license.damaged_history_accepted'"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                 )
             )
         ).scalar_one()
@@ -279,7 +279,7 @@ async def test_accepting_a_restored_history_reseals_the_store_and_records_both_h
         meta = (
             await s.execute(
                 text(
-                    "select metadata from audit_logs where action='license.restored_history_accepted'"
+                    "select metadata from audit_logs where action='license.restored_history_accepted'"  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                 )
             )
         ).scalar_one()

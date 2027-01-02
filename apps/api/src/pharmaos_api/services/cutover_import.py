@@ -6,10 +6,8 @@ them: ``pilot_import.apply_import`` for the catalogue and the shelf,
 ``pilot_import.apply_supplier_opening_balances`` for what the pharmacy owes its
 distributors. This module is the caller. It adds no second way to write stock, no
 second ledger and no second catalogue: every row that lands goes through those
-functions, in one transaction, so a failure at row 9,000 leaves the shelf exactly
-as it was.
-
-WHAT IT DOES THAT THEY DO NOT:
+functions, in one transaction, so a failure at row 9,000 leaves the shelf exactly as it was.
+ WHAT IT DOES THAT THEY DO NOT:
 
   * reads a workbook a real system would print (see cutover_format and
     docs/cutover-export-format.md) instead of a dict of rows;
@@ -288,8 +286,7 @@ def _plain(value: Decimal) -> str:
 
 
 def _multiplier(row: StockRow, catalogue_pack: Decimal | None) -> tuple[Decimal, str]:
-    """How many smallest units one of the pharmacy's packs holds, and where the
-    number came from.
+    """How many smallest units one of the pharmacy's packs holds, and where the number came from.
 
     The catalogue's own pack level wins when the file is silent about it, because
     the catalogue is the record of what this item's box contains. When the file
@@ -493,8 +490,7 @@ async def _opening_draft_exists(session: Any, *, branch_id: Any, side: str) -> b
 
     A draft is not "already imported": nothing of it is in the ledger, so a
     corrected file must be able to replace it. The pass therefore runs and the new
-    draft replaces the old one in place (version up) rather than stacking a second
-    claim next to it.
+    draft replaces the old one in place (version up) rather than stacking a second claim next to it.
     """
     return (
         await session.execute(

@@ -53,7 +53,8 @@ class ParkedSaleData(BaseModel):
     cancelled_at: str | None
     resumed_invoice_id: str | None
     created_by: str | None
-    # WHO, not only which id. The till cannot resolve a user id (see parked_sale_service.display_names),
+    # WHO, not only which id. The till cannot resolve a user id (see
+    # parked_sale_service.display_names),
     # and a held cart whose parker is unknown is a cart nobody knows whose colleague to ask about.
     created_by_name: str | None = None
     resumed_by_name: str | None = None

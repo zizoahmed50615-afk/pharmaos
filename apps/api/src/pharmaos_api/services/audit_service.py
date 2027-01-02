@@ -1,6 +1,5 @@
 """Audit-log writer (CLAUDE.md append-only audit trail).
-
-Two write patterns:
+ Two write patterns:
 
 - record(session, ...): enqueues the audit row in the CALLER's transaction, so
   the audit entry and the audited state change commit or roll back together

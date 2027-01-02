@@ -34,9 +34,12 @@ CEILING = 40
 def _engine_call() -> ast.Call:
     tree = ast.parse(DB.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            if node.func.id == "create_async_engine":
-                return node
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "create_async_engine"
+        ):
+            return node
     raise AssertionError("create_async_engine is not called in db.py")
 
 

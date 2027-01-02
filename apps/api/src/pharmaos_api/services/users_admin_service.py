@@ -5,8 +5,7 @@ mutations audit where the AUDITED_OPERATIONS registry defines an event
 (user.created / user.role_changed / user.deactivated) and invalidate the
 target's sessions where security requires it:
 
-- password reset  -> token_version bump (CLAUDE.md: session invalidation on
-  password change)
+- password reset  -> token_version bump (CLAUDE.md: session invalidation on password change)
 - deactivation    -> token_version bump (log the user out; get_current_user
   also rejects inactive users immediately)
 - role change     -> token_version bump so the JWT role claim is re-issued

@@ -407,8 +407,7 @@ def _client_tool(tool: str, *, server_major: int | None) -> Path:
     before the dump, and the message names both versions and what to do about them.
 
     Resolution still goes through pg_bin: PG_BIN_DIR (the bundled device binaries) wins over
-    PATH, so a device uses the client it shipped rather than whatever the machine happens to
-    carry.
+    PATH, so a device uses the client it shipped rather than whatever the machine happens to carry.
     """
     path = pg_bin.resolve(tool)
     client_major = pg_bin.version_major(path)
@@ -1278,8 +1277,7 @@ def _read_back(path: Path) -> str:
     """Prove the file the child will be handed can be read at all, from here.
 
     Splits "never readable" from "became unreadable between write and spawn",
-    which is the difference between an ACL problem and something scanning the
-    file behind us.
+    which is the difference between an ACL problem and something scanning the file behind us.
     """
     try:
         data = path.read_bytes()
@@ -2366,8 +2364,7 @@ def read_backup_status(backup_dir: Path) -> dict[str, object] | None:
     """The last recorded backup job outcome, or None when nothing was recorded.
 
     Read-only and tolerant: a truncated status file (power loss during the
-    write is already prevented by the atomic replace) must never raise on the
-    health path.
+    write is already prevented by the atomic replace) must never raise on the health path.
     """
     target = backup_dir / STATUS_FILENAME
     try:
@@ -2385,8 +2382,7 @@ def free_space_report(path: Path) -> dict[str, object]:
     """Free/total bytes for the volume holding `path` (its nearest existing parent).
 
     The dashboard and the pre-update gate both need this: a backup that cannot
-    be written because the disk is full is the same failure as no backup at
-    all, only later.
+    be written because the disk is full is the same failure as no backup at all, only later.
     """
     probe = path
     while not probe.exists() and probe != probe.parent:

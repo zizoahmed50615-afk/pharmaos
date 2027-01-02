@@ -243,8 +243,7 @@ async def discover_printers(
     Read-only and harmless to repeat: a TCP handshake on the three printer ports
     of the machine's own /24, plus the printer's web page for a name. It writes
     nothing to any printer and changes nothing here — picking one is what saves
-    the setting, and only the test print and the owner's confirmation claim that
-    paper came out.
+    the setting, and only the test print and the owner's confirmation claim that paper came out.
 
     No result is a normal answer, not an error: the printer being off, on another
     network, or cabled to nothing all look like this, and the screen says so.

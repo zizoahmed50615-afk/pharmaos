@@ -233,8 +233,10 @@ class RecentErrorOut(BaseModel):
 class VerdictOut(BaseModel):
     """One reason the device is not simply healthy, with the stable code the alert rules use.
 
-    `detail` is a code or nothing - never a sentence, because the screen renders it raw. The numbers a
-    sentence would have needed live in `context`, and the screen composes its own sentence from them.
+    `detail` is a code or nothing - never a sentence, because the screen renders it raw. The numbers
+    a
+    sentence would have needed live in `context`, and the screen composes its own sentence from
+    them.
     """
 
     code: str | None

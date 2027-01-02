@@ -7,15 +7,15 @@ and because medicines are VAT-exempt in Egypt: on an exempt line net == retail a
 passes by coincidence. A taxable item is the only thing that exposes it, so every case here is a
 taxable one except where the test is about the exempt case.
 
-Two things these tests hold that the identity alone does not:
-  * the tax is the REMAINDER of the split, not a second rounding - 99.99 at 14% must be 87.71 + 12.28,
-    where rounding 14% of 87.71 independently gives 12.28 only by luck;
-  * a line whose net does not add up still fails. If the adapter ever starts deriving the net itself,
-    the guard becomes a tautology and the last test here is the one that would stop noticing.
+Two things these tests hold that the identity alone does not: * the tax is the REMAINDER of the
+split, not a second rounding - 99.99 at 14% must be 87.71 + 12.28, where rounding 14% of 87.71
+independently gives 12.28 only by luck; * a line whose net does not add up still fails. If the
+adapter ever starts deriving the net itself, the guard becomes a tautology and the last test here is
+the one that would stop noticing.
 
-ETA's schema (sdk.invoicing.eta.gov.eg/documents/receipt-v1-2/, ItemData): unitPrice is the "cost per
-quantity of the product", netSale is the line "after applying discount", total is the line "after
-adding all pricing items, taxes, removing discounts".
+ETA's schema (sdk.invoicing.eta.gov.eg/documents/receipt-v1-2/, ItemData): unitPrice is the "cost
+per quantity of the product", netSale is the line "after applying discount", total is the line
+"after adding all pricing items, taxes, removing discounts".
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def test_a_taxable_line_splits_the_retail_price_into_net_and_tax() -> None:
 
 
 def test_the_tax_is_the_remainder_so_awkward_amounts_still_add_up() -> None:
-    """50.00 splits cleanly at 14%; 99.99 does not, and that is the case a separate rounding breaks."""
+    """50.00 splits cleanly at 14%; 99.99 does not, and that is the case a separate rounding breaks."""  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     doc = _document(unit_price="99.99", line_total="99.99", tax_amount="12.28")
     net, tax, total = doc["netSale"], doc["taxableItems"][0]["amount"], doc["total"]
     assert (net, tax) == (Decimal("87.71"), Decimal("12.28"))

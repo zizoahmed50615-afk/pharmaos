@@ -272,8 +272,8 @@ async def _terms(db_session: AsyncSession, item_id: str) -> dict[str, Decimal]:
 
 
 async def test_a_plain_receipt_costs_the_list_price_per_sellable_unit(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """No terms at all: the cost per unit is still unit_cost / factor, and nothing moves.
@@ -305,8 +305,8 @@ async def test_a_plain_receipt_costs_the_list_price_per_sellable_unit(
 
 
 async def test_ten_plus_two_keeps_the_payable_and_lowers_the_cost_of_a_unit(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """The case the whole change exists for.
@@ -347,8 +347,8 @@ async def test_ten_plus_two_keeps_the_payable_and_lowers_the_cost_of_a_unit(
 
 
 async def test_a_discount_and_a_freight_charge_move_the_payable_and_the_unit_cost(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """Both money terms on one line, in the directions they belong.
@@ -384,8 +384,8 @@ async def test_a_discount_and_a_freight_charge_move_the_payable_and_the_unit_cos
 
 
 async def test_all_three_terms_on_one_delivery_still_reconcile_to_the_payable(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """Bonus, discount and freight together, which is where a term gets applied twice or dropped.
@@ -436,8 +436,8 @@ async def test_all_three_terms_on_one_delivery_still_reconcile_to_the_payable(
 
 
 async def test_a_percent_discount_is_the_same_money_as_the_amount_it_stands_for(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """A supplier quotes "10% on the line"; the payable needs the money.
@@ -466,8 +466,8 @@ async def test_a_percent_discount_is_the_same_money_as_the_amount_it_stands_for(
 
 
 async def test_a_discount_larger_than_the_line_is_refused_and_writes_nothing(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """A discount bigger than the goods is a negative price, not a discount.
@@ -491,8 +491,8 @@ async def test_a_discount_larger_than_the_line_is_refused_and_writes_nothing(
 
 
 async def test_a_discount_stated_as_an_amount_and_a_percent_is_refused(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """Two statements of one discount is a request whose author disagreed with themselves.
@@ -519,8 +519,8 @@ async def test_a_discount_stated_as_an_amount_and_a_percent_is_refused(
 
 
 async def test_a_reused_key_with_different_terms_is_a_conflict(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """The receipt key remembers the TERMS, not only the quantities.
@@ -553,8 +553,8 @@ async def test_a_reused_key_with_different_terms_is_a_conflict(
 
 
 async def test_a_line_received_twice_accumulates_its_terms(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
 ):
     """One order line can arrive in two deliveries at different terms, each with its own invoice.
@@ -617,10 +617,10 @@ async def test_a_line_received_twice_accumulates_its_terms(
 
 
 async def test_the_below_cost_guard_reads_the_effective_cost_not_the_list_price(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
-    cashier: User,  # noqa: F811 - the parameter IS the fixture request
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ):
     """A bonus is what makes a thin line sellable, and the till has to see that.
 
@@ -664,10 +664,10 @@ async def test_the_below_cost_guard_reads_the_effective_cost_not_the_list_price(
 
 
 async def test_the_below_cost_guard_still_refuses_when_freight_makes_the_line_a_loss(
-    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - the parameter IS the fixture request
-    branch,  # noqa: F811 - the parameter IS the fixture request
+    admin,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
     db_session: AsyncSession,
-    cashier: User,  # noqa: F811 - the parameter IS the fixture request
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ):
     """The other direction, so the guard is not simply switched off.
 

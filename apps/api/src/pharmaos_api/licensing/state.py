@@ -1,6 +1,5 @@
 """Boot evaluation + multi-source reconciliation (P4 §3).
-
-Classification order:
+ Classification order:
   * tamper (immediate, E-LIC-006 family): external head AHEAD of the DB (tail
     truncation), a store that was SYNCED BEFORE but is now ABSENT (wiped —
     distinguishable via external_sync_state, which is why a fresh install never
@@ -11,8 +10,7 @@ Classification order:
     snapshot — anomaly_count += 1; ≥ 3 ⇒ tamper_flag (never immediate).
   * benign stale: a source BEHIND the DB head — resynced, never penalized.
   * initialization: absent externals with no prior sync snapshot — seeded from
-    the post-append DB head, never an anomaly (first run / genuinely new
-    device).
+    the post-append DB head, never an anomaly (first run / genuinely new device).
 
 Sequencing: chain events (boot_seen / incidents / state_changed) are appended
 FIRST, then absent-but-initializable stores are seeded from the POST-APPEND

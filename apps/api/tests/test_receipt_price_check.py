@@ -211,7 +211,7 @@ async def _check_row(db_session: AsyncSession, batch_id: str) -> ReceiptPriceChe
 
 
 async def test_receive_records_the_margin_and_a_matching_price(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med_id, pkg_id = await _make_med(db_session)  # box sells at 10.00
@@ -242,7 +242,7 @@ async def test_receive_records_the_margin_and_a_matching_price(
 
 
 async def test_selling_above_the_approved_price_is_its_own_verdict(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med_id, pkg_id = await _make_med(db_session)
@@ -270,7 +270,7 @@ async def test_selling_above_the_approved_price_is_its_own_verdict(
 
 
 async def test_receive_without_a_public_price_is_silent_about_it(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med_id, pkg_id = await _make_med(db_session)
@@ -293,7 +293,7 @@ async def test_receive_without_a_public_price_is_silent_about_it(
 
 
 async def test_receipt_corroborates_a_catalogue_price_that_moved(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med_id, pkg_id = await _make_med(db_session)
@@ -349,7 +349,7 @@ async def test_receipt_corroborates_a_catalogue_price_that_moved(
 
 
 async def test_a_receipt_corroborates_a_stable_approved_price(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The case the catalogue's move guard used to refuse: a price that barely moved."""
     client, csrf = admin
@@ -395,7 +395,7 @@ async def test_a_receipt_corroborates_a_stable_approved_price(
 
 
 async def test_a_receipt_price_change_on_a_price_managed_pack_goes_through_the_ledger(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The E-CAT-006 regression: this used to be an unmapped 500."""
     client, csrf = admin
@@ -446,7 +446,7 @@ async def test_a_receipt_price_change_on_a_price_managed_pack_goes_through_the_l
 
 
 async def test_the_check_row_is_immutable(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med_id, pkg_id = await _make_med(db_session)
@@ -471,7 +471,7 @@ async def test_the_check_row_is_immutable(
 
 
 async def test_price_checks_endpoint_lists_the_gaps(
-    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811
+    admin, branch, db_session: AsyncSession  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture admin (from tests.test_purchases_po_m2), branch (from tests.test_purchases_po_m2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     client, csrf = admin
     med_id, pkg_id = await _make_med(db_session)

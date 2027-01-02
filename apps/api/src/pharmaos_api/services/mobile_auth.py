@@ -362,8 +362,7 @@ async def refresh(
         -> the same successor token plus a fresh access token, no new session,
         audited `refresh_replay`;
       * the same token outside the window, or a session that is revoked or
-        missing -> reuse: the whole family is revoked and audited
-        `refresh_reuse`.
+        missing -> reuse: the whole family is revoked and audited `refresh_reuse`.
     """
     ensure_app_version(app_version)
     payload = decode_token(refresh_token, expected_type="refresh", expected_audience=AUD_MOBILE)

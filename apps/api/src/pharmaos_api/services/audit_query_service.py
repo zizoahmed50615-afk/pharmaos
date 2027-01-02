@@ -6,8 +6,7 @@ operation appended a row, the alerts engine and the health screen read it, and n
 screen let a pharmacist see who changed a price, who cancelled an invoice, who
 cleared a tamper flag or who deleted a medicine. The records section of the shell
 (السجلات) had one screen, and it was the tax one.
-
-Two rules shape the answer:
+ Two rules shape the answer:
 
 * A row is read in the pharmacy's own day. The range is a half-open local-day
   window bound as dates, the same convention as the reports routes, so the audit

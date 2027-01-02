@@ -7,8 +7,7 @@ MEMBER of (table `user_branches`). The check runs as an app-level dependency
 * an explicit `branch_id` (path, query, JSON body or multipart form) that is not
   the caller's -> 403 PERMISSION_DENIED;
 * an entity addressed by id whose branch is not the caller's (`ENTITY_PATH_PARAMS`,
-  `ENTITY_BODY_KEYS`) -> 404 NOT_FOUND, so another branch's ids are not even
-  confirmed to exist.
+  `ENTITY_BODY_KEYS`) -> 404 NOT_FOUND, so another branch's ids are not even confirmed to exist.
 
 Endpoints that roll up "all branches" when branch_id is omitted receive the
 caller's allowed set through `allowed_branch_ids` (None = unrestricted/global).
@@ -230,8 +229,7 @@ async def default_branch_id(session: AsyncSession, user: User) -> uuid.UUID | No
     `branches[0]` picked by accident. The rule matches the web's
     `resolveSelectedBranch`: the first branch the caller may use, by name. For a
     one-branch pharmacy - the launch scope - that is the only branch there is;
-    for a second branch it is a default the screen overrides with the selector,
-    not a silent guess.
+    for a second branch it is a default the screen overrides with the selector, not a silent guess.
 
     None only when the caller may reach no active branch at all, which is a
     user with no membership yet, not a normal state.

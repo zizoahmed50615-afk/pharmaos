@@ -26,8 +26,9 @@
     "check:sale-session": "python3 apps/api/scripts/check-sale-session.py",
     "check:test-seeds": "python3 apps/api/scripts/check-test-seeds-grant-a-branch.py",
     "check:money-rounding": "python3 apps/api/scripts/check-money-rounding.py",
-    "prepare": "husky",
-    "check:abstention-consumers": "node tools/design-rules/check-abstention-consumers.mjs"
+    "check:abstention-consumers": "node tools/design-rules/check-abstention-consumers.mjs",
+    "check:string-constants": "python3 apps/api/scripts/check-string-constants.py",
+    "prepare": "husky"
   },
   "devDependencies": {
     "@commitlint/cli": "19.6.1",

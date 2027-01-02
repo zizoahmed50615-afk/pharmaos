@@ -61,14 +61,20 @@ def _pytest_version() -> str:
 
 def _git_sha() -> str:
     out = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=gate.REPO, capture_output=True, text=True, check=False
+        ["git", "rev-parse", "HEAD"],  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
+        cwd=gate.REPO,
+        capture_output=True,
+        text=True,
+        check=False,  # noqa: S607 - subprocess target is a fixed tool name resolved from PATH in a dev script
     )
     return out.stdout.strip() or "unknown"
 
 
 def _read_junit(path: Path) -> tuple[list[str], list[str], str]:
     """(passed, failed, measured_at) out of pytest's own file - never out of this script."""
-    tree = ET.parse(path)
+    tree = ET.parse(  # noqa: S314 - parses the run's own JUnit XML, written by this run, not untrusted input
+        path
+    )  # noqa: S314 - parses the run's own JUnit XML, written by this run, not untrusted input
     # THE TIMESTAMP IS ON THE INNER <testsuite>. The root is <testsuites>, which carries none, so
     # reading it from the root wrote an empty string into every evidence file in the tree and
     # nothing noticed because nothing read the field.
@@ -105,7 +111,9 @@ def record(part: str, *, evidence_dir: Path, extra_pytest_args: list[str] | None
         argv.extend(extra_pytest_args)
     printable = " ".join(["python -m pytest", *proofs, f"--junitxml={junit}", "-q"])
     print(f"[part {part}] {printable}", flush=True)
-    completed = subprocess.run(argv, cwd=API_DIR, check=False, env=os.environ.copy())
+    completed = subprocess.run(  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
+        argv, cwd=API_DIR, check=False, env=os.environ.copy()
+    )  # noqa: S603 - subprocess target is a fixed tool name and the arguments are internal constants
 
     if not junit.is_file():
         # pytest could not even write its report: a collection error, a missing dependency, a
@@ -144,7 +152,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--part", action="append", default=[])
     parser.add_argument("--evidence-dir", default=str(gate.EVIDENCE_DIR))
     parser.add_argument("--list", action="store_true", help="which parts have runnable proofs")
-    parser.add_argument("--pytest-arg", action="append", default=[], help="passed through to pytest")
+    parser.add_argument(
+        "--pytest-arg", action="append", default=[], help="passed through to pytest"
+    )
     args = parser.parse_args(argv)
 
     if args.list:
@@ -160,8 +170,10 @@ def main(argv: list[str] | None = None) -> int:
 
     worst = 0
     for part in args.part:
-        worst = max(worst, record(part, evidence_dir=Path(args.evidence_dir),
-                                  extra_pytest_args=args.pytest_arg))
+        worst = max(
+            worst,
+            record(part, evidence_dir=Path(args.evidence_dir), extra_pytest_args=args.pytest_arg),
+        )
     return worst
 
 

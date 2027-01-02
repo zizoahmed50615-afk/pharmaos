@@ -824,6 +824,17 @@ jobs:
             failed+=("check:money-rounding (exit $rc)")
             echo "::error title=money-rounding guard::failed - its own output is above"
           fi
+          # AND THE ONE THAT SEES A STRING WHOSE CONTENT MOVED. On 1 Jan a reflow wrapped lines
+          # inside a SQL literal, the continuation lost its `--` prefix, and the query carried a
+          # bare "to" line - parsed, typed, formatted, and green on every gate here. This compares
+          # each changed python file's string VALUES against the merge base with main; a docstring
+          # may be rewrapped, a string may not be touched.
+          echo "== check:string-constants"
+          rc=0; npm run -s check:string-constants || rc=$?
+          if [ "$rc" != 0 ]; then
+            failed+=("check:string-constants (exit $rc)")
+            echo "::error title=string-constants guard::failed - its own output is above"
+          fi
           echo "== check:test-seeds"
           rc=0; npm run -s check:test-seeds || rc=$?
           if [ "$rc" != 0 ]; then

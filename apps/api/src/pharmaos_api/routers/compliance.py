@@ -692,8 +692,7 @@ async def list_dispense_log(
 
     This is the view that makes an unreportable dispense visible: a line whose
     status is `partial`, `unscanned` or `review` is dispensed stock that has no
-    dispense event to report. Omitting `date` means today in the pharmacy's own
-    timezone.
+    dispense event to report. Omitting `date` means today in the pharmacy's own timezone.
     """
     rows, total = await tt_service.dispense_log(
         session,

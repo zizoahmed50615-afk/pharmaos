@@ -11,8 +11,7 @@ flip on a cheap 80mm printer, so this module replaces the bet with a decision:
   Only ever selected for a model recorded as *verified on real hardware*.
 * **codepage_1256**: the printer's firmware shapes Arabic from the legacy
   Windows-1256 code page. Also gated on hardware verification.
-
-Two facts drive the gating:
+ Two facts drive the gating:
 
 1. No model in this market publishes an Arabic-shaping claim we can test, and
    nothing in the repo records a hardware Arabic pass, so **no shipped profile

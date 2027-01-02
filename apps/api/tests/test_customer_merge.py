@@ -71,7 +71,7 @@ async def _balance(client: httpx.AsyncClient, customer_id: str) -> str:
 async def test_the_merge_carries_the_debt_and_leaves_the_source_at_zero(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     survivor = await _customer(client, env.csrf)
@@ -132,7 +132,7 @@ async def test_the_merge_carries_the_debt_and_leaves_the_source_at_zero(
 async def test_a_second_merge_call_is_a_retry_not_a_second_transfer(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     survivor = await _customer(client, env.csrf)
@@ -156,7 +156,7 @@ async def test_a_second_merge_call_is_a_retry_not_a_second_transfer(
 async def test_two_different_national_ids_are_two_people(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A shared phone is the usual cause of a duplicate; a national ID can contradict it."""
     env = await _env(client, db_session, branch)
@@ -188,7 +188,7 @@ async def test_two_different_national_ids_are_two_people(
 async def test_a_cashier_cannot_merge_and_a_merged_account_takes_no_money(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,  # noqa: F811  (fixture imported above, redeclared as a parameter)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The merge is a manager's act, and the absorbed record stops taking money.
 

@@ -1,5 +1,4 @@
-"""The stock rules, defined once: low stock, out of stock, sellable stock and the
-expiry windows.
+"""The stock rules, defined once: low stock, out of stock, sellable stock and the expiry windows.
 
 Every stock number this product shows comes from one of four questions, and
 each of them is answered here and nowhere else.
@@ -30,8 +29,7 @@ each of them is answered here and nowhere else.
    engine asks before it counts stock as stock: a lot that expired last week is
    still on the shelf and is still inside ``branch_inventory.cached_quantity``
    until somebody runs the expiry sweep, and the sweep is a BUTTON rather than
-   a cadence. An engine that buys against the raw cache buys stock it cannot
-   sell.
+   a cadence. An engine that buys against the raw cache buys stock it cannot sell.
 
 Why this module exists. The answers used to be written out at each call site,
 and the copies had already drifted:
@@ -40,8 +38,7 @@ and the copies had already drifted:
   ``alerts_service``, ``shortage_service``, ``mobile_read``;
 - the 90-day horizon as a bare literal in three queries of the mobile read
   model, a fourth copy as ``counters.EXPIRING_WINDOW_DAYS``, and a fifth as
-  ``inventory_service.NEAR_EXPIRY_WARNING_DAYS`` beside the
-  ``EXPIRY_WARNING_DAYS`` it duplicated;
+  ``inventory_service.NEAR_EXPIRY_WARNING_DAYS`` beside the ``EXPIRY_WARNING_DAYS`` it duplicated;
 - the expiry bucket as a SQL ``CASE`` in the mobile read model and a Python
   branch in ``inventory_service``;
 - "out of stock" as ``= 0`` in the web report and the alert evaluator and as
@@ -50,8 +47,7 @@ and the copies had already drifted:
 A rule written twice is a rule that can disagree with itself, and when it does,
 nothing fails: the phone quietly counts a different number of low items than the
 screen the pharmacist is standing at, and the low-stock card disagrees with the
-list it opens. ``tests/test_stock_rules_agree.py`` is the test that fails when
-they do.
+list it opens. ``tests/test_stock_rules_agree.py`` is the test that fails when they do.
 
 Why SQL fragments and not one function per number. The rule has to run inside
 the caller's query — as a ``WHERE`` for a list, a ``FILTER`` for a count, an

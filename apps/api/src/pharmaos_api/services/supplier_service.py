@@ -3,8 +3,7 @@
 Phase 1 shipped a name-only supplier (migration 0900, still used by the
 inventory receiving picker). P2-M1 extends the table (migration 1100) and adds
 full management: contacts, tax registration, payment terms, active flag, notes.
-
-Notes:
+ Notes:
 - Suppliers are GLOBAL (no branch scope).
 - CLAUDE.md's AUDITED_OPERATIONS defines no supplier.* action, so supplier
   changes are intentionally NOT audited (suppliers are not a critical /

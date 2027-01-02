@@ -1,9 +1,9 @@
 """A settings field can be cleared, and a key the request never carried is not a clear.
 
-Two different requests, two different answers, and only both together pin the semantics: a PUT with an
-explicit null clears the field, and a PUT that omits the key leaves it alone. If the first breaks, a
-manager cannot clear a field; if the second breaks, a partial save wipes every field the form did not
-send, which is the worse of the two.
+Two different requests, two different answers, and only both together pin the semantics: a PUT with
+an explicit null clears the field, and a PUT that omits the key leaves it alone. If the first
+breaks, a manager cannot clear a field; if the second breaks, a partial save wipes every field the
+form did not send, which is the worse of the two.
 """
 
 from types import SimpleNamespace
@@ -31,7 +31,8 @@ async def _row(db_session, branch_id) -> Settings:
     )
 
 
-# created_by is a foreign key to users, so the actor has to be a real row: the seeded_user fixture is
+# created_by is a foreign key to users, so the actor has to be a real row: the seeded_user fixture
+# is
 # the cheapest honest one, and it keeps the test from inventing a user id the database will refuse.
 
 
@@ -71,7 +72,9 @@ async def test_an_absent_key_leaves_the_field_alone(db_session, seeded_user) -> 
     assert row.thank_you_message == "شكرًا"
 
 
-async def test_null_on_a_column_that_cannot_hold_one_is_refused_by_name(db_session, seeded_user) -> None:  # type: ignore[no-untyped-def]
+async def test_null_on_a_column_that_cannot_hold_one_is_refused_by_name(
+    db_session, seeded_user
+) -> None:  # type: ignore[no-untyped-def]
     branch = await _branch(db_session)
     await config_service.upsert_settings(
         db_session,

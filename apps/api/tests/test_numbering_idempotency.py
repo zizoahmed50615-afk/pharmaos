@@ -14,7 +14,7 @@ from tests.test_pos_api import _make_pos_med, _stock_tablets, branch, cashier  #
 
 
 async def test_retry_with_same_key_returns_original_invoice(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api), cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
@@ -50,7 +50,7 @@ async def test_retry_with_same_key_returns_original_invoice(
 
 
 async def test_sales_without_a_key_are_refused_and_with_one_are_numbered(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api), cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The contract changed on 2026-12-11: a sale must carry a key.
 
@@ -94,7 +94,7 @@ async def test_sales_without_a_key_are_refused_and_with_one_are_numbered(
 
 
 async def test_same_key_with_different_sale_is_rejected(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api), cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     seller = await _seed_role_user(db_session, "cashier", branch.id)
     csrf = await _login(client, seller)
@@ -118,7 +118,7 @@ async def test_same_key_with_different_sale_is_rejected(
 
 
 async def test_same_key_is_scoped_to_cashier(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api), cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     first_user = await _seed_role_user(db_session, "cashier", branch.id)
     second_user = await _seed_role_user(db_session, "cashier", branch.id)
@@ -146,7 +146,7 @@ async def test_same_key_is_scoped_to_cashier(
 
 
 async def test_every_document_kind_can_be_allocated_by_the_one_numbering_function(
-    db_session: AsyncSession, branch, monkeypatch: pytest.MonkeyPatch  # type: ignore[no-untyped-def]  # noqa: F811
+    db_session: AsyncSession, branch, monkeypatch: pytest.MonkeyPatch  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Every KIND can be allocated by the one function - and nothing mints a number by hand.
 
@@ -221,8 +221,8 @@ async def test_a_deleted_invoice_never_reissues_its_number(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     owner_session: AsyncSession,
-    branch,  # noqa: F811
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The 409 loop, at the level that caused it.
 
@@ -306,7 +306,7 @@ async def test_a_deleted_invoice_never_reissues_its_number(
 
 
 async def test_a_stale_counter_recovers_instead_of_a_409_loop(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811
+    client: httpx.AsyncClient, db_session: AsyncSession, branch, cashier  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api), cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A counter behind the rows is a recoverable state, not a dead till.
 

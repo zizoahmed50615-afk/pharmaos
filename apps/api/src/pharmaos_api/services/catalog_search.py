@@ -8,8 +8,7 @@ its own indexed statement, and the merge happens in Python with the layer as the
 primary rank. A hit from the exact/prefix layer always beats a hit from the
 substring layer, and a typo hit is always last, instead of everything being
 re-sorted alphabetically as it was before.
-
-The layers, in rank order:
+ The layers, in rank order:
   1. fts        the generated search_vector (arabic_simple + normalize_arabic),
                 ranked by ts_rank_cd — unchanged rules, unchanged index
   2. prefix     search_squash LIKE 'query%'   (btree, text_pattern_ops)
@@ -17,8 +16,7 @@ The layers, in rank order:
                 name, which the fold never rewrites (GIN trigram on lower())
   4. similar    trigram similarity >= the measured 0.52, on the ASCII search key
   5. typo       levenshtein_less_equal <= 2 on the folded Arabic name, over the
-                same key-bounded candidates, so the edit distance only runs on
-                plausible rows
+                same key-bounded candidates, so the edit distance only runs on plausible rows
 
 Every layer after the first two runs the digit guard from arabic_search: a digit
 run in the query must appear as a whole run in the candidate, so a search for
@@ -100,8 +98,7 @@ def match_tier(match: str) -> str:
 
     The mapping lives here, next to the layers, rather than in whichever caller
     remembers to do it: an unknown layer raises instead of quietly becoming
-    "exact", because the one thing this must never do is present a fuzzy hit as
-    the medicine.
+    "exact", because the one thing this must never do is present a fuzzy hit as the medicine.
     """
     try:
         return _MATCH_TIER[match]

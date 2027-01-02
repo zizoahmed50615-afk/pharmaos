@@ -442,8 +442,7 @@ def build_contract(app: Any) -> dict[str, Any]:
     """The contract artifact, built from the app's own OpenAPI document.
 
     The envelope is unwrapped deliberately: what a fixture has to match is the
-    shape of one row (`data` for a list route), not the `success`/`meta` wrapper
-    every route shares.
+    shape of one row (`data` for a list route), not the `success`/`meta` wrapper every route shares.
 
     Every operation that declares a response model is described. The ones whose
     `data` is not a row shape are recorded in `not_held_to_a_fixture` with the kind

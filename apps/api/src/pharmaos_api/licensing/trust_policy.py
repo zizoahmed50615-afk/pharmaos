@@ -10,8 +10,7 @@ location
 rather than a behaviour. A rule that has to be read to be trusted is not a check.
 
 So the decision lives here, the assertion calls it, and check:rehearsal-key calls it too, with no
-API
-dependencies installed.
+API dependencies installed.
 
 THE RULE, AND WHY IT IS NOT A COUNT. Counting entries was the first version and it asked the wrong
 question:
@@ -34,7 +33,7 @@ and the third clause asks that question directly.
 
 from __future__ import annotations
 
-from typing import Iterable
+from collections.abc import Iterable
 
 # THE KEYS WE HOLD, by kid. A production trust set must never contain one: their private halves are
 # in this sandbox, or were generated on a build machine for the rehearsal device and our own demos,
@@ -79,20 +78,25 @@ def refusal_reason(
     kids = sorted(set(live_kids))
     if not kids:
         return (
-            "refusing to start: the vendor trust set carries 0 key(s) (none) in a production process. "
+            "refusing to start: the vendor trust set carries 0 key(s) (none) in a production "
+            "process. "
             "A production build trusts the vendor key, and a build with none refuses to verify."
         )
     if vendor_kid not in kids:
         return (
-            f"refusing to start: the vendor trust set carries {', '.join(kids)}, not the vendor kid "
-            f"({vendor_kid or 'not baked'}). The vendor keypair has to be generated offline and baked; "
-            "until it is, this build refuses to verify rather than trusting a key we can sign against."
+            f"refusing to start: the vendor trust set carries {', '.join(kids)}, not the vendor "
+            f"kid "
+            f"({vendor_kid or 'not baked'}). The vendor keypair has to be generated offline and "
+            f"baked; "
+            "until it is, this build refuses to verify rather than trusting a key we can sign "
+            "against."
         )
     held = sorted(set(held_kids).intersection(kids))
     if held:
         return (
             f"refusing to start: the vendor trust set carries {', '.join(held)}, a key we hold "
-            "(its private half is in this sandbox or in devtools). A production build verifies the vendor's "
+            "(its private half is in this sandbox or in devtools). A production build verifies the "
+            "vendor's "
             "signature, and no signature we could make ourselves."
         )
     return None

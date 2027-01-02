@@ -130,7 +130,7 @@ def seed_helpers(
         if "branch_id" not in args:
             found.append((node.name, node.lineno, "creates a user and takes no branch"))
             continue
-        names = [a.arg for a in node.args.args[-len(node.args.defaults):]]
+        names = [a.arg for a in node.args.args[-len(node.args.defaults) :]]
         defaults = dict(zip(names, node.args.defaults, strict=True)) if node.args.defaults else {}
         default = defaults.get("branch_id")
         if default is not None and isinstance(default, ast.Constant) and default.value is None:

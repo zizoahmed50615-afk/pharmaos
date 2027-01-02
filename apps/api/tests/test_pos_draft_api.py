@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from test_receivables_w2)
 """The POS draft invoice: the cart survives a refresh, and says what changed.
 
 The defect these tests are built around, measured on a fresh baseline: a cashier
@@ -23,7 +22,6 @@ tests name a counter on the loopback address the test client presents - the same
 way a real till is placed.
 """
 
-import asyncio
 import datetime as dt
 import uuid
 from decimal import Decimal
@@ -37,17 +35,15 @@ from pharmaos_api.db import get_session_factory
 from pharmaos_api.models import (
     AuditLog,
     Branch,
-    MedicationBatch,
     MedicationPackaging,
     Till,
     User,
 )
-from pharmaos_api.services import pos_draft_service
 from tests.device_state_support import clear_tills
 from tests.session_rollback_probe import session_that_must_roll_back
-from tests.test_pos_api import _login, _seed_role_user
+from tests.test_pos_api import _seed_role_user
 from tests.test_receivables_w2 import (  # noqa: F401  (fixtures + helpers)
-    Env,
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _sale,
     branch,
@@ -149,7 +145,9 @@ async def _read(client: httpx.AsyncClient) -> dict:
 
 
 async def test_a_saved_draft_comes_back_with_its_lines(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _till(db_session, branch)
@@ -163,15 +161,19 @@ async def test_a_saved_draft_comes_back_with_its_lines(
 
     restored = await _read(client)
     assert restored["draft"]["id"] == draft["id"]
-    assert [l["quantity"] for l in restored["lines"]] == ["2", "1"]
-    total = sum(Decimal(l["quantity"]) * Decimal(l["unitPrice"]) for l in restored["lines"])
+    assert [line["quantity"] for line in restored["lines"]] == ["2", "1"]
+    total = sum(
+        Decimal(line["quantity"]) * Decimal(line["unitPrice"]) for line in restored["lines"]
+    )
     assert total == Decimal("90.00")
     # Nothing changed since it was saved, so nothing is reported as changed.
     assert [d for d in restored["diff"] if d["price_changed"] or d["out_of_stock"]] == []
 
 
 async def test_one_draft_per_till_is_moved_not_duplicated(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _till(db_session, branch)
@@ -195,7 +197,9 @@ async def test_one_draft_per_till_is_moved_not_duplicated(
 
 
 async def test_a_restore_re_prices_and_reports_the_change_per_line(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The price moved while the cart sat: the restore shows the new one and says
     so. A cart restored at yesterday's price is a wrong sale with a confident
@@ -219,7 +223,9 @@ async def test_a_restore_re_prices_and_reports_the_change_per_line(
 
 
 async def test_a_line_that_went_out_of_stock_comes_back_flagged(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _till(db_session, branch)
@@ -244,7 +250,9 @@ async def test_a_line_that_went_out_of_stock_comes_back_flagged(
 
 
 async def test_a_completed_sale_leaves_no_draft_behind(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A completed sale that leaves its draft behind is a cart that can be sold
     twice. The draft is deleted inside the sale's own transaction."""
@@ -278,7 +286,9 @@ async def test_a_completed_sale_leaves_no_draft_behind(
 
 
 async def test_a_failed_sale_keeps_the_draft(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The other half of "same transaction": a sale that is refused (no drawer,
     no stock) must leave the cart exactly where it was. A draft that dies with a
@@ -313,7 +323,7 @@ async def test_a_failed_sale_keeps_the_draft(
 async def test_a_failure_after_the_clear_rolls_the_draft_back(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The clear happens before the commit, in the same transaction, so a failure at
@@ -374,7 +384,9 @@ async def test_a_failure_after_the_clear_rolls_the_draft_back(
 
 
 async def test_an_expired_draft_is_cleared_and_says_so(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Twelve hours from the LAST MODIFICATION. Past that the cart is yesterday's
     prices in front of today's patient, so it goes - and the screen is told it
@@ -406,7 +418,9 @@ async def test_an_expired_draft_is_cleared_and_says_so(
 
 
 async def test_a_draft_expires_at_the_end_of_the_local_day(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """23:59 to 00:01, the boundary the sliding twelve hours did not have.
 
@@ -437,7 +451,9 @@ async def test_a_draft_expires_at_the_end_of_the_local_day(
 
 
 async def test_a_cart_from_another_cashier_is_labelled_an_earlier_shift(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The counter is shared, so "not mine" is the ordinary morning, not an error.
 
@@ -468,7 +484,9 @@ async def test_a_cart_from_another_cashier_is_labelled_an_earlier_shift(
 
 
 async def test_a_new_session_with_the_same_cashier_labels_the_cart_and_drops_the_prescription(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """THE MORNING CASE: the same person, a new drawer, yesterday's cart on the counter.
 
@@ -529,7 +547,9 @@ async def test_a_new_session_with_the_same_cashier_labels_the_cart_and_drops_the
 
 
 async def test_a_draft_on_another_till_is_not_returned(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """Two counters, one branch, one database: till B must not read till A's cart.
 
@@ -562,7 +582,9 @@ async def test_a_draft_on_another_till_is_not_returned(
 
 
 async def test_a_draft_from_another_branch_is_never_moved_onto_this_till(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The same cashier, another branch: the prices and the stock are not this branch's."""
     env = await _env(client, db_session, branch)
@@ -593,7 +615,9 @@ async def test_a_draft_from_another_branch_is_never_moved_onto_this_till(
 
 
 async def test_discard_removes_the_draft_and_is_audited(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _till(db_session, branch)
@@ -620,7 +644,9 @@ async def test_discard_removes_the_draft_and_is_audited(
 
 
 async def test_a_cart_line_without_a_quantity_is_refused(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _till(db_session, branch)
@@ -631,7 +657,9 @@ async def test_a_cart_line_without_a_quantity_is_refused(
 
 
 async def test_a_draft_from_another_branch_is_refused(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _till(db_session, branch)

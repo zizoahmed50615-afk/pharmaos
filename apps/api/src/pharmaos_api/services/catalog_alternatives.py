@@ -3,8 +3,7 @@
 The counter situation: the pack in the pharmacist's hand is out of stock, or he
 is holding a 250 mg box and the customer was prescribed 500 mg. He needs the
 other products with the same active ingredient, ordered so the closest one is
-first, and he needs the difference to be impossible to miss rather than a column
-he has to read.
+first, and he needs the difference to be impossible to miss rather than a column he has to read.
 
 Ranking is by how interchangeable the candidate actually is, not by name:
 
@@ -175,8 +174,7 @@ def strength_distance(source: Strength | None, candidate: Strength | None) -> fl
     2.0 is the floor for incomparable strengths (a different unit family, a
     combination product, or an unreadable value) so they always sort last inside
     their group. This is what orders 250 mg before 1 g when the pack in hand is
-    500 mg — the difference the pharmacist is about to accept is the smallest one
-    available.
+    500 mg — the difference the pharmacist is about to accept is the smallest one available.
     """
     if source is None or candidate is None:
         return 2.0

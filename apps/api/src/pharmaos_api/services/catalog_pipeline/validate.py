@@ -1,5 +1,4 @@
-"""Stage 4 — validate: refuse facts that cannot be true, flag the ones that cannot
-be trusted.
+"""Stage 4 — validate: refuse facts that cannot be true, flag the ones that cannot be trusted.
 
 The difference matters. A fact is INVALID when it contradicts the schema or the
 catalog's own rules (a negative price, a name that is 400 characters long, an

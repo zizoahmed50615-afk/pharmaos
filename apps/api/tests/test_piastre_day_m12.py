@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """A day of sales must not lose or invent a piastre.
 
 The invoice total is the sum of its lines after rounding, and the day report's
@@ -17,18 +16,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.models import Branch
 from pharmaos_api.services import cashier_service
 from pharmaos_api.timeutil import pharmacy_today
-from tests.test_receivables_w2 import (  # noqa: F811
-    Env,
+from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 
 async def test_probe_a_day_of_sales_reconciles_to_the_piastre(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
 

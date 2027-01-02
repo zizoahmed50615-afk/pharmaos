@@ -51,8 +51,7 @@ async def _audit_login_failure(
     The request that failed is about to roll back, so this cannot ride in its
     transaction: a failed login is exactly the event that must survive the
     request that produced it. The row names the username that was tried (never
-    the password) and the client address, and carries no session because there
-    is none yet.
+    the password) and the client address, and carries no session because there is none yet.
     """
     await audit_service.record_independent(
         AuditAction.AUTH_LOGIN_FAILED,
@@ -166,8 +165,7 @@ async def _record_refusal(
     increment and the lock decision a single statement.
 
     Returns (attempts_left, locked). attempts_left == 0 means this attempt locked
-    the account: 0 is only ever written by the statement that also sets
-    locked_until.
+    the account: 0 is only ever written by the statement that also sets locked_until.
     """
     from pharmaos_api.db import get_session_factory
 
@@ -299,8 +297,7 @@ async def refresh_tokens(session: AsyncSession, refresh_token: str) -> tuple[Use
 async def invalidate_sessions(session: AsyncSession, user: User) -> None:
     """Bump token_version — all outstanding tokens become invalid.
 
-    Used on password change (CLAUDE.md: session invalidation) and explicit
-    'log out everywhere'.
+    Used on password change (CLAUDE.md: session invalidation) and explicit 'log out everywhere'.
     """
     user.token_version = user.token_version + 1
     await session.flush()

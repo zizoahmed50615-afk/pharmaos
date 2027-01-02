@@ -1,10 +1,8 @@
 """Password hashing & policy (ASVS 2.1, F-08).
 
-The policy follows NIST SP 800-63B rather than the composition rules this file
-used to carry:
+The policy follows NIST SP 800-63B rather than the composition rules this file used to carry:
 
-- length is the only strength requirement (12 minimum, 128 maximum, never
-  truncated);
+- length is the only strength requirement (12 minimum, 128 maximum, never truncated);
 - no "must contain an uppercase letter / a digit / a special character" rules.
   Those rules are what made an all-Arabic password impossible to set, and they
   push people towards `Password1!` — the shape every breach list already holds;

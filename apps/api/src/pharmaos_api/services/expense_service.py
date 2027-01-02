@@ -1,8 +1,7 @@
 """Expenses + categories (P2-M9): full CRUD over both, gated by the single
 `finance.expenses` permission (CLAUDE.md does not split this domain into
 view/create/edit tiers, unlike prescriptions.*).
-
-Notes:
+ Notes:
 - expense_categories is GLOBAL (see the migration's module comment — one
   shared chart of expense categories across all branches). Same
   deactivate-don't-delete convention as suppliers: is_active toggle, no

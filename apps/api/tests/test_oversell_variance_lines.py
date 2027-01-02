@@ -35,7 +35,12 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _oversell(
-    db_session: AsyncSession, branch: Branch, cashier: User, *, barcode: str, boxes: int
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    *,
+    barcode: str,
+    boxes: int,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale), cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> tuple[object, InvoiceItem]:
     """Sell `boxes` packs against a shelf that holds fewer, the way a cashier acknowledges it."""
     invoice = await sales_service.create_sale(
@@ -61,7 +66,9 @@ async def _oversell(
 
 
 async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities(
-    db_session: AsyncSession, branch: Branch, cashier: User
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """One row per oversold line, carrying what the count needs and nothing it must infer.
 
@@ -114,7 +121,9 @@ async def test_the_reader_returns_the_sale_the_medicine_and_the_three_quantities
 
 
 async def test_the_drug_filter_narrows_the_totals_and_the_rows_together(
-    db_session: AsyncSession, branch: Branch, cashier: User
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The summary must describe the list under it, which means one filter and one join.
 
@@ -152,7 +161,10 @@ async def test_the_drug_filter_narrows_the_totals_and_the_rows_together(
 
 
 async def test_money_is_omitted_for_a_caller_who_may_not_see_it_and_never_zeroed(
-    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    _drawer: object,  # noqa: F811 - parameter shadows the pytest fixture _drawer (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The payload is BUILT without money rather than blanked afterwards.
 
@@ -186,7 +198,10 @@ async def test_money_is_omitted_for_a_caller_who_may_not_see_it_and_never_zeroed
 
 
 async def test_pagination_reports_the_filtered_total_not_the_page(
-    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    _drawer: object,  # noqa: F811 - parameter shadows the pytest fixture _drawer (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """`line_count` is every row the filter matches; `items` is the page. A pager that read
     the page length as the total would offer one page and hide the rest."""
@@ -210,7 +225,10 @@ async def test_pagination_reports_the_filtered_total_not_the_page(
 
 
 async def test_an_unbatched_return_records_the_condition_and_moved_no_shelf(
-    db_session: AsyncSession, branch: Branch, cashier: User, _drawer: object
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    _drawer: object,  # noqa: F811 - parameter shadows the pytest fixture _drawer (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The line the pharmacist answered, on the row where they answered it.
 
@@ -244,9 +262,9 @@ async def test_an_unbatched_return_records_the_condition_and_moved_no_shelf(
 async def test_a_return_larger_than_the_unbatched_line_is_refused_by_the_sold_cap(
     # The parameters ARE the fixture requests; they shadow the names imported above, which is how
     # this file has always asked for them (see the noqa on that import).
-    db_session: AsyncSession,  # noqa: F811
-    branch: Branch,  # noqa: F811
-    cashier: User,  # noqa: F811
+    db_session: AsyncSession,  # noqa: F811 - parameter shadows the imported pytest fixture db_session (from tests.conftest)
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A NEGATIVE PROOF, AND IT SAYS SO: this never reaches the unbatched guard.
 

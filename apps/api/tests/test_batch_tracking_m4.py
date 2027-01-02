@@ -249,7 +249,8 @@ async def test_sellable_plus_locked_is_conserved_and_the_sweep_moves_nothing(
     locked_before = Decimal(before["locked_value"])
     total_before = Decimal(before["totals"]["total_value"])
 
-    # The past-date batch is not saleable while it is still unswept: the date decides, not the button.
+    # The past-date batch is not saleable while it is still unswept: the date decides, not the
+    # button.
     assert sellable_before == Decimal("200.00")
     assert locked_before == Decimal("250.00")
     assert sellable_before + locked_before == total_before == Decimal("450.00")

@@ -21,7 +21,12 @@ from pharmaos_api.models import Branch
 from tests.test_parked_sales_w2 import Env, _cart, _env, branch  # noqa: F401  (fixture)
 
 
-def _park_body(env: Env, branch: Branch, cart: dict, **extra: object) -> dict[str, object]:
+def _park_body(
+    env: Env,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
+    cart: dict,
+    **extra: object,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_parked_sales_w2), branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> dict[str, object]:  # noqa: F811 - the parameters above shadow fixtures of the same name
     body: dict[str, object] = {
         "branch_id": str(branch.id),
         "cart": cart,
@@ -33,7 +38,9 @@ def _park_body(env: Env, branch: Branch, cart: dict, **extra: object) -> dict[st
 
 
 async def test_the_park_route_accepts_the_key_in_the_header(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The header form is what the client sends after patch 21, so the server must take it."""
     env = await _env(client, db_session, branch)
@@ -48,7 +55,9 @@ async def test_the_park_route_accepts_the_key_in_the_header(
 
 
 async def test_a_park_with_no_key_is_refused_rather_than_guessed(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     r = await client.post(
@@ -61,7 +70,9 @@ async def test_a_park_with_no_key_is_refused_rather_than_guessed(
 
 
 async def test_the_same_key_twice_returns_the_first_park(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A double-click must hold one cart, not two."""
     env = await _env(client, db_session, branch)
@@ -79,7 +90,9 @@ async def test_the_same_key_twice_returns_the_first_park(
 
 
 async def test_a_park_key_does_not_answer_for_a_sale(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The two routes keep separate key spaces; the same key must not replay the wrong document."""
     env = await _env(client, db_session, branch)

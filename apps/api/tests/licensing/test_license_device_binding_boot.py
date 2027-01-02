@@ -68,7 +68,13 @@ def collector(monkeypatch: pytest.MonkeyPatch):
     return _pin
 
 
-async def _activate(factory, *, now: datetime, hwid: str = TEST_HWID, license_id: str = "LIC-2026-000001"):  # type: ignore[no-untyped-def]
+async def _activate(
+    factory,
+    *,
+    now: datetime,
+    hwid: str = TEST_HWID,
+    license_id: str = "LIC-2026-000001",
+):  # type: ignore[no-untyped-def]
     raw = make_license(
         VENDOR, license_id=license_id, issued_at=now - timedelta(minutes=1), hwid=hwid
     )

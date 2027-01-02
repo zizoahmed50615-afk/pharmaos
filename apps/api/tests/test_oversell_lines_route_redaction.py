@@ -34,14 +34,17 @@ pytestmark = pytest.mark.asyncio
 async def test_unit_cost_is_absent_for_a_caller_without_the_financial_permission(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
-    cashier: User,
-    _drawer: object,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    cashier: User,  # noqa: F811 - parameter shadows the pytest fixture cashier (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
+    _drawer: object,  # noqa: F811 - parameter shadows the pytest fixture _drawer (from test_skeleton_sale); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     barcode, _ = await _make_medication(db_session, branch, batches=[("B1", 1, 300)])
     await _oversell(db_session, branch, cashier, barcode=barcode, boxes=2)
     today = pharmacy_today().isoformat()
-    url = f"/api/v1/reports/inventory/oversell/lines?branch_id={branch.id}&date_from={today}&date_to={today}"
+    url = (
+        f"/api/v1/reports/inventory/oversell/lines?branch_id={branch.id}"
+        f"&date_from={today}&date_to={today}"
+    )
 
     await _login(client, await _seed_role_user(db_session, "pharmacist", branch.id))
     me = await client.get("/api/v1/auth/me")

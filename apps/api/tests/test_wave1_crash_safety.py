@@ -106,8 +106,8 @@ async def _counts(db_session: AsyncSession, branch_id: uuid.UUID) -> tuple[int, 
 async def test_power_loss_mid_sale_leaves_no_partial_invoice(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     seller = await _seed_role_user(db_session, "cashier", branch.id)
     # A sale belongs to an open drawer (17 Dec): the seller's, before they sell. Without
@@ -166,8 +166,8 @@ async def test_power_loss_mid_sale_leaves_no_partial_invoice(
 async def test_postgres_dying_mid_sale_is_atomic_and_recovers(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch,  # type: ignore[no-untyped-def]  # noqa: F811
-    cashier,  # type: ignore[no-untyped-def]  # noqa: F811
+    branch,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
+    cashier,  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture cashier (from tests.test_pos_api); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Terminate the sale's own backend while the transaction is open.

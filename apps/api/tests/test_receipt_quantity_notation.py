@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """The receipt's JSON carries the same quantity the paper prints.
 
 WHAT WAS WRONG. The ESC/POS renderer prints f"{quantity.normalize()} × {unit_name}" -
@@ -29,13 +28,13 @@ from tests.test_receivables_w2 import actor, branch  # noqa: F401
 
 
 @pytest.fixture
-async def admin(client, db_session: AsyncSession, branch):  # type: ignore[no-untyped-def]
+async def admin(client, db_session: AsyncSession, branch):  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     username = await _seed_user(db_session, "super_admin", branch.id)
     return client, await _login(client, username)
 
 
 async def test_the_json_receipt_prints_two_boxes_as_two(
-    admin, db_session: AsyncSession, seeded_user: dict, branch: Branch  # type: ignore[no-untyped-def]
+    admin, db_session: AsyncSession, seeded_user: dict, branch: Branch  # type: ignore[no-untyped-def]  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     who = await db_session.get(User, uuid.UUID(seeded_user["id"]))
     await cashier_service.open_session(

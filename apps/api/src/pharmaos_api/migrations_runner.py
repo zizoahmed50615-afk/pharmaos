@@ -76,8 +76,8 @@ def _content_hash(sql: str) -> str:
     """The sha256 of a migration file's text, as applied.
 
     Recorded in the ledger row and compared on every run. Text rather than bytes because the runner
-    already reads the file as text, and a hash that depended on the decoding would differ between two
-    machines reading the same file.
+    already reads the file as text, and a hash that depended on the decoding would differ between
+    two machines reading the same file.
     """
     return hashlib.sha256(sql.encode("utf-8")).hexdigest()
 
@@ -258,12 +258,17 @@ async def run_migrations_async(
     try:
         await _apply_deadlines(conn, statement=statement_deadline, lock=lock_deadline)
         await conn.execute(_MIGRATIONS_TABLE_SQL)
-        # A LEDGER ROW RECORDS WHAT WAS APPLIED, NOT JUST WHOSE NAME IT HAD. The table was keyed on the
-        # file stem alone, so a migration edited after release was a no-op on every database that had
-        # applied it - and invisible: fresh installs got the fix, existing installs kept the old body,
-        # and both paths were green. It happened three times to one audit-chain file on 2026-12-20 (the
+        # A LEDGER ROW RECORDS WHAT WAS APPLIED, NOT JUST WHOSE NAME IT HAD. The table was keyed on
+        # the
+        # file stem alone, so a migration edited after release was a no-op on every database that
+        # had
+        # applied it - and invisible: fresh installs got the fix, existing installs kept the old
+        # body,
+        # and both paths were green. It happened three times to one audit-chain file on 2026-12-20
+        # (the
         # anchor's constraint name, the append's advisory lock), found by check-upgrade-path.
-        # The column arrives on existing databases here rather than in a migration, because a migration
+        # The column arrives on existing databases here rather than in a migration, because a
+        # migration
         # cannot fix the ledger it is recorded in.
         await conn.execute(
             "ALTER TABLE _pharmaos_migrations ADD COLUMN IF NOT EXISTS content_hash TEXT"
@@ -279,7 +284,8 @@ async def run_migrations_async(
             digest = _content_hash(sql)
             was = recorded.get(version)
             if was is None:
-                # A row written before the column existed. Its hash is recorded once, from the file as
+                # A row written before the column existed. Its hash is recorded once, from the file
+                # as
                 # it stands now, and the mismatch check applies from the next run onwards. That is a
                 # backfill, not a pass.
                 await conn.execute(
@@ -290,13 +296,17 @@ async def run_migrations_async(
                 backfilled.append(version)
                 continue
             if was != digest:
-                # AN EDIT AFTER RELEASE IS RECORDED, NOT REFUSED. Refusing here would keep a pharmacy
+                # AN EDIT AFTER RELEASE IS RECORDED, NOT REFUSED. Refusing here would keep a
+                # pharmacy
                 # from starting at all: the file it applied has been edited, and the app update that
                 # carries the edit is the one asking to boot. The rule that must not be broken is a
-                # BUILD-TIME one (no migration file is modified after the commit that created it) and
-                # the repair is a new migration that re-creates the object; the runtime's job is to make
+                # BUILD-TIME one (no migration file is modified after the commit that created it)
+                # and
+                # the repair is a new migration that re-creates the object; the runtime's job is to
+                # make
                 # the drift visible in the run's own result, which it does here. Measured on
-                # 2026-12-20: three edits to one audit-chain file left every existing install with the
+                # 2026-12-20: three edits to one audit-chain file left every existing install with
+                # the
                 # pre-edit function bodies while the fresh path was green.
                 await conn.execute(
                     "UPDATE _pharmaos_migrations SET content_hash = $2 WHERE version = $1",
@@ -447,8 +457,10 @@ async def run_migrations_async(
         "skipped": skipped,
         "seeds": seed_names,
         "ledger_mismatches": ledger_mismatches,
-        # A migration whose file changed after it was applied: recorded here rather than raised, because
-        # the app update that carries the edit is the one asking to boot. Build-time is where an edit is
+        # A migration whose file changed after it was applied: recorded here rather than raised,
+        # because
+        # the app update that carries the edit is the one asking to boot. Build-time is where an
+        # edit is
         # refused; this is where it is made visible.
         "edited": edited,
         "backfilled": backfilled,

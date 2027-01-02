@@ -52,7 +52,8 @@ class LicenseStatusData(BaseModel):
     hwid: str | None
     valid_until: str | None
     days_left: int | None
-    # Additive: null unless there is a licence, and the only true count once `days_left` has reached 0.
+    # Additive: null unless there is a licence, and the only true count once `days_left` has reached
+    # 0.
     grace_until: str | None = None
     needs_activation: bool
     diagnostic: str | None
@@ -156,9 +157,12 @@ async def license_activate(request: Request) -> dict[str, Any]:
     if not body:
         raise ApiError(ErrorCode.LICENSE_INVALID_SIGNATURE, 400)
 
-    # THE FILE IS JUDGED BEFORE THE MACHINE IS ASKED ANYTHING. A body that cannot be a licence is refused as
-    # E-LIC-003 here, before the hardware identity is collected: on a machine with no OS keyring that collection
-    # raises 503, and a junk body was therefore answered "keystore unavailable" instead of "this is not a
+    # THE FILE IS JUDGED BEFORE THE MACHINE IS ASKED ANYTHING. A body that cannot be a licence is
+    # refused as
+    # E-LIC-003 here, before the hardware identity is collected: on a machine with no OS keyring
+    # that collection
+    # raises 503, and a junk body was therefore answered "keystore unavailable" instead of "this is
+    # not a
     # licence". The customer reads the first as their device being broken.
     try:
         validate_license_container(body)
@@ -231,8 +235,10 @@ async def license_revocation(request: Request) -> dict[str, Any]:
     if not body:
         raise ApiError(ErrorCode.LICENSE_INVALID_SIGNATURE, 400)
 
-    # THE NOTICE IS JUDGED BEFORE THE MACHINE IS ASKED ANYTHING, for the same reason as activate: a junk body was
-    # answered 503 "keystore unavailable" from the hardware-identity collection, when the honest answer is 400
+    # THE NOTICE IS JUDGED BEFORE THE MACHINE IS ASKED ANYTHING, for the same reason as activate: a
+    # junk body was
+    # answered 503 "keystore unavailable" from the hardware-identity collection, when the honest
+    # answer is 400
     # "this is not a revocation notice".
     try:
         validate_revocation_container(body)

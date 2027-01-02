@@ -1,5 +1,4 @@
-"""Coverage: what each product has, what it lacks, and how much of the catalog can
-be sold today.
+"""Coverage: what each product has, what it lacks, and how much of the catalog can be sold today.
 
 The catalog says "24,949 products". That number is true and useless on its own: a
 product with no Arabic name cannot be found at the counter, one with no barcode
@@ -422,8 +421,7 @@ async def values_for(session: AsyncSession, medication_id: uuid.UUID) -> list[di
     """Every field value this product holds, with the record it came from.
 
     Only fields with a value are returned: absence is the coverage view's `missing` list, and a
-    caller that receives nothing for a code is being told there is nothing, not that nobody
-    asked.
+    caller that receives nothing for a code is being told there is nothing, not that nobody asked.
     """
     row = (await session.execute(_VALUE_SQL.bindparams(m=medication_id))).mappings().first()
     if row is None:

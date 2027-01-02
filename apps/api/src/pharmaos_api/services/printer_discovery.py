@@ -122,8 +122,7 @@ def local_ipv4_addresses() -> list[str]:
 
     ``getaddrinfo`` of the hostname catches the normal case; the UDP socket
     catches hosts whose own name does not resolve (which is most Windows tills).
-    Connecting a UDP socket sends no packet, it only asks the kernel which
-    interface would be used.
+    Connecting a UDP socket sends no packet, it only asks the kernel which interface would be used.
     """
 
     addresses: set[str] = set()

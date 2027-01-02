@@ -53,7 +53,9 @@ async def run(dsn: str, *, dry_run: bool) -> int:
         collisions = 0
         for row in rows:
             try:
-                plain = decrypt_field(bytes(row["national_id_encrypted"]), context=NATIONAL_ID_CONTEXT)
+                plain = decrypt_field(
+                    bytes(row["national_id_encrypted"]), context=NATIONAL_ID_CONTEXT
+                )
             except DecryptionError:
                 undecryptable += 1
                 print(f"  undecryptable: {row['id']}")

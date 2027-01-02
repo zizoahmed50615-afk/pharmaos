@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """The manager override, against a real database and a real sale.
 
 The unit tests in `test_ddi_override.py` pin the three refusals. What they cannot pin is the
@@ -28,12 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 import tests.test_ddi_flow as ddi_flow
 from pharmaos_api.config import get_settings
-from pharmaos_api.models import Branch, DdiAuditLog, Invoice
+from pharmaos_api.models import Branch, Invoice
 from tests.test_ddi_flow import (  # the seeding helpers, so the two files cannot drift apart
     _login,
     _seed_med_with_ingredient,
     _seed_user,
-    branch,
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 
@@ -41,7 +40,7 @@ from tests.test_ddi_flow import (  # the seeding helpers, so the two files canno
 async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_ddi_flow); the import is how pytest gets it, the name here is how the test asks for it
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(get_settings(), "ddi_dataset_dir", ddi_flow.DATASET_DIR)
@@ -130,7 +129,7 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
         (
             await db_session.execute(
                 text(
-                    "select id, event_type, actor_id, delegate_id, payload, fingerprint, invoice_id, "
+                    "select id, event_type, actor_id, delegate_id, payload, fingerprint, invoice_id, "  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
                     "created_at from ddi_audit_log "
                     "where event_type = 'DDI_OVERRIDE_GRANTED' and branch_id = :branch"
                 ),
@@ -231,7 +230,7 @@ async def test_the_audit_row_lands_before_the_sale_and_the_sale_needs_it(
 async def test_a_cashier_cannot_grant_their_own_override_through_the_api(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
-    branch: Branch,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_ddi_flow); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     cashier, cashier_pw = await _seed_user(db_session, "cashier", branch.id)
     csrf = await _login(client, cashier.username, cashier_pw)

@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from test_receivables_w2)
 """WAVE 2 (B-16): cash paid in to / out of the drawer outside a sale.
 
 Pinned: movements enter expected cash (and survive into the frozen close), a
@@ -13,7 +12,6 @@ two outflows can never both decide they fit and drive expected_cash negative.
 """
 
 import asyncio
-import datetime as dt
 import uuid
 from decimal import Decimal
 
@@ -28,7 +26,14 @@ from pharmaos_api.services import cashier_service, expense_service
 from pharmaos_api.timeutil import pharmacy_today
 from tests.test_exchange_w2 import _item_id
 from tests.test_pos_api import _login, _seed_role_user
-from tests.test_receivables_w2 import Env, _env, _post, _sale, actor, branch
+from tests.test_receivables_w2 import (  # noqa: F401 - imported so pytest can resolve the fixture by name
+    Env,
+    _env,
+    _post,
+    _sale,
+    actor,
+    branch,
+)
 
 
 async def _move(
@@ -59,7 +64,9 @@ def _code(r: httpx.Response) -> str:
 
 
 async def test_pay_in_and_out_change_expected_cash_and_are_audited(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)  # float 100.00
     r_in = await _move(client, env, "in", "50.00", "float_topup")
@@ -89,7 +96,9 @@ async def test_pay_in_and_out_change_expected_cash_and_are_audited(
 
 
 async def test_movements_combine_with_sales_and_survive_into_the_frozen_close(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     sale = await _post(client, env, _sale(branch, env, [{"method": "cash"}]))
@@ -105,7 +114,9 @@ async def test_movements_combine_with_sales_and_survive_into_the_frozen_close(
 
 
 async def test_payout_cannot_exceed_the_drawer(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     over = await _move(client, env, "out", "100.01", "safe_drop")
@@ -123,7 +134,9 @@ async def test_payout_cannot_exceed_the_drawer(
 
 
 async def test_reason_must_fit_the_direction_and_other_needs_a_note(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     for direction, reason in (("in", "safe_drop"), ("out", "float_topup"), ("in", "bogus")):
@@ -141,7 +154,9 @@ async def test_reason_must_fit_the_direction_and_other_needs_a_note(
 
 
 async def test_a_closed_drawer_refuses_movements(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await cashier_service.close_session(
@@ -155,7 +170,9 @@ async def test_a_closed_drawer_refuses_movements(
 
 
 async def test_only_the_drawer_owner_or_a_manager_may_post(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)  # drawer owned by the super_admin seller
     other_cashier = await _seed_role_user(db_session, "cashier", branch.id)
@@ -177,7 +194,9 @@ async def test_only_the_drawer_owner_or_a_manager_may_post(
 
 
 async def test_the_ledger_is_append_only_in_the_database(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     assert (await _move(client, env, "in", "10.00", "float_topup")).status_code == 200
@@ -197,7 +216,9 @@ async def test_the_ledger_is_append_only_in_the_database(
 
 
 async def test_z_report_shows_the_days_drawer_movements(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     env = await _env(client, db_session, branch)
     await _move(client, env, "in", "40.00", "owner_deposit")
@@ -209,7 +230,9 @@ async def test_z_report_shows_the_days_drawer_movements(
 
 
 async def test_payout_racing_a_cash_refund_cannot_overdraw_the_drawer(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """A pay-out and a cash refund fired together: exactly one fits the drawer.
 
@@ -293,7 +316,9 @@ async def test_payout_racing_a_cash_refund_cannot_overdraw_the_drawer(
 
 
 async def test_cash_expense_racing_a_payout_cannot_overdraw_the_drawer(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The same choke point covers a cash expense: one fits, the other is refused.
 
@@ -354,7 +379,9 @@ async def test_cash_expense_racing_a_payout_cannot_overdraw_the_drawer(
 
 
 async def test_both_outflows_wait_on_the_drawer_row_before_one_is_refused(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """C5. The existing race test fires two requests together, which a system with NO lock
     also passes whenever they happen to run one after the other: the second simply reads
@@ -437,7 +464,9 @@ async def test_both_outflows_wait_on_the_drawer_row_before_one_is_refused(
 
 
 async def test_a_movement_carries_a_number_from_the_one_rule(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """CM-YYYYMMDD-NNNN, allocated like every other document.
 
@@ -481,7 +510,9 @@ async def test_a_movement_carries_a_number_from_the_one_rule(
 
 
 async def test_a_closed_drawer_reports_the_sheet_it_printed(
-    client: httpx.AsyncClient, db_session: AsyncSession, branch: Branch
+    client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """A Z reprinted a month later is the document that was signed, not a live recomputation.
 

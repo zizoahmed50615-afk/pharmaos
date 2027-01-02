@@ -146,9 +146,11 @@ async def list_log(
         await session.execute(select(func.count(ControlledSubstanceLog.id)).where(*conditions))
     ).scalar_one()
     # THE UNIT, THE PATIENT AND THE PRESCRIPTION'S OWNER, because a register row that says «10»
-    # and «linked prescription» answers none of the questions an inspector asks. `quantity_dispensed`
+    # and «linked prescription» answers none of the questions an inspector asks.
+    # `quantity_dispensed`
     # is counted in the smallest unit the product can be split into, so the unit's name travels with
-    # it; the patient and the prescribing doctor come from the linked prescription, which is null for
+    # it; the patient and the prescribing doctor come from the linked prescription, which is null
+    # for
     # a dispense that has none - and that null is the fact the register exists to record.
     unit_name = (
         select(MedicationPackaging.name_ar)
@@ -206,5 +208,15 @@ async def list_log(
             "prescription_date": prescription_date.isoformat() if prescription_date else None,
             "created_at": log.created_at.isoformat(),
         }
-        for log, medication, user, invoice, batch, unit, customer_name, doctor_name, prescription_date in rows
+        for (
+            log,
+            medication,
+            user,
+            invoice,
+            batch,
+            unit,
+            customer_name,
+            doctor_name,
+            prescription_date,
+        ) in rows
     ], int(total)

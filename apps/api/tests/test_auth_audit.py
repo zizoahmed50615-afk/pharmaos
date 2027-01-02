@@ -24,7 +24,7 @@ from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Role, User
 from pharmaos_api.security import totp
 from pharmaos_api.security.passwords import hash_password
-from pharmaos_api.services import audit_service, totp_service, users_admin_service
+from pharmaos_api.services import totp_service, users_admin_service
 
 
 async def _last_row(session: AsyncSession, action: str) -> dict[str, object]:

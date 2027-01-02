@@ -5,8 +5,7 @@ recipient holds `reports.financial`. It is applied at read/delivery time on
 every channel (mobile, web pages, desktop delivery), never re-implemented in a
 client. Two copies of this rule are a permanent leak: the day they disagree,
 the narrower copy hides a field the wider one still ships.
-
-Consumers:
+ Consumers:
   - `services/mobile_read.py` (the mobile channel) — imports `redact_params`
     and `can_see_financial` from here; it owns no allowlist of its own.
   - `routers/reports.py` — builds its permission dependency from
@@ -23,8 +22,7 @@ Consumers:
       C. the code assembled by `join([...])`, with '.', '' or '_' as separator
          ('.'.join(["reports", "financial"]));
       D. the code split into a prefix and a suffix, in one file or in two
-         different files ("reports." in one module, `_FIN_PREFIX + "financial"`
-         in another);
+         different files ("reports." in one module, `_FIN_PREFIX + "financial"` in another);
       E. a function that builds a mapping by keeping/dropping another mapping's
          keys against a literal key set (Python via ast: dict comprehension or
          .items()/.keys() loop with a membership test, frozenset()/set()/tuple()
@@ -35,8 +33,7 @@ Consumers:
       F. a second SAFE_*_KEYS / ALLOWED_*_KEYS allowlist.
 
     DOES NOT CATCH — the guard is not broader than this list:
-      * prose: documentation and comments may name the rule (they cannot
-        execute it);
+      * prose: documentation and comments may name the rule (they cannot execute it);
       * tests: a fixture that spells a literal is not a leak;
       * data files: JSON/YAML/CSV copies of the rule (a role matrix, a policy
         document) are not scanned;

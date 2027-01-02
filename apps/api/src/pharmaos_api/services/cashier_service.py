@@ -1,6 +1,5 @@
 """Cash sessions (P1-M10): open/close, drawer math, and the Z-report.
-
-Rules:
+ Rules:
 - ONE open session per cashier per branch (service check + partial unique
   index backstop for races — same pattern as invoice numbering).
 - Drawer math (P2-M7 update): expected_cash = opening_float + Σ(payments.amount
@@ -17,8 +16,7 @@ Rules:
 - Close FREEZES expected/counted/discrepancy on the row — a shift's Z numbers
   never drift when later data changes. cash_session.closed is audited in the
   SAME transaction, and so is a nonzero discrepancy: if the close rolls back
-  there was no close, so the discrepancy record belongs to that close and rolls
-  back with it.
+  there was no close, so the discrepancy record belongs to that close and rolls back with it.
 - WAVE 2 / B-16: cash paid in/out of the drawer outside a sale lives in
   cash_movements (signed, append-only) and enters expected_cash:
   expected = opening_float + cash payments - cash expenses + Σ(movements).
@@ -90,8 +88,7 @@ async def lock_open_session(
     Half of the single serialisation point for cash leaving a drawer; the other
     half is require_drawer_covers, which must be called with the row this
     returns. Every outflow path (movement, cash refund, cash expense) locks the
-    same row before it reads the balance, so two outflows can never both decide
-    they fit.
+    same row before it reads the balance, so two outflows can never both decide they fit.
     """
     return (
         await session.execute(
@@ -152,8 +149,7 @@ async def resolve_sale_drawer(
     Case 4 is never resolved by picking the most recently opened drawer: a wrong
     guess is not visible until the count is short, while a refusal at the counter
     costs ten seconds. It is reachable because nothing binds a device to a till —
-    a till is found by network address at open time — so its real fix is at
-    enrolment, not here.
+    a till is found by network address at open time — so its real fix is at enrolment, not here.
 
     Every candidate is taken FOR UPDATE for the same reason the outflow paths
     take it: a close racing a sale would otherwise freeze a drawer summary that

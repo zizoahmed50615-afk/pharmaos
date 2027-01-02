@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """An exchange never crosses branches.
 
 The guard lives two lines from the "invoice must be completed" guard in
@@ -16,18 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch
 from pharmaos_api.services import exchange_service, return_service, sales_service
-from tests.test_receivables_w2 import (  # noqa: F811
-    Env,
+from tests.test_receivables_w2 import (  # noqa: F811 - re-exported fixtures; a local fixture of the same name is defined below
+    Env,  # noqa: F401 - imported so pytest can resolve the fixture by name
     _env,
     _post,
     _sale,
-    actor,
-    branch,
+    actor,  # noqa: F401 - imported so pytest can resolve the fixture by name
+    branch,  # noqa: F401 - imported so pytest can resolve the fixture by name
 )
 
 
 async def test_an_invoice_from_another_branch_cannot_be_exchanged(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     env = await _env(client, db_session, branch)
     sale = await _post(client, env, _sale(branch, env, [{"method": "cash"}]))

@@ -7,8 +7,7 @@ from that counter's own browser, which is why ``GET /tills/current`` answers
 from anything the caller types.
 
 Permissions follow the device-configuration rules (the config router's): reading
-takes ``settings.view``, changing takes ``settings.edit`` plus CSRF, and every
-mutation is audited.
+takes ``settings.view``, changing takes ``settings.edit`` plus CSRF, and every mutation is audited.
 """
 
 import logging

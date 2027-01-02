@@ -379,7 +379,7 @@ async def test_a_product_with_its_import_record_still_says_imported(
     tag = f"ProvJob{uuid.uuid4().hex[:6]}"
     job = CatalogImportJob(
         file_name="PharmaOS_catalog_Inventory_Import_pass5.xlsx",
-        stored_path="/tmp/import.xlsx",
+        stored_path="/tmp/import.xlsx",  # noqa: S108 - scratch path under /tmp used by a dev script, not a production temp file
         file_sha256=uuid.uuid4().hex * 2,
         status="succeeded",
     )
@@ -463,8 +463,8 @@ async def test_shelf_is_the_branch_that_owns_it(
     """A shelf is a place in a building, and the pharmacy has more than one building.
 
     The two-branch stock test proves the stock statement is branch-scoped. This proves the shelf
-    statement is too: a join that hands back the first branch's shelf shows branch B a physical place
-    its stock is not, and a pharmacist acting on that walks to the wrong shelf.
+    statement is too: a join that hands back the first branch's shelf shows branch B a physical
+    place its stock is not, and a pharmacist acting on that walks to the wrong shelf.
     """
     client, csrf = admin
     med = await _priced_med(db_session, price="6.00", barcode=False, tag="CatOvShelf")
@@ -499,7 +499,7 @@ async def test_shelf_is_the_branch_that_owns_it(
 async def test_clearing_the_shelf_leaves_none_not_an_empty_string(
     admin, db_session: AsyncSession, branch: Branch
 ) -> None:
-    """An empty slot is null. An empty string is a slot recorded as blank, which is a different row."""
+    """An empty slot is null. An empty string is a slot recorded as blank, which is a different row."""  # noqa: E501 - string or docstring content that must stay character-for-character; wrapping it would change the value
     client, csrf = admin
     med = await _priced_med(db_session, price="5.00", barcode=False, tag="CatOvClear")
 
@@ -531,8 +531,8 @@ async def test_a_price_post_closes_the_old_version_and_the_row_reports_the_new_p
 ) -> None:
     """The cell writes a version; the next read of the row shows that version's price.
 
-    Both halves matter: a write that returns a version but leaves the list reading the old price puts
-    a price on the shelf that the screen denies.
+    Both halves matter: a write that returns a version but leaves the list reading the old price
+    puts a price on the shelf that the screen denies.
     """
     client, csrf = admin
     med = await _priced_med(db_session, price="11.00", barcode=False, tag="CatOvWrite")

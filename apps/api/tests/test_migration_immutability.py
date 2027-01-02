@@ -1,15 +1,15 @@
 """A MIGRATION IS WRITTEN ONCE, AND THE LEDGER SAYS WHICH VERSION OF IT RAN.
 
-The runner keys `_pharmaos_migrations` on the file STEM, so an edit to a released migration never runs on
-a database that applied the stem before the edit: fresh installs get the change, existing installs keep
-the old body, and both paths are green. On 2026-12-20 that had happened three times to one audit-chain
-file - the anchor's unqualified constraint name and the append's transaction-scoped advisory lock - and
-`apps/api/scripts/check-upgrade-path.py` found it by comparing an upgraded database's catalogs with a
-fresh one's.
+The runner keys `_pharmaos_migrations` on the file STEM, so an edit to a released migration never
+runs on a database that applied the stem before the edit: fresh installs get the change, existing
+installs keep the old body, and both paths are green. On 2026-12-20 that had happened three times to
+one audit-chain file - the anchor's unqualified constraint name and the append's transaction-scoped
+advisory lock - and `apps/api/scripts/check-upgrade-path.py` found it by comparing an upgraded
+database's catalogs with a fresh one's.
 
-The fix is a content hash on the ledger row, compared on every run: "migration applied" now means a file
-with this name AND this content was applied. These tests are the proof, against a real scratch database
-with real migration files rather than a mocked ledger.
+The fix is a content hash on the ledger row, compared on every run: "migration applied" now means a
+file with this name AND this content was applied. These tests are the proof, against a real scratch
+database with real migration files rather than a mocked ledger.
 """
 
 import asyncio
@@ -49,8 +49,9 @@ async def scratch() -> object:
 def no_seeds(tmp_path: Path) -> Path:
     """An empty seeds directory.
 
-    The real seeds re-apply on every run and expect the real schema; these tests migrate a database with
-    two throwaway files, so the seeds are pointed at nothing rather than at tables that do not exist.
+    The real seeds re-apply on every run and expect the real schema; these tests migrate a database
+    with two throwaway files, so the seeds are pointed at nothing rather than at tables that do not
+    exist.
     """
     directory = tmp_path / "seeds"
     directory.mkdir(parents=True, exist_ok=True)
@@ -100,8 +101,10 @@ def test_an_edit_after_apply_is_refused(scratch: object, tmp_path: Path, no_seed
     after_hash = hashlib.sha256(
         (directory / "20260101000100_second.sql").read_text(encoding="utf-8").encode("utf-8")
     ).hexdigest()
-    # AN EDIT AFTER RELEASE IS RECORDED, NOT REFUSED: refusing would keep a pharmacy from booting the
-    # update that carries the edit. The run reports it, and the ledger now records the content that is
+    # AN EDIT AFTER RELEASE IS RECORDED, NOT REFUSED: refusing would keep a pharmacy from booting
+    # the
+    # update that carries the edit. The run reports it, and the ledger now records the content that
+    # is
     # actually on disk.
     after = run_migrations(dsn, migrations_dir=directory, seeds_dir=seeds)
     assert after["applied"] == []
@@ -131,7 +134,8 @@ def test_a_row_written_before_the_hash_is_backfilled_once(
     asyncio.run(clear())
     assert asyncio.run(ledger(dsn)) == {"20260101000000_only": None}
 
-    # A ledger row from before the column existed is backfilled, not refused: the hash of the file as it
+    # A ledger row from before the column existed is backfilled, not refused: the hash of the file
+    # as it
     # stands now is recorded once, and the comparison applies from the next run onwards.
     backfill = run_migrations(dsn, migrations_dir=directory, seeds_dir=seeds)
     assert backfill["applied"] == []

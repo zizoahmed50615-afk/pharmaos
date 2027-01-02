@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401
 """A cash refund after the drawer closed is a NAMED ADJUSTMENT, not an unexplained gap.
 
 The rule (owner's decision, 19 Dec): a customer returning medicine after closing is real,
@@ -17,11 +16,9 @@ import datetime as dt
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.errors import ApiError
 from pharmaos_api.models import Branch, CashSession, User
 from pharmaos_api.services import (
     cashier_service,
@@ -36,7 +33,9 @@ from tests.test_receivables_w2 import actor, branch  # noqa: F401
 
 
 async def test_a_cash_refund_after_the_close_is_a_named_adjustment(
-    db_session: AsyncSession, seeded_user: dict, branch: Branch
+    db_session: AsyncSession,
+    seeded_user: dict,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:
     """The attack: sell for cash, close and count the drawer, then return the goods.
 

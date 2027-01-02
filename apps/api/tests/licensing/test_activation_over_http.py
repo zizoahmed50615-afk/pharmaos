@@ -1,14 +1,14 @@
 """A signed licence posted to the route activates the device.
 
-THE JOIN THAT WAS UNTESTED. The route-level tests (test_license_gate_m2) post junk bytes and assert the
-gate lets the request reach the handler; the fourteen activation tests exercise activate_license in the
-service. Nothing posted a REAL signed container to POST /api/v1/license/activate and asserted the device
-came back active - which is the only path a new customer takes on a fresh install, because the CLI path
-asks for a passphrase on stdin.
+THE JOIN THAT WAS UNTESTED. The route-level tests (test_license_gate_m2) post junk bytes and assert
+the gate lets the request reach the handler; the fourteen activation tests exercise activate_license
+in the service. Nothing posted a REAL signed container to POST /api/v1/license/activate and asserted
+the device came back active - which is the only path a new customer takes on a fresh install,
+because the CLI path asks for a passphrase on stdin.
 
-The vendor ring is patched because the route resolves keys through vendor_key_ring(), and the baked set
-carries the business's vendor key - whose private half is not here and never will be. A test keypair patched
-into the ring is what makes the route testable without a vendor signature.
+The vendor ring is patched because the route resolves keys through vendor_key_ring(), and the baked
+set carries the business's vendor key - whose private half is not here and never will be. A test
+keypair patched into the ring is what makes the route testable without a vendor signature.
 """
 
 from __future__ import annotations

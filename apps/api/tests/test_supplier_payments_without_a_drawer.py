@@ -1,4 +1,3 @@
-# ruff: noqa: F811, F401  (fixtures are imported from test_receivables_w2)
 """The hole-measuring route counts the hole and names it, and counts nothing else.
 
 WHY THIS FILE EXISTS. `GET /purchases/supplier-payments/without-a-drawer` was written with the
@@ -26,11 +25,10 @@ What the tests pin, each against a case that would otherwise read as a pass:
 import uuid
 from decimal import Decimal
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.models import Branch, Supplier
+from pharmaos_api.models import Branch
 from pharmaos_api.services import cashier_service
 from tests.test_receivables_w2 import Env, _env, actor, branch  # noqa: F401
 from tests.test_supplier_payment_drawer import _pay, _supplier_owed
@@ -63,7 +61,9 @@ async def _without_a_drawer(client, branch_id: uuid.UUID):  # type: ignore[no-un
 
 
 async def test_the_route_counts_a_legacy_payment_and_names_it(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """One legacy row is one hole, and the answer carries the row the owner has to go and read."""
     await _env(client, db_session, branch)
@@ -84,7 +84,9 @@ async def test_the_route_counts_a_legacy_payment_and_names_it(
 
 
 async def test_a_payment_that_went_through_the_drawer_is_not_a_hole(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """The fix's own payments must not be counted, or the instrument calls the cure the disease."""
     env = await _env(client, db_session, branch)
@@ -103,7 +105,9 @@ async def test_a_payment_that_went_through_the_drawer_is_not_a_hole(
 
 
 async def test_a_bank_payment_is_not_a_drawer_hole(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """No notes left the till, so no movement was ever owed and there is nothing to report."""
     await _env(client, db_session, branch)
@@ -117,7 +121,9 @@ async def test_a_bank_payment_is_not_a_drawer_hole(
 
 
 async def test_an_empty_branch_reports_zero_rather_than_an_error(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """Zero is the good answer, so it has to be a printable one - not a 500 and not a null."""
     await _env(client, db_session, branch)
@@ -129,7 +135,9 @@ async def test_an_empty_branch_reports_zero_rather_than_an_error(
 
 
 async def test_the_route_reports_the_absence_and_does_not_repair_it(
-    client, db_session: AsyncSession, branch: Branch
+    client,
+    db_session: AsyncSession,
+    branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
 ) -> None:  # type: ignore[no-untyped-def]
     """A backfill hidden inside a reporting route would rewrite closes that are a record.
 

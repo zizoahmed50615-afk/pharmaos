@@ -727,10 +727,14 @@ async def test_an_expired_write_off_cannot_strand_a_hold_or_touch_a_live_lot(
 # 6. THE RECORD ANSWERS THE FIVE QUESTIONS A REFUND DISPUTE STARTS WITH.
 # --------------------------------------------------------------------------- #
 #
-# Every one of these facts was already in the database and none of them was in the response: the product
-# recorded them and threw them away at the boundary. The ETA reference is the one that matters legally - a
-# credit note is a fiscal document in Egypt - so its test reads the value back out of the compliance table
-# rather than asserting a fixture: a field that is exposed and empty is worse than one that is absent.
+# Every one of these facts was already in the database and none of them was in the response: the
+# product
+# recorded them and threw them away at the boundary. The ETA reference is the one that matters
+# legally - a
+# credit note is a fiscal document in Egypt - so its test reads the value back out of the compliance
+# table
+# rather than asserting a fixture: a field that is exposed and empty is worse than one that is
+# absent.
 
 
 async def test_the_return_response_carries_who_what_drawer_and_the_eta_reference(
@@ -753,9 +757,12 @@ async def test_the_return_response_carries_who_what_drawer_and_the_eta_reference
         refund_method="cash",
     )
 
-    # THE CREDIT NOTE IS ALREADY QUEUED BY THE RETURN ITSELF - `uq_ereceipt_credit_return` refused a second
-    # row for this return, which is the strongest possible evidence that the credit-note path is wired at
-    # creation rather than only in principle. So the test sets the authority's answer on the row that
+    # THE CREDIT NOTE IS ALREADY QUEUED BY THE RETURN ITSELF - `uq_ereceipt_credit_return` refused a
+    # second
+    # row for this return, which is the strongest possible evidence that the credit-note path is
+    # wired at
+    # creation rather than only in principle. So the test sets the authority's answer on the row
+    # that
     # exists and reads it back through the response, which is the join the screen depends on.
     queued = (
         await db_session.execute(
@@ -787,7 +794,8 @@ async def test_the_return_response_carries_who_what_drawer_and_the_eta_reference
     assert listed["eta_uuid"] == "ETA-CREDIT-0001"
     assert listed["created_by"] == str(credit.created_by)
 
-    # A return with no submission yet says null, not empty string and not zero: "not answered" is a fact.
+    # A return with no submission yet says null, not empty string and not zero: "not answered" is a
+    # fact.
     await db_session.execute(
         text("DELETE FROM ereceipt_queue WHERE return_id = :r"), {"r": credit.id}
     )
@@ -802,8 +810,8 @@ async def test_a_restocked_line_names_its_lot_and_a_line_with_no_batch_says_so(
 ) -> None:
     """The FEFO hole: `restocked` recorded without the lot it restored.
 
-    Null here means NO BATCH EXISTED - a returned slice from an oversold line - and never "we did not
-    look". The two are different facts and the record keeps them apart.
+    Null here means NO BATCH EXISTED - a returned slice from an oversold line - and never "we did
+    not look". The two are different facts and the record keeps them apart.
     """
     med_id, barcode = await _make_med(db_session)
     batch = await _receive(db_session, actor, branch, med_id, qty="10")

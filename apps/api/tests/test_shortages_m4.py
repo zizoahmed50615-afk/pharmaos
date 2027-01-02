@@ -195,19 +195,19 @@ async def test_two_spellings_of_one_medicine_are_one_row_and_the_second_is_refus
 ):
     """Was a pin on the gap; is now the test of the fix (20261219000500_shortage_name_key).
 
-    The partial unique index is on (branch_id, kind, LOWER(name_text)), so two staff who take the same
-    request and spell it differently - «أوجمنتين» and «اوجمنتين», a brand and its generic, a customer's
-    shorthand - create two rows, and the second pharmacist is told nothing at all. Two tills in one
-    pharmacy is the normal case, so this is the normal case.
+    The partial unique index is on (branch_id, kind, LOWER(name_text)), so two staff who take the
+    same request and spell it differently - «أوجمنتين» and «اوجمنتين», a brand and its generic, a
+    customer's shorthand - create two rows, and the second pharmacist is told nothing at all. Two
+    tills in one pharmacy is the normal case, so this is the normal case.
 
     The fix is canonicalisation at write time - pharmaos_search_key() on a generated column with a
-    partial unique index - not fuzzy matching: the key is injective, so it cannot merge two different
-    medicines, and it does not guess. Fuzzy matching, "did you mean" and a suspected-duplicates queue
-    are still open product decisions, and they are now questions about genuinely different names
-    rather than about duplicates a machine could have refused outright.
+    partial unique index - not fuzzy matching: the key is injective, so it cannot merge two
+    different medicines, and it does not guess. Fuzzy matching, "did you mean" and a
+    suspected-duplicates queue are still open product decisions, and they are now questions about
+    genuinely different names rather than about duplicates a machine could have refused outright.
 
-    It also has to run: the row is created through POST /shortages and read back from the table, so it
-    needs the cluster the other tests in this file need.
+    It also has to run: the row is created through POST /shortages and read back from the table, so
+    it needs the cluster the other tests in this file need.
     """
     client, csrf = admin
     first = {
@@ -239,21 +239,23 @@ async def test_a_name_the_catalogue_lacks_becomes_an_item_and_a_link(
 ):
     """The dead end, closed: "no catalogue match" now has a next act.
 
-    A shortage written from a free-text name is a customer asking for something the pharmacy does not
-    stock. The screen could link such a row to an item that already exists, and had nothing to offer
-    when none did - which is the common case, not the edge. POST /shortages/{id}/create-item puts the
-    name the customer said into the catalogue and links the row to it in one act.
+    A shortage written from a free-text name is a customer asking for something the pharmacy does
+    not stock. The screen could link such a row to an item that already exists, and had nothing to
+    offer when none did - which is the common case, not the edge. POST /shortages/{id}/create-item
+    puts the name the customer said into the catalogue and links the row to it in one act.
 
-    Three things this test is really about, in the order they can go wrong:
-      * the name in the catalogue is the CUSTOMER'S WORDS, not a tidied version of them;
-      * nothing is invented to fill the item - no pack size, no price, no stock - so it cannot be sold
-        until someone records a receipt, which is the only honest "not ready yet" this product has;
-      * a second request for the same name LINKS the item already there instead of creating another,
-        because a catalogue that collects four drafts of «فيتامين د» is a catalogue nobody completes.
+    Three things this test is really about, in the order they can go wrong: * the name in the
+    catalogue is the CUSTOMER'S WORDS, not a tidied version of them; * nothing is invented to fill
+    the item - no pack size, no price, no stock - so it cannot be sold until someone records a
+    receipt, which is the only honest "not ready yet" this product has; * a second request for the
+    same name LINKS the item already there instead of creating another, because a catalogue that
+    collects four drafts of «فيتامين د» is a catalogue nobody completes.
     """
     client, csrf = admin
-    # A NAME THE SEEDED CATALOGUE CANNOT HAVE. The first version of this test used «فيتامين د ٥٠٠٠٠ وحدة»,
-    # which the seed already contains - so the route correctly answered "linked to the existing item"
+    # A NAME THE SEEDED CATALOGUE CANNOT HAVE. The first version of this test used «فيتامين د ٥٠٠٠٠
+    # وحدة»,
+    # which the seed already contains - so the route correctly answered "linked to the existing
+    # item"
     # and the test was asserting a fact about the fixture rather than about the code. A test whose
     # premise is "the catalogue does not have this" has to use a name it cannot have.
     requested = "دواء تجريبي ٤٢٤٢ نقص"
@@ -285,7 +287,8 @@ async def test_a_name_the_catalogue_lacks_becomes_an_item_and_a_link(
     assert data["linked_existing"] is False
     assert data["medication_name"] == requested  # the customer's words, untouched
 
-    # The catalogue item exists, carries the requested name in both name fields, and nothing else was
+    # The catalogue item exists, carries the requested name in both name fields, and nothing else
+    # was
     # filled in for it.
     med = (
         await db_session.execute(

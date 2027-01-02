@@ -8,8 +8,7 @@ One file format, three entry points (CLAUDE.md "قالب ملف استيراد/�
 - Template (GET  /catalog/import-template)→ the empty header sheet + an Arabic
                                             instructions sheet — generated from
                                             the same _COLUMNS constant the parser
-                                            validates against, so they can never
-                                            drift apart.
+                                            validates against, so they can never drift apart.
 - Import   (POST /catalog/import)         → multipart rows (xlsx or csv parsed by
                                             the router) with a dry_run preview.
 

@@ -6,8 +6,7 @@ itself an audited event:
   * a price the batch recorded is compensated by a NEW version that carries the
     previous price (the version table is append-only, so history keeps both);
   * a definition field the batch changed is set back to its old value, through the
-    identity record, and the field's provenance says where the restored value came
-    from;
+    identity record, and the field's provenance says where the restored value came from;
   * a row the batch CREATED is soft-deleted (nothing is ever hard-deleted);
   * a barcode the batch created is soft-deleted.
 

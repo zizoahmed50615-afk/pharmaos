@@ -221,7 +221,8 @@ async def test_a_close_retried_with_its_key_answers_the_frozen_figures(
     assert conflict.json()["error"]["code"] == "E-SYN-001"
 
 
-# ---------------------------------------------------------------- 3: who closes, and what the audit says
+# ---------------------------------------------------------------- 3: who closes, and what the audit
+# says
 
 
 async def test_the_drawers_own_cashier_closes_it_and_the_audit_names_owner_and_counter(

@@ -123,8 +123,7 @@ async def audit(
     by the very refusal it records, so the attempt leaves no trace anywhere - which is
     how a phone that was refused four different ways looked like a phone nobody had
     touched. The row is written in its own transaction and committed before the raise,
-    the same shape as `audit_service.record_independent` and `ddi_service`'s
-    `survives_failure`.
+    the same shape as `audit_service.record_independent` and `ddi_service`'s `survives_failure`.
 
     It is an explicit flag rather than something inferred from `result`, because the two
     are different questions. `pair_complete` is written `ok` and `denied` under one event
@@ -233,8 +232,7 @@ async def complete_pairing(
 
     Idempotent on (pair_code_hash, key_thumbprint, status_token_hash,
     client_attempt_id): a lost response returns the same pairing_id, and a
-    DIFFERENT status token for the same request is refused (E-MOB-008), never
-    silently replaced.
+    DIFFERENT status token for the same request is refused (E-MOB-008), never silently replaced.
     """
     if not _STATUS_TOKEN_RE.match(status_token):
         raise ApiError(ErrorCode.VALIDATION_FAILED, 422)

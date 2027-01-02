@@ -570,8 +570,7 @@ async def search_catalog(
     _: None = Depends(require_permission("inventory.view")),
 ) -> dict[str, object]:
     """Name search for POS: catalog results overlaid with branch stock, the price
-    the till would charge, and the two identity fields that separate near-identical
-    trade names."""
+    the till would charge, and the two identity fields that separate near-identical trade names."""
     rows = await inventory_service.search_pos_catalog(session, branch_id=branch_id, search=search)
     return success_envelope(rows, meta={"page": 1, "total": len(rows), "per_page": len(rows)})
 
@@ -731,8 +730,7 @@ async def scan(
     price and smallest-unit factor so the cart can switch units and check stock
     without another round-trip.
     `shelf_location` and `available_quantity` are branch-scoped extras (None
-    when no branch is given) — the catalog stays the source of truth for the
-    medication itself.
+    when no branch is given) — the catalog stays the source of truth for the medication itself.
 
     `counted` rides inside this row rather than beside the envelope, and that is a
     decision, not an oversight: this route answers for exactly one medication, so there
@@ -981,8 +979,7 @@ class DdiAttestationOut(BaseModel):
     """Who signed the release this check ran against.
 
     `attested` false with a `reason` is the fail-closed case: the empty answer stops being an
-    answer. The reviewer fields are null on an unattested release because there was nobody to
-    name.
+    answer. The reviewer fields are null on an unattested release because there was nobody to name.
     """
 
     attested: bool

@@ -100,12 +100,18 @@ export function check({ root, specPath, provenancePath, injectShipped = [] }) {
       problems.push(`${dataset.path}: rights "${dataset.rights}" is not one of cleared, owner-authorized, unproven`);
     }
     if (!CLEARED.has(dataset.rights)) {
+      // THE REFUSAL NAMES THE ROUTE, not just the verdict. This gate is the blocker between the owner and
+      // shipping the catalogue, and a line that says only "not cleared" sends the next reader back to the
+      // memo to find out who can clear it. The route is the one field that answers that.
+      const route = dataset.rights_route ? `route: ${dataset.rights_route}` : 'no rights_route recorded';
       if (dataset.ships_in_installer) {
-        problems.push(`${dataset.path}: rights are ${dataset.rights} and ships_in_installer is true`);
+        problems.push(`${dataset.path}: rights are ${dataset.rights} and ships_in_installer is true - ${route}`);
       }
       for (const path of shipped) {
         if (inside(dataset.path, path)) {
-          problems.push(`${dataset.path}: rights are ${dataset.rights} and it sits inside the shipped path ${path}`);
+          problems.push(
+            `${dataset.path}: rights are ${dataset.rights} and it sits inside the shipped path ${path} - ${route}`,
+          );
         }
       }
     }

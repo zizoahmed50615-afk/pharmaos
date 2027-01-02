@@ -536,27 +536,6 @@ for (const file of checkFiles) {
 // the plant audit: every mode is either invoked by something that runs, or named in
 // tools/design-rules/self-test-modes-unrun.json. A mode added tomorrow with no caller fails here.
 const MODE_FLAG = /["'](--self-test[a-z0-9-]*)["']/g;
-const MODE_DIRS = [
-  'apps/web/harness',
-  'apps/web/scripts',
-  'tools/design-rules',
-  'tools',
-  'tools/lint-rules',
-  'apps/api/scripts',
-  'tools/ci',
-];
-const modeFiles = [];
-for (const dir of MODE_DIRS) {
-  let entries = [];
-  try {
-    entries = readdirSync(join(ROOT, dir));
-  } catch {
-    continue;
-  }
-  for (const name of entries) {
-    if (/\.(mjs|cjs|js|py|sh)$/.test(name)) modeFiles.push(`${dir}/${name}`);
-  }
-}
 
 // WHERE A MODE COULD BE INVOKED FROM, AND THE DIRECTORY IT WOULD RUN IN. A workflow step carries its own
 // working-directory; a package.json script runs from its package; a script that spawns another does it from
@@ -656,6 +635,11 @@ for (const [name, command] of Object.entries(rootScripts)) {
 // --self-test` from check-api-gate-fresh.mjs, `register-header.mjs --self-test` from this file. A RECORD IS
 // NOT A CALLER - plant-audit.json names fifteen modes and executes none, which is the whole point of the
 // population above - so the walk reads source files only.
+// THE POPULATION IS THE TREE, NOT A LIST OF DIRECTORIES. It was seven hand-typed directories with one
+// readdirSync each, so `tools/data/check-packaging.mjs --self-test` - the newest gate in the tree, added
+// the day before - sat outside it and the gate printed a clean 59 while the tree held 60. A list a person
+// has to remember to extend is the same defect as a hard-coded count, one directory further out: the next
+// directory escapes too. So the walk decides, and an unaccounted file is a failure rather than a silence.
 const SOURCE_SKIP = new Set(['node_modules', '.next', '.git', 'dist', 'build', '__pycache__']);
 const sourceFiles = [];
 {
@@ -706,6 +690,12 @@ const aliasFor = (from, base) => {
   return names;
 };
 
+// Every script the walk found is a candidate; nothing is admitted by being in a directory somebody
+// listed. A file that cannot be read is still a file the population has to judge, so it is kept here and
+// its read failure surfaces as "no mode found", not as an absence.
+const modeFiles = sourceFiles
+  .map((file) => relative(ROOT, file))
+  .filter((file) => /\.(mjs|cjs|js|py|sh)$/.test(file));
 const modeDefs = [];
 for (const file of modeFiles) {
   let text = '';
@@ -819,6 +809,10 @@ if (PLANT) {
   // Both directions for the mode population: a mode with no caller is named, and a mode that a run really
   // invokes is not. The second arm is what stops a population that flags everything from looking correct.
   const modeCaught = newUnrunModes.some((def) => def.file.endsWith('check-planted-mode.mjs'));
+  // AND THE WALK IS NOT A LIST. tools/data is not in the seven directories this population used to
+  // name, and its check-packaging.mjs carries a --self-test mode; if the population ever goes back to a
+  // directory list, this arm goes red instead of the count quietly dropping by one.
+  const outsideTheOldList = modeDefs.some((def) => def.file === 'tools/data/check-packaging.mjs');
   const modeNotFlagged = !newUnrunModes.some(
     (def) => def.file === 'apps/web/scripts/check-register.mjs' && def.flag === '--self-test',
   );
@@ -829,9 +823,14 @@ if (PLANT) {
   );
   console.log(`self-test: planted mode with no caller ${modeCaught ? 'CAUGHT' : 'NOT CAUGHT'}`);
   console.log(
+    `self-test: a mode outside the old directory list ${outsideTheOldList ? 'SEEN' : 'NOT SEEN'}`,
+  );
+  console.log(
     `self-test: an invoked mode is not flagged ${modeNotFlagged ? 'NOT FLAGGED' : 'WRONGLY FLAGGED'}`,
   );
-  process.exit(caught && rootSeen && unrunStays && modeCaught && modeNotFlagged ? 0 : 1);
+  process.exit(
+    caught && rootSeen && unrunStays && modeCaught && modeNotFlagged && outsideTheOldList ? 0 : 1,
+  );
 }
 
 const missingScript = gated.filter((name) => !scripts[name]);

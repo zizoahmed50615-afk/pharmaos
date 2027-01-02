@@ -1609,8 +1609,49 @@ export function getBatchReport(branchId: string) {
   return apiFetch<BatchReport>(`/api/v1/inventory/batch-report?branch_id=${branchId}`);
 }
 
+// THE SWEEP ANSWERS WITH A RUN, NOT A COUNT. It commits per chunk so the row locks it holds stay
+// bounded, and a request's single transaction cannot carry that - so the POST starts the run and
+// this client reads the run until it reaches a terminal state. `swept` is null until there is a
+// number, which is what makes "finished, nothing to sweep" distinguishable from "still running".
+export interface ExpirySweepRun {
+  run_id: string;
+  state: 'running' | 'finished' | 'interrupted';
+  swept: number | null;
+  started_at: string;
+  finished_at: string | null;
+}
+
 export function runExpirySweep() {
-  return apiFetch<{ swept: number }>('/api/v1/inventory/expiry-sweep', { method: 'POST' });
+  return apiFetch<{ run_id: string; state: 'running' }>('/api/v1/inventory/expiry-sweep', {
+    method: 'POST',
+  });
+}
+
+export function getExpirySweepRun(runId: string) {
+  return apiFetch<ExpirySweepRun>(`/api/v1/inventory/maintenance-runs/${runId}`);
+}
+
+/** Polls the run until it stops saying "running". Bounded by THE SERVER'S OWN CEILING, not by a
+ *  number invented here: the reader calls a run `interrupted` after EXPIRY_SWEEP_RUN_CEILING_SECONDS
+ *  (900) and this gives up at the same moment. A shorter ceiling here would have the screen declare
+ *  a run dead while the server still considers it alive; a longer one would leave a spinner on a
+ *  question the server has already answered. */
+export const EXPIRY_SWEEP_RUN_CEILING_SECONDS = 900;
+
+export async function awaitExpirySweep(
+  runId: string,
+  {
+    intervalMs = 5000,
+    ceilingMs = EXPIRY_SWEEP_RUN_CEILING_SECONDS * 1000,
+  }: { intervalMs?: number; ceilingMs?: number } = {},
+): Promise<ExpirySweepRun> {
+  const attempts = Math.max(1, Math.ceil(ceilingMs / intervalMs));
+  let last = await getExpirySweepRun(runId);
+  for (let i = 0; i < attempts && last.state === 'running'; i += 1) {
+    await new Promise((r) => setTimeout(r, intervalMs));
+    last = await getExpirySweepRun(runId);
+  }
+  return last;
 }
 
 export interface MedOption {

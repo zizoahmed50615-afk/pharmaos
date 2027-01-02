@@ -2954,6 +2954,17 @@
     "/api/v1/inventory/expiry-sweep": {
       "kind": "object",
       "properties": [
+        "run_id",
+        "state"
+      ]
+    },
+    "/api/v1/inventory/maintenance-runs/": {
+      "kind": "object",
+      "properties": [
+        "finished_at",
+        "run_id",
+        "started_at",
+        "state",
         "swept"
       ]
     },

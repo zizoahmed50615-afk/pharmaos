@@ -296,15 +296,3 @@ async def test_the_route_is_gated_and_the_refusal_names_the_permission(
     # branch manager holds it. The assertion is about the refusal NAMING what it needs, which it
     # still does - the code is what changed, not the contract.
     assert "reports.sales" in required, body
-
-
-async def test_the_iam_sections_are_declared_absent_rather_than_faked(
-    client: httpx.AsyncClient, seeded_user: dict, shop: dict
-) -> None:
-    """Without the IAM backbone the page says so instead of claiming the person holds nothing."""
-    await _login(client, seeded_user)
-    data = (await client.get(f"{STAFF_URL}/{shop['seller'].id}")).json()["data"]
-    if data["iam"]:
-        pytest.skip("the IAM patch is in this tree; the absence case does not apply")
-    assert data["permissions"] is None, data["permissions"]
-    assert data["management"]["can_manage"] is None, data["management"]

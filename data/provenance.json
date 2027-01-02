@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "_why": "V4-0-DATA-009. Every dataset this repository carries, with its checksum, where it came from, what licence it is offered under, and whether its redistribution rights are established. tools/data/check-packaging.mjs refuses a shipped file that is not declared here and refuses any dataset whose rights are unproven from riding inside the installer. The rights themselves are the owner's decision, not this file's: 'unproven' records the hole rather than closing it.",
+  "ships": {
+    "tzdata": {
+      "kind": "third-party package data",
+      "source": "the tzdata wheel PyInstaller bundles",
+      "licence": "public domain (IANA tz database)",
+      "rights": "cleared",
+      "note": "zoneinfo has no /usr/share/zoneinfo in a frozen Windows build, so the database rides inside the bundle."
+    },
+    "supabase/migrations": {
+      "kind": "code, authored in this repository",
+      "source": "this repository",
+      "licence": "the project licence (LICENSE)",
+      "rights": "cleared",
+      "note": "SQL the API applies on first run; not a dataset."
+    },
+    "packages/db/seeds": {
+      "kind": "code, authored in this repository",
+      "source": "this repository",
+      "licence": "the project licence (LICENSE)",
+      "rights": "cleared",
+      "note": "rbac_seed.sql: roles and permissions, written here, no third-party data."
+    }
+  },
+  "datasets": [
+    {
+      "path": "catalog/egyptian-medications.jsonl",
+      "sha256": "d5215aec209b32c7b3379612840b7302655502a3699c63603a26dab3fe6e12fb",
+      "bytes": 6310643,
+      "source": "built 13 December 2026 from eg-drugs (github.com/mahmoudfalous/eg-drugs, HEAD 64660b2); ingredient identity from RxNorm via the RxNav API",
+      "licence": "eg-drugs offers CC BY 4.0 for its data; attribution 'Egyptian Drug Database (eg-drugs) by Mahmoud Mohamed'; NLM acknowledgement for RxNorm",
+      "rights": "unproven",
+      "rights_route": "docs/egyptian-catalogue-sources.md section 4 - chain of title not established; the owner's decision",
+      "ships_in_installer": false
+    },
+    {
+      "path": "catalog/global-ingredients.jsonl",
+      "sha256": "d839e51707d423f9d37895906327f7be8f857ba6a0b8995e8f47e049ae0e113c",
+      "bytes": 447516,
+      "source": "RxNorm tty=IN concepts via rxnav.nlm.nih.gov, captured 2026-12-15",
+      "licence": "RxNorm names and RxCUIs are U.S. government work, public domain, redistributable under NLM's terms; the acknowledgement ships in catalog/README.md",
+      "rights": "cleared",
+      "ships_in_installer": false
+    },
+    {
+      "path": "catalog/import/egyptian-catalogue-seed.csv",
+      "sha256": "9efc37bc9cf803a679fc418a2e0177360a807bab1d7d7551e9649048ffb0f8ef",
+      "bytes": 4202783,
+      "source": "same eg-drugs lineage as catalog/egyptian-medications.jsonl; field mapping in docs/egyptian-catalogue-sources.md section 1",
+      "licence": "same as eg-drugs row: CC BY 4.0 claimed, chain of title unproven",
+      "rights": "unproven",
+      "rights_route": "docs/egyptian-catalogue-sources.md section 4 - the owner's decision",
+      "ships_in_installer": false
+    }
+  ]
+}

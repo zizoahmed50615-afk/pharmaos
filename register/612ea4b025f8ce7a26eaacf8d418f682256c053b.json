@@ -1,0 +1,2182 @@
+{
+ "commit": "612ea4b0",
+ "started_at": "2027-01-02T11:25:02.122Z",
+ "finished_at": "2027-01-02T11:53:49.972Z",
+ "slices": {
+  "quarter a": "/home/runner/work/_temp/quarters/register-a.json",
+  "quarter b": "/home/runner/work/_temp/quarters/register-b.json",
+  "quarter c": "/home/runner/work/_temp/quarters/register-c.json",
+  "quarter d": "/home/runner/work/_temp/quarters/register-d.json"
+ },
+ "declared": 94,
+ "bounded": false,
+ "records_populations": true,
+ "steps": [
+  {
+   "step": "check:probe-files",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 129,
+   "first_line": "check-probe-files: 3158 tracked file(s) searched, no probe file among them",
+   "declares_population": false,
+   "population": null,
+   "tail": "check-probe-files: 3158 tracked file(s) searched, no probe file among them",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:app-serves",
+   "run": "2754-1798889102122",
+   "code": 78,
+   "ms": 8475,
+   "first_line": "NOT RUN (the authenticated arm needs no API named (PHARMAOS_SERVE_API_URL) and no signing key named (PHARMAOS_SERVE_LICENSE_KEY), so no logged-in page can be served here; the login arm still measured,",
+   "declares_population": false,
+   "population": null,
+   "tail": "OK (served /login in 5095ms, stylesheet apps_web_src_app_globals_1wvyn-hyvojof.css 129744 bytes, mounted with 3 React root keys, direction rtl, dialled localhost)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:harness-parses",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 5154,
+   "first_line": "PASS  apps/web/harness/accname.mjs (3279 bytes)",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  223 harness module(s) parse and every one has bytes (3086190 bytes total)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:states-queue",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 134,
+   "first_line": "8  aboutStates",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  states.mjs is an import list: 28 import(s), 28 spread(s), 59 line(s) by wc -l, 58 non-blank = 2 structural + 28 import(s) + 28 spread(s); 272 state(s) across 28 file(s), none colliding",
+   "crashed": false,
+   "measured": {
+    "value": 28,
+    "of": null,
+    "sentence": "PASS  states.mjs is an import list: 28 import(s), 28 spread(s), 59 line(s) by wc -l, 58 non-blank = 2 structural + 28 import(s) + 28 spread(s); 272 state(s) across 28 file(s), none colliding"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:state-pages",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 127,
+   "first_line": "state pages: 272 declared state(s) over 41 harness page(s); 272 name a page the harness has, 5 on a print-only page, 0 with no page, 0 naming a page the harness does not have, 0 naming a page no sweep",
+   "declares_population": true,
+   "population": "state pages: 272 declared state(s)",
+   "tail": "state pages: every declared state names a page the harness can render",
+   "crashed": false,
+   "measured": {
+    "value": 32,
+    "of": 41,
+    "sentence": "state pages: 32 of 41 harness page(s) declare a state; 9 declare none (recorded 9 at 1e8d7a3): customers, design, designGrid, designStage, devices, exchange, license, login, receipt"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:state-params",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 114,
+   "first_line": "24 selector(s), 30 URL parameter(s), 24 env var(s) read by the template",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  every one of 24 selector(s) has a URL parameter, and every env var the template reads is set by one (3 declared exception(s), printed above)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:fixtures-queue",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 114,
+   "first_line": "9 routes    0 typed  cashier.ts",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  fixtures.ts is an import list: 12 import(s), 12 spread(s), 72 route(s) across 12 file(s), none duplicated, 65 untyped",
+   "crashed": false,
+   "measured": {
+    "value": 12,
+    "of": null,
+    "sentence": "72 routes total across 12 file(s), 65 untyped, 39 line(s) in fixtures.ts"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:fixtures-shadowed",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 116,
+   "first_line": "fixtures shadowed: 7 computed path(s) in entry.tsx, 72 static route key(s) in 12 file(s), 3 shadowed (3 recorded)",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  no new static fixture is shadowed by a path the harness computes (3 pinned, none added)",
+   "crashed": false,
+   "measured": {
+    "value": 12,
+    "of": null,
+    "sentence": "fixtures shadowed: 7 computed path(s) in entry.tsx, 72 static route key(s) in 12 file(s), 3 shadowed (3 recorded)"
+   },
+   "per_state": null
+  },
+  {
+   "step": "typecheck",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 14981,
+   "first_line": "",
+   "declares_population": false,
+   "population": null,
+   "tail": "",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:i18n",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 4460,
+   "first_line": "i18n: 1 t() call(s) in test files skipped for the dynamic-key rule (a test may call a key it writes itself)",
+   "declares_population": false,
+   "population": null,
+   "tail": "whole-namespace templates, so those keys cannot be proven dead from this tree: audit (284 keys, 1 call site), errors. (157 keys, 5 call sites), health (134 keys, 2 call sites), nav (42 keys, 2 call sites), opening (101 keys, 2 call sites), perm. (89 keys, 7 call sites), pos (405 keys, 5 call sites),",
+   "crashed": false,
+   "measured": {
+    "value": 4493,
+    "of": 4493,
+    "sentence": "i18n gate OK — 4493 keys in the dictionaries, tokens aligned; every key accounted for exactly once: 3356 resolved by a static t(), 165 by a key-shaped literal in source, 238 by a template that can bui"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:text-guards",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 4681,
+   "first_line": "self-test: text guards self-test: 29/29 checks passed",
+   "declares_population": true,
+   "population": "text guards: 5/5 gates passed",
+   "tail": "text guards: 5/5 gates passed",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:text",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 190572,
+   "first_line": "print-only page(s) not swept here: receipt, rxprint, zreport - their content is not on the display; render.mjs measures them under print emulation",
+   "declares_population": false,
+   "population": null,
+   "tail": "pages checked 76, failures 0, not measured for the Arabic rule 0",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:dynamic-keys",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 159,
+   "first_line": "dynamic keys: 97 key(s) that no author can see fail, in 35 of 200 file(s) scanned, recorded 97 - no new interpolated key",
+   "declares_population": true,
+   "population": "dynamic keys: 97 key(s) that no author can see fail",
+   "tail": "dynamic keys: 97 key(s) that no author can see fail, in 35 of 200 file(s) scanned, recorded 97 - no new interpolated key",
+   "crashed": false,
+   "measured": {
+    "value": 200,
+    "of": null,
+    "sentence": "dynamic keys: 97 key(s) that no author can see fail, in 35 of 200 file(s) scanned, recorded 97 - no new interpolated key"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:arabic-units",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 264,
+   "first_line": "arabic units OK — no template interpolates a unit name, no numeral placeholder sits beside a unit noun, and 198 source file(s) write no counted noun after an interpolation (0 declared exemption(s))",
+   "declares_population": false,
+   "population": null,
+   "tail": "arabic units OK — no template interpolates a unit name, no numeral placeholder sits beside a unit noun, and 198 source file(s) write no counted noun after an interpolation (0 declared exemption(s))",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:design",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 753,
+   "first_line": "✓ accessible-name          0 in 0 files (ceiling 0)",
+   "declares_population": true,
+   "population": "scanned 200 app files",
+   "tail": "  scanned 200 app files and 28 package files, 64 relative imports resolved inside packages/ui, 2 attribute exemptions matched, 124 buttons read for a name",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": null,
+    "sentence": "✓ accessible-name          0 in 0 files (ceiling 0)"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:colour",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 522,
+   "first_line": "✓ no file is above its ratchet: 24 literal colour(s) in 4 file(s), 24 measured",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ no file is above its ratchet: 24 literal colour(s) in 4 file(s), 24 measured",
+   "crashed": false,
+   "measured": {
+    "value": 4,
+    "of": null,
+    "sentence": "✓ no file is above its ratchet: 24 literal colour(s) in 4 file(s), 24 measured"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:direction",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 435,
+   "first_line": "✓ no file is above its ratchet: 0 physical direction hit(s) in 0 file(s), 0 measured",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ no file is above its ratchet: 0 physical direction hit(s) in 0 file(s), 0 measured",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": null,
+    "sentence": "✓ no file is above its ratchet: 0 physical direction hit(s) in 0 file(s), 0 measured"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:states",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 184,
+   "first_line": "0 finding(s)  apps/web/src/app/(app)/about/page.tsx  (clean)",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ no page is above its ratchet: 0 finding(s) in 0 page(s), 0 measured",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:format",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 423,
+   "first_line": "✓ no file is above its ratchet: 0 formatting hit(s) in 0 file(s), 0 measured",
+   "declares_population": false,
+   "population": null,
+   "tail": "    0 hit(s)  packages/ui/src/test-setup.ts  (clean)",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": null,
+    "sentence": "✓ no file is above its ratchet: 0 formatting hit(s) in 0 file(s), 0 measured"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:bidi-isolation",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 565,
+   "first_line": "✓ no file is above its ratchet: 0 hit(s) pinned over 0 file(s) with a ceiling, 0 found now, 844 file(s) scanned",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ no file is above its ratchet: 0 hit(s) pinned over 0 file(s) with a ceiling, 0 found now, 844 file(s) scanned",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": null,
+    "sentence": "✓ no file is above its ratchet: 0 hit(s) pinned over 0 file(s) with a ceiling, 0 found now, 844 file(s) scanned"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:bidi",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 191605,
+   "first_line": "home at 1440px: 1 state(s) - default only",
+   "declares_population": false,
+   "population": null,
+   "tail": "    returns:default only - this state carries no mixed Arabic-and-Latin run and no code token, so there is nothing to order. AND THE NUMBER THIS ROW USED TO REPORT WAS NOT A MEASUREMENT: until 2026-12-19 the probe collapsed whitespace with a regex built inside a template literal, so /\\s+/ arrived as",
+   "crashed": false,
+   "measured": {
+    "value": 884,
+    "of": null,
+    "sentence": "68 page-state-width rows: 67 measured and 1 measured nothing (1 of them declared exclusions, named below; 0 undeclared, and an undeclared row that measured nothing refuses this gate); 0 refusal(s) = 0"
+   },
+   "per_state": [
+    {
+     "key": "home",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "pos",
+     "width": 1440,
+     "count": 8
+    },
+    {
+     "key": "pos/default",
+     "width": 1440,
+     "count": 10
+    },
+    {
+     "key": "pos/cart",
+     "width": 1440,
+     "count": 26
+    },
+    {
+     "key": "pos/parked",
+     "width": 1440,
+     "count": 19
+    },
+    {
+     "key": "pos/fullscreen",
+     "width": 1440,
+     "count": 26
+    },
+    {
+     "key": "pos/results",
+     "width": 1440,
+     "count": 26
+    },
+    {
+     "key": "pos/alternatives",
+     "width": 1440,
+     "count": 18
+    },
+    {
+     "key": "catalog",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "settings",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "settings/default",
+     "width": 1440,
+     "count": 15
+    },
+    {
+     "key": "design",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "cashier",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "returns",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "inventory",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "reports",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "receipt",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "exchange",
+     "width": 1440,
+     "count": 2
+    },
+    {
+     "key": "exchange/figures",
+     "width": 1440,
+     "count": 5
+    },
+    {
+     "key": "exchange/result",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "compliance",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "prescriptions",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "finance",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "receivables",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "shortages",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "purchases",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "tills",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "trust",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "setup",
+     "width": 1440,
+     "count": 1
+    },
+    {
+     "key": "about",
+     "width": 1440,
+     "count": 6
+    },
+    {
+     "key": "about/licensed",
+     "width": 1440,
+     "count": 10
+    },
+    {
+     "key": "about/readonly",
+     "width": 1440,
+     "count": 9
+    },
+    {
+     "key": "about/expiring",
+     "width": 1440,
+     "count": 10
+    },
+    {
+     "key": "about/grace",
+     "width": 1440,
+     "count": 10
+    },
+    {
+     "key": "about/mismatch",
+     "width": 1440,
+     "count": 10
+    },
+    {
+     "key": "about/read-failed",
+     "width": 1440,
+     "count": 9
+    },
+    {
+     "key": "home",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "pos",
+     "width": 390,
+     "count": 8
+    },
+    {
+     "key": "pos/default",
+     "width": 390,
+     "count": 5
+    },
+    {
+     "key": "pos/cart",
+     "width": 390,
+     "count": 14
+    },
+    {
+     "key": "pos/parked",
+     "width": 390,
+     "count": 17
+    },
+    {
+     "key": "pos/fullscreen",
+     "width": 390,
+     "count": 14
+    },
+    {
+     "key": "pos/results",
+     "width": 390,
+     "count": 14
+    },
+    {
+     "key": "pos/alternatives",
+     "width": 390,
+     "count": 17
+    },
+    {
+     "key": "catalog",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "settings",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "settings/default",
+     "width": 390,
+     "count": 15
+    },
+    {
+     "key": "design",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "cashier",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "returns",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "inventory",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "reports",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "receipt",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "exchange",
+     "width": 390,
+     "count": 2
+    },
+    {
+     "key": "exchange/figures",
+     "width": 390,
+     "count": 5
+    },
+    {
+     "key": "exchange/result",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "compliance",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "prescriptions",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "finance",
+     "width": 390,
+     "count": 1
+    },
+    {
+     "key": "receivables",
+     "width": 390,
+     "count": 1
+    }
+   ]
+  },
+  {
+   "step": "check:numeral-system",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 223,
+   "first_line": "numeral system: 228 source files, dictionary parsed at apps/web/src/lib/i18n.ts",
+   "declares_population": false,
+   "population": null,
+   "tail": "  against the ratchet: 0 pinned, 0 new",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:gate-subjects",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 181,
+   "first_line": "gate subjects: 161 check script(s), 87 that walk a directory",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  every walking check fails on an empty subject set (87 of 161 scripts walk, 3 pinned by name in gate-subjects.ratchet.json and printed above); 7 shell-out(s) have no NOT RUN branch, 10 pinned by name (0 new); 36 iterated list(s) unguarded and unprinted, 36 pinned by name in the same file (0 new",
+   "crashed": false,
+   "measured": {
+    "value": 87,
+    "of": 161,
+    "sentence": "PASS  every walking check fails on an empty subject set (87 of 161 scripts walk, 3 pinned by name in gate-subjects.ratchet.json and printed above); 7 shell-out(s) have no NOT RUN branch, 10 pinned by "
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:license-status-copy",
+   "run": "2754-1798889102122",
+   "code": 0,
+   "ms": 153,
+   "first_line": "license status copy OK — 11 states, each naming its own cause",
+   "declares_population": false,
+   "population": null,
+   "tail": "(Use `node --trace-warnings ...` to show where the warning was created)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:build",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 29487,
+   "first_line": "check:build: built in 29.4s, BUILD_ID 612ea4b025f8, 44 route line(s) in the output",
+   "declares_population": false,
+   "population": null,
+   "tail": "check:build: built in 29.4s, BUILD_ID 612ea4b025f8, 44 route line(s) in the output",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:option-labels",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 130,
+   "first_line": "option labels: 26 empty option(s) over 115 file(s) - 26 take a key, 0 take a value from a map, 0 take a literal",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  no new literal option label (0 allowed, 0 new)",
+   "crashed": false,
+   "measured": {
+    "value": 115,
+    "of": null,
+    "sentence": "option labels: 26 empty option(s) over 115 file(s) - 26 take a key, 0 take a value from a map, 0 take a literal"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:body-attr",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 1975,
+   "first_line": "0 attribute read(s) missing from a pydantic body model (472 attribute read(s) checked across 130 handler(s) with a resolved body model, 1310 model(s) in the package)",
+   "declares_population": false,
+   "population": null,
+   "tail": "0 attribute read(s) missing from a pydantic body model (472 attribute read(s) checked across 130 handler(s) with a resolved body model, 1310 model(s) in the package)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:money",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 461,
+   "first_line": "✓ no file is above its ratchet: 0 bare money render(s) allowed, in no file - every line of this debt is paid; 822 file(s) scanned, 0 bare render(s) found",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ no file is above its ratchet: 0 bare money render(s) allowed, in no file - every line of this debt is paid; 822 file(s) scanned, 0 bare render(s) found",
+   "crashed": false,
+   "measured": {
+    "value": 822,
+    "of": null,
+    "sentence": "✓ no file is above its ratchet: 0 bare money render(s) allowed, in no file - every line of this debt is paid; 822 file(s) scanned, 0 bare render(s) found"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:manifest",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 248,
+   "first_line": "gate-manifest population: 160 check file(s), 148 invoked by a gate, 1 invoked by a CI step, 11 declared manual, 0 unaccounted",
+   "declares_population": true,
+   "population": "160 check file(s)",
+   "tail": "gate-manifest: the list and the scripts agree",
+   "crashed": true,
+   "measured": {
+    "value": 0,
+    "of": 37,
+    "sentence": "manual: tools/design-rules/check-announced-errors.mjs - node tools/design-rules/check-announced-errors.mjs [--self-test] [--root <dir>] - NOT IN THE RUNNER YET, and the wiring is the release queue's: "
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:statecolour",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 429,
+   "first_line": "state-contrast: 48 pairs painted, 2 adjacency site(s), 0 below 3:1 - every state separates from its surface, and every mark beside neutral ink either clears 3:1 or carries a shape",
+   "declares_population": false,
+   "population": null,
+   "tail": "state-contrast: 48 pairs painted, 2 adjacency site(s), 0 below 3:1 - every state separates from its surface, and every mark beside neutral ink either clears 3:1 or carries a shape",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:weights",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 44948,
+   "first_line": "home at 1440px: 3 weight(s) in content - 400(15) 500(2) 600(12)  AT THE LIMIT - one more weight crosses it",
+   "declares_population": false,
+   "population": null,
+   "tail": "    receipt:390 - same surface, same reason: nothing inside <main> is visible at a screen width because the receipt only exists in print media",
+   "crashed": false,
+   "measured": null,
+   "per_state": [
+    {
+     "key": "home",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "pos",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "catalog",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "settings",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "design",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "cashier",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "returns",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "inventory",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "reports",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "receipt",
+     "width": 1440,
+     "count": 2
+    },
+    {
+     "key": "exchange",
+     "width": 1440,
+     "count": 3
+    },
+    {
+     "key": "home",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "pos",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "catalog",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "settings",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "design",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "cashier",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "returns",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "inventory",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "reports",
+     "width": 390,
+     "count": 3
+    },
+    {
+     "key": "receipt",
+     "width": 390,
+     "count": 2
+    },
+    {
+     "key": "exchange",
+     "width": 390,
+     "count": 3
+    }
+   ]
+  },
+  {
+   "step": "check:focus",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 138,
+   "first_line": "focus-visible: 19 file(s) remove the outline and every one has a ring beside it",
+   "declares_population": false,
+   "population": null,
+   "tail": "focus-visible: 19 file(s) remove the outline and every one has a ring beside it",
+   "crashed": false,
+   "measured": {
+    "value": 19,
+    "of": null,
+    "sentence": "focus-visible: 19 file(s) remove the outline and every one has a ring beside it"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:primitives",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 181,
+   "first_line": "primitives: 34 site(s), all recorded (34 in tools/design-rules/primitives.ratchet.json)",
+   "declares_population": false,
+   "population": null,
+   "tail": "primitives: 34 site(s), all recorded (34 in tools/design-rules/primitives.ratchet.json)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:dateformat",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 318,
+   "first_line": "date-format: 1 file(s) build a date and all of it goes through apps/web/src/lib/format.ts, 68 slice candidate(s) checked, no ISO string is sliced into a date",
+   "declares_population": false,
+   "population": null,
+   "tail": "date-format: 1 file(s) build a date and all of it goes through apps/web/src/lib/format.ts, 68 slice candidate(s) checked, no ISO string is sliced into a date",
+   "crashed": false,
+   "measured": {
+    "value": 1,
+    "of": null,
+    "sentence": "date-format: 1 file(s) build a date and all of it goes through apps/web/src/lib/format.ts, 68 slice candidate(s) checked, no ISO string is sliced into a date"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:date-inputs",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 157,
+   "first_line": "date-inputs: 0 native <input type=\"date\"> in 0 file(s) out of 403 source file(s) walked (ratchet 0) — every one of them writes a date the browser chose",
+   "declares_population": false,
+   "population": null,
+   "tail": "date-inputs: 0 native <input type=\"date\"> in 0 file(s) out of 403 source file(s) walked (ratchet 0) — every one of them writes a date the browser chose",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": null,
+    "sentence": "date-inputs: 0 native <input type=\"date\"> in 0 file(s) out of 403 source file(s) walked (ratchet 0) — every one of them writes a date the browser chose"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:controls",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 261,
+   "first_line": "controls: 228 file(s) scanned, every control carries the control boundary token, and no Stat prints money as a value",
+   "declares_population": false,
+   "population": null,
+   "tail": "controls: 228 file(s) scanned, every control carries the control boundary token, and no Stat prints money as a value",
+   "crashed": false,
+   "measured": {
+    "value": 228,
+    "of": null,
+    "sentence": "controls: 228 file(s) scanned, every control carries the control boundary token, and no Stat prints money as a value"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:escapes",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 546,
+   "first_line": "template-escapes: 262 files read, 0 unread, no regex escape written inside a template literal",
+   "declares_population": false,
+   "population": null,
+   "tail": "template-escapes: 262 files read, 0 unread, no regex escape written inside a template literal",
+   "crashed": false,
+   "measured": {
+    "value": 262,
+    "of": null,
+    "sentence": "template-escapes: 262 files read, 0 unread, no regex escape written inside a template literal"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:stateshape",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 132,
+   "first_line": "state-shape: 0 colour-only state(s), all recorded (0 in tools/design-rules/state-shape.ratchet.json)",
+   "declares_population": false,
+   "population": null,
+   "tail": "state-shape: 0 colour-only state(s), all recorded (0 in tools/design-rules/state-shape.ratchet.json)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:tabs",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 15126,
+   "first_line": "320px phone: 1 screen(s), 1 current, 1 close(s), + enabled - ok",
+   "declares_population": false,
+   "population": null,
+   "tail": "tab-strip gate OK - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:dialog-reach",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 144280,
+   "first_line": "dialog reach: 17 declared dialog(s), 85 Modal call site(s) in apps/web/src, action bar = [data-dialog-actions]",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  34 passed, 0 failed, 0 not run of 34 row(s) over 17 declared dialog(s) and 2 width(s), 85 call sites - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document)",
+   "crashed": false,
+   "measured": {
+    "value": 781,
+    "of": 844,
+    "sentence": "inventory/receive @320: PASS - every declared action is inside the panel and the viewport (panel «استلام تشغيلة جديدة» 63-781 of 844, bar 2 action(s), 1 field-level control(s) not scored, reached in 1"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:fixture-money",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 157,
+   "first_line": "124 fixture file(s) measured; 40 gate file(s) skipped, because a gate's own self-test cases are its subject, not fixture data (harness/check-below-fold.mjs, harness/check-bidi.mjs, harness/check-build",
+   "declares_population": false,
+   "population": null,
+   "tail": "fixture money OK - no NEW grouped amount in 164 harness files; 7 pinned and routed to their lanes (harness/fixture-money.allow.json)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:tokens",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 488,
+   "first_line": "class tokens: 501 used, 1135 selectors in the compiled stylesheet, 0 unresolved, 0 on the ratchet",
+   "declares_population": false,
+   "population": null,
+   "tail": "class-token gate OK",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:tables",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 157,
+   "first_line": "table shape: 56 raw table(s) and 16 DataTable(s) checked, 0 with a header/body cell mismatch, 0 skipped (colSpan/rowSpan: a header cell spanning two columns is not one cell per body cell)",
+   "declares_population": false,
+   "population": null,
+   "tail": "table-shape gate OK",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:fields",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 198,
+   "first_line": "field association: 0 unassociated label(s) in 115 source file(s) scanned, 0 with a finding, ceiling 0",
+   "declares_population": false,
+   "population": null,
+   "tail": "field-association gate OK",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:labels",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 66431,
+   "first_line": "tile-label fonts: 1 bundled file(s) hashed 9f833bdc7002f8a0; declared 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif; installed here: Noto Naskh Arabic, Arial, sans-serif; advance widths {",
+   "declares_population": false,
+   "population": null,
+   "tail": "tile-label gate OK",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:leading",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 343,
+   "first_line": "arabic leading: 442 files scanned, 8 tight declaration(s), 0 unexpected, floor 1.45",
+   "declares_population": true,
+   "population": "442 files scanned",
+   "tail": "arabic-leading gate OK over 442 files scanned",
+   "crashed": false,
+   "measured": {
+    "value": 442,
+    "of": null,
+    "sentence": "arabic leading: 442 files scanned, 8 tight declaration(s), 0 unexpected, floor 1.45"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:contrast",
+   "run": "2741-1798889117325",
+   "code": 0,
+   "ms": 171,
+   "first_line": "✓ light --text          on --page-bg        17.85:1  (needs 4.5)",
+   "declares_population": true,
+   "population": "15 declared pairs",
+   "tail": "    0 pair(s)  src/components/window-controls.tsx  (no pairs emitted - nothing measured, not clean)",
+   "crashed": false,
+   "measured": {
+    "value": 25,
+    "of": null,
+    "sentence": "../../packages/ui/src: 25 files, src: 115 files scanned for class strings"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:use-before-define",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 6511,
+   "first_line": "✓ use-before-define: 0 hit(s) in 0 file(s), all recorded, none new (0 in the ratchet, which may only fall)",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ use-before-define: 0 hit(s) in 0 file(s), all recorded, none new (0 in the ratchet, which may only fall)",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": null,
+    "sentence": "✓ use-before-define: 0 hit(s) in 0 file(s), all recorded, none new (0 in the ratchet, which may only fall)"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:nested-reads",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 214,
+   "first_line": "0 unguarded nested read(s). HARD throws on a missing field, HALF throws on a",
+   "declares_population": false,
+   "population": null,
+   "tail": "nested-reads: 0 unguarded nested read(s), equal to the ratchet measured at 31548d3d - it may only go down.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:token-params",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 1492,
+   "first_line": "token params: 4994 call site(s) over 109 of 200 file(s), 4493 dictionary key(s) in 2 locales",
+   "declares_population": true,
+   "population": "token params: 4994 call site(s)",
+   "tail": "PASS  0 unique disagreement(s) pinned of 0 recorded (0 occurrence(s) of 0); 44 unreadable call site(s) pinned of 44 recorded (59 occurrence(s) of 59); 0 new, 0 stale, over 4994 call site(s) checked (4792 exact, 61 chain, 82 family, 0 uninterpolated, 59 unreadable)",
+   "crashed": false,
+   "measured": {
+    "value": 200,
+    "of": null,
+    "sentence": "token params: 4994 call site(s) over 109 of 200 file(s), 4493 dictionary key(s) in 2 locales"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:token-params-proves",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 2649,
+   "first_line": "PROVED  pass        exit 0 (must be 0)",
+   "declares_population": true,
+   "population": "token params proves: 7 of 7 fixture(s)",
+   "tail": "token params proves: 7 of 7 fixture(s) behaved (1 pass, 6 refusal), each on a tree this test built and deleted",
+   "crashed": false,
+   "measured": {
+    "value": 7,
+    "of": 7,
+    "sentence": "token params proves: 7 of 7 fixture(s) behaved (1 pass, 6 refusal), each on a tree this test built and deleted"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:api-contract",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 12666,
+   "first_line": "OK: /home/runner/work/pharmaos/pharmaos/apps/web/harness/api-contract.json matches the API's declared shapes.",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  apps/web/harness/api-contract.json is what the API builds now (python3)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "lint",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 9231,
+   "first_line": "/home/runner/work/pharmaos/pharmaos/apps/web/src/app/(app)/finance/periods/page.tsx",
+   "declares_population": false,
+   "population": null,
+   "tail": "✖ 4 problems (0 errors, 4 warnings)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:no-explicit-any",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 378,
+   "first_line": "[check-no-explicit-any] OK - 272 file(s) in 7 root(s), no explicit any, no @ts-ignore/@ts-nocheck.",
+   "declares_population": false,
+   "population": null,
+   "tail": "[check-no-explicit-any] OK - 272 file(s) in 7 root(s), no explicit any, no @ts-ignore/@ts-nocheck.",
+   "crashed": false,
+   "measured": {
+    "value": 272,
+    "of": null,
+    "sentence": "[check-no-explicit-any] OK - 272 file(s) in 7 root(s), no explicit any, no @ts-ignore/@ts-nocheck."
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:cli-output-reach",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 169,
+   "first_line": "[check-cli-output-reach] OK - 4 command entrypoint(s) may reach cli_output, 934 python file(s) read, no service or router does.",
+   "declares_population": false,
+   "population": null,
+   "tail": "[check-cli-output-reach] OK - 4 command entrypoint(s) may reach cli_output, 934 python file(s) read, no service or router does.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "test",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 45453,
+   "first_line": "\u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv5.0.5 \u001b[39m\u001b[90m/home/runner/work/pharmaos/pharmaos/apps/web\u001b[39m",
+   "declares_population": false,
+   "population": null,
+   "tail": "This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:calc-spacing",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 261,
+   "first_line": "calc spacing: 229 file(s) scanned, 8 arbitrary value(s) containing calc(), 0 with an operator CSS will refuse",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  every calc() in a class has whitespace or an underscore around its operators (8 value(s) over 229 file(s))",
+   "crashed": false,
+   "measured": {
+    "value": 229,
+    "of": null,
+    "sentence": "calc spacing: 229 file(s) scanned, 8 arbitrary value(s) containing calc(), 0 with an operator CSS will refuse"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:x-scroll",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 246173,
+   "first_line": "print-only page(s) not swept here: receipt, rxprint, zreport - their content is not on the display; render.mjs measures them under print emulation",
+   "declares_population": true,
+   "population": "population: 38 page(s)",
+   "tail": "SECTIONS x-scroll: 5 of 5 sections measured, 76 row(s) in total at 612ea4b0",
+   "crashed": false,
+   "measured": {
+    "value": 0,
+    "of": 272,
+    "sentence": "population: 38 page(s) swept, 0 of 272 declared state(s) rendered - a page sweep renders each route's resting page, not its tabs, dialogs or drawers"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:nested-interactive",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 200208,
+   "first_line": "nested interactive: measured on main at 612ea4b0",
+   "declares_population": true,
+   "population": "of 1966 measured over 76 page/width row(s)",
+   "tail": "PASS  0 interactive element(s) nested inside another, of 1966 measured over 76 page/width row(s) - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:painted",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 248808,
+   "first_line": "print-only page(s) not swept here: receipt, rxprint, zreport - their content is not on the display; render.mjs measures them under print emulation",
+   "declares_population": true,
+   "population": "of 1694 sampled over 76 page/width row(s)",
+   "tail": "PASS  0 control(s) with a box and no pixels, 1694 painted, of 1694 sampled over 76 page/width row(s) - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:fixture-subjects",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 24275,
+   "first_line": "PASS  about-readonly: changes about, leaves settings/home alone",
+   "declares_population": true,
+   "population": "10 variant(s) read from harness/entry/variants.ts",
+   "tail": "fixture subjects: 10 variant(s) read from harness/entry/variants.ts, 10 answer the page they name and no other, 0 do not. Subject: the rendered text at 1440px, light.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:icons",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 29784,
+   "first_line": "icons: measured on main at 612ea4b0",
+   "declares_population": true,
+   "population": "pairs checked 157",
+   "tail": "    pos/alternatives:390 - the POS body at 390 renders no icon-and-label pair, and the shell collapses its navigation into one menu button there, so a floor of three measures a surface this screen does not have at that width; what a reader should conclude is that icon sides in the POS body are UNMEA",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:frame-pairs",
+   "run": "2748-1798889097512",
+   "code": 69,
+   "ms": 115,
+   "first_line": "NOT APPLICABLE  no frame on disk in /downloads/runs/latest - this machine has no run to compare; call it where frames exist, or pass --shoot",
+   "declares_population": true,
+   "population": "population: 0 pair(s) evaluated",
+   "tail": "population: 0 pair(s) evaluated, 0 frame(s) on disk in /downloads/runs/latest - NOT APPLICABLE here",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:pack-provenance",
+   "run": "2748-1798889097512",
+   "code": 69,
+   "ms": 113,
+   "first_line": "NOT APPLICABLE  no .pack.json under /downloads/runs/latest - this machine is not where it runs; call it where packs exist",
+   "declares_population": true,
+   "population": "provenance: 0 frame(s) bound",
+   "tail": "provenance: 0 frame(s) bound, 0 pack(s) under /downloads/runs/latest - NOT APPLICABLE here",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:rawkeys",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 55203,
+   "first_line": "home at 1440px: 58 text nodes, 0 key-shaped tokens",
+   "declares_population": true,
+   "population": "58 text nodes",
+   "tail": "    receipt:390 - the receipt is a print surface: on screen its content is display:none, so there is no visible text at a screen width. Measured where it is read - the printed frame in the capture harness",
+   "crashed": false,
+   "measured": null,
+   "per_state": [
+    {
+     "key": "home",
+     "width": 1440,
+     "count": 58
+    },
+    {
+     "key": "pos",
+     "width": 1440,
+     "count": 158
+    },
+    {
+     "key": "catalog",
+     "width": 1440,
+     "count": 250
+    },
+    {
+     "key": "settings",
+     "width": 1440,
+     "count": 101
+    },
+    {
+     "key": "roles",
+     "width": 1440,
+     "count": 92
+    },
+    {
+     "key": "audit",
+     "width": 1440,
+     "count": 188
+    },
+    {
+     "key": "design",
+     "width": 1440,
+     "count": 330
+    },
+    {
+     "key": "cashier",
+     "width": 1440,
+     "count": 180
+    },
+    {
+     "key": "returns",
+     "width": 1440,
+     "count": 43
+    },
+    {
+     "key": "inventory",
+     "width": 1440,
+     "count": 161
+    },
+    {
+     "key": "reports",
+     "width": 1440,
+     "count": 68
+    },
+    {
+     "key": "receipt",
+     "width": 1440,
+     "count": 60
+    },
+    {
+     "key": "exchange",
+     "width": 1440,
+     "count": 23
+    },
+    {
+     "key": "finance",
+     "width": 1440,
+     "count": 78
+    },
+    {
+     "key": "tills",
+     "width": 1440,
+     "count": 99
+    },
+    {
+     "key": "receivables",
+     "width": 1440,
+     "count": 66
+    },
+    {
+     "key": "setup",
+     "width": 1440,
+     "count": 43
+    },
+    {
+     "key": "home",
+     "width": 390,
+     "count": 53
+    },
+    {
+     "key": "pos",
+     "width": 390,
+     "count": 143
+    },
+    {
+     "key": "catalog",
+     "width": 390,
+     "count": 246
+    },
+    {
+     "key": "settings",
+     "width": 390,
+     "count": 97
+    },
+    {
+     "key": "roles",
+     "width": 390,
+     "count": 88
+    },
+    {
+     "key": "audit",
+     "width": 390,
+     "count": 186
+    },
+    {
+     "key": "design",
+     "width": 390,
+     "count": 258
+    },
+    {
+     "key": "cashier",
+     "width": 390,
+     "count": 176
+    },
+    {
+     "key": "returns",
+     "width": 390,
+     "count": 39
+    },
+    {
+     "key": "inventory",
+     "width": 390,
+     "count": 131
+    },
+    {
+     "key": "reports",
+     "width": 390,
+     "count": 69
+    },
+    {
+     "key": "receipt",
+     "width": 390,
+     "count": 60
+    },
+    {
+     "key": "exchange",
+     "width": 390,
+     "count": 19
+    },
+    {
+     "key": "finance",
+     "width": 390,
+     "count": 74
+    },
+    {
+     "key": "tills",
+     "width": 390,
+     "count": 113
+    },
+    {
+     "key": "receivables",
+     "width": 390,
+     "count": 53
+    },
+    {
+     "key": "setup",
+     "width": 390,
+     "count": 39
+    }
+   ]
+  },
+  {
+   "step": "check:contrast-rendered",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 175947,
+   "first_line": "contrast rendered: measured on main at 612ea4b0",
+   "declares_population": true,
+   "population": "54 text nodes measured",
+   "tail": "PASS  every page-state-width row measured clean over 1 run(s) - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document) - browser attached at 246ms on attempt 1",
+   "crashed": false,
+   "measured": null,
+   "per_state": [
+    {
+     "key": "home/default",
+     "width": 1440,
+     "count": 54
+    },
+    {
+     "key": "home/default",
+     "width": 390,
+     "count": 45
+    },
+    {
+     "key": "pos/default",
+     "width": 1440,
+     "count": 55
+    },
+    {
+     "key": "pos/default",
+     "width": 390,
+     "count": 33
+    },
+    {
+     "key": "pos/cart",
+     "width": 1440,
+     "count": 118
+    },
+    {
+     "key": "pos/cart",
+     "width": 390,
+     "count": 84
+    },
+    {
+     "key": "pos/customer",
+     "width": 1440,
+     "count": 90
+    },
+    {
+     "key": "pos/customer",
+     "width": 390,
+     "count": 83
+    },
+    {
+     "key": "pos/parked",
+     "width": 1440,
+     "count": 111
+    },
+    {
+     "key": "pos/parked",
+     "width": 390,
+     "count": 112
+    },
+    {
+     "key": "pos/menu",
+     "width": 1440,
+     "count": 123
+    },
+    {
+     "key": "pos/menu",
+     "width": 390,
+     "count": 90
+    },
+    {
+     "key": "pos/results",
+     "width": 1440,
+     "count": 126
+    },
+    {
+     "key": "pos/results",
+     "width": 390,
+     "count": 92
+    },
+    {
+     "key": "pos/alternatives",
+     "width": 1440,
+     "count": 295
+    },
+    {
+     "key": "pos/alternatives",
+     "width": 390,
+     "count": 337
+    },
+    {
+     "key": "catalog/default",
+     "width": 1440,
+     "count": 233
+    },
+    {
+     "key": "catalog/default",
+     "width": 390,
+     "count": 224
+    },
+    {
+     "key": "settings/default",
+     "width": 1440,
+     "count": 90
+    },
+    {
+     "key": "settings/default",
+     "width": 390,
+     "count": 81
+    },
+    {
+     "key": "design/default",
+     "width": 1440,
+     "count": 379
+    },
+    {
+     "key": "design/default",
+     "width": 390,
+     "count": 302
+    },
+    {
+     "key": "cashier/default",
+     "width": 1440,
+     "count": 136
+    },
+    {
+     "key": "cashier/default",
+     "width": 390,
+     "count": 127
+    },
+    {
+     "key": "returns/default",
+     "width": 1440,
+     "count": 37
+    },
+    {
+     "key": "returns/default",
+     "width": 390,
+     "count": 14
+    },
+    {
+     "key": "inventory/default",
+     "width": 1440,
+     "count": 103
+    },
+    {
+     "key": "inventory/default",
+     "width": 390,
+     "count": 98
+    },
+    {
+     "key": "opening/default",
+     "width": 1440,
+     "count": 114
+    },
+    {
+     "key": "opening/default",
+     "width": 390,
+     "count": 104
+    },
+    {
+     "key": "opening/reverse-dialog",
+     "width": 1440,
+     "count": 119
+    },
+    {
+     "key": "opening/reverse-dialog",
+     "width": 390,
+     "count": 109
+    },
+    {
+     "key": "reports/default",
+     "width": 1440,
+     "count": 62
+    },
+    {
+     "key": "reports/default",
+     "width": 390,
+     "count": 58
+    },
+    {
+     "key": "receipt/default",
+     "width": 1440,
+     "count": 15
+    },
+    {
+     "key": "receipt/default",
+     "width": 390,
+     "count": 6
+    },
+    {
+     "key": "exchange/figures",
+     "width": 1440,
+     "count": 83
+    },
+    {
+     "key": "exchange/figures",
+     "width": 390,
+     "count": 83
+    },
+    {
+     "key": "exchange/result",
+     "width": 1440,
+     "count": 27
+    },
+    {
+     "key": "exchange/result",
+     "width": 390,
+     "count": 18
+    }
+   ]
+  },
+  {
+   "step": "check:target-size",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 641718,
+   "first_line": "gate runner: commit 612ea4b025f8ce7a26eaacf8d418f682256c053b tree a320d00f16ebc6b4ff61f899e6243335ca405a5f | harness bundle 83c3440d48450bac31868248e7bb98427c7bce68114de59189a427db75d61c5e (clean) bui",
+   "declares_population": true,
+   "population": "360 page-state-width rows measured",
+   "tail": "SECTIONS target-size: 5 of 5 sections measured, 52 page(s) in total at 612ea4b025f8ce7a26eaacf8d418f682256c053b",
+   "crashed": false,
+   "measured": {
+    "value": 5,
+    "of": 5,
+    "sentence": "SECTIONS target-size: 5 of 5 sections measured, 52 page(s) in total at 612ea4b025f8ce7a26eaacf8d418f682256c053b"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:below-fold",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 27703,
+   "first_line": "home @320 home.counting.shortages: PASS «7نواقص الأصناف»",
+   "declares_population": true,
+   "population": "of 9 fact/width row(s)",
+   "tail": "PASS  9 fact(s) inside the first viewport or declared, 0 undeclared or contradicting their own declaration, 0 stale declaration(s), 0 missing, of 9 fact/width row(s) - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:migration-immutability",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 2683,
+   "first_line": "migrations: 267 file(s) at HEAD, 1 edited after creation, 12 recorded as already edited before this gate existed",
+   "declares_population": true,
+   "population": "migrations: 267 file(s) at HEAD",
+   "tail": "PASS  every migration at HEAD is as it was created, except the 12 recorded",
+   "crashed": false,
+   "measured": {
+    "value": 267,
+    "of": null,
+    "sentence": "migrations: 267 file(s) at HEAD, 1 edited after creation, 12 recorded as already edited before this gate existed"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:pack-verifier",
+   "run": "2748-1798889097512",
+   "code": 69,
+   "ms": 311,
+   "first_line": "NOT APPLICABLE  no pack found: no manifest.json under /downloads/runs and no --pack named, so \"every pack is checkable\" would mean nothing.",
+   "declares_population": true,
+   "population": "packs: 0 pack(s), 0 frame(s)",
+   "tail": "packs: 0 pack(s), 0 frame(s) - NOT APPLICABLE here, no pack on disk",
+   "crashed": false,
+   "measured": {
+    "value": 5,
+    "of": 5,
+    "sentence": "self-test: 5 of 5 arms"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:state-copy-literals",
+   "run": "2748-1798889097512",
+   "code": 0,
+   "ms": 239,
+   "first_line": "state copy: 29 state file(s), 1807 literal(s) of 8+ characters: 130 whole sentence(s) the product owns (130 recorded), 55 fragment(s) of one (55 recorded), 8 composed pin(s) (8 recorded), 49 regex(es)",
+   "declares_population": false,
+   "population": null,
+   "tail": "  ... and 118 more",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:hidden-facts",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 191,
+   "first_line": "✓ every hidden cell has a phone copy in its row: 33 hidden cell(s) and 17 hidden header(s) in 115 module(s)",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ every hidden cell has a phone copy in its row: 33 hidden cell(s) and 17 hidden header(s) in 115 module(s)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:jsx-comment-text",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 1302,
+   "first_line": "jsx-comment-text: 0 finding(s) in 258 file(s)",
+   "declares_population": false,
+   "population": null,
+   "tail": "jsx-comment-text OK: no comment is painted as text",
+   "crashed": false,
+   "measured": {
+    "value": 258,
+    "of": null,
+    "sentence": "jsx-comment-text: 0 finding(s) in 258 file(s)"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:overflow",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 426333,
+   "first_line": "overflow harness plan: 38 page(s) x 2 width(s) = 76 arm(s), on the bundle at /tmp/harness/dist",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS every fact stays inside its box, and the last row is visible at the bottom of the scroll - face: Noto Naskh Arabic loaded (body set in \"Noto Naskh Arabic\", \"Segoe UI\", Tahoma, Arial, sans-serif, 1 face(s) in the document)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:error-chrome",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 194,
+   "first_line": "error-chrome: 0 whole-return error branches in 39 page(s) - a measured zero, not an",
+   "declares_population": false,
+   "population": null,
+   "tail": "  verdict about the population rather than a detector that read nothing.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:rescued",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 4068,
+   "first_line": "KNOWN a11y                 5 finding(s) today, ceiling 5, 0 new",
+   "declares_population": false,
+   "population": null,
+   "tail": "population: 313 named of 313 seen - the baseline is the whole population",
+   "crashed": false,
+   "measured": {
+    "value": 2,
+    "of": null,
+    "sentence": "GAIN  print-styles         3 finding(s) retired, 2 file(s) now under their ceiling"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:cash-movements",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 6593,
+   "first_line": "closed: «حركات النقد: 19 = 15 دفعة بيع + 2 مصروفات نقدية + 1 إيداع + 1 سحب. الفاتورة ال…» total 19 = 15 + 2 + 1 + 1 (sum 19)",
+   "declares_population": false,
+   "population": null,
+   "tail": "cash movements: the sentence adds up in both states, and each traceable term matches its badge",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:api-gate-fresh",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 2024,
+   "first_line": "PASS  certified at 64bbc60c8bc9 on api-gate-record (gate-verdicts/64bbc60c8bc9e8dcec4537a1df6e403145ddc5e8.green.txt), and the apps/api tree is UNCHANGED since 64bbc60c8bc9 - both resolve to e95eefd1f",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  certified at 64bbc60c8bc9 on api-gate-record (gate-verdicts/64bbc60c8bc9e8dcec4537a1df6e403145ddc5e8.green.txt), and the apps/api tree is UNCHANGED since 64bbc60c8bc9 - both resolve to e95eefd1ff94, compared as trees rather than inferred from which paths a commit touched. This commit (612ea4b0",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:contrast-stability",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 153,
+   "first_line": "PASS  every page-state-width row measured clean in all 5 run(s), READ FROM THE REF: contrast-record:contrast-stability/612ea4b025f8ce7a26eaacf8d418f682256c053b.json - recorded 2027-01-02T11:24:02.738Z",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  every page-state-width row measured clean in all 5 run(s), READ FROM THE REF: contrast-record:contrast-stability/612ea4b025f8ce7a26eaacf8d418f682256c053b.json - recorded 2027-01-02T11:24:02.738Z on 612ea4b0 over 5 run(s), for this commit",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:migration-count",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 138,
+   "first_line": "PASS  /home/runner/work/pharmaos/pharmaos/installer/README.md: no hand-written count anywhere in the guide, and the migrate step names the command.",
+   "declares_population": false,
+   "population": null,
+   "tail": "COUNT 267 migrations in supabase/migrations on this tree.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:arabic-register",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 763,
+   "first_line": "register: 13 recorded sentence(s) no longer hit - lower the ratchet with --write-ratchet",
+   "declares_population": false,
+   "population": null,
+   "tail": "register: 16 sentence(s), all recorded (29 in tools/design-rules/register.ratchet.json)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:preflight-buckets",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 135,
+   "first_line": "PRE-LAND buckets: 77 named gate(s) across the file's bucket lists; check:all names 94 step(s).",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  every one of check:all's 94 step(s) is in a bucket, invoked directly, or declared outside one with its reason (31 uncovered step(s) pinned by name and none new; all 77 bucket name(s) are real scripts the chain runs.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:error-subjects",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 200,
+   "first_line": "error subjects: 203 failure message(s) judged - 157 from errors.* (the dictionary's own contract) and 46 more found at an error site in 200 source file(s) across 4797 t() call(s); lexicon: 119 subject",
+   "declares_population": false,
+   "population": null,
+   "tail": "error-subjects gate OK: 203 failure message(s), every one names what failed",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:small-type-content",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 168,
+   "first_line": "small-type content: 115 source file(s) read, 0 element(s) carrying a figure or a name at text-2xs",
+   "declares_population": false,
+   "population": null,
+   "tail": "small-type content: 115 source file(s) read, 0 element(s) carrying a figure or a name at text-2xs",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:compliance-adapters",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 1743,
+   "first_line": "compliance-adapters: OK - no undeclared stub adapter. 11 compliance module(s), 24 class(es), 2 whose every method is a stub.",
+   "declares_population": false,
+   "population": null,
+   "tail": "  declared: HttpEdaTtAdapter - the EDA twin of the above, same shape in services/compliance/eda_tt_adapter.py - a VAT report that silently never files is worse than a notice that never shows. Routed to the ETA lane. Delete this entry when the adapter is real.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:null-on-error",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 177,
+   "first_line": "null-on-error: OK - no undeclared null-on-error return. 228 component file(s) scanned, 6 declared, 2 root(s).",
+   "declares_population": false,
+   "population": null,
+   "tail": "  declared: apps/web/src/lib/server-busy.ts:69 - A CLASSIFIER, NOT A SURFACE. serverBusy identifies the 503-busy case and hands back a retry-after; null means 'not busy', and the caller keeps its existing path.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:numeric-isolation",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 707,
+   "first_line": "✓ every multi-part number in right-to-left text is isolated (843 files scanned; 21 in tests and tooling)",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ every multi-part number in right-to-left text is isolated (843 files scanned; 21 in tests and tooling)",
+   "crashed": false,
+   "measured": {
+    "value": 843,
+    "of": null,
+    "sentence": "✓ every multi-part number in right-to-left text is isolated (843 files scanned; 21 in tests and tooling)"
+   },
+   "per_state": null
+  },
+  {
+   "step": "check:ratchet-hygiene",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 209,
+   "first_line": "zero-hit check present in: bidi-isolation.ratchet.json, display-formatting.ratchet.json, logical-direction.ratchet.json, money-render.ratchet.json, use-before-define.ratchet.json",
+   "declares_population": false,
+   "population": null,
+   "tail": "ratchet-hygiene: OK - 20 ratchet file(s), 113 entries, 38 of them naming a path.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:holdout",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 149,
+   "first_line": "holdout paths: OK - 3158 path(s) read, 7 forbidden rule(s), 0 violations",
+   "declares_population": false,
+   "population": null,
+   "tail": "holdout paths: OK - 3158 path(s) read, 7 forbidden rule(s), 0 violations",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:skills",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 176,
+   "first_line": "PASS  skills: 36 skill file(s), 363 path reference(s) resolved, 26 script(s) reachable, 36 skill folder(s) named in the index beside 14 section(s)",
+   "declares_population": false,
+   "population": null,
+   "tail": "PASS  skills: 36 skill file(s), 363 path reference(s) resolved, 26 script(s) reachable, 36 skill folder(s) named in the index beside 14 section(s)",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:page-coverage",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 146,
+   "first_line": "✓ page coverage: 41 shipped route(s), 39 harness page(s), 41 mapped, 7 unreachable with a reason. Every route is in one column, every harness page is reachable from a route, and no unreachable is cont",
+   "declares_population": false,
+   "population": null,
+   "tail": "✓ page coverage: 41 shipped route(s), 39 harness page(s), 41 mapped, 7 unreachable with a reason. Every route is in one column, every harness page is reachable from a route, and no unreachable is contradicted by the harness.",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:test-sessions",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 468,
+   "first_line": "WEAK    13 request(s) carry no token after a switch; each is answered by the last actor logged in:",
+   "declares_population": false,
+   "population": null,
+   "tail": "test-sessions: 1200 test function(s) read, 0 defect(s), 13 weak request(s) - the weak count is a debt to bring down, not a pass",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  },
+  {
+   "step": "check:data-packaging",
+   "run": "2966-1798889101666",
+   "code": 0,
+   "ms": 156,
+   "first_line": "OK: 3 dataset(s) declared, 3 path(s) shipped, 0 refused",
+   "declares_population": false,
+   "population": null,
+   "tail": "OK: 3 dataset(s) declared, 3 path(s) shipped, 0 refused",
+   "crashed": false,
+   "measured": null,
+   "per_state": null
+  }
+ ],
+ "cut": null,
+ "not_applicable": [
+  {
+   "step": "check:frame-pairs",
+   "code": 69,
+   "reason": "NOT APPLICABLE  no frame on disk in /downloads/runs/latest - this machine has no run to compare; call it where frames exist, or pass --shoot"
+  },
+  {
+   "step": "check:pack-provenance",
+   "code": 69,
+   "reason": "NOT APPLICABLE  no .pack.json under /downloads/runs/latest - this machine is not where it runs; call it where packs exist"
+  },
+  {
+   "step": "check:pack-verifier",
+   "code": 69,
+   "reason": "NOT APPLICABLE  no pack found: no manifest.json under /downloads/runs and no --pack named, so \"every pack is checkable\" would mean nothing."
+  }
+ ],
+ "excluded": [
+  "check:register"
+ ],
+ "publication": {
+  "measured_sha": "612ea4b025f8ce7a26eaacf8d418f682256c053b",
+  "was_tip_at_publication": "true",
+  "tip_at_publication": "612ea4b025f8ce7a26eaacf8d418f682256c053b",
+  "tip_asked_at": "2027-01-02T11:54:22Z",
+  "run_id": "53289079175",
+  "tip_certified_at_measurement": "not-measured"
+ }
+}

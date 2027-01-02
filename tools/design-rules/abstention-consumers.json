@@ -113,6 +113,18 @@
       ]
     },
     {
+      "path": "tools/design-rules/check-register-readers-agree.mjs",
+      "abstains": true,
+      "why": "its own words: NOT RUN  check:register-readers: the publisher's self-test produced no output (...), so agreement was not measured",
+      "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-rehearsal-key.mjs",
+      "abstains": true,
+      "why": "its own words: NOT RUN  rehearsal key: no base ref candidate, so there is nothing to resolve - and NOT RUN  rehearsal key: the must-refuse or must-accept list is empty, so the probe would pass by measuring nothing",
+      "callers": []
+    },
+    {
       "path": "tools/design-rules/check-state-copy-literals.mjs",
       "abstains": true,
       "why": "exits 78 to report a not-measured outcome",
@@ -129,6 +141,25 @@
       "abstains": true,
       "why": "exits 78 to report a not-measured outcome",
       "callers": []
+    },
+    {
+      "path": "tools/design-rules/check-web-tests.mjs",
+      "abstains": true,
+      "why": "its own words: NOT RUN check:web-tests: ${notMeasuredZones.length} of ${ZONES.length} arm(s) did not run",
+      "callers": [
+        {
+          "file": ".github/workflows/gate-image.yml",
+          "consumes": "red-with-a-reason",
+          "why": "the web-tests-in-a-clock job runs the gate as its last step, so a 78 fails the job with the gate's own NOT RUN sentence in the log; the job is not a red about the suite and the sentence says so",
+          "rule": "not a red only when the gate's wall clock ran out or an arm was killed: the step carries WEB_TESTS_BUDGET_SECONDS and the gate exits 78 rather than being killed by the job, so a 78 here is a machine that did not measure and the log names the arm"
+        },
+        {
+          "file": ".github/workflows/ci.yml",
+          "consumes": "not-an-invocation",
+          "why": "this caller runs the gate's --self-test, which exercises the six plants and never reaches an abstention: the self-test exits 0 or 1 and says which plant failed, so a 78 here would be a broken self-test rather than a suite that did not measure",
+          "rule": "only the --self-test flag is invoked here; the gate's measuring path, and its 78, are consumed by the gate-image job declared above"
+        }
+      ]
     },
     {
       "path": "tools/design-rules/publish-register-record.mjs",
@@ -169,6 +200,18 @@
       ]
     },
     {
+      "path": "tools/preflight/pre-push.sh",
+      "abstains": true,
+      "why": "its own words: exits 78 when nothing it ran is red but a stage never reported, abstained, or measured nothing - 'the tree is NOT certified'",
+      "callers": [
+        {
+          "file": "tools/preflight/land.sh",
+          "consumes": "records-and-continues",
+          "why": "land.sh captures the code at step 11, records '11 the cheap gate set - pre-push reported the tree NOT certified and named the stages' as not run, and continues to step 12, where the summary names it and the chain exits 78"
+        }
+      ]
+    },
+    {
       "path": "tools/preflight/refuse-cross-root.sh",
       "abstains": true,
       "why": "its own words: a=$(git rev-parse --verify \"$from\" 2>/dev/null) || { echo \"REFUSING: $from is not a ref in this repository\"; exit 78; }",
@@ -178,12 +221,6 @@
       "path": "tools/preflight/registrations.sh",
       "abstains": true,
       "why": "its own words: REFUSING: no Python that can import pharmaos_api. Activate the API venv first.\" >&2",
-      "callers": []
-    },
-    {
-      "path": "tools/rig/served-route-shoot.sh",
-      "abstains": true,
-      "why": "its own words: NOT RUN (exit 78): no LICENCE_FILE. Issue one for this device's HWID first -\" >&2",
       "callers": []
     },
     {
@@ -199,35 +236,10 @@
       ]
     },
     {
-      "path": "tools/preflight/pre-push.sh",
+      "path": "tools/rig/served-route-shoot.sh",
       "abstains": true,
-      "why": "its own words: exits 78 when nothing it ran is red but a stage never reported, abstained, or measured nothing - 'the tree is NOT certified'",
-      "callers": [
-        {
-          "file": "tools/preflight/land.sh",
-          "consumes": "records-and-continues",
-          "why": "land.sh captures the code at step 11, records '11 the cheap gate set - pre-push reported the tree NOT certified and named the stages' as not run, and continues to step 12, where the summary names it and the chain exits 78"
-        }
-      ]
-    },
-    {
-      "path": "tools/design-rules/check-web-tests.mjs",
-      "abstains": true,
-      "why": "its own words: NOT RUN check:web-tests: ${notMeasuredZones.length} of ${ZONES.length} arm(s) did not run",
-      "callers": [
-        {
-          "file": ".github/workflows/gate-image.yml",
-          "consumes": "red-with-a-reason",
-          "why": "the web-tests-in-a-clock job runs the gate as its last step, so a 78 fails the job with the gate's own NOT RUN sentence in the log; the job is not a red about the suite and the sentence says so",
-          "rule": "not a red only when the gate's wall clock ran out or an arm was killed: the step carries WEB_TESTS_BUDGET_SECONDS and the gate exits 78 rather than being killed by the job, so a 78 here is a machine that did not measure and the log names the arm"
-        },
-        {
-          "file": ".github/workflows/ci.yml",
-          "consumes": "not-an-invocation",
-          "why": "this caller runs the gate's --self-test, which exercises the six plants and never reaches an abstention: the self-test exits 0 or 1 and says which plant failed, so a 78 here would be a broken self-test rather than a suite that did not measure",
-          "rule": "only the --self-test flag is invoked here; the gate's measuring path, and its 78, are consumed by the gate-image job declared above"
-        }
-      ]
+      "why": "its own words: NOT RUN (exit 78): no LICENCE_FILE. Issue one for this device's HWID first -\" >&2",
+      "callers": []
     }
   ]
 }

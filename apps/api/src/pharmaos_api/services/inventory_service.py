@@ -3849,6 +3849,18 @@ async def create_supplier(session: AsyncSession, *, actor: User, name: str) -> d
 EXPIRY_SWEEP_JOB = "expiry_sweep"
 
 
+def _scope_word(allowed_branch_ids: Collection[uuid.UUID] | None) -> str | list[str]:
+    """The scope a run row records: the word "all" for a global caller, else the branch ids.
+
+    ONE SPELLING, TWO WRITERS. `start_expiry_sweep` and the end-of-sweep row on the no-run_id path
+    both record it, and they must agree - the reader compares the stored value against "all" and
+    against the caller's own set, so a second spelling would be a second meaning.
+    """
+    if allowed_branch_ids is None:
+        return "all"
+    return sorted(str(b) for b in allowed_branch_ids)
+
+
 # HOW MANY BATCHES ONE SWEEP TRANSACTION MAY HOLD A LOCK ON. The sweep commits per chunk, so this
 # is the ceiling on how long a till can be blocked behind it: at the measured 1.55 ms per swept
 # lot, 200 lots is about a third of a second. It is a lock bound, not a batch-size tuning knob -
@@ -3888,12 +3900,7 @@ async def start_expiry_sweep(
     row = MaintenanceRun(
         job=EXPIRY_SWEEP_JOB,
         trigger=trigger,
-        outcome={
-            "state": "running",
-            "scope": (
-                "all" if allowed_branch_ids is None else sorted(str(b) for b in allowed_branch_ids)
-            ),
-        },
+        outcome={"state": "running", "scope": _scope_word(allowed_branch_ids)},
     )
     session.add(row)
     # THE CALLER OWNS THE TRANSACTION, SO THE CALLER SAYS WHETHER IT ENDS HERE. The row must be
@@ -4053,11 +4060,23 @@ async def expiry_sweep(
     # exactly as they did.
     finished_at = dt.datetime.now(dt.UTC).isoformat()
     if run_id is None:
+        # THE ROW'S SCOPE IS "all" ON THIS PATH, AND WRITING NO KEY WAS THE DEFECT. boot, the CLI
+        # and the nightly sweep are called with no run_id and no allowed_branch_ids: they sweep
+        # every branch, so "all" is the true value. The key was simply absent - a field missing
+        # where it had a value - and once the reader started failing closed on an absent scope,
+        # every branch user lost the result of the sweep that runs on their own stock at 02:00. A
+        # branch manager is entitled to that row, and the honest fix is the value, not an
+        # exception in the reader.
         session.add(
             MaintenanceRun(
                 job=EXPIRY_SWEEP_JOB,
                 trigger=trigger,
-                outcome={"state": "finished", "swept": swept, "finished_at": finished_at},
+                outcome={
+                    "state": "finished",
+                    "scope": _scope_word(allowed_branch_ids),
+                    "swept": swept,
+                    "finished_at": finished_at,
+                },
             )
         )
     else:

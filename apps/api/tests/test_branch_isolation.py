@@ -22,6 +22,7 @@ from pharmaos_api import branch_access
 from pharmaos_api.errors import ApiError, ErrorCode
 from pharmaos_api.models import Branch, MaintenanceRun, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
+from pharmaos_api.services import inventory_service
 from pharmaos_api.timeutil import pharmacy_today
 
 PASSWORD = "T3st@user!"
@@ -792,10 +793,41 @@ async def test_a_run_scoped_to_no_branches_is_not_readable_by_a_scoped_caller(
     run_id = await _run_row(db_session, [])
     scoped = await _login(client, world.member_a)
     refused = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=scoped)
+    guessed = await client.get(f"/api/v1/inventory/maintenance-runs/{uuid.uuid4()}", headers=scoped)
     assert refused.status_code == 404, refused.text
+    # THE EQUALITY IS ASSERTED, NOT ASSUMED. Both arms raise the same HTTPException, so this holds
+    # by construction today - which is exactly why it belongs in the test: a later change that words
+    # the refusal differently in one arm would leak the existence of a run through the difference.
+    assert refused.json() == guessed.json()
     admin = await _login(client, world.admin)
     read = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=admin)
     assert read.status_code == 200, read.text
+
+
+async def test_a_branch_user_can_read_the_nightly_sweep_on_their_own_stock(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """THE ROW THE NIGHTLY WRITES IS A RESULT A BRANCH USER IS ENTITLED TO.
+
+    boot, the CLI and the nightly sweep are called with no run_id and no branch filter: they sweep
+    every branch. The row they write used to carry no `scope` key at all - a field absent where it
+    had a true value - and once the reader started failing closed on an absent scope, that made the
+    02:00 sweep invisible to every branch user. This is the arm that would have caught it: the row
+    is written by the real service, read by a branch member, and its scope is visible in the answer.
+    """
+    await inventory_service.expiry_sweep(db_session, trigger="boot")
+    row = (
+        await db_session.execute(
+            select(MaintenanceRun)
+            .where(MaintenanceRun.job == "expiry_sweep")
+            .order_by(MaintenanceRun.ran_at.desc())
+            .limit(1)
+        )
+    ).scalar_one()
+    headers = await _login(client, world.member_a)
+    read = await client.get(f"/api/v1/inventory/maintenance-runs/{row.id}", headers=headers)
+    assert read.status_code == 200, read.text
+    assert read.json()["data"]["scope"] == "all", read.text
 
 
 async def test_a_sweep_needs_a_branch_to_sweep(

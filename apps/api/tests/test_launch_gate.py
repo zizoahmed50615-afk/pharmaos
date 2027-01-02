@@ -207,8 +207,9 @@ def test_a_hand_edited_evidence_file_stops_matching_its_run(
     evidence.mkdir()
     junit = evidence / "part-3.junit.xml"
     junit.write_text(
-        '<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_a"/></testsuite>'
-    , encoding="utf-8")
+        '<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_a"/></testsuite>',
+        encoding="utf-8",
+    )
     (evidence / "part-3.json").write_text(
         json.dumps(
             {
@@ -226,8 +227,9 @@ def test_a_hand_edited_evidence_file_stops_matching_its_run(
     )
 
     junit.write_text(
-        '<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_b"/></testsuite>'
-    , encoding="utf-8")
+        '<testsuite timestamp="2026-12-30T01:00:00"><testcase name="test_b"/></testsuite>',
+        encoding="utf-8",
+    )
     row = gate.evaluate(evidence_dir=evidence, plan=_plan(tmp_path))["rows"][0]
     assert row["verdict"] == gate.RED, row
     assert "sha256" in row["detail"]

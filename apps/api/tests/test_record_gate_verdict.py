@@ -88,8 +88,8 @@ def test_a_full_green_sweep_is_recorded_and_the_register_reads_it(tmp_path: Path
     lines = record.read_text(encoding="utf-8").splitlines()
     assert lines[0] == sha, "the first line is the commit and nothing else"
     assert "COMPLETE - 214 of 214 chunks pass" in record.read_text(encoding="utf-8")
-    assert (
-        "measured OUTSIDE the sweep" in record.read_text(encoding="utf-8")
+    assert "measured OUTSIDE the sweep" in record.read_text(
+        encoding="utf-8"
     ), "the exclusions travel with the number, or a reader over-reads it"
 
     # THE READER THAT MATTERS. Not a string comparison in this test: the register's own reader.

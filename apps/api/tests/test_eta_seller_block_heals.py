@@ -90,9 +90,7 @@ async def _sell(
     db_session: AsyncSession,
     actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    uuid.UUID
-):  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+) -> uuid.UUID:  # noqa: F811 - the parameters above shadow fixtures of the same name
     med_id, bc = await _make_med(db_session)
     await inventory_service.receive_stock(
         db_session,
@@ -163,9 +161,7 @@ async def _chain_before(db_session: AsyncSession, row: EReceiptQueue) -> tuple[i
 async def _enrol_but_leave_the_seller_block_empty(
     db_session: AsyncSession,
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    None
-):  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+) -> None:  # noqa: F811 - the parameters above shadow fixtures of the same name
     """Enrolled and saleable, with the ETA registration data not filled in yet.
 
     The tax registration number and the QR stay valid on purpose: those are checked when the sale
@@ -190,9 +186,7 @@ async def _enrol_but_leave_the_seller_block_empty(
 async def _fill_the_seller_block(
     db_session: AsyncSession,
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    None
-):  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+) -> None:  # noqa: F811 - the parameters above shadow fixtures of the same name
     row = (
         await db_session.execute(select(Settings).where(Settings.branch_id == branch.id))
     ).scalar_one()

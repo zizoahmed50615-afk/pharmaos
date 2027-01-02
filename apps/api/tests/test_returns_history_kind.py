@@ -49,9 +49,7 @@ async def _history(
     env: Env,
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     **params: object,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    dict
-):  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> dict:  # noqa: F811 - the parameters above shadow fixtures of the same name
     rep = await client.get(
         LIST, params={"branch_id": str(branch.id), **params}, headers={"X-CSRF-Token": env.csrf}
     )
@@ -64,9 +62,7 @@ async def world(
     client: httpx.AsyncClient,
     db_session: AsyncSession,
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    dict
-):  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> dict:  # noqa: F811 - the parameters above shadow fixtures of the same name
     """One plain return and one exchange, in the same branch, from two sales."""
     env = await _env(client, db_session, branch)
 

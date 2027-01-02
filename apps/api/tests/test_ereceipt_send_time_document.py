@@ -53,9 +53,7 @@ async def _payload_only_row(
     db_session: AsyncSession,
     actor: User,  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    EReceiptQueue
-):  # noqa: F811 - parameter shadows the pytest fixture actor (from test_ereceipt_m10), branch (from test_ereceipt_m10); the import is how pytest gets it, the name here is how the test asks for it
+) -> EReceiptQueue:  # noqa: F811 - the parameters above shadow fixtures of the same name
     """The row the legacy send-time path leaves: a payload, no document, no uuid, no place.
 
     Written by clearing the three columns a document-building row fills, which is exactly the state

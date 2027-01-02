@@ -26,9 +26,7 @@ def _park_body(
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
     cart: dict,
     **extra: object,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_parked_sales_w2), branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
-) -> dict[
-    str, object
-]:  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_parked_sales_w2), branch (from tests.test_parked_sales_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> dict[str, object]:  # noqa: F811 - the parameters above shadow fixtures of the same name
     body: dict[str, object] = {
         "branch_id": str(branch.id),
         "cart": cart,

@@ -112,9 +112,7 @@ async def _sellable(
     db: AsyncSession,
     branch: Branch,  # noqa: F811 - parameter shadows the pytest fixture branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
     env: Env,  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
-) -> (
-    Decimal
-):  # noqa: F811 - parameter shadows the pytest fixture Env (from tests.test_receivables_w2), branch (from tests.test_receivables_w2); the import is how pytest gets it, the name here is how the test asks for it
+) -> Decimal:  # noqa: F811 - the parameters above shadow fixtures of the same name
     stock = await inventory_service.get_sellable_stock_map(
         db, branch_id=branch.id, medication_ids=[uuid.UUID(env.ids["med_id"])]
     )

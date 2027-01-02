@@ -313,7 +313,10 @@ async def test_only_super_admin_creates_branches(client: httpx.AsyncClient, worl
     assert r.status_code == 403
     # the sweep is allowed but limited to the caller's own branches
     r = await client.post("/api/v1/inventory/expiry-sweep", headers=csrf)
-    assert r.status_code == 200, r.text
+    # 202: the route starts the run and answers with its id. The sweep commits per chunk, which a
+    # request's single transaction cannot carry - see routers/inventory.py.
+    assert r.status_code == 202, r.text
+    assert "run_id" in r.json()["data"]
 
 
 # ------------------------------ entity-by-id (404) -------------------------------
@@ -700,3 +703,35 @@ async def test_permission_answers_first_even_with_no_branch_in_the_request(
     assert refused.json()["error"]["code"] != "E-AUTH-006", (
         "the account's branch setup was disclosed to a caller who may not ask: " + refused.text
     )
+
+
+async def test_a_run_id_is_not_a_capability(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """A caller in another branch gets the same 404 as one who guessed an id that never existed.
+
+    THE NEGATIVE IS THE ARM. That a caller can read their own run proves the route works; that a
+    caller outside the run's scope cannot is what proves the id carries no authority. Both are
+    asserted here against the same route, so a later change that drops the scope check fails this
+    test rather than quietly widening who can read what a pharmacy did.
+    """
+    headers_a = await _login(client, world.member_a)
+    started = await client.post("/api/v1/inventory/expiry-sweep", headers=headers_a)
+    assert started.status_code == 202, started.text
+    run_id = started.json()["data"]["run_id"]
+
+    # the caller who started it can read it
+    own = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=headers_a)
+    assert own.status_code == 200, own.text
+    assert own.json()["data"]["run_id"] == run_id
+
+    # a branch_manager in a DIFFERENT branch cannot, and is told exactly what a guess is told
+    other = await _user(db_session, "branch_manager", [world.branch_b])
+    headers_b = await _login(client, other)
+    denied = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=headers_b)
+    guessed = await client.get(
+        f"/api/v1/inventory/maintenance-runs/{uuid.uuid4()}", headers=headers_b
+    )
+    assert denied.status_code == 404, denied.text
+    assert denied.status_code == guessed.status_code
+    assert denied.json() == guessed.json()

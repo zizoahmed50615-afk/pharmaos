@@ -126,3 +126,11 @@ apps/api/license-state/
 # else's clock, and the tamper check can then fire on a device that did nothing.
 license-state/
 # Design council: briefs, blind evidence and judge artifacts stay out of version control.
+
+# A LOCAL SUITE RUN WRITES THESE INTO THE REPO ROOT. Neither is source: `imports/` holds the
+# workbooks a test uploads (a pharmacy-shaped file must never enter this repository), and
+# `pgdata/` holds runtime state - a document-number mark a fresh clone would otherwise behave as
+# though it had already issued. Found 2 Jan 2027 when a run of the API suite put both in the tree
+# and a `git add -A` took them.
+imports/
+pgdata/

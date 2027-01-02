@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from pharmaos_api import branch_access
 from pharmaos_api.errors import ApiError, ErrorCode
-from pharmaos_api.models import Branch, Role, User, UserBranch
+from pharmaos_api.models import Branch, MaintenanceRun, Role, User, UserBranch
 from pharmaos_api.security.passwords import hash_password
 from pharmaos_api.timeutil import pharmacy_today
 
@@ -742,3 +742,74 @@ async def test_a_run_id_is_not_a_capability(
     assert denied.status_code == 404, denied.text
     assert denied.status_code == guessed.status_code
     assert denied.json() == guessed.json()
+
+
+async def _run_row(db: AsyncSession, scope_value: object) -> uuid.UUID:
+    """A maintenance_runs row with a chosen stored scope, written the way the service writes it."""
+    row = MaintenanceRun(
+        job="expiry_sweep",
+        trigger="manual",
+        outcome={"state": "running", "scope": scope_value},
+    )
+    db.add(row)
+    await db.commit()
+    return row.id
+
+
+async def test_a_run_whose_scope_cannot_be_read_is_not_readable(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """AN UNREADABLE SCOPE IS NOT "NO BRANCHES" AND NOT "ALL BRANCHES".
+
+    The first version of the reader built `set(stored or [])`, so an unreadable scope became the
+    empty set, the subset test passed, and every scoped caller could read the run. This names the
+    property on both sides: a scoped caller is refused exactly as a guess is refused, and a global
+    caller still reads it, because the row is not the question - the caller is.
+    """
+    for stored in (None, {"not": "a list"}, 7):
+        run_id = await _run_row(db_session, stored)
+        scoped = await _login(client, world.member_a)
+        refused = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=scoped)
+        guessed = await client.get(
+            f"/api/v1/inventory/maintenance-runs/{uuid.uuid4()}", headers=scoped
+        )
+        assert refused.status_code == 404, refused.text
+        assert refused.json() == guessed.json()
+        admin = await _login(client, world.admin)
+        read = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=admin)
+        assert read.status_code == 200, read.text
+
+
+async def test_a_run_scoped_to_no_branches_is_not_readable_by_a_scoped_caller(
+    client: httpx.AsyncClient, world: World, db_session: AsyncSession
+) -> None:
+    """AN EMPTY SCOPE IS "NO BRANCHES", NOT "EVERY BRANCH" - the same hole one value along.
+
+    `allowed.issubset(...)` is vacuously true for the empty set, so a run whose stored scope is []
+    was readable by every scoped caller. The writer now refuses that sweep (the next test), and this
+    is the reader's half: the rows already written before that refusal must not become public.
+    """
+    run_id = await _run_row(db_session, [])
+    scoped = await _login(client, world.member_a)
+    refused = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=scoped)
+    assert refused.status_code == 404, refused.text
+    admin = await _login(client, world.admin)
+    read = await client.get(f"/api/v1/inventory/maintenance-runs/{run_id}", headers=admin)
+    assert read.status_code == 200, read.text
+
+
+async def test_a_sweep_needs_a_branch_to_sweep(
+    client: httpx.AsyncClient, db_session: AsyncSession
+) -> None:
+    """A CALLER WITH NO BRANCH GETS A SENTENCE WITH A REMEDY, NOT A RUN THAT DID NOTHING.
+
+    accessible_branch_ids returns frozenset() for a user with no active membership - the state a new
+    account is in on its first morning. Starting a sweep for it would write a row whose scope means
+    "nothing" while the reader has to defend against it meaning "everything", so the writer refuses
+    before any row exists, with E-AUTH-006 rather than a generic forbidden.
+    """
+    nobody = await _user(db_session, "branch_manager", [])
+    headers = await _login(client, nobody)
+    refused = await client.post("/api/v1/inventory/expiry-sweep", headers=headers)
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["code"] == "E-AUTH-006", refused.text

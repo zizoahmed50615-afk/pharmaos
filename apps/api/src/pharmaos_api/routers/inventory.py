@@ -30,7 +30,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pharmaos_api.branch_access import request_scope
+from pharmaos_api.branch_access import no_branch_error, request_scope
 from pharmaos_api.db import get_session, get_session_factory
 from pharmaos_api.deps import get_current_user, require_permission, user_has_permission
 from pharmaos_api.errors import ApiError, ErrorCode, success_envelope
@@ -1496,6 +1496,7 @@ async def expiry_sweep(
     background: BackgroundTasks,
     session: AsyncSession = Depends(get_session, scope="function"),
     scope: frozenset[uuid.UUID] | None = Depends(request_scope),
+    user: User = Depends(get_current_user),
     _: None = _adjust,
 ) -> dict[str, object]:
     """Start the auto-quarantine policy on demand and answer with the run, not the result.
@@ -1513,6 +1514,14 @@ async def expiry_sweep(
     The row is written BEFORE the answer, in its own transaction, because an id that is not yet a
     row is an id a second process cannot read."""
     enforce_csrf(request)
+    # A SWEEP SCOPED TO NO BRANCHES IS NOT A SWEEP, AND IT IS REFUSED HERE RATHER THAN
+    # RECORDED. A user with no active membership gets frozenset() from accessible_branch_ids, and a
+    # run row written for it would carry scope [] - a scope that means "nothing" to the writer and
+    # that the reader would have to defend against meaning "everything". Two states that look
+    # identical to a reader are one state too many: the account gets the sentence with the remedy in
+    # it (E-AUTH-006), and the reader still refuses an empty scope for the rows written earlier.
+    if scope is not None and not scope:
+        raise no_branch_error(user)
     # trigger="manual": a person pressed this, and the header's «آخر حجر تلقائي» is about what
     # the product did on its own. Recorded either way - a run is a run.
     factory = get_session_factory()
@@ -1553,11 +1562,21 @@ async def read_maintenance_run(
     # `set(stored or [])`, so an unreadable scope became the empty set, the subset test passed, and
     # every caller could read the run: mypy caught the type on that line and the logic was wrong on
     # the same line. Absent is not "no branches", and it is not "all branches" either.
-    if stored != "all":
+    # THE RULE IS ABOUT A SCOPED CALLER, SO A GLOBAL ONE IS NOT SUBJECT TO IT. `scope is None`
+    # means the caller reaches every branch (accessible_branch_ids returns None for super_admin),
+    # and such a caller reading a row whose scope is unreadable is how somebody finds out the row is
+    # broken - refusing them would hide the defect from the only person who can fix it.
+    if scope is not None and stored != "all":
         if not isinstance(stored, list):
             raise HTTPException(status_code=404, detail="no such run")
         allowed = {str(b) for b in stored}
-        if scope is not None and not allowed.issubset({str(b) for b in scope}):
+        # AN EMPTY SCOPE IS "NO BRANCHES", NOT "EVERY BRANCH". `allowed.issubset(...)` is vacuously
+        # true for the empty set, so a run whose stored scope is [] was readable by every scoped
+        # caller - the same hole as an unreadable scope, one value along, and reachable:
+        # accessible_branch_ids returns frozenset() for a user with no membership, and
+        # start_expiry_sweep writes sorted() of it. Fail closed here, and let the writer refuse that
+        # sweep in the first place.
+        if not allowed or not allowed.issubset({str(b) for b in scope}):
             raise HTTPException(status_code=404, detail="no such run")
     return success_envelope(row)
 

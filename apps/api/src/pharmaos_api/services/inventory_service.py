@@ -3926,13 +3926,26 @@ async def read_expiry_run(session: AsyncSession, run_id: uuid.UUID) -> dict[str,
         if age > EXPIRY_SWEEP_RUN_CEILING_SECONDS:
             state = "interrupted"
     swept = outcome.get("swept")
+    # A SCOPE THAT CANNOT BE READ IS REPORTED AS ABSENT, NOT AS ITSELF. The route refuses a scoped
+    # caller whose run has no readable scope, and the response model declares `list[str] | "all" |
+    # None` - so a row carrying a dict or a number here would fail the model and answer 500 to the
+    # one caller allowed to see it. Normalising in the reader keeps the malformed value out of the
+    # envelope without pretending it was readable: absent and unreadable are the same answer to the
+    # question the route asks.
+    raw_scope = outcome.get("scope")
+    if raw_scope == "all":
+        scope: str | list[str] | None = "all"
+    elif isinstance(raw_scope, list):
+        scope = [str(b) for b in raw_scope]
+    else:
+        scope = None
     return {
         "run_id": str(row.id),
         "state": state,
         "swept": swept if isinstance(swept, int) else None,
         "started_at": row.ran_at.isoformat(),
         "finished_at": outcome.get("finished_at"),
-        "scope": outcome.get("scope"),
+        "scope": scope,
     }
 
 
